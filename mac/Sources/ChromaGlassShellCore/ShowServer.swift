@@ -177,6 +177,7 @@ public final class ShowServer {
             "CHROMAGLASS_LICENSE_FILE": data.appendingPathComponent("license.json").path,
             "CHROMAGLASS_ASSISTANT_FILE": data.appendingPathComponent("assistant").path,
             "CHROMAGLASS_TV_FILE": data.appendingPathComponent("tvs.json").path,
+            "CHROMAGLASS_DEVICES_FILE": data.appendingPathComponent("devices.json").path,
             "TLS_DIR": data.appendingPathComponent("tls").path,
             // OSC has no key, so it opens off until the Show menu (step 2) turns it on
             // (the security audit of 2026-10-28, finding 4; desktop/main.js `oscSettings`).

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings, STOCK_TYPES } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
+import { BUBBLE_DIAL_DEFAULTS } from '../../lib/bubbleDials';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
 import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
@@ -78,7 +79,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Bubble Glow"
-          value={settings.bubbleGlow ?? 0}
+          value={settings.bubbleGlow ?? BUBBLE_DIAL_DEFAULTS.bubbleGlow}
           min={0}
           max={1.0}
           step={0.05}
@@ -87,7 +88,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Bubble Tint"
-          value={settings.bubbleTint ?? 0}
+          value={settings.bubbleTint ?? BUBBLE_DIAL_DEFAULTS.bubbleTint}
           min={0}
           max={1.0}
           step={0.05}
@@ -246,6 +247,18 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           title="Each kick presses the whole clock glass down and lets it back up, so the picture breathes on the beat"
         />
         <Slider
+          label="Glass Roll"
+          value={settings.glassRoll ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ glassRoll: v })}
+          settingKey="glassRoll"
+        />
+        <Info>
+          Glass Roll keeps the hand on the cover glass and rolls its weight round the dish, a little further with each kick, as a 1960s operator did. The liquid is pushed ahead of the hand and flows back round its sides, so drops travel past each other instead of breathing out and in. It needs Press the Whole Glass on and Beat Squeeze up.
+        </Info>
+        <Slider
           label="Accent the One"
           value={settings.beatAccent ?? 0}
           min={0}
@@ -255,7 +268,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="beatAccent"
         />
         <Info>
-          Accent the One weighs each kick's squeeze and rock by where it falls in the bar: the one pressed hardest, three lighter, two, four and the offbeat left to the plate. The show counts the bar from the music as it plays; until it is sure, every kick lands alike. 0 is every kick alike.
+          Accent the One weighs each kick's squeeze and rock by where it falls in the bar. The hardest press goes where the song lands heaviest: the one in most rock and dance music, three in a reggae one-drop, the offbeat under a salsa bass. The rest are lighter or left to the plate. The show hears this from the music as it plays, in three or in four; until it is sure, every kick lands alike. 0 is every kick alike.
         </Info>
         <Slider
           label="Fingering"
@@ -274,7 +287,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           value={settings.beads ?? 0}
           min={0}
           max={1.0}
-          step={0.05}
+          step={0.01}
           onChange={(v: number) => onUpdate({ beads: v })}
           settingKey="beads"
         />
@@ -289,7 +302,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="beadDrops"
         />
         <Info>
-          Drops turns the oil beads from dark-rimmed rings into drops of colour: each takes a dye from the look, is a lens over the liquid under it, presses flat against its neighbours, gathers a ring of droplets, and keeps a smaller drop it swallowed visible inside it.
+          Drops is how much dye the oil beads carry. At 0 they are clear oil, which a projector shows as empty dark rings; dyed, each takes a dye from the look, is a lens over the liquid under it, presses flat against its neighbours, gathers a ring of droplets, and keeps a smaller drop it swallowed visible inside it.
         </Info>
         <Slider
           label="Plate Cells"
@@ -699,6 +712,9 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Side Colour" value={settings.sideLightHue ?? 30} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightHue: v })}
               settingKey="sideLightHue"
             />
+            <Slider label="Side Gel" value={settings.sideLightGel ?? 1} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ sideLightGel: v })}
+              settingKey="sideLightGel"
+            />
             <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
               settingKey="sideLightAngle"
             />
@@ -1005,6 +1021,15 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
               step={0.05}
               onChange={(v: number) => onUpdate({ macroFine: v })}
           settingKey="macroFine"
+        />
+            <Slider
+              label="Fine Edges"
+              value={settings.macroEdge ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ macroEdge: v })}
+          settingKey="macroEdge"
         />
           </>
         )}

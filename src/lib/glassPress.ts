@@ -1,5 +1,6 @@
-import { GAP_FLOOR, STEFAN_FILM, expNear0, plateRest, stampedDepth } from './sheet.ts';
+import { GAP_FLOOR, plateRest, stampedDepth } from './sheet.ts';
 import { KICK_HOLD, KICK_RELEASE } from './squish.ts';
+import { GlassRoll, glassRollOf, rollFoot } from './glassRoll.ts';
 
 /*
   The clock glass pressed on the kick as one rigid piece (PLAN 38w-28).
@@ -47,14 +48,16 @@ import { KICK_HOLD, KICK_RELEASE } from './squish.ts';
   coming down 1.2 mm of a 2 mm gap in 0.15 s over a 5 cm radius is 0.1 N on
   water and about 13 N on a 0.1 Pa·s oil: a firm press, not past a hand.
 
-  And the spring. The plate's gap is pulled back to rest each step, the
-  dent keeping (1 − spring)^((h/h_s)³) of itself (STEFAN_FILM, the film's
-  suction), after the step's change is laid. A hand holds the glass where
-  it put it, so the glass remembers what the plate will hold after the
-  spring (`held`, as RhythmSheet.step does) and lays target − held: what
-  the spring took back is pressed again. Laid without that, the probe's
-  rigid lay came back past rest (0.0314 against 0.0300) since the release
-  gave back the whole depth when the spring had already given back some.
+  And the spring. The plate's gap is pulled home each step, and a hand
+  holds the glass where it put it. So the plate adds up what is laid here
+  and its spring pulls to rest less that (squeezeUpdate, fluid/gap.ts): the
+  glass lays its own change of dent, target − held, and the spring takes
+  nothing from it that would have to be pressed again. Until PLAN 59-57m
+  the spring pulled to rest under the glass too, and this worked out what
+  it would take from the film under this press alone and laid that again.
+  With the bass's palm on the same film the spring took far less, and the
+  difference went in at every step: Lava Pop's kicks shut the plate's
+  middle in a second and squeezed it white (`npm run glassload`).
 
   Off a thin gap (the old plate) there is no film to close, and the old
   discs and KickRelease still press it (FluidSimulation.pressKick).
@@ -137,7 +140,7 @@ export function filmDepth(rest: number, film: number): number {
   cell's sum is the same arithmetic in the same order as before and the gap
   laid is bit for bit what it was (`npm run glassfast` holds that, and times
   it: 1.8 ms a step to 0.85 in node). The physics is untouched: the same
-  rigid glass, the same target − held, the same spring.
+  rigid glass, the same target − held.
   The misses were not this. Five alternated runs on the Air afterwards
   (2026-12-06) missed none with the squeeze on, before and after this, and
   556 a minute with it off: a run misses about none or about 600 a minute
@@ -171,15 +174,25 @@ function bowlFor(radii: readonly number[], reach: number): Bowl {
   return b;
 }
 
+/** The rolling hand's bowl at (dx, dy) cells from it: the kick's own shape (bowlFor), worked where the hand is, between cells as well as on them. */
+function footAt(dx: number, dy: number, radii: readonly number[]): number {
+  const d2 = dx * dx + dy * dy;
+  let s = 0;
+  for (let n = 0; n < radii.length; n++) { const q = 1 - d2 / (radii[n] * radii[n]); if (q > 0) s += q * q; }
+  return s / radii.length;
+}
+
 export class GlassPress {
   private kicks: GlassKick[] = [];
+  /** The hand that stays on the glass and rolls it from kick to kick (Glass Roll, lib/glassRoll.ts, PLAN 38w-36), and the radii it bears on, cells. */
+  readonly roll = new GlassRoll(glassDepthShare);
+  private foot: number[] = [];
   /** The dent the plate holds now, after its spring (gap units, closed positive), L × L. */
   private held: Float32Array | null = null;
   private heldL = 0;
   /** Where `held` is not zero, inclusive; bi0 > bi1 for nowhere. */
   private bi0 = 1; private bi1 = 0; private bj0 = 1; private bj1 = 0;
   private rest: Float32Array | null = null;
-  private inv: Float32Array | null = null;
   private restKey = '';
   /** Kicks pressed, steps laid, the gap laid, closed and opened (gap units summed over cells; laid = opened − closed), the deepest the dent went: for the checks. */
   kicksPressed = 0;
@@ -195,16 +208,30 @@ export class GlassPress {
   get pressing(): number { return this.kicks.length; }
 
   /** Whether the glass is down anywhere or still pressing. */
-  get live(): boolean { return this.kicks.length > 0 || this.bi0 <= this.bi1; }
+  get live(): boolean { return this.kicks.length > 0 || this.roll.live || this.bi0 <= this.bi1; }
 
   /**
    * A kick on the glass at cell (x, y) of an L grid, the hand's weight over
    * discs of `radii` cells, `depth` gap units down at the middle. Returns the
    * cells it bears on and their depths summed at the bottom of the press, as
    * a stroke counts what it lays (applySquish), for the plate's counts.
+   * With `roll` (Glass Roll) above 0 the kick is the rolling hand's: it bears
+   * down where it is and rolls its weight on, and no straight press is laid.
    */
-  press(L: number, x: number, y: number, radii: readonly number[], depth: number, down = GLASS_DOWN): { cells: number; depth: number } {
+  press(L: number, x: number, y: number, radii: readonly number[], depth: number, down = GLASS_DOWN, roll = 0): { cells: number; depth: number } {
     if (!(depth > 0) || radii.length === 0) return { cells: 0, depth: 0 };
+    if (glassRollOf(roll) > 0) {
+      this.foot = rollFoot(radii, roll).map((r) => Math.max(1, r));
+      this.roll.press(depth, roll, (x + 0.5) / L, (y + 0.5) / L);
+      this.kicksPressed++;
+      const R = Math.ceil(Math.max(...this.foot)), hx = this.roll.x * L - 0.5, hy = this.roll.y * L - 0.5;
+      let cells = 0, sum = 0;
+      for (let j = Math.max(0, Math.floor(hy - R)); j <= Math.min(L - 1, Math.ceil(hy + R)); j++) for (let i = Math.max(0, Math.floor(hx - R)); i <= Math.min(L - 1, Math.ceil(hx + R)); i++) {
+        const s = footAt(i - hx, j - hy, this.foot);
+        if (s > 0) { cells++; sum += depth * s; }
+      }
+      return { cells, depth: sum };
+    }
     const rs = radii.map((r) => Math.max(1, Math.round(r)));
     const k = { x: Math.round(x), y: Math.round(y), radii: rs, reach: Math.max(...rs), depth, down, age: 0, bowl: bowlFor(rs, Math.max(...rs)), share: 0 };
     this.kicks.push(k);
@@ -226,27 +253,24 @@ export class GlassPress {
     if (key === this.restKey) return;
     this.restKey = key;
     this.rest = new Float32Array(L * L);
-    this.inv = new Float32Array(L * L);
     for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
       const r = plateRest((i + 0.5) / L, (j + 0.5) / L, curve);
       this.rest[i + j * L] = r;
-      this.inv[i + j * L] = 1 / (STEFAN_FILM * Math.max(r, GAP_FLOOR));
     }
   }
 
   /**
    * One step of `dtSeconds` on an L grid: the glass's change of gap added to
-   * `out` (gap units, negative closes), the spring `spring` a step (the
-   * look's gapSpring) on Plate Shape `curve`. Returns the cells laid.
+   * `out` (gap units, negative closes), on Plate Shape `curve`. The look's
+   * spring a step is taken and not used: the plate's own update answers for
+   * it (the header, PLAN 59-57m). Returns the cells laid.
    */
-  step(L: number, dtSeconds: number, spring: number, out: Float32Array, curve = 0): number {
+  step(L: number, dtSeconds: number, _spring: number, out: Float32Array, curve = 0): number {
     if (!this.live) return 0;
     const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
     if (!this.held || this.heldL !== L) { this.held = new Float32Array(L * L); this.heldL = L; this.bi0 = 1; this.bi1 = 0; this.bj0 = 1; this.bj1 = 0; }
     this.restFor(L, curve);
-    const held = this.held, rest = this.rest!, inv = this.inv!;
-    const lnFree = Math.log(1 - Math.max(0, Math.min(1, Number.isFinite(spring) ? spring : 0)));
-    const sprung = lnFree < 0;
+    const held = this.held, rest = this.rest!;
     // The cells to visit: wherever the glass was held last step, and wherever a kick bears now.
     let i0 = this.bi0, i1 = this.bi1, j0 = this.bj0, j1 = this.bj1;
     let rising = false;
@@ -259,6 +283,14 @@ export class GlassPress {
       const R = k.reach;
       i0 = Math.min(i0 > i1 ? L : i0, Math.max(0, k.x - R)); i1 = Math.max(i1, Math.min(L - 1, k.x + R));
       j0 = Math.min(j0 > j1 ? L : j0, Math.max(0, k.y - R)); j1 = Math.max(j1, Math.min(L - 1, k.y + R));
+    }
+    // The rolling hand, where it has come to this step.
+    this.roll.step(dt);
+    const foot = this.foot, rolled = this.roll.depth, hx = this.roll.x * L - 0.5, hy = this.roll.y * L - 0.5;
+    if (rolled > 0) {
+      const R = Math.max(...foot);
+      i0 = Math.min(i0 > i1 ? L : i0, Math.max(0, Math.floor(hx - R))); i1 = Math.max(i1, Math.min(L - 1, Math.ceil(hx + R)));
+      j0 = Math.min(j0 > j1 ? L : j0, Math.max(0, Math.floor(hy - R))); j1 = Math.max(j1, Math.min(L - 1, Math.ceil(hy + R)));
     }
     let cells = 0, laid = 0, closed = 0, opened = 0, most = 0;
     let n0 = L, n1 = -1, m0 = L, m1 = -1;
@@ -281,6 +313,14 @@ export class GlassPress {
           }
           pressing++;
         }
+        if (rolled > 0) {
+          const tk = rolled * footAt(i - hx, j - hy, foot);
+          if (tk > 0) {
+            if (pressing === 0) t = tk;
+            else film = (pressing === 1 ? filmPress(r0, t) : film) + filmPress(r0, tk);
+            pressing++;
+          }
+        }
         if (pressing > 1) t = filmDepth(r0, film);
         // No deeper than the floor allows, so nothing is refused and owed (gap.ts's sheet channel).
         const room = r0 - GAP_FLOOR;
@@ -292,11 +332,7 @@ export class GlassPress {
           if (change > 0) closed += change; else opened -= change;
           cells++;
         }
-        // Held as the plate will hold it after its spring, at the gap it will have (RhythmSheet.step).
-        if (sprung && t > 0) {
-          const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, rest[idx] - t) * inv[idx]);
-          held[idx] = t * expNear0(lnFree * x * x * x);
-        } else held[idx] = t;
+        held[idx] = t;
         if (held[idx] !== 0) {
           if (i < n0) n0 = i; if (i > n1) n1 = i;
           if (j < m0) m0 = j; if (j > m1) m1 = j;
@@ -318,6 +354,7 @@ export class GlassPress {
   /** Let the glass go at once, nothing laid: a cleared plate. */
   forget(): void {
     this.kicks = [];
+    this.roll.forget();
     this.held?.fill(0);
     this.bi0 = 1; this.bi1 = 0; this.bj0 = 1; this.bj1 = 0;
   }

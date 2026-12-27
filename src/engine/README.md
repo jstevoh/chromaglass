@@ -105,8 +105,8 @@ that stood here is what it grew from. In short:
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render: `begin` with the page's `seed`, a `step` with that frame's sound, `settle`, `end`; each answered by its id, a frame as a transferred `VideoFrame`) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
-| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still, and for the mark where the thread takes no bitmap, at most 256 by 256, PLAN 37x-12e) | 2, 20, 30 |
-| engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
+| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels for the mark and a poured still where the thread takes no bitmap, PLAN 37x-12e, 13-native-6c-4) | 2, 20, 30 |
+| engine → page | `ready`, `shot` (each frame: the closeup camera, the dishes' spread as drawn, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
 The rules it keeps, each written at length in `messages.ts`:
 
@@ -149,7 +149,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
-- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes (168 since 50d-5e-2's `pourFrameRef`) the frame
+- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes (168 since 50d-5e-2's `pourFrameRef`, 170 with 38x-1's `musicAirRef`) the frame
   loop reads and writes that no prop or component helper fills (the hands, the clocks, the
   music's memories, the camera, the bubbles, beads and chemistry, the governor), moved from
   the component's `useRef`s verbatim but `useRef(` → `box(` (`useRef`'s overloads without
@@ -189,7 +189,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
   handle, so both call the same ones (Keep Full's hand and the noise keep state); `PlateHelpers`.
-  It makes, in order: `palette.ts` `makePalette(state, inbox)` (`Palette`: `noise2D`,
+  It makes, in order: `palette.ts` `makePalette(state, inbox, clocks)` (`Palette`: `noise2D`,
   `harmonyOf`, `stylesOf`, `liquidsOf`, `areasOf`, `areaDyeOf`, `heldBottle`, `areaColor`,
   `layAreaLiquids`, `pourIntoArea`, `layMelodyDrop`, `doseArea`, `keepFullRef`,
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
@@ -217,7 +217,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   are made in plain Node, wired to the state they were handed.
 - `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
   `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
-  layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
   the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
@@ -226,7 +226,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   13-native-6b-14i-2, `npm run metalpage` line 17b) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
-  app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
+  app may ask of the plate (with `motionReport` since PLAN 61a-4), `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
   `components/LiquidVisualizer.tsx` re-exports the first two, so no importer changed.
   `governor()` answers a `GovernorReading` (the governor's numbers, below), not the object,
   since 50d-5e-3b: the desk reads the same fields off either plate.
@@ -305,8 +305,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
   film's frame in `filmRef.frame`, a bitmap or, on the Mac helper, a `HostPicture` its
   `SurfaceOpener` made of an IOSurface the app named (13-native-6b-3), the pour's in `pourFrameRef`, a still through
-  `injectImage`, the mark through `loadMark`, or, sent as its pixels by a page whose thread takes
-  no bitmap, kept as `markRef`'s `pixels` with no picture to draw, PLAN 37x-12e) and answers the worker's `__cgVideo`
+  `injectImage`, the mark through `loadMark`; either may be `pixels`, read by `messages.ts`'s
+  `pixelsFrom(p)` into `{ width, height, data }`, or null when the bytes are not the size it says, 13-native-6c-4) and answers the worker's `__cgVideo`
   (`WorkerPicturesSeen`; the worker's own `__cgVideo` adds `reveal`, the Logo Reveal's run, for `npm run engineworker`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
   frame not yet copied up: one box is refilled each frame, so a frame is new by its count `n`,
   not by the box (13-native-6b-3c); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
@@ -320,11 +320,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
   Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
   PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
-  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark is the other exception
-  (PLAN 37x-12e): to such a thread it goes once, when a logo is loaded, as a `pixels` picture read at no more
-  than `MARK_PIXELS` (256×256 of area, in the logo's own shape, never made larger) by a `PixelReader`
-  (`readPixels` by default, the sixth argument for a check's stand-in), so Reveal logo has a logo to
-  pour; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
+  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark and a poured still are the other exceptions
+  (PLAN 37x-12e, 13-native-6c-4): to such a thread each goes once, when it is given, as a `pixels` picture
+  read at no more than `MARK_PIXELS` (512×512 of area, in its own shape, never made larger) or
+  `POUR_PIXELS` (256×256, more than the pour's own cells) by a `PixelReader`
+  (`readPixels` by default, the sixth argument for a check's stand-in), so the watermark is drawn, Reveal logo has a logo to
+  pour and a still from the desk lands; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
   the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
   sends each press as the command `logoReveal`.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
@@ -490,7 +491,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 
 - `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringUp` and `ringDrawn` (a new device's stage is up; the GPU has finished its first picture, which starts the fade), `ringFade` (the plate's dimmer factor: black until that picture, `HOLD_MS` at most, then a 0.6 s fade up), `ringReport` (`chromaglassDebug().ring()`, with `dark`, the last loss's dark in parts, `darkNow`, `opened`, each layer's `openedOnCarry`, `spareBytes`, and `failed` with `failedWith`, the keeps that threw and what the last one said, PLAN 54r-1n-t); `LiquidRing.spare` holds the memory of moments fallen off a layer's end, which `keepLiquid` hands to the next keep (`readKept`'s `take`, 54r-1n-l), so a full ring makes no fresh plain memory per keep; `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
 - `lossDark.ts`: how long the plate was dark after a GPU loss and where the time went (PLAN 54r-4b): `LossDark`, `makeLossDark()`, the marks `darkLost`, `darkAsked`, `darkDevice`, `darkReady`, `darkDrawn` (which returns the `DarkReading`: wait, device, pipelines, first picture) and `darkLine` (the crash log's sentence). Plain numbers, no GPU: `npm run lossdark`.
-- `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, tellDevice, failure)` (records `gpu.failure` alongside the page's failure screen, PLAN 50c-6b), `DeviceWord` and `TellDevice` (`failure`, `lost`, `rebuild`: what the engine tells its host of the device, PLAN 50d-5c-1): the GPU state the frame loop owns, one plain
+- `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, tellDevice, failure)` (records `gpu.failure` alongside the page's failure screen, PLAN 50c-6b), `DeviceWord` and `TellDevice` (`failure`, `lost` with optional `leftMs` for the recovery countdown, `rebuild`: what the engine tells its host of the device, PLAN 50d-5c-1, 55-20a): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
   frame's CPU cost, the two recovery timers, the device still being prepared and `failure`). Its
@@ -529,6 +530,10 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/shutter.ts`: `shutterFrame(plate, view, velocity, light)`, what the camera's shutter pass needs of this
   frame (the plate's turn, the camera, the mirrors, the flow's texture and scale), or null when there is
   no exposure to draw (PLAN 52-9b).
+- `frame/firelight.ts`: the fire under the dish (PLAN 62-2, the law in `lib/fireLamp.ts`, the light in
+  `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
+  once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming
+  the liquid over it. Both return at once while Firelight is 0.
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
   effect run; returns the arrow the frame calls with its own fourteen values (the step count
@@ -615,7 +620,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   polling coarse phase readbacks through `readPhaseAsync` a few times a second, locating
   the drop with `ferroDropAt`, easing between reads and passing `drop`), the shot pulled to the middle
   over the travel in; then the film's exposure from the plate's density histogram, held
-  under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
+  under the patch in view and slewed. The shot carries `dishSpread` as this frame draws it, cords
+  in, which every hand is placed by (50d-5e-1e). `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
   object made once and refilled. 12 KB.
 - `frame/present.ts`: `makePresent(refs)` (`PresentRefs`, the steps', clocks', debug
   report's, start's and pointer's ref shapes picked, plus the canvas and `gpu`) returns

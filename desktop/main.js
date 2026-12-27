@@ -609,7 +609,7 @@ function showDetails() {
         : `OSC in: UDP port ${show.osc}, ${show.oscMode === 'local' ? 'from this Mac only' : 'from anyone on the network'} (/chromaglass/setting/<key>, /action/<name>, /preset/<id>)`,
     // Where a VJ finds the whole address space and the starter maps (PLAN 13.4):
     // the details are the one place the app names OSC beside its port.
-    'Every OSC address, with Resolume and TouchDesigner maps: github.com/jstevoh/chromaglass/blob/main/docs/osc.md',
+    'Every OSC address, with Resolume and TouchDesigner maps: chromaglass.art/help.html#osc',
     // The server refuses OSC and Art-Net below Pro (PLAN.md 34a-7a); the
     // details say so, rather than an open port that answers nothing. Not a
     // dialog on the menu's pick: on a Mac a message box is a sheet on the
@@ -1028,6 +1028,8 @@ async function start() {
   // advert carries (PLAN 12-tv-2, server/tv-pairing.js): kept with the app's
   // own data, since the app's copy of the server is read-only.
   process.env.CHROMAGLASS_TV_FILE ??= join(app.getPath('userData'), 'tvs.json');
+  // And the gadgets let in, with the switch that lets them (PLAN 61a-2, server/devices.js).
+  process.env.CHROMAGLASS_DEVICES_FILE ??= join(app.getPath('userData'), 'devices.json');
   process.env.OSC_PORT = String(show.oscMode === 'off' ? 0 : show.osc);
   process.env.OSC_BIND = OSC_BINDS[show.oscMode] ?? OSC_BINDS.local;
   // The https certificate for network displays (PLAN 14m-https) lives with the

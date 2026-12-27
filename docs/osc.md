@@ -3,9 +3,13 @@
 Resolume, TouchDesigner, Max, Ableton (Connection Kit), a lighting desk and the
 phone OSC apps can all play the show: cue presets, fire the desk's actions, move
 settings and put a hand on the plate. This page is every address the show server
-takes, with a starter map for Resolume and a script for TouchDesigner. The short
-version, and what OSC means for who can reach the show, is in the
-[guide](guide.md#osc).
+takes, with a starter map for Resolume and a script for TouchDesigner.
+
+<!-- repo -->
+The short version, and what OSC means for who can reach the show, is in the
+[guide](guide.md#osc). The site's `/help.html` is made from this page (`npm run helppage`); what
+stands between two `repo` comments, as this does, is left out of it.
+<!-- /repo -->
 
 ## Turning it on
 
@@ -13,10 +17,12 @@ version, and what OSC means for who can reach the show, is in the
   the same laptop) or *From the network* (a second computer or a desk). It starts
   off, applies at once and is kept between launches. *Show → Show Server Details…*
   names the port.
+<!-- repo -->
 - **The website, from a laptop:** `npm run show` updates and builds the site and starts the show
   server, which listens on UDP port 9000 (`OSC_PORT=…` to move it, `OSC_PORT=0` to
   close it, `OSC_BIND=127.0.0.1` to keep it to this computer). Open the address it
   prints; the browser page is the display the OSC plays.
+<!-- /repo -->
 - OSC in is **Pro**. Below Pro the port is open and what arrives is ignored, and
   Show Server Details says so.
 
@@ -36,7 +42,7 @@ Every address starts `/chromaglass/`; anything else on the port (Resolume's own
 | `/chromaglass/drop` | x y [amount] | Dye at a point. x and y run 0 to 1 across the plate, y up; amount 0 to 1, 0.5 if left out. |
 | `/chromaglass/blow` | x y [amount] [dx dy] | Air at a point, with a direction if given. |
 | `/chromaglass/press` | x y [amount] | A hand on the top glass: the film thins and the dye rings out. |
-| `/chromaglass/wall/drop` | x y [amount] | Same as `/drop`, in wall space (0 to 1 across the projected picture, y up), mapped through the camera and dish turn (PLAN 8-draw-a-3). |
+| `/chromaglass/wall/drop` | x y [amount] | Same as `/drop`, in wall space (0 to 1 across the projected picture, y up), mapped through the camera and dish turn. |
 | `/chromaglass/wall/blow` | x y [amount] [dx dy] | Same as `/blow`, in wall space; `dx dy` turns with the dish. |
 | `/chromaglass/wall/press` | x y [amount] | Same as `/press`, in wall space. |
 | `/chromaglass/tilt` | x y | Rocks the plate; each -1 to 1, held at the edge past it. |
@@ -73,15 +79,15 @@ them is played, in order.
 
 ### Presets
 
-The built-in looks by id: `classic`, `pop-mandala`, `comet`, `galaxy`, `cyberpunk`,
+The built-in looks by id: `classic`, `pop-mandala`, `comet`, `spiral-galaxy`, `cyberpunk`,
 `acid-trip`, `bass-drop`, `microscopic-chaos`, `aurora-borealis`, `solar-flare`,
 `jellyfish-bloom`, `fractal-dream`, `velvet-underground`, `neon-coral-reef`,
 `stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`, `cell-bloom`,
 `lace-run`, `crowd-plate`, `milk-marble`, `soap-film`, `oil-and-water`, `fizz`,
 `red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`, `clock-glass`,
-`splodascope`, `bead-mandala`, `foam-cells`, `night-sea`, `drifting-light`,
+`splodascope`, `bead-mandala`, `foam-cells`, `night-sea`, `glow-ink`, `embers`, `drifting-light`,
 `spark-field`, `louche`, `chemical-garden`, `foam-light`, `ferro-paint`,
-`iron-mandala`, `stack-ferro-garden`, `ferro-drop`, `roy`, `saffron-lace`,
+`iron-mandala`, `stack-ferro-garden`, `ferro-drop`, `roy`, `windblown`, `saffron-lace`,
 `lace-mandala`, `classical-vibe`, `mushy-mushy`, `soapy-mess`, `moire-star`,
 `moire-waves`, `moire-ripple`, `moire-garden`, `moire-press`, `moire-groove`,
 `cut-gels`, `gel-tiles`, `black-card`, `gel-pool`, `howlround`, `screen-maze`,
@@ -90,8 +96,11 @@ The built-in looks by id: `classic`, `pop-mandala`, `comet`, `galaxy`, `cyberpun
 
 ### Settings worth a fader
 
-Any setting MIDI learn offers can be sent (the full list, with each one's travel,
-is `LEARNABLE_SETTINGS` in `src/lib/midi.ts`). These run 0 to 1, so a 0 to 1 slider
+Any setting MIDI learn offers can be sent, from the MIDI panel's list.
+<!-- repo -->
+(The full list, with each one's travel, is `LEARNABLE_SETTINGS` in `src/lib/midi.ts`.)
+<!-- /repo -->
+These run 0 to 1, so a 0 to 1 slider
 plays them one to one:
 
 | Key | Setting |
@@ -117,11 +126,13 @@ the sending program, put them on MIDI learn, or scale them in the show server wi
 ### Try it
 
 Each line is an address and its arguments, as the sending program would send them.
+<!-- repo -->
 `npm run rig` sends every line of this block to a real show server and checks that
 each arrives as what the tables above say, so the examples here are known to work.
+<!-- /repo -->
 
 ```osc
-/chromaglass/preset galaxy
+/chromaglass/preset spiral-galaxy
 /chromaglass/preset/oil-and-water
 /chromaglass/action/go
 /chromaglass/action/blackout-toggle 1
@@ -146,7 +157,10 @@ each arrives as what the tables above say, so the examples here are known to wor
 
 For a pad that shows the projected wall (TouchOSC and similar), send `/chromaglass/wall/drop`,
 `/chromaglass/wall/blow` or `/chromaglass/wall/press` with the same arguments; the display maps
-them through the camera and dish turn just like the phone remote's Draw pad (`npm run oscwall`).
+them through the camera and dish turn just like the phone remote's Draw pad.
+<!-- repo -->
+`npm run oscwall` checks it.
+<!-- /repo -->
 
 ## A starter map for Resolume
 
@@ -178,22 +192,29 @@ and you can name them in Resolume after what they play.
 | A button | `/chromaglass/action/go` | Go to the armed look |
 | A button | `/chromaglass/action/blackout-toggle` | Blackout, and back |
 | A button | `/chromaglass/action/lucky` | A new look |
-| A button per look | `/chromaglass/preset/galaxy`, `/chromaglass/preset/oil-and-water`, … | Cue that look |
+| A button per look | `/chromaglass/preset/spiral-galaxy`, `/chromaglass/preset/oil-and-water`, … | Cue that look |
 
 A button sends 1 on its press and 0 on its release; the show fires on the 1 only.
 A Resolume slider sends 0 to 1 whatever the setting's travel, so leave Speed,
 Macro Zoom and Hue Journey off this map. Nobody has tried this map in Resolume
-itself yet: that is the owner's sitting in `docs/judging.md` §93.
+itself yet.
+<!-- repo -->
+That is the owner's sitting in `docs/judging.md` §93.
+<!-- /repo -->
 
 ## Another program's addresses and ranges
 
 Like `ARTNET_IN` for lighting channels, `OSC_IN` maps another program's OSC addresses
-onto ChromaGlass targets and scales a 0 to 1 slider onto a setting's own travel when
-running the show server (`npm run remote` or `npm run show`):
+onto ChromaGlass targets and scales a 0 to 1 slider onto a setting's own travel. The show
+server reads it as it starts, so quit the Mac app and open it from Terminal:
 
 ```
-OSC_IN=/composition/layers/1/video/opacity:audioImpact,/composition/layers/2/video/opacity:globalSpeed:0:0.3,/chromaglass/setting/macroZoom:1:16 npm run remote
+open -a ChromaGlass --env OSC_IN=/composition/layers/1/video/opacity:audioImpact,/composition/layers/2/video/opacity:globalSpeed:0:0.3,/chromaglass/setting/macroZoom:1:16
 ```
+
+<!-- repo -->
+With the repository's own show server, put `OSC_IN=…` in front of `npm run remote` or `npm run show`.
+<!-- /repo -->
 
 Each comma-separated entry takes one of two forms:
 
@@ -210,7 +231,7 @@ Zoom (`1:16`) at their full travel without a bridge.
 ## A starter for TouchDesigner
 
 [`osc/chromaglass_touchdesigner.py`](osc/chromaglass_touchdesigner.py) is a Text DAT
-module over an OSC Out DAT: `mod.chromaglass.preset('galaxy')`,
+module over an OSC Out DAT: `mod.chromaglass.preset('spiral-galaxy')`,
 `mod.chromaglass.action('go')`, `mod.chromaglass.setting('dimmer', 0.5)`, and the
 plate's hands (`drop`, `blow`, `press`, `tilt`, `dye`). Its header says how to wire
 it, and how a CHOP Execute DAT plays a CHOP's channels, named after settings, as
@@ -220,12 +241,12 @@ settings.
 
 The show also *sends* OSC: the plate's colour, what the ear hears and each beat the plate
 presses on, so a Resolume layer's hue can sit on the dye and a strobe can land on the kick
-the plate itself pressed on (PLAN 13.5-osc). Turn it on in *Settings → Sound*, under the
+the plate itself pressed on. Turn it on in *Settings → Sound*, under the
 tempo: **OSC out**, beside where it sends. It goes to `127.0.0.1:7000` (Resolume's own OSC
 input port, on this Mac) until you type another `address:port`: another machine's Wi-Fi
 address, or the network's broadcast address (`192.168.1.255:7000`) for every machine on it.
-The switch is offered only where a show server is there to send the UDP (the Mac app, or
-`npm run show`; `OSC_OUT=host:port` turns it on at launch), is remembered on this machine,
+The switch is offered only where a show server is there to send the UDP, as in the Mac app
+(`OSC_OUT=host:port` turns it on at launch), is remembered on this machine,
 and is the same row on the phone layout. It is **Pro**, like OSC in: below Pro the line
 beside it says so and nothing leaves.
 
@@ -250,5 +271,7 @@ In Resolume, *Preferences → OSC → OSC Input* on port 7000, then *Shortcuts �
 click the parameter (a layer's hue, a strobe's trigger) and give it the address above. In
 TouchDesigner an *OSC In CHOP* on port 7000 makes a channel of each address. Nothing under
 `/chromaglass/out/` is an address the show acts on, so an app that echoes what it hears
-back to port 9000 does not drive the show with its own feed. `npm run oscout` checks the
-bytes, the numbers and the switch.
+back to port 9000 does not drive the show with its own feed.
+<!-- repo -->
+`npm run oscout` checks the bytes, the numbers and the switch.
+<!-- /repo -->

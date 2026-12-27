@@ -47,6 +47,7 @@ import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
 import { turnClocks, turnLumia } from '../../lib/stageClocks';
+import { walkFire } from './firelight';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -153,6 +154,7 @@ export function makePresent(refs: PresentRefs) {
     }
 
     turnClocks(clocks, realDt, currentSettings);
+    walkFire(clocks.fire, currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas);
     if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
@@ -173,9 +175,9 @@ export function makePresent(refs: PresentRefs) {
     // invisible — the harness caught it as "0 pixels changed".
     {
       const bubbleAmt = c01(currentSettings.bubbles ?? 0);
-      // And the ones blown by hand on a look with none of its own.
+      // And the ones blown by hand, or let go by an air stone, on a look with none of its own.
       const fizz = c01(currentSettings.bubbleFizz ?? 0);
-      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
+      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyKept ? bubblesRef.current.pack() : 0;
       bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
       // The liquid's own bubbles are glass as real as the look's. On a plate
       // whose Bubbles is at nothing they would draw at the 0.35 floor, a smudge
@@ -185,7 +187,8 @@ export function makePresent(refs: PresentRefs) {
       // to the strongest there is, which on a scatter of fine beads is a scatter
       // of black outlines (the owner, 2026-12-25: "too distracting"). With Fizz
       // at nothing this is the number it always was.
-      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 : 0);
+      // An air stone's on a look with no Bubbles are the same gas and read as strongly as fizz's (57-25).
+      const shown = Math.max(bubbleAmt, fizz > 0 || (bubbleAmt <= 0 && bubblesRef.current.hasStone) ? 0.3 : 0);
       bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + shown * 0.8);
       bubbleDebugRef.current.amount = shown;
     }
@@ -236,6 +239,8 @@ export function makePresent(refs: PresentRefs) {
         // rock, and how far the beat turns a kaleidoscope. `npm run render-app` holds them at 0 by default.
         coverVx: coverRef.current.vx,
         coverVy: coverRef.current.vy,
+        leanX: coverRef.current.leanX ?? 0,
+        leanY: coverRef.current.leanY ?? 0,
         lampRock: lampRockLen,
         beatSway: roomSway(currentSettings),
         loudness: loudnessRef.current,
@@ -297,10 +302,13 @@ export function makePresent(refs: PresentRefs) {
       settings: currentSettings, time, seconds: wanderClockRef.current, lumiaSeconds: wanderClockRef.current + clocks.lumia, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
+      // The top glass's lean on the pool (Rock Depth, lib/coverLean.ts).
+      leanX: coverRef.current.leanX, leanY: coverRef.current.leanY,
       rotations: rotationAnglesRef.current,
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
+      fires: clocks.fire,
       gelAngle: clocks.gel, moireTurn: clocks.moire, cutTurn: clocks.cut, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,
@@ -310,7 +318,7 @@ export function makePresent(refs: PresentRefs) {
       dimmerGain: flashGainRef.current * paceNowRef.current.dim * ringFade(liquidRingRef.current, performance.now()),
       filmLevel: filmLevelRef.current,
       filmGain: filmGainRef.current,
-      // A mark that came as pixels (the Mac app's helper, PLAN 37x-12e) pours and is not drawn: `drawnLogo` says why.
+      // Drawn from its picture or, on the Mac app's helper, from its pixels (PLAN 13-native-6c-4).
       mark: drawnLogo(markRef.current),
       film: filmRef.current,
       audio: {

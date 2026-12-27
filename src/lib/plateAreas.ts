@@ -159,6 +159,18 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     { x: 0.435, y: 0.5375, r: 0.05, liquid: 'silicone', dye: 2, dyes: [2], band: 'treble' },
   ],
   /*
+    Embers (62-2): what stands over the fires (lib/fireLamp.ts, FLAMES). A
+    broad fold of amber syrup over the hearth, a smaller crimson one over the
+    second fire, and two oils apart from them, whose bodies hold no ink at all
+    and are the brightest things in the dish. The fires walk and the pools do
+    not, so each is lit, then dark, then lit again from another side.
+  */
+  'embers': [
+    { x: 0.4, y: 0.5, r: 0.1, liquid: 'syrup', dye: 0, dyes: [0, 1], band: 'bass', fill: 0.4 },
+    { x: 0.66, y: 0.43, r: 0.075, liquid: 'syrup', dye: 2, dyes: [2, 3], band: 'mid', fill: 0.35 },
+    { x: 0.57, y: 0.62, r: 0.055, liquid: 'oil', dye: 4, dyes: [4], band: 'treble', fill: 0.3 },
+  ],
+  /*
     Poster, 1969 (PLAN 25b-4, 28i-3b): three hard-edged poster shapes apart on
     the glass, so the bass and snare work separate shapes rather than one
     middle stain. Left, a milk shape on the bass whose bottle the lead's note
@@ -209,6 +221,20 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     { x: 0.5, y: 0.7, r: 0.12, liquid: 'activator', dye: 2, dyes: [2], band: 'bass' },
   ],
   /*
+    Tide Pool: the two drums' places. The kick
+    presses the pool behind, lower left; the snare presses the one in front,
+    upper right, 0.7 of the dish's radius away, so the two drums are told
+    apart by where they land as well as by depth. Its own lay puts a body of
+    each plate's largest size under each (lib/tideLay.ts, OWN_SEED_AREAS), so
+    a drum always has a shape to press and never bare paper. The liquid is
+    oil because the bodies are: the lay has poured it already, so nothing
+    more is dosed here (engine/lay.ts), which would thin a wash to a hole.
+  */
+  'tide-pool': [
+    { x: 0.335, y: 0.585, r: 0.16, liquid: 'oil', dye: 0, dyes: [0, 5], band: 'bass' },
+    { x: 0.655, y: 0.415, r: 0.13, liquid: 'oil', dye: 2, dyes: [2, 3], band: 'mid' },
+  ],
+  /*
     Saffron Lace (after the owner's lace still, 2026-11-07): the colour under
     a yellow film, laid as pools on the lamp's white rather than as a ground,
     because yellow over a lavender ground filters to amber (presets.ts says
@@ -222,6 +248,21 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     the lavender drew violet-blue, the cobalt navy and the coral red, each
     under a film that darkened them further.
   */
+  // Galaxy (presetsSpiral.ts, PLAN 59-60): the core, and one place out on an arm. Both glycerine: soap tears the film and oil thickens it.
+  /*
+    Windblown: its strokes are its own seed's (OWN_SEED_AREAS, sim/paintLay.ts),
+    and these are where the music's hands reach the open paint between the
+    rooted clumps (sim/tufts.ts): the blue sweep, the peach one and the grass.
+  */
+  'windblown': [
+    { x: 0.47, y: 0.40, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 0], band: 'mid', fill: 0.2 },
+    { x: 0.58, y: 0.56, r: 0.08, liquid: 'glycerine', dye: 2, dyes: [2], band: 'treble', fill: 0.2 },
+    { x: 0.38, y: 0.60, r: 0.07, liquid: 'glycerine', dye: 3, dyes: [3, 6], band: 'bass', fill: 0.2 },
+  ],
+  'spiral-galaxy': [
+    { x: 0.5, y: 0.5, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 4], band: 'bass', fill: 0.3 },
+    { x: 0.5, y: 0.73, r: 0.06, liquid: 'glycerine', dye: 3, dyes: [3], band: 'mid', fill: 0.12 },
+  ],
   'saffron-lace': [
     { x: 0.71, y: 0.48, r: 0.16, liquid: 'glycerine', dye: 0, dyes: [0], band: 'mid', fill: 0.2 },
     { x: 0.28, y: 0.44, r: 0.09, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'bass', fill: 0.28 },
@@ -236,6 +277,37 @@ for (const m of MOIRE_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRES
 for (const m of CUT_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
 // A stacked look's front plate is its front look's (presetsStacked.ts), and a video look's or a kind look's is its house look's.
 for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRESET_AREAS[front]) PRESET_AREAS[id] = PRESET_AREAS[front];
+/*
+  Lace Mandala (PLAN 59-47): Saffron Lace's dish laid for a mirror. The owner in round five
+  (2026-12-24): "kinda boring and not reactive to the music", and it lost to Iron Mandala,
+  which "reacts to the music better". Every hand the music has on the house look acts in its
+  soap pool, left of the dish's middle, and an eight-way mirror shows one slice of the dish, a
+  sixteenth of a turn wide, opening on the right over the lavender wash: the rig, at a turn in
+  167 s, brings the slice round to the soap pool about 75 s in. For the first minute the music
+  pressed a place the mirror was not looking at. Iron Mandala answers because Ferro Paint's
+  magnet and press are at the dish's middle, which every slice holds at every turn.
+
+  So the pool the music presses sits on the mirror's axis, and is wide (0.15 against the soap's
+  0.09) so the palm's push reaches the first ring. It is area 1, the index every hand of the
+  house look acts in, and it is the lavender wash with the bass on it; the soap goes out to the
+  left with the mids and the coral below the middle. The soap was tried at the middle first, and
+  the owner liked that film, but there it lay partly under the wash, and pools may not overlap
+  (`npm run plate`). Moved clear, five ways, the mirror opened on the soap standing alone: a flat
+  brown disc for eight seconds, whatever dye it was given. The wash at the middle opens on an
+  eight-petal flower instead.
+
+  Filmed in the Mac app to the round's steady song (2026-12-25, 33 hits): the picture is carried
+  2.15x as far after a hit as before it, against 1.12x (`npm run beatlock`), 69% of it a slide,
+  and reelreader's read of the picture on the sound's hits goes from faint (0.04% of the light)
+  to strong (0.54%). The middle still goes to a soft brown patch by 18 s (59-47b). Not taken: a
+  palm at the middle with the dish left as it was read 2.11x and went soft there after 14 s;
+  soap dropped there on the kick, or Kick Bloom back at 0.3, grew a dark green blob.
+*/
+PRESET_AREAS['lace-mandala'] = [
+  { x: 0.21, y: 0.44, r: 0.09, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.28 },
+  { x: 0.5, y: 0.5, r: 0.15, liquid: 'glycerine', dye: 0, dyes: [0], band: 'bass', fill: 0.2 },
+  { x: 0.5, y: 0.78, r: 0.07, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
+];
 
 /**
  * Looks whose areas take the music and the area cords but whose plate is laid
@@ -243,7 +315,7 @@ for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRES
  * Bloom's bells, Milk Marbling's pale milk dish and food-colouring spots),
  * rather than as pools (layAreas).
  */
-export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock']);
+export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock', 'tide-pool', 'windblown']);
 
 // The registry of the built-in each saved look came from is lib/lookOrigin.ts (PLAN 59-53).
 export { registerSavedPresetOrigin };

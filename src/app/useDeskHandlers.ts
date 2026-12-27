@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { PALETTE, DROPPER_COLORS } from '../constants';
 import { applyStageModeAttr, buildStageStatus, countMissingCues, isStageMode } from '../components/desk/stageMode';
+import { BUBBLE_DIAL_DEFAULTS } from '../lib/bubbleDials';
 import { getFlashGuardRule } from '../lib/flashGuard';
 import { useHelperLost } from '../components/plateMac';
 import { formatTimecode, type TimecodePosition } from '../lib/timecode';
@@ -24,10 +25,12 @@ import type { TabEdit } from '../hooks/useDeskLayout';
 import type { EarView } from '../hooks/useEarView';
 import type { MidiPanelProps } from '../components/MidiPanel';
 import { toolMidiOf } from '../components/ToolAmount';
+import { driveOnListen } from '../lib/musicCords';
 import type { TempoLabel } from '../lib/tempo';
 import type { OscOutLabel } from '../lib/oscOut';
 import type { HandTool } from './useHand';
 import { publishReadyFeed } from './readyNow';
+import type { ClearFilmDials } from '../components/phone/PhoneClearFilm';
 
 /**
  * Stable handlers and memoised prop slices for the desk and the phone (PLAN 46h).
@@ -341,7 +344,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
       latest.current.saveCurrentPreset(name, desc ?? '', forSong ?? false),
     onPhoneListen: (on: boolean) => {
       const c = latest.current;
-      if (on && (c.settings.audioImpact ?? 0) < 0.05) c.updateSettings({ audioImpact: 0.5 });
+      const drive = on ? driveOnListen(c.settings) : undefined;
+      if (drive !== undefined) c.updateSettings({ audioImpact: drive });
       void c.handleSourceChange(on ? 'microphone' : 'none');
     },
     onAllControls: () => latest.current.choosePhoneScreen('stage'),
@@ -511,7 +515,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine, d.showActivity, stageStatus]);
 
   const savedLooks = useMemo(
-    () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description })),
+    () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description, ...(u.made ? { made: u.made } : {}) })),
     [d.userPresets.presets, d.swatchOf],
   );
   const savedSetsNames = useMemo(() => d.savedSets.map(x => x.name), [d.savedSets]);
@@ -645,9 +649,12 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     drift: reactionDrift,
   }), [reactionOn, reactionPattern, reactionWidth, reactionPrint, reactionInk, reactionDrift]);
 
-  const phoneFilm = useMemo<Pick<VisualizerSettings, 'clearFilm' | 'clearFilmDye' | 'clearFilmDyeColor'>>(
-    () => ({ clearFilm: d.settings.clearFilm, clearFilmDye: d.settings.clearFilmDye, clearFilmDyeColor: d.settings.clearFilmDyeColor }),
-    [d.settings.clearFilm, d.settings.clearFilmDye, d.settings.clearFilmDyeColor],
+  const phoneFilm = useMemo<ClearFilmDials>(
+    () => ({
+      clearFilm: d.settings.clearFilm, clearFilmDye: d.settings.clearFilmDye, clearFilmDyeColor: d.settings.clearFilmDyeColor,
+      clearFilmArms: d.settings.clearFilmArms, clearFilmPulse: d.settings.clearFilmPulse, clearFilmStars: d.settings.clearFilmStars,
+    }),
+    [d.settings.clearFilm, d.settings.clearFilmDye, d.settings.clearFilmDyeColor, d.settings.clearFilmArms, d.settings.clearFilmPulse, d.settings.clearFilmStars],
   );
 
   // Where the projector is focused, for the liquid and for the bubbles: one
@@ -655,9 +662,9 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   const phoneFocus = useMemo(() => ({
     projectorFocus: d.settings.projectorFocus ?? 0.5,
     onProjectorFocus: handlers.onProjectorFocus,
-    bubbleGlow: d.settings.bubbleGlow ?? 0,
+    bubbleGlow: d.settings.bubbleGlow ?? BUBBLE_DIAL_DEFAULTS.bubbleGlow,
     onBubbleGlow: handlers.onBubbleGlow,
-    bubbleTint: d.settings.bubbleTint ?? 0,
+    bubbleTint: d.settings.bubbleTint ?? BUBBLE_DIAL_DEFAULTS.bubbleTint,
     onBubbleTint: handlers.onBubbleTint,
   }), [d.settings.projectorFocus, d.settings.bubbleGlow, d.settings.bubbleTint, handlers.onProjectorFocus,
     handlers.onBubbleGlow, handlers.onBubbleTint]);

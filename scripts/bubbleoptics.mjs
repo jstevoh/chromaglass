@@ -91,7 +91,9 @@
  *  18. On the lamp, in dye, the trapped ring carries the layer's light
  *      (38h-16l): its pass channel reads what the CPU twin's meniscusLamp
  *      says for the dye beside it, and a few hundredths of that dye's own
- *      light. CONTROL: the same lab built with the dye's albedo at nought
+ *      light. A coloured pigment scatters by its amount, the mean of its
+ *      three depths (38h-16n), so all three are read beside the bubble.
+ *      CONTROL: the same lab built with the dye's albedo at nought
  *      (no light scattered sideways) draws the same dye beside the bubble
  *      and today's black ring.
  *  20. In milk the trapped ring is lit by the haze (38h-16q): thick milk
@@ -326,7 +328,7 @@ const nG = B.N_WATER_RGB[1];
     // At the outline the wall stands upright: the mirror is whole, the ray runs straight down the layer, and the
     // pocket's last thread is the dye beside it (one gap of dye over the whole lamp), so no seam is drawn there.
     const seam = Math.abs(edge.down - 1) < 1e-9 && edge.sinDown === 0 && Math.abs(edge.downPath - 1) < 1e-9 && Math.abs(edgeLamp.mirror - Math.exp(-1.5)) < 1e-6;
-    const baked = /let sinM = n \* \(2\.0 \* ss \* ci\);/.test(w) && /displayOf\(lampM \* lampPass\(sinM \/ DROP_NA\)\)/.test(w)
+    const baked = /let sinM = n \* \(2\.0 \* ss \* ci\);/.test(w) && /displayOf\(lampM \* mirrorPass\)/.test(w) && w.includes('let mirrorPass = mix(lampPass(sinM / DROP_NA), ')
       && /pathM = 0\.5 \* \(share \+ \(2\.0 - share\) \/ max\(2\.0 \* ss \* ss - 1\.0, 1e-3\)\)/.test(w)
       // The review of this law found two ways to put the mirror out in the shader with every line above still
       // matching: its condition (past 45° of tilt and not trapped) turned to never, or the term dropped where
@@ -361,7 +363,7 @@ const nG = B.N_WATER_RGB[1];
     const baked = w.includes(`const DYE_ALBEDO: f32 = ${A.toFixed(6)};`) && /fn layerLight\(x: vec3f, n: vec3f, haze: f32\) -> vec3f/.test(w)
       && w.includes(`${(B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / 4).toFixed(6)} / (n * n)`)
       && /displayOf\(guided \* layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc\)/.test(w)
-      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\)\);/.test(w);
+      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\) \+ spill \+ landed\);/.test(w);
     check('17. the layer\'s carried light is nothing in clear liquid, linear in a trace of dye, under its bound, and the dye\'s albedo is pigment ink\'s',
       ok && black && lit && Math.abs(linear - 2) < 0.02 && top > 2 * dark && hazy > 0 && A > 0.1 && A < 0.2 && baked,
       `albedo ${A}; most ${top.toFixed(6)} of the light at ${topX.toFixed(2)} of dye (bound ${bound.toFixed(6)}), ${dark.toFixed(6)} in dye of 20; the lab's dye at s 0.8: ${(255 * Math.pow(dyed.layer, 1 / 2.2)).toFixed(2)} of 255; clear water ${clear.layer}; shader ${baked ? 'baked' : 'NOT baked'}`);
@@ -407,9 +409,10 @@ const nG = B.N_WATER_RGB[1];
     const ringIrr = B.darkRingWhole(1.1, 1.5, 2.0, B.BUBBLE_BULB_FILL);
     const ringBaked = w.includes('let layerSrc = mix(vec3f(1.0), ringIrr *')
       && /layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc/.test(w)
-      && w.includes('let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + lightOf(lampMirror) + lightOf(lampLayer));')
+      && w.includes('let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + landed + lightOf(lampMirror) + lightOf(lampLayer));')
       // The dye beside the bubble is read on that ground too: asked for before the loop that reads it, dropped after.
-      && shared.includes('if (U.lampGround > 0.001 || U.glow > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }')
+      // (The black light asks for it as well, 62-1: any lamp's own half may stand in the guard, the bubble's must.)
+      && /if \(U\.lampGround > 0\.001 \|\| U\.glow > 0\.001 \|\| (?:U\.uvLamp > 0\.001 \|\| )?wantThrough\) \{ dyeThrough = lampThrough\(unit, amount\); \}/.test(shared)
       && /wantThrough = true;\s*for \(var ri = 0;[\s\S]*?inThrough = dyeThrough;[\s\S]*?wantThrough = false;/.test(drops);
     check('21l. dark-field ring irradiance and dye-ground mirror/layer terms are baked (38h-16r)',
       Math.abs(ringIrr - 2.79 / 0.81) < 1e-9 && ringBaked,
@@ -418,13 +421,29 @@ const nG = B.N_WATER_RGB[1];
     const kept = Math.sqrt(1 - 1 / (nG * nG));
     const v1 = B.dyeVeil(1e-4, nG), v2 = B.dyeVeil(2e-4, nG), x = 1.93, t = Math.exp(-x);
     const wantV = B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / (4 * nG * nG) * B.DYE_ALBEDO * x * t + B.DYE_ALBEDO * kept * (1 - t) * B.layerLight(x, nG, 0);
+    /*
+      The pigment's scatter (38h-16n), written out here and not read from dyeScatter: its amount is the mean of the
+      three depths, the same in every channel, and no channel sends on more than it takes from the beam. The dyes:
+      the lab's magenta, a grey (which must keep the old law to the last digit) and one that takes red alone, whose
+      green and blue meet the limit. A depth under nought is no dye.
+    */
+    const A = B.DYE_ALBEDO, pig = (d) => d.map((v) => Math.min(A * (d[0] + d[1] + d[2]) / 3, v));
+    const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-12);
+    const mag = [6.9, 1.93, 2.7], redOnly = [12, 0.3, 0.3];
+    const scatterOk = [mag, redOnly].every((d) => near(B.dyeScatter(d), pig(d))) && near(B.dyeScatter([x, x, x]), [A * x, A * x, A * x])
+      && near(B.dyeScatter([-1, 0, 0]), [0, 0, 0]) && B.dyeScatter(redOnly)[1] === 0.3 && B.dyeScatter(mag)[1] > 1.5 * A * mag[1] && B.dyeScatter(mag)[0] < A * mag[0];
+    const sG = pig(mag)[1], om = sG / (x + 1 / B.GUIDE_GAPS), lead = B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / (4 * nG * nG);
+    const layerP = lead * om / (1 - om * kept) * (1 - t) / x, wantP = lead * sG * t + sG / x * kept * (1 - t) * layerP;
+    const pigmentOk = scatterOk && Math.abs(B.layerLight(x, nG, 0, sG) - layerP) < 1e-12 && Math.abs(B.dyeVeil(x, nG, sG) - wantP) < 1e-12;
     const veilBaked = /fn dyeVeil\(x: vec3f, n: vec3f\) -> vec3f/.test(w)
-      && /let single = [\d.]+ \/ \(n \* n\) \* DYE_ALBEDO \* dye \* t;/.test(w)
-      && w.includes('let fromGuide = DYE_ALBEDO * kept * (vec3f(1.0) - t) * layerLight(dye, n, 0.0);')
+      && /fn dyeScatter\(x: vec3f\) -> vec3f \{\s*let dye = max\(x, vec3f\(0\.0\)\);\s*let s = DYE_ALBEDO \* dot\(dye, vec3f\(1\.0 \/ 3\.0\)\);\s*return min\(vec3f\(s\), dye\);\s*\}/.test(w)
+      && w.includes('let w = (dyeScatter(dye) + vec3f(max(haze, 0.0))) / (ext + vec3f(1.0 / GUIDE_GAPS));')
+      && w.includes('let s = dyeScatter(dye);') && /let single = [\d.]+ \/ \(n \* n\) \* s \* t;/.test(w)
+      && w.includes('let fromGuide = s * mean * kept * layerLight(dye, n, 0.0);')
       && w.includes('return single + fromGuide;') && layer0.includes('dyeVeil(-log(lightOf(') && layer0.includes(VEIL_LINE);
-    check('22l. direct dye veil is zero in clear liquid, linear in a trace, matches single+guided scatter (38h-16s)',
-      B.dyeVeil(0, nG) === 0 && Math.abs(v2 / v1 - 2) < 0.02 && Math.abs(B.dyeVeil(x, nG) - wantV) < 1e-12 && veilBaked,
-      `at x=${x}: ${B.dyeVeil(x, nG).toFixed(6)} of light (${(255 * Math.pow(B.dyeVeil(x, nG), 1 / 2.2)).toFixed(2)} of 255), shader ${veilBaked ? 'baked' : 'NOT baked'}`);
+    check('22l. direct dye veil is zero in clear liquid, linear in a trace, matches single+guided scatter, and a coloured pigment scatters by its amount (38h-16s, 38h-16n)',
+      B.dyeVeil(0, nG) === 0 && Math.abs(v2 / v1 - 2) < 0.02 && Math.abs(B.dyeVeil(x, nG) - wantV) < 1e-12 && pigmentOk && veilBaked,
+      `at x=${x}: ${B.dyeVeil(x, nG).toFixed(6)} of light (${(255 * Math.pow(B.dyeVeil(x, nG), 1 / 2.2)).toFixed(2)} of 255); the magenta's green scatters ${B.dyeScatter(mag)[1].toFixed(3)} of ${x} (a grey's ${(A * x).toFixed(3)}), the pigment law ${pigmentOk ? 'holds' : 'BROKEN'}; shader ${veilBaked ? 'baked' : 'NOT baked'}`);
   }
 }
 
@@ -438,13 +457,13 @@ if (!LAW_ONLY) {
       await lab.create(N, N);
       const look = lab.look('oil-and-water').settings;
       // Line 11 draws on the defaults, whose lamp is the stage's full white; Oil & Water's lamp is dimmed for its dye light.
-      const s = opts.plain ? { ...opts.settings } : { ...look, ...opts.settings };
+      const s = { ...(opts.plain ? {} : look), bubbleGlow: 0, bubbleTint: 0, ...opts.settings };
       const DT = look.globalSpeed * 0.2;
       const over = { thinGap: 1, dt: DT };
       lab.dyeDisc(0.5, 0.5, opts.disc, [0.9, 0.25, 0.35], opts.amount);
       lab.flush(DT); await lab.step(10, over);
       const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
-      const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+      const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
       lay(CELLS * opts.lag);
       await lab.step(20, { ...over, bubbleClear: 1 });
       lay(CELLS);
@@ -551,6 +570,9 @@ if (!LAW_ONLY) {
     // CONTROL: the same lab built with the dye's albedo at nought, so no light is scattered sideways and nothing
     // else changes: the dye beside the bubble must read the same and the ring must be today's black (0.0 on main
     // before 38h-16l).
+    // A pigment's scatter follows from all three depths (38h-16n), so red and blue are read beside the bubble too.
+    // They are read with the grade off (saturation 1): at the default 1.35 it pushes this dye's dark red from about
+    // 10 levels to 3, which reads as 10 of depth for 7, and the scatter wanted would be a quarter too much.
     {
       const NO_SCATTER = {
         name: 'no-dye-scatter',
@@ -565,7 +587,7 @@ if (!LAW_ONLY) {
           });
         },
       };
-      const inDye = { ...base, plain: true, settings: { lampGround: 1 } };
+      const inDye = { ...base, plain: true, settings: { lampGround: 1, saturationBoost: 1 } };
       const dyed = await run(inDye);
       const dark = await openLab({ plugins: [NO_SCATTER], tag: NO_SCATTER.name });
       let none;
@@ -574,13 +596,15 @@ if (!LAW_ONLY) {
       const cd = centreOf(dyed), cn = centreOf(none);
       const lampG = circle(chanOf(lamp.px, G), centreOf(lamp), out);
       const beside = circle(chanOf(dyed.px, G), cd, out), besideNone = circle(chanOf(none.px, G), cn, out);
-      const x = -2.2 * Math.log(beside / lampG);               // the dye's optical depth over one gap, off the screen's curve
+      // The dye's optical depth over one gap in each channel, off the screen's curve, and the green a pigment of it scatters.
+      const depths = [0, 1, 2].map((ch) => -2.2 * Math.log(Math.max(circle(chanOf(dyed.px, ch), cd, out), 0.5) / circle(chanOf(lamp.px, ch), centreOf(lamp), out)));
+      const x = depths[G], sG = B.dyeScatter(depths)[G];
       const lumD = lumOf(dyed.px), lumN = lumOf(none.px), besideLum = circle(lumD, cd, out);
       let worst = 0, least = Infinity, blackest = 0;
       const rows = [];
       for (const s of [0.76, 0.8, 0.84]) {
         const rad = R - rho + s * rho;
-        const got = circle(chanOf(dyed.px, G), cd, rad), want = lampG * Math.pow(B.meniscusLamp(s, nG, x).layer, 1 / 2.2);
+        const got = circle(chanOf(dyed.px, G), cd, rad), want = lampG * Math.pow(B.meniscusLamp(s, nG, x, 1, 0, sG).layer, 1 / 2.2);
         worst = Math.max(worst, Math.abs(got / want - 1));
         least = Math.min(least, circle(lumD, cd, rad) / besideLum);
         blackest = Math.max(blackest, circle(lumN, cn, rad));
@@ -588,7 +612,7 @@ if (!LAW_ONLY) {
       }
       check('18. on the lamp, in dye, the trapped ring carries the layer\'s light as the CPU twin says; without the dye\'s scatter it is today\'s black ring',
         beside > 20 && beside < 0.8 * lampG && worst <= 0.25 && least >= 0.05 && Math.abs(besideNone - beside) <= 1 && blackest <= 0.5,
-        `green of 255: ${rows.join(', ')} (worst ${(100 * worst).toFixed(0)}% off); the ring is ${least.toFixed(3)} of the dye beside it (dye ${beside.toFixed(0)} of the lamp's ${lampG.toFixed(0)}, depth ${x.toFixed(2)}); control: dye ${besideNone.toFixed(0)}, ring ${blackest.toFixed(2)}`);
+        `green of 255: ${rows.join(', ')} (worst ${(100 * worst).toFixed(0)}% off); the ring is ${least.toFixed(3)} of the dye beside it (dye ${beside.toFixed(0)} of the lamp's ${lampG.toFixed(0)}, depths ${depths.map((d) => d.toFixed(2)).join(', ')}); control: dye ${besideNone.toFixed(0)}, ring ${blackest.toFixed(2)}`);
     }
   } finally {
     await close();
@@ -626,11 +650,11 @@ if (!LAW_ONLY) {
     if (inOil) lab.solver().addMix(0.5, 0.5, 0.2, { oil: 1 });
     lab.flush(DT); await lab.step(10, over, true);
     const u = (Math.floor(0.5 * ON) + 0.37) / ON, v = (Math.floor(0.5 * ON) + 0.61) / ON;
-    lab.solver().setBubbles(new Float32Array([u, v, OC / ON, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    lab.solver().setBubbles(new Float32Array([u, v, OC / ON, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
     await lab.step(20, { ...over, bubbleClear: 1 });
     const mix = inOil ? await lab.chemistry('mix') : null;
     const rimMix = mix ? mix.data[(Math.floor((u + (OC + 3) / ON) * mix.n) + Math.floor(v * mix.n) * mix.n) * 4] : 0;
-    const px = await lab.render(OS, s, { zoom: OZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 1 });
+    const px = await lab.render(OS, { bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: OZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 1 });
     return { px: Array.from(new Uint8ClampedArray(px)), u, v, rimMix };
   }, { ON, OS, OZ, OC, inOil });
   const shootBase = (p) => p.evaluate(async () => {
@@ -642,10 +666,10 @@ if (!LAW_ONLY) {
     lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
     lab.flush(DT); await lab.step(10, over);
     const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
-    lab.solver().setBubbles(new Float32Array([u, v, CELLS / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    lab.solver().setBubbles(new Float32Array([u, v, CELLS / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
     await lab.step(20, { ...over, bubbleClear: 1 });
     await lab.step(1, { ...over, bubbleClear: 0 });
-    return Array.from(new Uint8ClampedArray(await lab.render(SIZE, look, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 })));
+    return Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...look, bubbleGlow: 0, bubbleTint: 0 }, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 })));
   });
 
   const lab2 = await openLab();
@@ -834,10 +858,10 @@ if (!LAW_ONLY) {
       lab.flush(DT); await lab.step(10, over);
       const u = (Math.floor(0.5 * QN) + 0.37) / QN, v = (Math.floor(0.5 * QN) + 0.61) / QN;
       if (o.bubbles !== 0) {
-        lab.solver().setBubbles(new Float32Array([u, v, QC / QN, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+        lab.solver().setBubbles(new Float32Array([u, v, QC / QN, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
         await lab.step(20, { ...over, bubbleClear: 1 }); await lab.step(1, { ...over, bubbleClear: 0 });
       }
-      const p = await lab.render(QS, s, { zoom: o.zoom ?? QZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: o.bubbles ?? 1 });
+      const p = await lab.render(QS, { bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: o.zoom ?? QZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: o.bubbles ?? 1 });
       return { px: Array.from(new Uint8ClampedArray(p)), u, v };
     }, { QN, QS, QZ, QC, o });
 
@@ -867,30 +891,38 @@ if (!LAW_ONLY) {
       gotQ > 10 && Math.abs(gotQ / wantQ - 1) <= 0.05 && Math.abs(gotThinQ / wantThinQ - 1) <= 0.05 && clrQ <= 0.5,
       `milk s=0.80 G ${gotQ.toFixed(2)} for ${wantQ.toFixed(2)} (haze ${(2 * gapMm).toFixed(1)}), a fiftieth of it ${gotThinQ.toFixed(2)} for ${wantThinQ.toFixed(2)}, clear ${clrQ.toFixed(2)}`);
 
-    const besideBf = chCirc(dyeBf.px, 1, dyeBf.u, dyeBf.v, QR + 4 * QP / QN);
-    const xR = -2.2 * Math.log(Math.max(besideBf / 255, 1e-4));
+    // The dye's depth beside the bubble in each channel, and what a pigment of it scatters (38h-16n), at an albedo.
+    const xOf = (ch) => -2.2 * Math.log(Math.max(chCirc(dyeBf.px, ch, dyeBf.u, dyeBf.v, QR + 4 * QP / QN) / 255, 1e-4));
+    const xRgb = [0, 1, 2].map(xOf), xR = xRgb[1];
+    const pigment = (albedo, d) => d.map((v) => Math.min(albedo * (d[0] + d[1] + d[2]) / 3, v));
     const dfScale = B.darkRingWhole(DF.RING_IN, DF.RING_MID, DF.RING_OUT, B.BUBBLE_BULB_FILL) * DF.DARK_EXPOSURE / B.LAMP_WHOLE;
     const gotRDf = chCirc(dyeDf.px, 1, dyeDf.u, dyeDf.v, r80);
-    const wantRDf = 255 * Math.pow(Math.exp(-0.5 * 0.4 * xR) * B.layerLight(xR, nG, 0) * dfScale, 1 / 2.2);
+    const wantRDf = 255 * Math.pow(Math.exp(-0.5 * 0.4 * xR) * B.layerLight(xR, nG, 0, pigment(B.DYE_ALBEDO, xRgb)[1]) * dfScale, 1 / 2.2);
     const mirOnDye = chCirc(onDyeClrDf.px, 1, onDyeClrDf.u, onDyeClrDf.v, r985);
     const mirLamp = chCirc(clrDfLamp.px, 1, clrDfLamp.u, clrDfLamp.v, r985);
     // The light the scatter adds to the ring on the dye ground, whole levels off (linear light), against layerLight written at the white albedo.
-    const xOf = (ch) => -2.2 * Math.log(Math.max(chCirc(dyeBf.px, ch, dyeBf.u, dyeBf.v, QR + 4 * QP / QN) / 255, 1e-4));
     const ringLin = (shot, ch) => Math.pow(chCirc(shot.px, ch, shot.u, shot.v, r80) / 255, 2.2);
-    const whiteLayer = (x, n) => {
-      const om = WHITE * x / (x + 1 / B.GUIDE_GAPS);
+    const whiteLayer = (x, n, scatter) => {
+      const om = scatter / (x + 1 / B.GUIDE_GAPS);
       return B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / (4 * n * n) * om / (1 - om * Math.sqrt(1 - 1 / (n * n))) * (1 - Math.exp(-x)) / x;
     };
-    const onDyeAdd = [0, 1, 2].map((ch) => ({ got: ringLin(onDyeWhite, ch) - ringLin(onDyeNoS, ch), want: Math.exp(-0.5 * 0.4 * xOf(ch)) * whiteLayer(xOf(ch), B.N_WATER_RGB[ch]) }));
+    const onDyeAdd = [0, 1, 2].map((ch) => ({ got: ringLin(onDyeWhite, ch) - ringLin(onDyeNoS, ch), want: Math.exp(-0.5 * 0.4 * xRgb[ch]) * whiteLayer(xRgb[ch], B.N_WATER_RGB[ch], pigment(WHITE, xRgb)[ch]) }));
     check('21. dark-field stop keeps the guided ring lit; the dye-as-light ground carries the guided light and the wall mirror (38h-16r)',
       gotRDf > 5 && Math.abs(gotRDf / wantRDf - 1) <= 0.25 && mirOnDye > 40 && Math.abs(mirOnDye - mirLamp) <= 5
       && onDyeAdd.every(({ got, want }) => got > 0 && Math.abs(got / want - 1) <= 0.25),
       `darkField dye s=0.80 G ${gotRDf.toFixed(2)} for ${wantRDf.toFixed(2)}; mirror s=0.985 onDye ${mirOnDye.toFixed(1)} vs lamp ${mirLamp.toFixed(1)}; guided light on the dye ground, albedo ${WHITE}, RGB ${onDyeAdd.map(({ got, want }) => `${(got * 1e3).toFixed(2)} for ${(want * 1e3).toFixed(2)}`).join(', ')} thousandths of the lamp`);
 
+    /*
+      The veil's green follows from all three depths (38h-16n), and these plates are too deep to read red off: at 9.2
+      of green the red is 44 and its byte is nought. So green is read off the picture and red and blue follow from the
+      dye the lab laid, whose absorbances hold one ratio at any depth. The plate reads no channel under 1e-4 of the
+      screen (layer0's floor at the veil), a depth of 20.3, so neither does the law here.
+    */
+    const FLOOR_X = -2.2 * Math.log(1e-4), depthsOf = (xg) => DEEP.absorb.map((a) => Math.min(xg * a / DEEP.absorb[1], FLOOR_X));
     const veilOf = (withS, without) => {
       const gWith = chMean(withS.px, 1, 120), gNo = chMean(without.px, 1, 120);
       const T = Math.pow(Math.max(gNo / 255, 1e-6), 2.2);
-      return { gWith, gNo, got: gWith - gNo, want: 255 * (Math.pow(T + B.dyeVeil(-Math.log(T), nG), 1 / 2.2) - gNo / 255) };
+      return { gWith, gNo, got: gWith - gNo, want: 255 * (Math.pow(T + B.dyeVeil(-Math.log(T), nG, pigment(B.DYE_ALBEDO, depthsOf(-Math.log(T)))[1]), 1 / 2.2) - gNo / 255) };
     };
     const deepV = veilOf(deepS, deepNoS), thinV = veilOf(thinS, thinNoS), clearLit = chMean(clearNoS.px, 1, 120);
     let clearDiff = 0; for (let i = 0; i < clearPlateS.px.length; i++) clearDiff = Math.max(clearDiff, Math.abs(clearPlateS.px[i] - clearNoS.px[i]));

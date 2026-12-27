@@ -57,7 +57,7 @@ const WARM_S = 60, READ_S = 30 * 60, FPS = 30, FW = 960, FH = 540;
 const OUT = path.resolve(process.env.HALFHOUR_OUT ?? 'scratch/halfhour');
 const SIM = Number(process.env.HALFHOUR_SIM) || null;
 const SONG = 'public/music/rainy-days.mp3';
-const RELEASE = 'https://github.com/jstevoh/chromaglass/releases/download/tv-loops-1/';
+const RELEASE = 'https://github.com/jstevoh/chromaglass-releases/releases/download/tv-loops-1/';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {

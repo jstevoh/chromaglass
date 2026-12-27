@@ -60,8 +60,8 @@ export async function presetChecks({ page, clickOn, settle, check, firstVisible 
   // Loading: a card in the grid sends its look (LooksGrid onSelectLook), so
   // one is picked and the plate's name read back.
   let loaded = '';
-  if (await page.getByTestId('looks-grid-galaxy').count()) {
-    await clickOn('looks-grid-galaxy');
+  if (await page.getByTestId('looks-grid-spiral-galaxy').count()) {
+    await clickOn('looks-grid-spiral-galaxy');
     await settle(2500);
     loaded = await firstVisible('plate-name').innerText().catch(() => '');
   }

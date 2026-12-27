@@ -56,16 +56,17 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { ARTNET_PORT, decodeArtDmx, encodeArtDmx } from '../server/artnet.js';
+import { decodeArtDmx, encodeArtDmx } from '../server/artnet.js';
 import { signLicenseKey } from '../server/license-key.js';
 import { port } from './ports.mjs';
 
 const NODE_ONLY = process.argv.includes('--node');
 const PORT = port(5297, 'RIG_PORT');
-// Not 9000, 6454 out or 6460: a real rig on this machine, or `npm run lights`,
-// keeps its ports. Art-Net in has no choice: the server listens on 6454.
+// Not 9000, 6454 or 6460: a real rig on this machine, or `npm run lights`,
+// keeps its ports, and so does another runner's copy of this one (PLAN.md 50h-30).
 const OSC_PORT = PORT + 4020;
 const ARTNET_OUT_PORT = PORT + 1180;
+const ARTNET_IN_PORT = PORT + 1181;
 const OUT_UNIVERSE = 3;
 const IN_UNIVERSE = 5;
 const FIXTURES = 4;
@@ -160,6 +161,7 @@ const server = spawn(process.execPath, ['server/remote-server.js'], {
     // A desk's first two faders: Sound Impact over its whole travel, and
     // Speed over the tenth of its range a desk would actually want.
     ARTNET_IN: '1:audioImpact,2:globalSpeed:0:0.1',
+    ARTNET_IN_PORT: String(ARTNET_IN_PORT),
     ARTNET_IN_UNIVERSE: String(IN_UNIVERSE),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -357,7 +359,7 @@ check('its banner says OSC, Art-Net out and Art-Net in are on',
   {
     inbox.length = 0;
     const desk = new Uint8Array(8); desk[0] = 255; desk[1] = 128;
-    await sendUdp(encodeArtDmx(IN_UNIVERSE, 1, desk), ARTNET_PORT);
+    await sendUdp(encodeArtDmx(IN_UNIVERSE, 1, desk), ARTNET_IN_PORT);
     await sleep(300);
     const p = inbox.find((m) => m.type === 'patch' && 'audioImpact' in m.settings);
     check('Art-Net in: a desk\'s faders arrive as the settings mapped to them, in their ranges',
@@ -367,9 +369,9 @@ check('its banner says OSC, Art-Net out and Art-Net in are on',
     // ours, and that move must be the first thing heard.
     inbox.length = 0;
     desk[0] = 0;
-    await sendUdp(encodeArtDmx(IN_UNIVERSE + 1, 1, desk), ARTNET_PORT);
+    await sendUdp(encodeArtDmx(IN_UNIVERSE + 1, 1, desk), ARTNET_IN_PORT);
     desk[0] = 255; desk[1] = 64;
-    await sendUdp(encodeArtDmx(IN_UNIVERSE, 2, desk), ARTNET_PORT);
+    await sendUdp(encodeArtDmx(IN_UNIVERSE, 2, desk), ARTNET_IN_PORT);
     for (let end = Date.now() + 2000; Date.now() < end && !inbox.some((m) => m.type === 'patch'); ) await sleep(10);
     const first = inbox.find((m) => m.type === 'patch');
     check('Art-Net in: another universe on the lighting network is not read as ours',
@@ -464,7 +466,7 @@ try {
   }
   {
     const desk = new Uint8Array(8); desk[0] = 51; desk[1] = 0;
-    await sendUdp(encodeArtDmx(IN_UNIVERSE, 2, desk), ARTNET_PORT);
+    await sendUdp(encodeArtDmx(IN_UNIVERSE, 2, desk), ARTNET_IN_PORT);
     const r = await settles('audioImpact', 0.2);
     check('the app: a lighting desk\'s fader moves the setting mapped to it', r.ok, `audioImpact ${r.v}`);
   }

@@ -378,6 +378,13 @@ export function inkTitleWash(seconds: number, since: number, dial: number, box: 
 */
 /** The pad's viscosity over the plate's liquid. */
 export const INK_TITLE_THICK = 20;
+/**
+ * The pad's Carreau shear-thinning index n (PLAN 37x-12a): xanthan and guar
+ * gums are thick at rest and thin where sheared, with a power-law index near
+ * 0.3, so the look's slow flow goes round the logo while the release's rods
+ * thin the gum where they pass.
+ */
+export const INK_TITLE_SHEAR_INDEX = 0.3;
 const PAD_GAIN = 3, PAD_SPAN = 0.1;
 
 /**
@@ -421,7 +428,7 @@ export function inkTitlePad(mask: Float32Array, n: number, box: readonly number[
  * it by nothing a projector shows.
  */
 export const inkTitleCarrier = (plateNu: number, mask: Float32Array) =>
-  ({ share: 1, lnNu: Math.log(Math.max(1e-7, plateNu) * INK_TITLE_THICK / 1e-6), index: 1.333, mask });
+  ({ share: 1, lnNu: Math.log(Math.max(1e-7, plateNu) * INK_TITLE_THICK / 1e-6), index: 1.333, mask, shearIndex: INK_TITLE_SHEAR_INDEX });
 
 /*
   The rinse (PLAN 37x-10g): what takes a thick title away. The pad holds its

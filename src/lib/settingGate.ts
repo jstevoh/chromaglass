@@ -186,6 +186,13 @@ export function settingDisabledReason(
     case 'feedbackGlass':
     case 'feedbackEdge':
       return !live(settings, 'feedback', 0.001) && 'needs Video Feedback above 0';
+    // The arms are a film's (gpu/fluid.ts feeds them only inside the film's stage), and the two strikes are the arms'.
+    case 'clearFilmArms':
+      return !live(settings, 'clearFilm', 0.001) && 'needs Clear Film above 0';
+    case 'clearFilmPulse':
+    case 'clearFilmStars':
+      if (!live(settings, 'clearFilm', 0.001)) return 'needs Clear Film above 0';
+      return !live(settings, 'clearFilmArms', 0.001) && 'needs Film Arms above 0';
     // The lumia's kernel is not run under `lumia ≤ 0.001` (gpu/lumia.ts throwLumia), so its metal's pace moves nothing then.
     case 'lumiaSpeed':
       return !live(settings, 'lumia', 0.001) && 'needs Lumia above 0';

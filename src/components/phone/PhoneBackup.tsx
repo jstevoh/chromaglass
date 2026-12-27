@@ -16,7 +16,11 @@ import { APP_VERSION } from '../../lib/appVersion';
  *
  * The outcome is said on the sheet in words, not in an alert: on a phone an
  * alert hides the sheet the person was looking at, and the success line is
- * the only sign the page is about to start again.
+ * the only sign the page is about to start again. The one exception is a
+ * restore that went in without some of its songs (54n-2e): the page starts
+ * again under a second later and takes the sheet's words with it, so that one
+ * is an alert too, and the page waits until it is read. A backup short of its
+ * songs (54n-2h) restarts nothing, so it stays on the sheet, in red.
  */
 export function PhoneBackup() {
   const [said, setSaid] = useState<{ text: string; ok: boolean } | null>(null);
@@ -29,7 +33,7 @@ export function PhoneBackup() {
           type="button"
           className={btn}
           data-testid="phone-backup-export"
-          onClick={() => { void backUpShow(APP_VERSION).then(text => setSaid({ text, ok: true }), err => setSaid({ text: String(err), ok: false })); }}
+          onClick={() => { void backUpShow(APP_VERSION).then(setSaid); }}
         >
           <Download size={16} /> Back up everything
         </button>
@@ -37,12 +41,12 @@ export function PhoneBackup() {
           type="button"
           className={btn}
           data-testid="phone-backup-import"
-          onClick={() => pickBackup((text, ok) => setSaid({ text, ok }))}
+          onClick={() => pickBackup((text, ok, again) => { setSaid({ text, ok }); if (!ok && again) window.alert(text); })}
         >
           <Upload size={16} /> Restore…
         </button>
       </div>
-      <p className={`mt-1.5 text-[12px] leading-snug ${said && !said.ok ? 'text-red-400' : 'text-dim'}`} data-testid="phone-backup-said">
+      <p className={`mt-1.5 whitespace-pre-line text-[12px] leading-snug ${said && !said.ok ? 'text-red-400' : 'text-dim'}`} data-testid="phone-backup-said">
         {said ? said.text : 'One file with every saved look, set, sequence, song show, MIDI map and the room. Restoring replaces this device’s show with the file’s.'}
       </p>
     </div>

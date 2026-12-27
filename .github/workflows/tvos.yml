@@ -32,6 +32,8 @@ permissions:
 jobs:
   video:
     name: Apple TV video link (WebRTC)
+    # By hand only once the repository is private: GitHub's Mac bills (ios.yml says how much).
+    if: ${{ github.event_name != 'pull_request' || !(github.event.repository.private || github.repository_visibility == 'private') }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -62,6 +64,8 @@ jobs:
 
   app:
     name: Apple TV app (simulator build)
+    # By hand only once the repository is private: GitHub's Mac bills (ios.yml says how much).
+    if: ${{ github.event_name != 'pull_request' || !(github.event.repository.private || github.repository_visibility == 'private') }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:

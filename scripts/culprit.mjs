@@ -202,6 +202,24 @@ export async function api(path, raw = false) {
   }
 }
 
+// Every job of a run, page by page. A night with the lab's parts on Linux and
+// on a Mac (PLAN.md 50h-25) has about 120, and the API gives 100 at a time: a
+// red on the second page would have been a check that did not run.
+// `filter` 'all' is every attempt's jobs, and not each job's latest.
+export async function jobsOf(id, get = api, filter = 'latest') {
+  const out = [];
+  for (let page = 1; ; page++) {
+    const { jobs = [], total_count: total = 0 } = await get(`actions/runs/${id}/jobs?filter=${filter}&per_page=100&page=${page}`);
+    out.push(...jobs);
+    if (jobs.length < 100 || out.length >= total) return out;
+  }
+}
+
+// The names a shard's job goes by. A lab part's may be two: Linux's, then the
+// owner's Mac's, which holds a check's own answer once Linux has left it out
+// (50h-25; what is on trial there is printed with a mark nothing here reads).
+export const jobNames = (shard, mac) => (mac ? [`Checks / WebGPU (macOS) · ${shard}`] : [`Checks / Measure · ${shard}`, `Checks / Measure · ${shard} on a Mac`]);
+
 export async function jobLog(id) {
   mkdirSync(CACHE, { recursive: true });
   const f = join(CACHE, `job-${id}.txt`);
@@ -379,26 +397,29 @@ export function partsAt(check, textAt, parse) {
   return [...new Set([...out, check.shard].filter(Boolean))];
 }
 
-async function walkOne(check, man, { at, back, line }) {
+// `src` is GitHub, or a made one: the self-test walks a made check through here
+// and `print`, because it once tested every part and not the walk that joins
+// them, and a name left behind by a rename (jobName, which is jobNames now, a
+// list) stopped every real walk while the self-test stayed green.
+async function walkOne(check, man, { at, back, line }, src = { mainRuns, jobsOf, jobLog }) {
   const mac = man.shards.mac.includes(check.shard);
-  const jobName = (shard) => `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${shard}`;
   const { parseManifest } = await import('./checks.mjs');
   // Since PLAN.md 19ak-70 main's own run does only the lab and browser checks
   // its merges reach, and only when they are few; the rest run in the nightly
   // sweep (sweep.yml), which calls the same checks.yml, so its jobs carry the
   // same names. All are read, newest first, so a red first seen by the sweep
   // walks back through the runs that ran the check and the sweeps before.
-  const list = await mainRuns(back, at);
+  const list = await src.mainRuns(back, at);
   const read = await pool(list, 6, async (run) => {
-    const jobs = (await api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
+    const jobs = await src.jobsOf(run.id);
     const tried = partsAt(check, () => git('show', `${run.head_sha}:scripts/checks.json`), parseManifest)
-      .map((s) => jobs.find((j) => j.name === jobName(s))).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
+      .flatMap((s) => jobNames(s, mac)).map((n) => jobs.find((j) => j.name === n)).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
     const job = tried[0];
     const base = { id: run.id, number: run.run_number, kind: run.kind, sha: run.head_sha, when: run.created_at, runner: mac ? macOf(job?.runner_name) : null };
     let state = 'absent';
     for (const j of tried) {
       let log = '';
-      try { log = await jobLog(j.id); } catch { state = 'unread'; continue; }
+      try { log = await src.jobLog(j.id); } catch { state = 'unread'; continue; }
       const s = checkState(log, check.name, line);
       if (s !== 'absent') return { ...base, state: s };
     }
@@ -429,13 +450,13 @@ async function walkOne(check, man, { at, back, line }) {
     const w = redStreak(mine);
     if (w.start && !w.notRed) { const rk = await suspects(w); same = { runner: walk.first.runner, walk: w, ranked: rk, verdict: verdict({ ...w, runnerMoved: false }, rk) }; }
   }
-  return { check, jobName: jobName(check.shard), read, walk, ranked, same, verdict: verdict(walk, ranked) };
+  return { check, jobs: jobNames(check.shard, mac), read, walk, ranked, same, verdict: verdict(walk, ranked) };
 }
 
-function print({ check, jobName, read, walk, ranked, same, verdict: v }, pad = '') {
+function print({ check, jobs, read, walk, ranked, same, verdict: v }, pad = '') {
   const at = (r) => `${r.kind ?? 'deploy'} ${r.number} ${r.sha.slice(0, 7)} ${r.when.slice(0, 16).replace('T', ' ')}Z${r.runner ? ` on ${r.runner}` : ''}`;
   const console = { log: (t) => globalThis.console.log(`${pad}${t}`) };
-  if (check) console.log(`check   ${check.name} (${jobName})`);
+  if (check) console.log(`check   ${check.name} (${jobs.join(' or ')})`);
   if (read) console.log(`read    ${read.length} runs of main (its checks, sweeps and older deploys), ${read.filter((r) => r.state === 'absent').length} did not run it`);
   if (walk.start && !walk.notRed) {
     console.log(`red     ${at(walk.start)}${walk.streak > 1 ? `, red on ${walk.streak} runs in a row` : ''}`);
@@ -475,7 +496,7 @@ export function redNames(log) {
 const MAX_REDS = 8;
 async function reds(run, back) {
   const man = (await import('./checks.mjs')).loadManifest();
-  const jobs = (await api(`actions/runs/${run}/jobs?per_page=100`)).jobs ?? [];
+  const jobs = await jobsOf(run);
   const names = [];
   for (const j of jobs.filter((x) => x.conclusion === 'failure' && /^Checks \/ (Measure|WebGPU \(macOS\)) · /.test(x.name))) {
     let log = '';
@@ -499,7 +520,7 @@ async function main() {
   if (opt('--reds')) return reds(opt('--reds'), Number(opt('--back') ?? 40));
   if (args.includes('--standing')) {
     const { standingReport } = await import('./standingreds.mjs');
-    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool, macOf });
+    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, jobsOf, jobLog, pool, macOf });
     return;
   }
   const text = opt('--check');
@@ -542,6 +563,42 @@ async function selftest() {
   const live = [`${T}✓ The live stream, with AAC, 41 s`, `${T}✗ The live stream, red after 3 s (exit 1)`, `${T}    ✗ FAIL x`].join('\n');
   say(checkState(live, 'The live stream, with AAC') === 'green' && checkState(live, 'The live stream') === 'red', 'a name that is another\'s plus ", …" reads only its own line');
   say(checkState(`${T}✓ The live stream, with AAC, 41 s`, 'The live stream') === 'absent', 'control: the longer name\'s ✓ is not the shorter one\'s');
+
+  // A night with the lab on a Mac as well (50h-25): over a hundred jobs, and a
+  // check whose only answer is the Mac's.
+  {
+    const made = Array.from({ length: 121 }, (_, k) => ({ name: k === 118 ? 'Checks / Measure · lab7 on a Mac' : `job ${k}` }));
+    const asked = [];
+    const get = async (p) => { const n = Number(p.match(/&page=(\d+)/)[1]); asked.push(n); return { total_count: made.length, jobs: made.slice((n - 1) * 100, n * 100) }; };
+    const all = await jobsOf(5, get);
+    say(all.length === 121 && asked.join() === '1,2', `a run of 121 jobs is read whole, over ${asked.length} pages`);
+    say(all.filter((j) => jobNames('lab7', false).includes(j.name)).length === 1 && !made.slice(0, 100).some((j) => jobNames('lab7', false).includes(j.name)), 'and a lab check only a Mac ran is found, on the second');
+    say(checkState(`${T}△ The flower, red after 3 s on a Mac, on trial beside Linux (exit 1)`, 'The flower') === 'absent', 'a red on trial on a Mac is nobody\'s red');
+  }
+
+  // A whole walk, made runs in and printed lines out: every line above and below
+  // tests a part, and only this one goes through walkOne and print. The tree is
+  // the same green and red (a flake), so no merge is looked for in git.
+  {
+    const man = { shards: { measure: ['made'], mac: ['madeMac'] } };
+    const walked = async (shard, job) => {
+      const src = {
+        mainRuns: async () => [2, 1].map((id) => ({ id, run_number: id, kind: 'checks', head_sha: 'abcdef0123', created_at: `2026-12-26T0${id}:00:00Z` })),
+        jobsOf: async (id) => [{ id, name: job, conclusion: id === 2 ? 'failure' : 'success', started_at: 'then', runner_name: 'owner-mac-b' }],
+        jobLog: async (id) => (id === 2 ? `${T}✗ Made, red after 1 s (exit 1)` : `${T}✓ Made, 1 s`),
+      };
+      const lines = [];
+      const real = console.log;
+      let threw = '';
+      console.log = (t) => lines.push(String(t));
+      try { print(await walkOne({ name: 'Made', shard }, man, { at: null, back: 2, line: null }, src)); } catch (e) { threw = String(e); } finally { console.log = real; }
+      return threw || lines.join('\n');
+    };
+    const lin = await walked('made', 'Checks / Measure · made');
+    say(lin.startsWith('check   Made (Checks / Measure · made or Checks / Measure · made on a Mac)\n') && /\nred     checks 2 abcdef0 /.test(lin) && /\ngreen   checks 1 abcdef0 /.test(lin), `a whole walk of a made check runs and prints its job names, its red and its last green (got ${lin.split('\n')[0]})`);
+    const macs = await walked('madeMac', 'Checks / WebGPU (macOS) · madeMac');
+    say(macs.startsWith('check   Made (Checks / WebGPU (macOS) · madeMac)\n') && /\nred     checks 2 abcdef0 .* on owner-mac-b/.test(macs), `and a Mac check's walk prints its one job and the Mac it ran on (got ${macs.split('\n')[0]})`);
+  }
 
   // Newest first. 9 and 8 red, 7 skipped it, 6 red, 5 green, 4 red, 3..1 green.
   const R = (id, state, sha = `s${id}`, runner = null) => ({ id, state, sha, runner });
@@ -619,7 +676,7 @@ async function selftest() {
   }
   say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
   const { standingSelftest } = await import('./standingreds.mjs');
-  await standingSelftest(say, { macOf, pool });
+  await standingSelftest(say, { macOf, pool, jobsOf });
   console.log(bad ? `${bad} FAIL` : 'culprit: all ok');
   process.exitCode = bad ? 1 : 0;
 }

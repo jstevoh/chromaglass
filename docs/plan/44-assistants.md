@@ -108,6 +108,7 @@ through cords and preset patches, and the plate shader is untouched.
   `public/llms.txt` with the look, set-list and song-show formats, generated from the
   code, and its check `npm run assistantdoc`. Not built while the tool stays private;
   the know-how it would hold went into the MCP server's own guide instead (44c).
+  - 2026-12-26, #2467: the parked page of formats gets its text from 61b-2.
 - **44d-2. The switch on the desk and the phone.** *(S, AG lane, only if the owner wants
   it visible.)* Today the switch is a file (see the shipped story) and Off is deleting
   it. A desk status line with one press to Off, `assistant-off` as a learnable action,
@@ -117,6 +118,7 @@ through cords and preset patches, and the plate shader is untouched.
   - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the owner's decision ("only if the owner wants it visible", plus 44l-1a's 2026-11-28 rule against naming AI on chromaglass.art pages scanned by `scripts/assistant.mjs`) and a `server/` ↔ `src/lib/remoteProtocol.ts` wire change (today `remote-server.js` sends `assistant-mode` only to the `assistant` role and `assistants` count only to the display, with no display/phone message to report the switch file or turn it off); needs the owner's call on whether and how the desk/phone may show and name it, plus a Claude Code brief/check covering the relay wire contract.
   - 2026-12-22, #2097: (2026-12-22, no code changed): blocked on the owner's decision ("only if the owner wants it visible", plus 44l-1a's 2026-11-28 rule against naming AI on chromaglass.art pages scanned by `scripts/assistant.mjs`) and a `server/` ↔ `src/lib/remoteProtocol.ts` wire change (today `remote-server.js` sends `assistant-mode` only to the `assistant` role and `assistants` count only to the display, with no display/phone message to report the switch file or turn it off); needs the owner's call on whether and how the desk/phone may show and name it, plus a Claude Code brief/check covering the relay wire contract.
   - 2026-12-22, #2332: (2026-12-22, no code changed): blocked on the owner's decision ("only if the owner wants it visible", plus 44l-1a's 2026-11-28 rule against naming AI on chromaglass.art pages scanned by `scripts/assistant.mjs`) and a `server/` ↔ `src/lib/remoteProtocol.ts` wire change (today `remote-server.js` sends `assistant-mode` only to the `assistant` role and `assistants` count only to the display, with no display/phone message to report the switch file or turn it off); needs the owner's call on whether and how the desk/phone may show and name it, plus a Claude Code brief/check covering the relay wire contract.
+  - 2026-12-22, #2467: (2026-12-22, no code changed): blocked on the owner's decision ("only if the owner wants it visible", plus 44l-1a's 2026-11-28 rule against naming AI on chromaglass.art pages scanned by `scripts/assistant.mjs`) and a `server/` ↔ `src/lib/remoteProtocol.ts` wire change (today `remote-server.js` sends `assistant-mode` only to the `assistant` role and `assistants` count only to the display, with no display/phone message to report the switch file or turn it off); needs the owner's call on whether and how the desk/phone may show and name it, plus a Claude Code brief/check covering the relay wire contract.
 - **44d-3. The guard counts the sequencer and auto-pilot as the hand.** The guard tells
   the performer's moves from its own by the display's snapshots, so a setting the
   sequencer or auto-pilot moves is read as the performer's and refused to the assistant
@@ -131,6 +133,7 @@ through cords and preset patches, and the plate shader is untouched.
   but a desk move that lands between where the glide began and where it is going reads
   as the glide's own echo, and the glide rides over it. Fix with 44d-3's marking.
   Pass: a desk move inside the path stops the glide within 100 ms.
+  - 2026-12-27, #2555: the same bug from the assistant's side; the same build closes it, and `hand` has its line.
 - **44c-2. Save a made look to the library.** `arm_new_look` arms a look for Go; saving
   it is the desk's own Save after Go. A `save-look` message needs the user-preset store,
   which lives in `App.tsx` (over 100 KB, so it cannot grow): split that piece out first
@@ -470,8 +473,11 @@ through cords and preset patches, and the plate shader is untouched.
   config folder, its own test against a stand-in show, a Claude Desktop extension
   (`.mcpb`), a Claude Code plugin and `release.yml`. The source stays here, so a new tool
   is still one PR.
+  - 2026-12-26, #2501: built the stand-in show once here; the pack script stays with 61d-1.
+  - 2026-12-26, #2467: now built by 61d-1, one pack script for the assistant's package and the kit. Its   stand-in show is 61a-7.
 - **44l-3. The release.** *(S, after 44l-2.)* The public repository, npm 0.1.0, the
   omnibrains.org card, a Mac app release carrying 44l-1.
+  - 2026-12-26, #2467: now released by 61d-2, in the same public repository, on the owner's go.
 - **44l-4. Control over the internet for buyers.** *(Later; costs a cloud.)* 44h admits
   the owner's account alone; a buyer's would need the relay to be many tenants.
 

@@ -12,6 +12,7 @@ import {
   RENDER_STYLES,
   STOCK_TYPES,
   type AudioFeature,
+  type SceneMapping,
   type VisualizerSettings,
   type SimResolution,
 } from '../types.ts';
@@ -25,11 +26,14 @@ import { VALID_SLIT_SHAPES } from './slitScan.ts';
 import { isLookBuildKey, validLookBuild } from './lookBuild.ts';
 import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
 import { MACRO_BASE_ZOOM, SCALE_ZOOM_MAX } from './plateScale.ts';
+import { ROCK_STYLES } from './rockStyles.ts';
+import { idIn } from './strangerFile.ts';
 
 const VALID_VISCOSITY = new Set<string>(VISCOSITY_MODES);
 const VALID_BLEND_MODE = new Set<string>(BLEND_MODES);
 const VALID_LED_MODE = new Set<string>(LED_MODES);
 const VALID_MACRO_CAMERA = new Set<string>(MACRO_CAMERA_MODES);
+const VALID_ROCK_STYLE = new Set<string>(ROCK_STYLES);
 const VALID_PLATE_SCALE = new Set<string>(PLATE_SCALES);
 const VALID_ON_NEW_SONG = new Set<string>(ON_NEW_SONG_MODES);
 const VALID_ROW_BLEND = new Set<string>(MIX_BLENDS);
@@ -40,15 +44,37 @@ const VALID_RENDER_STYLE = new Set<string>(RENDER_STYLES);
 type AudioSlot = 'velocity' | 'density' | 'color' | 'rotation';
 const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as AudioSlot[];
 
-// stockType is the only numeric setting in DEFAULT_SETTINGS outside PIN_RANGE;
-// macroZoom keeps its full engine domain (1..16) here so saved Macro looks and
+// The numeric settings PIN_RANGE does not have, and the two it has narrower than
+// what the app itself writes; these win over it. macroZoom keeps its full engine domain (1..16) here so saved Macro looks and
 // legacy zooms > 2 survive sanitization before migration (PLAN 58-1), while
 // PIN_RANGE exposes the 1..2 control range inside each scale. stockType's cap
 // is the stock list's own length, so a stock added there is kept here too.
 const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: number }> = {
   stockType: { min: 0, max: STOCK_TYPES.length - 1, step: 1 },
   macroZoom: { min: 1, max: MACRO_BASE_ZOOM * SCALE_ZOOM_MAX },
+  // The song title's three dials are drawn by the title's own panel, not the
+  // registry, so a file could give one 1e308 (PLAN 61b-1): 0 to 1, as there.
+  inkTitleSize: { min: 0, max: 1 },
+  inkTitleY: { min: 0, max: 1 },
+  inkTitleSweep: { min: 0, max: 1 },
+  // The dial stops at 1.2, and the Sunburst stage of the shipped Fillmore East
+  // asks for 1.3. A stage used to be read unclamped, so a copy of it saved as a
+  // file must still come back as it was, without moving the dial's own travel.
+  dyeBudget: { min: 0.1, max: 1.3 },
 };
+
+/**
+ * What a cord may carry (types.ts `SceneMapping`), and nothing else. A cord is
+ * copied whole once its fields are known to be good, and a field nobody asked
+ * about was copied with it: a file could keep a megabyte of anything on a look
+ * that way, for as long as the look was kept (PLAN 61b-1). `readingFade` is
+ * left out on purpose: it is the fade's own scratch (PLAN 38x-7), never saved
+ * nor taken from outside.
+ */
+const CORD_FIELDS = ['source', 'feature', 'setting', 'depth', 'layer', 'area', 'mode', 'gain', 'band', 'threshold', 'attack', 'release',
+  'size', 'volume', 'drops', 'wander', 'bottle', 'masters', 'role', 'liquid'] as const satisfies readonly Exclude<keyof SceneMapping, 'readingFade'>[];
+/** The highest plate a cord may name. The app has two; the rest is room for more. */
+const CORD_LAYER_MOST = 7;
 
 const HEX_COLOR_REGEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -94,7 +120,7 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
     // Number settings
     if (typeof def === 'number') {
       if (typeof value !== 'number' || !Number.isFinite(value)) continue; // Drop NaN, Infinity, strings, etc.
-      const spec = key === 'macroZoom' ? EXTRA_NUMERIC_RANGES.macroZoom : (PIN_RANGE.get(key) ?? EXTRA_NUMERIC_RANGES[key]);
+      const spec = EXTRA_NUMERIC_RANGES[key] ?? PIN_RANGE.get(key);
       if (spec) {
         let clamped = Math.max(spec.min, Math.min(spec.max, value));
         if (spec.step) clamped = onStep(spec, clamped);
@@ -130,6 +156,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (VALID_SLIT_SHAPES.has(value)) out.slitShape = value;
       } else if (key === 'macroCamera') {
         if (VALID_MACRO_CAMERA.has(value)) out.macroCamera = value as VisualizerSettings['macroCamera'];
+      } else if (key === 'rockStyle') {
+        if (VALID_ROCK_STYLE.has(value)) out.rockStyle = value as VisualizerSettings['rockStyle'];
       } else if (key === 'plateScale') {
         if (VALID_PLATE_SCALE.has(value)) out.plateScale = value as VisualizerSettings['plateScale'];
       } else if (key === 'onNewSong') {
@@ -178,8 +206,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
     if (key === 'sceneMappings' && Array.isArray(value)) {
       const validMappings = value.filter(m =>
         m && typeof m === 'object' && !Array.isArray(m) &&
-        (m.source === undefined || typeof m.source === 'string') &&
-        typeof m.feature === 'string' &&
+        (m.source === undefined || idIn(m.source) !== undefined) &&
+        idIn(m.feature) !== undefined &&
         typeof m.setting === 'string' &&
         /*
           A cord on a setting, or a cord aimed at an area with one of the
@@ -203,7 +231,9 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
           m.band[0] > 0 && m.band[1] > m.band[0])) &&
         [m.gain, m.threshold, m.attack, m.release, m.size, m.volume, m.drops, m.wander, m.bottle].every(v => v === undefined || (typeof v === 'number' && Number.isFinite(v)))
       ).map(m => {
-        const out = { ...m, depth: Math.max(-100, Math.min(100, m.depth)) };
+        const out = Object.fromEntries(Object.entries(m).filter(([k]) => (CORD_FIELDS as readonly string[]).includes(k))) as unknown as SceneMapping;
+        out.depth = Math.max(-100, Math.min(100, m.depth));
+        if (typeof m.layer === 'number') out.layer = Math.max(0, Math.min(CORD_LAYER_MOST, Math.round(m.layer)));
         if (m.gain !== undefined) out.gain = Math.max(0, Math.min(10, m.gain));
         if (m.band !== undefined) {
           const lo = Math.max(20, Math.min(20000, m.band[0]));
@@ -224,10 +254,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
           const ms = Array.isArray(m.masters) ? (m.masters as unknown[]).filter((k): k is CordMaster => CORD_MASTERS.some(c => c.key === k)) : [];
           if (ms.length) out.masters = [...new Set(ms)]; else delete out.masters;
         }
-        if (m.role !== undefined && !(MUSIC_ROLES as readonly string[]).includes(String(m.role))) delete out.role;
-        if (m.liquid !== undefined && !VALID_LIQUIDS.has(String(m.liquid))) delete out.liquid;
-        // Transient look-fade reading crossfade (PLAN 38x-7): never persisted or accepted from outside.
-        if (out.readingFade !== undefined) delete out.readingFade;
+        if (m.role !== undefined && !(MUSIC_ROLES as readonly unknown[]).includes(m.role)) delete out.role;
+        if (m.liquid !== undefined && !VALID_LIQUIDS.has(m.liquid)) delete out.liquid;
         return out;
       }).slice(0, 32);
       out.sceneMappings = validMappings;

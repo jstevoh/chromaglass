@@ -37,6 +37,7 @@
  *  16. Across its disc the air is as deep as the solid is there: a ball's
  *      chord, a pancake's flat core and round rim, averaging to its share.
  */
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 const checks = [];
@@ -284,6 +285,9 @@ const still = () => [0, 0];
   // Time to empty once open: area falls at the steady π·bσ/(3μ), so ∝ R².
   const empty = (r) => {
     const h = new BubbleField(N);
+    // The steady speed, so the liquid's weight is left out (Bubble Wobble at 0, where it rests):
+    // what the weight does to the start is rimvent's to hold (PLAN 38h-16bc).
+    h.wobble = 0;
     const q = put(h, 96 + N / 2 - r - 0.5, 96, r);
     q.venting = true;
     let t = 0;
@@ -654,32 +658,67 @@ const still = () => [0, 0];
   thousand times the plate's speed, capped the carries and, on the Mac, blew
   the dye up to its cap over the whole dish (kick bubbles 0 on the plate).
   Asked: the frame's own bubble step (sim/speciesPoll.ts stepPlateBubbles)
-  lays no press under a pocket on a thin gap; the control, the old plate,
-  which keeps the squeeze until its own air lands (15g-8c), lays one per
-  pocket, so a step that never reached the press cannot pass.
+  lays no press under a standing pocket, on a thin gap or on the old plate. The old
+  plate was this line's control while it kept the squeeze; its own air has
+  carried the colour since 15g-8c, so 15g-8g took the squeeze away there too
+  and a count of none on both plates no longer shows that the line can fail.
+  The control now is that squeeze put back: the same module built a second
+  time with the old loop written in just before the step's last line, run the
+  same way. It has to lay one press a pocket a step on each plate. A stand-in
+  plate that lost its `applySquish`, a pocket too small or too near the wall
+  to have been pressed, or a step that stopped early would lay none there
+  either, and this goes red with it. The app's own step has to have reached
+  that same last line (it hands the plate its pockets, `popsFrom`), with both
+  pockets still standing.
 */
 {
-  const outPoll = 'node_modules/.cache/bubblephysics-speciespoll.mjs';
-  await build({ entryPoints: ['src/sim/speciesPoll.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outPoll, logLevel: 'warning' });
+  const entry = 'src/sim/speciesPoll.ts';
+  const lastLine = '  if (lead) lead.popsFrom = bubbles;\n';
+  const oldSqueeze = `  if (lead) for (const b of bubbles.bubbles) {
+    if (b.r < 1.2) continue;
+    const bx = Math.round(b.x), by = Math.round(b.y);
+    if (bx > 2 && by > 2 && bx < GRID_SIZE - 3 && by < GRID_SIZE - 3) lead.applySquish(bx, by, Math.max(1, b.r * 0.85), 0.0035, 0, false, 'press', 'bubble');
+  }\n`;
+  const putBack = {
+    name: 'the old squeeze, put back',
+    setup: (b) => b.onLoad({ filter: /sim[\\/]speciesPoll\.ts$/ }, () => {
+      const parts = readFileSync(entry, 'utf8').split(lastLine);
+      if (parts.length !== 2) throw new Error(`the control has nowhere to put the squeeze: ${entry} holds "${lastLine.trim()}" ${parts.length - 1} times, not once`);
+      return { contents: parts[0] + oldSqueeze + lastLine + parts[1], loader: 'ts' };
+    }),
+  };
+  const poll = async (name, plugins) => {
+    const outfile = `node_modules/.cache/bubblephysics-${name}.mjs`;
+    await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'warning', plugins });
+    return (await import(`../${outfile}`)).stepPlateBubbles;
+  };
   // The poll's module reaches the GPU's (an instanceof test against WebGPUFluid): its usage flags, as the lab harnesses stub them.
   globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
   globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
   globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
   globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
-  const { stepPlateBubbles } = await import(`../${outPoll}`);
-  const pressesOn = (thin) => {
+  const app = await poll('speciespoll', []), squeezed = await poll('speciespoll-squeezed', [putBack]);
+  const STEPS = 10, POCKETS = 2;
+  const pressesOn = (step, thin) => {
     const f = new BubbleField(N);
     f.spawn(70, 96, 4, 1, 0);
     f.spawn(120, 96, 4, 1, 0);
     const pressed = [];
-    const lead = { thinGap: thin, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: (...a) => pressed.push(a) };
-    for (let k = 0; k < 10; k++) stepPlateBubbles(f, lead, { thinGap: thin ? 1 : 0, advection: 0.45 }, 0.03, 0, 0);
-    return { pressed: pressed.length, pockets: f.bubbles.length };
+    // As full as a live plate is (a GPU solver, its velocity read back, a poured liquid's snapshot), so a press that waits on any of them is seen.
+    const lead = {
+      thinGap: thin, dt: 0.0004, dtSeconds: 0.03, gpu: {}, readVx: new Float32Array(N * N), readVy: new Float32Array(N * N),
+      speciesPoll: { latest: { L: 8, data: new Float32Array(256), poured: { sigma: 0.03, rho: 1000 } } },
+      applySquish: (...a) => pressed.push(a),
+    };
+    for (let k = 0; k < STEPS; k++) step(f, lead, { thinGap: thin ? 1 : 0, advection: 0.45 }, 0.03, 0, 0);
+    return { pressed: pressed.length, pockets: f.bubbles.length, done: lead.popsFrom === f };
   };
-  const thin = pressesOn(true), old = pressesOn(false);
-  check('a pocket on a thin gap presses no glass under it; the old plate (the control) still squeezes each one',
-    thin.pressed === 0 && old.pressed >= old.pockets * 10 && old.pockets === 2,
-    `thin gap: ${thin.pressed} presses over 10 steps of ${thin.pockets} pockets; old plate: ${old.pressed} over 10 steps of ${old.pockets}`);
+  const plates = [true, false];
+  const now = plates.map((thin) => pressesOn(app, thin)), before = plates.map((thin) => pressesOn(squeezed, thin));
+  check('a pocket presses no glass under it, on a thin gap or on the old plate; the old squeeze put back (the control) presses each one on both',
+    now.every((x) => x.pressed === 0 && x.pockets === POCKETS && x.done)
+      && before.every((x) => x.pressed === POCKETS * STEPS && x.pockets === POCKETS),
+    `over ${STEPS} steps of ${now.map((x) => x.pockets).join(' / ')} pockets (thin gap / old plate): ${now.map((x) => x.pressed).join(' / ')} presses; with the squeeze back ${before.map((x) => x.pressed).join(' / ')}, ${POCKETS * STEPS} asked`);
 }
 
 // ── 16. A drop's speed is smooth across a cell's edge (PLAN 29a-9) ─────────
@@ -850,6 +889,68 @@ const filled = (R, rho, n = 400000) => {
     bowed.count === 1 && level.count === 1 && bare.count === 1 && bowed.off < 0.5 && bowed.r > 0.9
       && near(bowed, 1.44) && near(level, 0.96) && near(bare, 0.96) && level.share - bowed.share > 0.15,
     `curved ${bowed.share.toFixed(4)} (the solid at 1.44 cells ${filled(bowed.r, 1.44).toFixed(4)}), flat ${level.share.toFixed(4)} and no solver ${bare.share.toFixed(4)} (the solid at 0.96 cells ${filled(level.r, 0.96).toFixed(4)}); radius after the step ${bowed.r.toFixed(4)}`);
+
+  // ── 15b. Packed by the real gap field under a press and on grooves (38h-16w) ──
+  // Closed-form `gapCurve` ignores grooves and live presses, while `airHalfGap`
+  // reads the solver's gap texture directly. A 1-cell pocket at the middle of a
+  // plate pressed from 0.030 (2 mm, ρ = 0.96 cells) to 0.015 (1 mm, ρ = 0.48
+  // cells) fills `filled(1, 0.48)`; on a full-depth groove channel (0.0495,
+  // ρ = 1.584 cells) it is a ball, and on a land (0.0105, ρ = 0.336 cells) a
+  // flat pancake. On a flat rest plate (0.030 everywhere) it must not move.
+  {
+    const G = 32;
+    const makeField = (fn) => {
+      const a = new Float32Array(G * G);
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) a[j * G + i] = fn((i + 0.5) / G, (j + 0.5) / G);
+      return a;
+    };
+    const cellsPerUnit = (0.5 * (0.002 / 0.03)) / (0.2 / N);
+    const packWith = (field, spots) => {
+      const f = new BubbleField(N);
+      if (field) { f.gapField = field; f.gapFieldSize = G; }
+      for (const [x, y] of spots) put(f, x, y, 1);
+      f.pack();
+      return spots.map((_, k) => f.packed[k * 4 + 3]);
+    };
+    // Press bowl (0.015 at centre, 0.030 outside), groove channel vs land, flat rest.
+    const pressed = makeField((u, v) => Math.hypot(u - 0.5, v - 0.5) < 0.25 ? 0.015 : 0.030);
+    const grooved = makeField((u) => u < 0.5 ? 0.0495 : 0.0105);
+    const rest = makeField(() => 0.030);
+    const midSpot = [[96, 96]];
+    const [pOld] = packWith(null, midSpot);
+    const [pNew] = packWith(pressed, midSpot);
+    const wantPress = filled(1, cellsPerUnit * 0.015);
+    const [gChan, gLand] = packWith(grooved, [[48, 96], [144, 96]]);
+    const wantChan = filled(1, cellsPerUnit * 0.0495), wantLand = filled(1, cellsPerUnit * 0.0105);
+    const [flatOld] = packWith(null, midSpot);
+    const [flatNew] = packWith(rest, midSpot);
+    // Half-texel interpolation between 0.015 (u < 0.5) and 0.030 (u >= 0.5): at u = 0.5, gap = 0.0225.
+    const split = makeField((u) => u < 0.5 ? 0.015 : 0.030);
+    const [interpGot] = packWith(split, [[96, 96]]);
+    const wantInterp = filled(1, cellsPerUnit * 0.0225);
+    // Step wiring: `stepPlateBubbles` reads `rbGapView` once `rbGapLanded >= 0`, else falls back to rest.
+    const viaStep = (landed) => {
+      const f = new BubbleField(N);
+      put(f, 96, 96, 1);
+      const lead = {
+        thinGap: true, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: () => {},
+        gpu: { restCurve: 0, rbGapView: pressed, rbGapLanded: landed },
+      };
+      stepPlateBubbles(f, lead, { thinGap: 1, advection: 0.45 }, 0.03, 0, 0);
+      f.pack();
+      return { share: f.packed[3], r: f.bubbles[0].r };
+    };
+    const landed = viaStep(0), unlanded = viaStep(-1);
+    const okW = Math.abs(pNew - wantPress) < 2e-4
+      && Math.abs(gChan - wantChan) < 2e-4 && Math.abs(gLand - wantLand) < 2e-4
+      && Math.abs(flatNew - flatOld) < 1e-6
+      && Math.abs(interpGot - wantInterp) < 5e-4
+      && Math.abs(landed.share - filled(landed.r, cellsPerUnit * 0.015)) < 5e-4
+      && Math.abs(unlanded.share - filled(unlanded.r, cellsPerUnit * 0.030)) < 5e-4;
+    check('a pocket is packed by the real gap field under a press and on grooves; a flat rest plate does not move (38h-16w)',
+      okW,
+      `pressed ${pNew.toFixed(4)} vs ${wantPress.toFixed(4)} (no field ${pOld.toFixed(4)}); groove channel ${gChan.toFixed(4)} vs ${wantChan.toFixed(4)}, land ${gLand.toFixed(4)} vs ${wantLand.toFixed(4)}; interp ${interpGot.toFixed(4)} vs ${wantInterp.toFixed(4)}; flat ${flatNew.toFixed(6)} vs ${flatOld.toFixed(6)}; step landed ${landed.share.toFixed(4)} unlanded ${unlanded.share.toFixed(4)}`);
+  }
 }
 
 // ── 16. As deep across its disc as the solid is (38h-16g) ────────

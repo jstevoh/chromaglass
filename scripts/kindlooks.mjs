@@ -53,6 +53,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS, RETIRED_PRESETS, findPreset } from '../src/presets.ts';
 import { DRIFTING_LIGHT, KIND_LOOKS, SPARK_FIELD } from '../src/presetsKinds.ts';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed, plateLook } from '../src/presetPlate.ts';
+import { BEFORE_CROWD, CROWD_LOOK } from '../src/presetsCrowd.ts';
 import { kickSqueeze } from '../src/lib/musicCords.ts';
 import { plateAreas } from '../src/lib/plateAreas.ts';
 import { liquidOf } from '../src/lib/lookPick.ts';
@@ -73,9 +74,18 @@ const lost = ids.filter((id) => PRESETS.filter((p) => p.id === id).length !== 1 
 const before = KIND_LOOKS.filter((k) => !(at(k.id) > at(k.from) && at(k.from) >= 0)).map((k) => k.id);
 check('1. every kind look is on the shelf once, after its house look', ids.length >= 7 && lost.length === 0 && before.length === 0, [...lost, ...before].join(', ') || ids.join(', '));
 
+/*
+  A row's house look as the row copied it. Lava Pop is given a flatter dish and
+  loses its kick pours and its snare's paddle after its copies are taken (PLAN
+  38h-16al: the owner chose that for Lava Pop alone, 2026-12-26), so the Lava Pop
+  on the shelf is no longer what Pop Mandala was made from. Read against the
+  shelf, Pop Mandala had drifted in three keys though nothing in it had moved,
+  and 2e's control lost the pours it needs its house look to have.
+*/
+const house = (id) => (id === CROWD_LOOK ? BEFORE_CROWD.settings : look(id).settings);
 /** The house look's settings less the cords a row says it does without (`without`): its own on those settings, never one of the music's hands. */
 const rowFrom = (k) => {
-  const from = look(k.from).settings;
+  const from = house(k.from);
   return k.without ? { ...from, sceneMappings: from.sceneMappings.filter((m) => m.role || !k.without.includes(m.setting)) } : from;
 };
 /** The keys a look differs from its house look in, beyond the ones its row names. */
@@ -98,7 +108,7 @@ check('2c. control: one key drifted is seen', drift(KIND_LOOKS[0], { ...look(KIN
 /* A row that leaves a cord out (Lace Mandala, Saffron Lace's palm on the kick, PLAN 59-38c): the house look has it, and the look carrying it again would be drift. */
 const sparing = KIND_LOOKS.filter((k) => k.without);
 const palmBack = sparing.map((k) => {
-  const own = look(k.from).settings.sceneMappings.filter((m) => !m.role && k.without.includes(m.setting));
+  const own = house(k.from).sceneMappings.filter((m) => !m.role && k.without.includes(m.setting));
   const s = look(k.id).settings;
   return { id: k.id, n: own.length, seen: drift(k, { ...s, sceneMappings: [...s.sceneMappings, ...own] }).join() };
 });
@@ -114,13 +124,15 @@ check('2f. a row leaves out only a cord its house look has, and that cord back o
   const still = KIND_LOOKS.filter((k) => k.still), poured = still.filter((k) => open(look(k.id).settings).length).map((k) => k.id);
   const unpressed = still.filter((k) => !look(k.id).settings.sceneMappings.some((m) => m.role === 'press')).map((k) => k.id);
   check('2d. the music pours nothing on a look it only presses, and does press it', still.length >= 3 && !poured.length && !unpressed.length, [...poured, ...unpressed].join(', ') || still.map((k) => k.id).join(', '));
-  check('2e. control: their house looks pour', still.every((k) => open(look(k.from).settings).length > 0), still.map((k) => `${k.from} ${open(look(k.from).settings).length}`).join(', '));
+  check('2e. control: their house looks pour', still.every((k) => open(house(k.from)).length > 0), still.map((k) => `${k.from} ${open(house(k.from)).length}`).join(', '));
 }
 
 /** The looks that say their own dyes: any other whose dyes are not its house look's was missed by a table. */
 const OWN_DYES = ['fizz'];
-const plate = (id) => [OWN_DYES.includes(id) ? null : PRESET_CONTRACTS[id], PRESET_INJECT_STYLES[id], PRESET_LIQUIDS[id], phasePourShape(id), plateAreas(id)];
-const bare = KIND_LOOKS.filter((k) => plateLook(k.id) !== k.from || !PRESET_CONTRACTS[k.id] || !same(plate(k.id), OWN_DYES.includes(k.id) ? [null, ...plate(k.from).slice(1)] : plate(k.from))
+// Lace Mandala's pools are its house look's, moved: the same three liquids, dyes and fills, with the pool the music presses on the mirror's axis (line 3b).
+const OWN_AREAS = ['lace-mandala'];
+const plate = (id) => [OWN_DYES.includes(id) ? null : PRESET_CONTRACTS[id], PRESET_INJECT_STYLES[id], PRESET_LIQUIDS[id], phasePourShape(id), OWN_AREAS.includes(id) ? null : plateAreas(id)];
+const bare = KIND_LOOKS.filter((k) => plateLook(k.id) !== k.from || !PRESET_CONTRACTS[k.id] || !same(plate(k.id), [OWN_DYES.includes(k.id) ? null : plate(k.from)[0], ...plate(k.from).slice(1, 4), OWN_AREAS.includes(k.id) ? null : plate(k.from)[4]])
   || OWN_DYES.includes(k.id) === same(PRESET_CONTRACTS[k.id], PRESET_CONTRACTS[k.from])).map((k) => k.id);
 check('3. the plate under each is its house look\'s: dyes, pours, liquids, ferrofluid, areas, seed', bare.length === 0, bare.join(', ') || KIND_LOOKS.map((k) => `${k.id} on ${k.from}`).join(', '));
 
@@ -141,6 +153,31 @@ check('5. no two of them share a liquid, and a pick counts each as its house loo
 
 /** The dye a plain seed lays, in the units of its discs: count × area × depth. */
 const seedDye = ([n, r, amt]) => n * r * r * amt;
+{
+  /*
+    3b. The music's place is in the mirror (PLAN 59-47). A mirror of n folds shows one slice of the dish from its
+    middle, and the rig turns it: a pool off the middle is in the slice for a part of each turn only, and Lace
+    Mandala's films had the music pressing a pool the slice reached 75 s in. So for every mandala, the place its
+    press lands (the cord's area, or the dish's middle with none) holds the mirror's axis.
+  */
+  const landing = (k, areas) => {
+    const press = look(k.id).settings.sceneMappings.find((m) => m.role === 'press');
+    const a = press?.area === undefined ? { x: 0.5, y: 0.5, r: 0.5 } : areas[press.area];
+    return { id: k.id, away: Math.hypot(a.x - 0.5, a.y - 0.5), r: a.r * Math.min(1, press?.size ?? 1), press: !!press, band: a.band };
+  };
+  const held = (o) => o.press && o.away < o.r;
+  const say = (o) => `${o.id} ${o.away.toFixed(2)} from the middle, reach ${o.r.toFixed(2)}`;
+  const off = MANDALAS.map((k) => landing(k, plateAreas(k.id)));
+  check('3b. every mandala\'s press lands on the mirror\'s axis', off.length >= 4 && off.every(held), off.map(say).join('; '));
+  const lace = plateAreas('lace-mandala'), house = plateAreas('saffron-lace');
+  const was = landing(MANDALAS.find((k) => k.id === 'lace-mandala'), house);
+  check('3c. control: on its house look\'s dish Lace Mandala\'s press misses the axis', was.press && !held(was), say(was));
+  // The pools are listed in another order and the bands dealt to suit the mirror, so they are matched by what is in them.
+  const pools = (list) => list.map((a) => `${a.liquid} ${a.dyes} ${a.fill}`).sort();
+  check('3d. Lace Mandala\'s pools are its house look\'s three, moved, and the one it presses is the bass\'s',
+    same(pools(lace), pools(house)) && !same(lace, house) && off.find((o) => o.id === 'lace-mandala').band === 'bass', pools(lace).join('; '));
+}
+
 const clean = (s, seed) => s.lumia >= 0.75 && s.lumiaSpeed >= 2 && s.lumiaSpeed <= 4 && !s.ledPlatform && s.lampGround === 0 && s.audioImpact === 0 && s.kickBloom === 0 && s.automateRate === 0
   && seedDye(seed) === 0;
 const dl = look(DRIFTING_LIGHT.id).settings;

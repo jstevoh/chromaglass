@@ -186,7 +186,7 @@ export const PRESETS: Preset[] = [
     description: 'Spiral arms of starlight swirl through the void — galaxies colliding in slow motion.',
     settings: {
       vorticityConfinement: 0.5,
-      beads: 0.295,
+      beads: 0.13,
       globalSpeed: 0.007805,
       surge: 0.5,        // stately cosmic drift
       layerCount: 2,
@@ -252,7 +252,7 @@ export const PRESETS: Preset[] = [
       globalSpeed: 0.03907,
       postBlurRadius: 0.1,
       boundaryContrast: 0.7,
-      beads: 0.15,               // 28i-7: at 0.35 grey beads covered the neon
+      beads: 0.07,               // 28i-7: at 0.35 grey beads covered the neon
       surge: 0.85,
       layerCount: 2,
       blendMode: 'lighter',
@@ -297,7 +297,7 @@ export const PRESETS: Preset[] = [
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.3 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.3 },
-        { source: 'hits', feature: 'hatsHit', setting: 'beads', depth: 0.2 },
+        { source: 'hits', feature: 'hatsHit', setting: 'beads', depth: 0.09 },
       ],
       audioMappings: {
         velocity: 'energy',
@@ -313,7 +313,7 @@ export const PRESETS: Preset[] = [
     description: 'Clashing ultramarine, coral, lime and magenta under a turning colour gel: everything inverts where it overlaps.',
     settings: {
       globalSpeed: 0.04074,
-      beads: 0.4,
+      beads: 0.18,
       surge: 0.95,
       layerCount: 2,
       blendMode: 'exclusion',
@@ -377,7 +377,7 @@ export const PRESETS: Preset[] = [
     description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick, with a second plate answering underneath.',
     settings: {
       globalSpeed: 0.02248,
-      beads: 0.25,
+      beads: 0.11,
       surge: 1.0,
       layerCount: 2,
       blendMode: 'lighter',
@@ -574,7 +574,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.02967,
       boundaryContrast: 0.55,
-      beads: 0.3,
+      beads: 0.14,
       surge: 0.8,
       layerCount: 2,
       blendMode: 'lighter',
@@ -685,7 +685,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.02147,
       boundaryContrast: 0.6,
-      beads: 0.39,
+      beads: 0.18,
       surge: 0.8,
       layerCount: 2,
       blendMode: 'screen',
@@ -819,7 +819,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.01831,
       boundaryContrast: 0.5,
-      beads: 0.38,
+      beads: 0.17,
       surge: 0.5,
       layerCount: 2,
       blendMode: 'screen',
@@ -871,7 +871,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.02616,
       boundaryContrast: 0.65,
-      beads: 0.38,
+      beads: 0.17,
       surge: 0.85,
       layerCount: 2,
       blendMode: 'lighter',
@@ -1091,6 +1091,7 @@ export const PRESETS: Preset[] = [
       macroDepth: 0.6,
       macroRelief: 0.8,       // domed beads with wet highlights
       beads: 0.7,             // each a lens on the colour under it
+      beadDrops: 0,           // clear oil on purpose: the camera sees the lens, not a dye
       globalSpeed: 0.07476,
       surge: 0.55,        // beads visibly travel — the whole point
       layerCount: 1,
@@ -1312,7 +1313,7 @@ export const PRESETS: Preset[] = [
       saturationBoost: 1.45,
       dyeBudget: 1.0,
       edgeRelief: 0.15,
-      beads: 0.29,
+      beads: 0.13,
       fingering: 0.6,              // a palm on the glass lifts into spokes as they move on
       plateRock: 0.35,
       beatSqueeze: 0.3,

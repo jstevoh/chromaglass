@@ -50,7 +50,7 @@ const PLAIN = {
   layerCount: 1, lacing: 0, lumia: 0, boundaryContrast: 0, phaseAmount: 0, macroCells: 0, beads: 0, beadDrops: 0, lampWarmth: 0,
   twoProjectors: 0, phIndicator: 0, benDay: 0, thinFilm: 0, microDroplets: 0, dishVignette: 0, lampGround: 0, liesegang: 0,
   spectralOptics: 0, bzReaction: 0, filmPhysics: 0, cells: 0, granulation: 0, soapFilm: 0, glow: 0, faradayHz: 0, macroLacing: 0,
-  foamOptics: 0, moireAmount: 0, polariser: 0, particles: 0, darkField: 0,
+  foamOptics: 0, moireAmount: 0, polariser: 0, particles: 0, darkField: 0, uvLamp: 0, fireLamp: 0, inkWater: 0,
 };
 const FOLDS = 6, SPREAD = 0.6;
 /** The plate's turn, rad/s, and how long the shutter is open, seconds. */

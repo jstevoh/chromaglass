@@ -46,7 +46,9 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { FluidSimulation } from '../src/sim/fluidSimulation.ts';
 import { GRID_SIZE, GRID_SCALE } from '../src/sim/constants.ts';
 import { setShowSeed, restartStreams, stream, streamDraws } from '../src/lib/rng.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
+import { REMADE_LOOKS } from '../src/lib/remadeLooks.ts';
 import { plateAreas } from '../src/lib/plateAreas.ts';
 import { plateLook } from '../src/presetPlate.ts';
 import { openLook, OPENING_STREAMS, OPENING_SEED } from '../src/lib/openingSame.ts';
@@ -60,12 +62,17 @@ import { DRIFTABLE } from '../src/lib/drift.ts';
 import { OPENING_VARIETY } from '../src/presetsOpening.ts';
 import { splat, drawOpening, placeBlob } from '../src/sim/openingPicture.ts';
 
+// The old Galaxy too, kept aside because Howlround and Scan Relief are made from it: its lay is theirs.
+const PRESETS = [...SHELF, ...HELD_PRESETS.filter(p => REMADE_LOOKS[p.id])];
+
 let failed = 0;
 const check = (ok, name, detail) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`);
   if (!ok) failed++;
 };
 const S = GRID_SIZE;
+/** The looks laid on the solver and not on the CPU's plate. */
+const PAINTED = new Set();
 const f = (x, d = 3) => Number(x).toFixed(d);
 
 // A look laid as the plate lays it: its dice started from (seed, look), held when asked, then the lay.
@@ -75,7 +82,26 @@ const lay = (id, seed, variety, same = false) => {
   openLook(`look:${id}`, same);
   const sim = new FluidSimulation(S, 0, 0, 0.1);
   sim.seedPreset(id, () => 0, null, variety);
-  return sim;
+  if (total(sim.density) > 0) return sim;
+  /*
+    A look painted with a brush lays nothing on the CPU's plate: it is laid on the solver, at the solver's grid
+    (SolverSeeds.layPainted). So a look that came out blank is laid again with a solver that keeps what it is handed,
+    and that is brought down to the CPU's cells, by which every bar here is measured. A look with no dye stays blank.
+  */
+  const n = 2 * S; let dye = null;
+  const own = { N: n, layDye: (d) => { dye = d; return true; }, layShare: () => true };
+  setShowSeed(seed);
+  restartStreams(`look:${id}`, 'plate.');
+  openLook(`look:${id}`, same);
+  const drawn = new FluidSimulation(S, 0, 0, 0.1);
+  drawn.attachGpu(new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => undefined), has: () => true }));
+  drawn.seedPreset(id, () => 0, null, variety);
+  if (dye) PAINTED.add(id);
+  if (dye) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (x >> 1) + (y >> 1) * S, j = (x + y * n) * 4;
+    drawn.density[i] += dye[j + 3] / 4; drawn.densityR[i] += dye[j] / 4; drawn.densityG[i] += dye[j + 1] / 4; drawn.densityB[i] += dye[j + 2] / 4;
+  }
+  return drawn;
 };
 const FIELDS = ['density', 'densityR', 'densityG', 'densityB', 'vx', 'vy', 'temp'];
 const sameCells = (a, b) => FIELDS.every((k) => { const x = a[k], y = b[k]; for (let i = 0; i < x.length; i++) if (!Object.is(x[i], y[i])) return false; return true; });
@@ -196,7 +222,7 @@ const mean = (list, k) => list.reduce((t, r) => t + r[k], 0) / Math.max(1, list.
 const KNOWN_STILL = ['classic', 'pop-mandala', 'chemical-clock', 'clock-glass', 'splodascope', 'bead-mandala', 'foam-cells', 'moire-star', 'moire-waves', 'moire-ripple', 'cut-gels', 'broken-signal'];
 const KNOWN_BLANK = ['drifting-light', 'spark-field', 'foam-light'];
 const newStill = stillLooks.filter(id => !KNOWN_STILL.includes(id)), newBlank = blank.filter(id => !KNOWN_BLANK.includes(id));
-check(PRESETS.length > 60 && newBlank.length === 0, 'the looks were read', `${PRESETS.length}, ${laid.length} lay dye on the CPU's plate, ${blank.length} lay none here (${blank.join(', ')})${newBlank.length ? `; NEW: ${newBlank.join(', ')}` : ''}`);
+check(PRESETS.length > 60 && newBlank.length === 0, 'the looks were read', `${PRESETS.length}, ${laid.length} lay dye (${laid.length - PAINTED.size} on the CPU's plate, ${[...PAINTED].join(', ')} on the solver's), ${blank.length} lay none here (${blank.join(', ')})${newBlank.length ? `; NEW: ${newBlank.join(', ')}` : ''}`);
 check(moving.length >= 50 && newStill.length === 0, '(b) the dial moves the opening of every look laid through blobs',
   `${moving.length} of ${laid.length} move at the full dial (more than 0.02 of their dye lands elsewhere)`
   + (newStill.length ? `; STOPPED MOVING: ${newStill.join(', ')}` : `; the ${stillLooks.length} known not to (59-55a): ${stillLooks.join(', ')}`));

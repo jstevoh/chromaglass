@@ -1,5 +1,5 @@
 import type { Preset } from './presets';
-import { kickSqueeze, withMusicHand } from './lib/musicCords';
+import { kickSqueeze, PRESS_ATTACK_S, withMusicHand } from './lib/musicCords';
 import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 import { STACK_BASE } from './presetsStacked';
 import { KIND_BASE, KIND_LOOKS } from './presetsKinds';
@@ -101,6 +101,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
   'moire-star': 0.5,
   'moire-waves': 0.5,
   'moire-tunnel': 0.35,
+  // Its pours would sum its eight dyes to one brown (presetsTide.ts finishTidePool, which adds the rest of its hands).
+  'tide-pool': 0.3,
 };
 
 /*
@@ -125,7 +127,7 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
   the filament has to warm, and light that steps up between two frames over a
   whole wall is a flash (Lava Lamp, below).
 */
-const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
+const onHit = (feature: 'kickHit' | 'snareHit' | 'hatsHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
   ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack, release });
 
 /**
@@ -181,8 +183,9 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
   left a seam down Galaxy's disc, because the glass has one hand on it
   (lib/areaCords.ts) and a hand that jumps lets everything up in the old place
   at once. So this is the hand the look already has, the bass's palm at the
-  middle and as wide (0.42), brought down once more on the clap: within 0.02 s
-  as far as the clap was hard, and let up over 0.12 s once the hit has died
+  middle and as wide (0.42), brought down once more on the clap: within 0.05 s
+  as far as the clap was hard (0.02 until 59-57k: one frame took 83% of it and the
+  picture jumped, musicCords.ts PRESS_ATTACK_S), and let up over 0.12 s once the hit has died
   away, so it is off the glass before the next beat.
 
   On the bass's own spot, because there the two palms are two pushes on one
@@ -210,7 +213,65 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
   (`npm run desk`). A cord following the snare's level in place of the gate
   read the same (2.96x and 2.14x), so it is the gate every other hit has.
 */
-const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
+const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 0.42, masters: ['audioImpact'] };
+
+/*
+  The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
+  physics).
+
+  Every look answered the drums by pressing the glass and pouring, so the three
+  here, whose answers were presses, pours and dials and no hand of their own,
+  get a straw: a puff of air across the liquid on each snare, from where that
+  beat stands round the dish (lib/airSong.ts, 57-31). The snare because the kick is taken on all of them (the pulse,
+  the bloom, a dial), so the bar has two hands that do two different things.
+
+  Each has its own breath. Comet River's is a firm gust across the stream, 28
+  m/s with the look's Sound Drive. Aurora Borealis's is a sigh at half that
+  speed, a little over a quarter of the drag, what stirs a curtain. Solar
+  Flare's is as hard as Comet River's and shorter, a gust at the plumes. Both
+  gusts were a fifth to a third weaker and half as long until filmed: on those
+  two looks the push was hard to find. Splodascope had one too, until `npm run kindlooks` said what that
+  meant: Bead Mandala is Splodascope through an eight-way mirror and takes its
+  hands, and a mirror shows a puff off to one side eight times over, all
+  blowing at the middle at once. Its own hand will be bubbles (57-25), and no
+  look with a mirror has a straw. Each rides Sound Drive as every hand of
+  the music's does, and none is past 0.6 of a depth, the most a cord no other
+  look has may have (`npm run desk`). Solar Flare's blew outward at first, a
+  depth of -0.6, and that bar said no: a fade from Comet River's takes the
+  straw from half full one way to more than half the other in a second, 0.055
+  of a depth a tick against 0.03, which is a hand jumping. So a look's straw
+  blows in, and outward is there for whoever turns the depth below nothing.
+*/
+const puff = (depth: number, release: number, size: number): SceneMapping =>
+  ({ ...onHit('snareHit', 'areaBlow', depth, release), attack: PRESS_ATTACK_S, size, masters: ['audioImpact'], role: 'blow' });
+
+/*
+  The air stone on the hats (PLAN 57-25, lib/airStone.ts has the physics).
+
+  The three here are dishes of round things, and none of them had a hand on
+  the hats that moves anything: Foam Cells is a crowd of oil cells, Splodascope
+  round splodges, Clock Glass a slow dish of oil over water. So each gets a
+  stone in the dish and the hats on its valve: a few balls under a millimetre
+  from one place, carried off in a line by whatever the liquid is doing, and
+  gone back into it some ten seconds later. The hats because the kick and the bass
+  are taken on all three, and because they are the one drum that comes often
+  enough to make a stream rather than an event.
+
+  They differ in where the stone lies and how far its valve opens: half way
+  out in Foam Cells, nearer in on Splodascope, and close to the middle of Clock
+  Glass, whose Sound Drive is twice Foam Cells's and so needs the least. None
+  is past 0.6 of a depth, the most a cord no other look has may have (`npm run
+  desk`), and each rides Sound Drive as every hand of the music's does.
+
+  Splodascope lends its hands to Bead Mandala, which shows this eight times
+  round. That is why it has no straw (above), and it is no trouble here: a
+  puff is one blow at the middle, and eight at once are a pattern no dish
+  makes, where eight thin streams are only what a mirror does to a stream.
+  Broken Signal is made from it too and is a clean plate, so it has none
+  (presetsVideo.ts).
+*/
+const stone = (depth: number, size: number): SceneMapping =>
+  ({ ...onHit('hatsHit', 'areaStone', depth, 0.12), size, masters: ['audioImpact'], role: 'stone' });
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
@@ -328,6 +389,12 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
+  comet: { add: [puff(0.6, 0.45, 1)] },
+  'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
+  'solar-flare': { add: [puff(0.6, 0.4, 1)] },
+  'foam-cells': { add: [stone(0.5, 1)] },
+  splodascope: { add: [stone(0.4, 0.8)] },
+  'clock-glass': { add: [stone(0.35, 0.5)] },
   /*
     Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23
     was "a little more movement on the beat". Its hands all act in its small soap pool, and the
@@ -348,7 +415,9 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     Lace Mandala is Saffron Lace through a mirror and leaves this palm out (presetsKinds.ts);
     Slit Gate is copied from it without any look's own hits (presetsCut.ts `laySlitLooks`).
   */
-  'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 1, area: 1, masters: ['audioImpact'] }] },
+  'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 1, area: 1, masters: ['audioImpact'] }] },
+  // Tide Pool's washes are not stirred by the band: the snare shivers the water behind them instead (presetsTide.ts finishTidePool adds it).
+  'tide-pool': { drop: [MIDS_STIR] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 

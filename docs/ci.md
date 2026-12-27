@@ -8,14 +8,30 @@ merges to main and by `sweep.yml` every night.
 
 **A pull request runs only the fast, deterministic checks** (PLAN.md 19ak-20, the
 owner's call of 2026-11-22, after 52 of 93 PR runs in the week to 11-21 went red on
-browser, lab and Mac lines that time a page or a plate on a slow runner): the Measure
-parts `shards.pr` names in `scripts/checks.json` (`logic` and `sound`: the typecheck,
-the site's build, the scripts parsing, the workflows linted and the node harnesses),
+browser, lab and Mac lines that time a page or a plate on a slow runner): the typecheck,
+the site's build, the scripts parsing, the workflows linted and the quick node harnesses,
 and no Mac shard. Every other Measure part (Chromium, the lab on SwiftShader) runs on
 **main only** (Main checks or the nightly sweep), and every Mac shard in **the nightly sweep
 only** (PLAN.md 50h-10, 2026-12-24, below). A GPU regression is found
 on main, not on its PR: main's steward fixes it there. Where a bullet
 below says what a PR's run does, it is history kept for its numbers.
+
+**A pull request is one job, `Measure`, of about six minutes** (PLAN.md 19ak-20b,
+2026-12-26; it was up to nine jobs, and about two thirds of the repository's Linux time). In
+order: the install, `checkguard`, `reach.mjs --diff`, ffmpeg if a sound check was picked,
+and the checks one after another. Every other job of `checks.yml` is skipped on a pull
+request; the branch rule asks for `Measure` and `WebGPU (macOS)`, and GitHub counts a
+skipped job as passing. What it runs (`scripts/prchecks.mjs`):
+- `logic`, less the checks whose entry in `scripts/checks.json` says `"pr": "own"` (24 slow
+  ones, ten seconds or more each on a two-core machine), and none of `sound` and `sound2`. `Main checks` runs all of
+  these for each batch of merges, with the same bars and inputs.
+- One of those still runs on a pull request that is about it: its entry, npm script or own
+  script changed, a changed file is one that at most four checks read, or, for a sound check,
+  the app's sound code it reads changed. The run's notices name what waited.
+- Past eight minutes of checks the run warns and names the longest unmarked ones. A new slow
+  check that is not about every change takes the mark; a new sound check needs none.
+- Drafts run it too: a draft here is a pull request waiting for its checks, and one whose
+  `Measure` was skipped would read as green.
 
 **Main runs only what a merge reaches; the rest is swept nightly** (PLAN.md 19ak-70, the
 owner, 2026-12-21: "are we over testing? question everything"). In the week to 2026-12-20
@@ -51,13 +67,19 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
 stable one). One Firebase site carries both: Stable at the root of chromaglass.art, Latest under
 chromaglass.art/latest/. `scripts/channelbuild.sh` builds each commit in its own worktree
 (Stable with base `/`, Latest with `--base /latest/`), lays them into one `dist` and writes
-`version.json` (`sha`, `channel`) at both paths. `Build and deploy` builds every push as Latest
+`version.json` (`sha`, `channel`) at both paths. `Build and deploy` builds main as Latest
 beside the Stable commit it reads from the live `/version.json` (the first deploy, finding no
 such file, makes its own commit Stable and warns). Only a `workflow_dispatch` run with
 `promote=<sha of main>` moves Stable, in the `Promote to Stable` job, which rebuilds that commit
 at the root beside the newest main at /latest. The Mac release train runs it at 7 PM Pacific
 after its review; a rollback is a promote of an older sha. Both jobs share the
 `firebase-hosting-live` group (never two publishes at once, since each uploads the whole site).
+Latest is main's newest commit when a job publishes, not the commit whose run it is (since
+2026-12-27, when the older of two merges published second and took Latest back;
+`npm run latestorder`). So a merge can go live in another merge's run, and its own may read
+"cancelled": what is live is what `/latest/version.json` says. To put Latest back on purpose, run
+`deploy.yml` by hand with `latest=<older sha of main>`; it stays until the next publish. Re-running
+an old deploy publishes main's newest.
 GitHub keeps one waiting run per group and cancels the older, so a promote still waiting when
 another merge's deploy queues is cancelled: whatever starts a promote checks that it went green
 and runs it again if it was cancelled. After the first channel deploy (the merge that added
@@ -117,9 +139,9 @@ nothing (the build step fails first).
   one `The checks` step runs its shard's list (`scripts/checks.mjs --ci`), each check in a
   `Run <command>` log group, a red one an error annotation with its name and FAIL lines,
   the job summary a table of every check's time.
-- **Check changes named** (`scripts/checkguard.mjs`, under `Measure`): a PR that moves a
+- **Check changes named** (`scripts/checkguard.mjs`, a step of the PR's `Measure`): a PR that moves a
   check's bar or input names each change in its body under `Check changes:`, or is red.
-  Re-run the failed jobs after editing the body; no push is needed.
+  Re-run the failed job after editing the body; no push is needed.
 - **What the change reaches** (`scripts/reach.mjs`): before 19ak-20, a PR that changed only Markdown,
   `.claude/`, `ios/`, `desktop/`, a workflow that never runs a Mac shard or the scripts
   that check the workflows (`closedruns`, `macqueue`, `deploygate`) skips the
@@ -151,7 +173,7 @@ nothing (the build step fails first).
   and 5) trusts it even when a quarantine held it green, so it does not run the
   quarantined line itself; a deploy that runs its own checks holds it from 2026-12-06.
 - **The Mac waits for the typecheck** (`Compiles, before the Mac`, PLAN.md 19ak-3c):
-  `tsc --noEmit` on ubuntu beside `reach`; a PR that does not compile takes no Mac.
+  `tsc --noEmit` on ubuntu beside `reach`; a sweep of a tree that does not compile takes no Mac.
 - **A whole run re-run skipped the shards that passed** (PLAN.md 19ak-3a, gone with 19ak-20): on attempt 2
   or later of a PR run, `reach` drops the Mac shards an earlier attempt of the same run
   passed. "Re-run failed jobs" already starts only the red ones.
@@ -189,24 +211,41 @@ nothing (the build step fails first).
   unset, the default, is off) is read only by main's `sweep.yml`: its job `Which Measure
   parts the owner's Macs take` (`scripts/homeparts.mjs`) gives a part to a Mac when exactly
   one runner carries the label, online, and the calendar does not hold that Mac, and
-  `checks.yml`'s `home` input routes it there. Only `logic`, `sound` and `sound2` qualify
-  (no page, no install); a pull request's and a deploy's parts are always GitHub's. On the
+  `checks.yml`'s `home` input routes it there. `logic`, `sound` and `sound2` qualify
+  (no page, no install), and the lab parts, which run in both places until they agree (50h-25,
+  below); a pull request's and a deploy's parts are always GitHub's. On the
   Mac the part runs inside `maclock run --priority film`, behind readings and shows.
   `gh variable set HOME_PARTS --body '{}'` turns it off. The rest: `docs/mac-runner.md`,
   "Measure parts on a Mac".
+- **Lab parts on a Mac** (50h-25, `scripts/labhomes.mjs`). A lab part named in `HOME_PARTS`
+  (`lab*` is all of them) gets a second job, `Measure · labN on a Mac`, which draws on Metal.
+  A check that has not agreed yet runs in both places: on the Mac it is on trial (`△` in the
+  log, a warning when red, never a red run) and Linux's answer is the one that counts. Green in
+  both places in two sweeps running, `npm run labhomes -- --agree --write` puts it in
+  `scripts/labagreed.json` by pull request; from then the Mac's answer counts, and Linux leaves
+  the check out on the nights a Mac has its part, only those. A check with `"home": "software"`
+  (it opens the software renderer by name), `"home": "speed"` (its bar is a time) or
+  `"home": "pull request"` (a sweep never asks it) in `checks.json` never leaves Linux: eight of
+  the 149.
 - **Readings and show jobs go ahead of shards** (50h-10): `maclock run --priority
   show|reading` (or `CG_FILM_PRIORITY`) puts a job ahead of every waiting film and of the
   shard's next turn, never ahead of whoever holds the lock now. A shard gives a show job
   or a reading that is next in line up to 45 minutes (`CG_MACBUSY_PRIORITY_TURN`), where a
   film gets 15, so its step's bound is 139 minutes and its job's 165
   (`scripts/filmturn.mjs --selftest` holds the sums).
+- **Short jobs take turns between long ones** (50h-21, `scripts/macturns.mjs`): `maclock run
+  --short` is stopped after five minutes and goes ahead of long jobs that were there first,
+  one at a time, for up to ten minutes before the next long one. A job that has waited four
+  hours goes ahead of readings and films. A long job may offer a turn between two of its
+  pieces (`maclock offer`). How to use them is in `docs/mac-runner.md`; `npm run macturns`
+  holds the rules, with older copies of the script in the same line.
 - **One film at a time on the owner's Mac (the film queue)** (`scripts/maclock.mjs`, PLAN.md
   19ak-23): `launchChromium` (`scripts/chromium.mjs`), `npm run desktop`, and the standalone
   browser scripts (`caption.mjs`, `codecblip.mjs`, `detail.mjs`, `webgpu-smoke.mjs`) all
   acquire `~/cg-scratch/film.lock` in a queue (`~/cg-scratch/film.queue/`: show jobs, then readings, then films, first come first served within each) before
   launching Chromium or Electron, after waiting on any deploy mark (`macdeploy.mjs`), and
   release on exit. For an ad-hoc Playwright script outside the repo, wrap it with
-  `npm run maclock -- run -- <cmd>` (or copy `scripts/maclock.mjs` alone to
+  `npm run maclock -- run -- <cmd>` (or copy `scripts/maclock.mjs` and `scripts/macturns.mjs` to
   `~/cg-scratch/bin`); check which Mac and who holds or waits for it with `npm run maclock -- status`
   (`--json` includes `mac: { id, label, brand, model }` for scripts). Stale recovery: a lock whose `pid:` has exited is freed at once,
   and any lock older than its `timeout:` plus 60 s (or mtime for a hand-written one-line lock)
@@ -217,7 +256,10 @@ nothing (the build step fails first).
   (up to ninety minutes, then it is red naming the holder). Variables: `CG_FILM_LOCK` (override lock path),
   `CG_FILM_LOCK_TIMEOUT_SEC` (default `5400`), `CG_FILM_LOCK_HELD` (set to the holder pid
   so nested child launches do not self-deadlock).
-- `status.yml` labels an Antigravity PR (or one labelled `review-owed`)
+- Where each job runs is worked out in its own `runs-on:` line from whether the repository
+  is private: GitHub's machines while it is public, the owner's Macs once it is not
+  (`docs/mac-runner.md`, "When the repository is private"; `npm run homeruns`, 19ak-98).
+- `status.yml` labels an Antigravity PR (a branch under `antigravity/`)
   `ready-for-review` and comments `READY #<n> <item> head <sha>` when `Checks` goes
   green on its current head, and takes the label off on the next push or a red run
   (`docs/handoff.md`, "Ready, review, merge"; PLAN.md 19al).
@@ -254,6 +296,13 @@ nothing (the build step fails first).
   since 19ak-77, five such cancels in the 24 hours to 2026-12-24), up to three
   attempts of the run, only while the pull request is open at that commit. A job that
   ran and failed, or was replaced by a newer push, keeps its result.
+- **Which pull requests build an app** (19ak-95, 2026-12-26): only one that changes that
+  app's own code (`paths:` in `desktop.yml`, `ios.yml`, `android.yml`). Until then any
+  change under `src/` packed the Mac app: 139 of the last 200 pull requests, 18 with the
+  list as it is now. A `src/` change that breaks an app is caught when the release train
+  builds it, as a held release that no installed copy receives before it is checked; to know sooner, run
+  the workflow by hand on the branch. A pull request's Mac build uploads nothing, and its
+  Android and iPhone files are kept a day.
 - The Electron app (`desktop.yml`'s `build` job) is not built on a pull request since
   19ak-77: the shows run on the native app and Electron is kept as a spare, so its
   build spent a GitHub Mac per push and was one more job to lose to capacity. A release

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Info } from './Info';
+import { GadgetAsks } from './GadgetsList';
 import type { RelayInfo, RemoteMessage } from '../lib/remoteProtocol';
 import { NetworkDisplayAddresses } from './NetworkDisplayAddresses';
 
@@ -61,14 +62,19 @@ function TvAsk({ ask, tv }: { ask: { id: string; code: string }; tv: TvAtHome })
  * The card a TV's ask raises at the top of the laptop's screen, cast menu
  * open or not (PLAN 12-tv-2): the person who just turned the TV on is looking
  * at both, and a menu nobody has opened would leave the TV waiting. It goes
- * when answered, or after the relay's two minutes.
+ * when answered, or after the relay's two minutes. A gadget's ask (PLAN
+ * 61a-6) stands in the same column, above, so neither hides the other.
  */
 export const TvAsks = memo(function TvAsks({ tv }: { tv: TvAtHome }) {
-  if (tv.asks.length === 0) return null;
   return (
-    <div className="fixed top-14 left-1/2 z-50 -translate-x-1/2 w-[min(92vw,380px)] space-y-2 rounded-2xl border border-white/15 bg-black/80 px-4 py-3 text-white backdrop-blur-xl" data-testid="tv-asks">
-      {tv.asks.map((a) => <TvAsk key={a.id} ask={a} tv={tv} />)}
-      <div className="text-[11px] opacity-50 leading-snug">Allow it if these digits are the ones on your TV.</div>
+    <div className="pointer-events-none fixed left-1/2 top-14 z-50 flex -translate-x-1/2 flex-col items-center gap-2" data-testid="join-asks">
+      <GadgetAsks />
+      {tv.asks.length > 0 && (
+        <div className="pointer-events-auto w-[min(92vw,380px)] space-y-2 rounded-2xl border border-white/15 bg-black/80 px-4 py-3 text-white backdrop-blur-xl" data-testid="tv-asks">
+          {tv.asks.map((a) => <TvAsk key={a.id} ask={a} tv={tv} />)}
+          <div className="text-[11px] opacity-50 leading-snug">Allow it if these digits are the ones on your TV.</div>
+        </div>
+      )}
     </div>
   );
 });

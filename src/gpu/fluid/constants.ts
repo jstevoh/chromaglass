@@ -8,6 +8,7 @@
 import type { SolverCarry } from '../solverTypes';
 import type { KeepPool } from './keep';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
+import { OIL_TRACE } from '../wgsl/oilTrace';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
 import { OIL_THERMAL_DSIGMA, WATER_SIGMA } from '../../lib/liquidProps';
 
@@ -78,6 +79,8 @@ export interface FieldCarry extends SolverCarry {
   readonly solvent: GPUTexture | null;
   /** The chemical garden's metal, silicate and precipitate (PLAN 48t): null with no garden on the plate. */
   readonly garden: GPUTexture | null;
+  /** Poured shear-thinning liquids' sidecar (share, sum share*lnNu, sum share*(n-1)/2; PLAN 37x-12a): null with none poured. */
+  readonly pouredShear?: GPUTexture | null;
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;
@@ -1634,9 +1637,17 @@ export function bodyInside(dt: number, n2: number, plate = PLATE_METRES): number
   points the way (it saturates at a fifth of a cell's colour a face), and how
   many blurs make the field it follows, each reaching two cells further.
   Beyond the reach, colour with no oil anywhere near is the water's.
+
+  What is blurred is the oil's share times BODY_WAY, held at one: a cell of oil
+  with a trace of water in it, up to OIL_TRACE's full share, counts as all oil
+  (PLAN 38h-16aw). With a gain this steep any dip in the field is a way home, so
+  a trace of water inside a drop drew the water's colour in from all round to its
+  own middle and stood there as a dark spot. Now only water that is a liquid of
+  its own dips the field, and every way in it leads there, from the full reach.
 */
 export const BODY_DRIFT = 2000;
 export const BODY_REACH_BLURS = 4;
+export const BODY_WAY = 1 / (1 - OIL_TRACE.full);
 export const DISPLACE_INSIDE = 0.06;
 export const DISPLACE_ITERS = 2;
 export const PHASE_SUBSTEPS = 6;

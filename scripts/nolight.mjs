@@ -327,10 +327,10 @@ try {
     for (const [x, r] of CAM_BEADS) camMask.beads.push({ age: 5, seed: 0.5, x: x * N, y: 0.5 * N, r });
     camMask.dirty = true;
     const out = {
-      camRings: await shot({ beads: 0.8 }, { macroAmount: 1, beadMask: camMask }),
+      camRings: await shot({ beads: 0.8, beadDrops: 0 }, { macroAmount: 1, beadMask: camMask }),
       camRingsOff: await shot({ beads: 0 }, { macroAmount: 1 }),
       beadsOff: await shot({ beads: 0 }),
-      rings: await shot({ beads: 0.8 }, { beadMask: ringMask }),
+      rings: await shot({ beads: 0.8, beadDrops: 0 }, { beadMask: ringMask }),
       drops: await shot({ beads: 0.8, beadDrops: 1 }, { beadMask: dropMask }),
     };
     // The two pools of the first plate, and a row of bubbles across them.
@@ -339,7 +339,7 @@ try {
     lab.vel(0.35, 0.5, 0.15, [0.01, -0.006, 0, 0]);
     lab.flush(); await lab.step(40);
     const bub = [[0.3, 0.6, 5], [0.42, 0.4, 8], [0.6, 0.55, 4]];
-    lab.solver().setBubbles(new Float32Array(bub.flatMap(([u, v, c]) => [u, v, c / N, 1])), bub.length, 0.25,
+    lab.solver().setBubbles(new Float32Array(bub.flatMap(([u, v, c]) => [u, v, c / N, 1])), bub.length,
       new Float32Array(bub.flatMap((_, i) => [0, 0, ((i + 0.5) / bub.length) * Math.PI * 2 * 0.999, 0])));
     await lab.step(2, { bubbleClear: 1 });
     /*

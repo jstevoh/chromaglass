@@ -108,8 +108,8 @@ const DEPTH = 0.5;
   So the press and the pulse are gates on the route's onset now, the hit the
   ear finds where the band attacks (lib/hitSource.ts): the kick for a bass,
   energy or volume route, the snare for the mids, the timbre or complexity,
-  the hats for the treble. The press is the reel's squeeze (open in 0.02 s,
-  let up over 0.25), the pulse a squirt at the middle (no attack, a tenth of
+  the hats for the treble. The press is the reel's squeeze (down in 0.05 s,
+  0.02 until 59-57k below, let up over 0.25), the pulse a squirt at the middle (no attack, a tenth of
   a second's release) of the same drops a second as before at a kick every
   half second. The stream and swell still roam and feed the plate its colour
   between the hits, as a projectionist tops a dish up, but at STREAM_SHARE of
@@ -148,9 +148,31 @@ const DEPTH = 0.5;
   0.19 and 0.05; Lava Lamp's beat SNR 8.0 and 4.8. A look with no pour beside
   the press makes no flow between the kicks for the squeeze's long stroke to
   drown, and the squeeze moves it most.
+
+  The palm took 0.02 s to come down until PLAN 59-57k, and Lava Pop's picture
+  jumped for one frame on every kick: over 31 kicks filmed at 60 fps the
+  frame of the kick changed 6.15% of the picture against 3.35% the frame
+  before and 3.79% the frame after, and with this cord pulled the jump went
+  (2.82 to 0.45) where pulling Beat Squeeze or the kick's pours left it. A
+  frame is 0.0167 s, so 83% of the stroke landed in one of them, and 86 to 89%
+  of the flow it drives (`npm run kickpalm`).
+
+  What the cord lays is a push, not a height. The gap closes under it as
+  Stefan's film does, 1/h² = 1/h0² + 6 P/h0³ (lib/sheet.ts stampedDepth), and
+  Stefan's law for a disc of radius R under a force F is d(1/h²)/dt =
+  4F/(3 pi mu R⁴). So a push that grows in a straight line IS a palm of steady
+  force, for as long as the stroke lasts, and a film this thin has no inertia
+  to round its corners off. The line was right and the palm was wrong: 0.02 s
+  is a blow two and a half times as hard as a hand that takes 0.05, over
+  before the eye has a second frame of it. The same stroke over 0.05 s ends at
+  the same depth and moves the same liquid the same way, a third of it in each
+  of three frames. An ease in and out was worked out and not taken: it puts
+  half the stroke in the middle frame, and it is not what a steady force does.
+  0.05 is also as slow as it may go: later than that the glass is still
+  coming down after the kick is heard (`npm run musiccords` holds it).
 */
 /** The squeeze: how fast the palm comes down and lets up, and the hit it waits for. */
-export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
+export const PRESS_ATTACK_S = 0.05, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
 /** The pipette's squirt: let go at once, the gate shut a tenth of a second later. */
 export const PULSE_RELEASE_S = 0.1;
 /** The roaming pours' share of their old depth: fed, not churned. */
@@ -227,6 +249,7 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
     source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: DEPTH, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1,
     volume: BLOOM_VOL, drops: BLOOM_DROPS, size: areas ? 0.6 : 0.3, bottle: 2, masters: BLOOM, role: 'bloom',
   });
+  out.push(airCord());
   spread(mid, sound('mid', 'areaPour', 'stream', { depth: round(DEPTH * STREAM_SHARE), volume: STREAM_VOL, gain: round(100 / 70), size: 0.2, wander: areas ? 0.8 : 0.6, bottle: 1 }));
   spread(mid, sound('energy', 'areaPour', 'swell', { depth: round(DEPTH * STREAM_SHARE), volume: SWELL_VOL, size: 0.2, wander: areas ? 0.6 : 0.56, bottle: 3 }));
   /*
@@ -342,8 +365,62 @@ export function withSpinCordOnce<T extends Partial<VisualizerSettings>>(settings
   return add.length ? { ...settings, sceneMappings: [...maps, ...add] } : settings;
 }
 
+/** The palm's old stroke, as every look saved before PRESET_VERSION 7 carries it. */
+const PRESS_ATTACK_BEFORE_S = 0.02;
+
+/**
+ * A saved look from before the palm took three frames to come down (PLAN
+ * 59-57k, lib/userPresets.ts PRESET_VERSION 7): a cord keeps its own attack,
+ * so a copy of Lava Pop saved with the 0.02 s stroke would go on jumping on
+ * every kick after Lava Pop itself had stopped. Each gated press still at
+ * exactly the old stroke is read at the new one, whatever its role, since the
+ * clap's and Saffron Lace's palms carry none; depth, reach, area and release
+ * stay as saved. A press at any other attack is one somebody set, and stays;
+ * one set by hand to exactly 0.02 s before version 7 reads the same as the old
+ * default, so it moves too, and setting it again after that keeps it.
+ */
+export function withPalmStrokeOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  const old = (m: SceneMapping) => m?.setting === 'areaPress' && m.mode === 'gate' && m.attack === PRESS_ATTACK_BEFORE_S;
+  if (!maps.some(old)) return settings;
+  return { ...settings, sceneMappings: maps.map(m => (old(m) ? { ...m, attack: PRESS_ATTACK_S } : m)) };
+}
+
+/** The kick's air on the beat (PLAN 38x-1): bubbles released where the kick's drops land, riding Sound Drive. */
+export function airCord(): SceneMapping {
+  return {
+    source: 'hits', feature: 'kickHit', setting: 'areaAir', depth: DEPTH, mode: 'gate',
+    threshold: 0.3, attack: 0, release: 0.1, masters: DRIVE, role: 'air',
+  };
+}
+
+/**
+ * A look saved before the kick's air became a cord (PLAN 38x-1,
+ * lib/userPresets.ts PRESET_VERSION 9): add the air cord once when the look
+ * carries a bloom cord and has no air cord yet. A look without a bloom cord
+ * (one saved with its music hands removed) is left untouched, and one read
+ * twice changes once.
+ */
+export function withAirCordOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  if (maps.some(m => m.role === 'air')) return settings;
+  if (!maps.some(m => m.role === 'bloom')) return settings;
+  return { ...settings, sceneMappings: [...maps, airCord()] };
+}
+
 /** Is this cord one of the music's hands? */
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
+
+/**
+ * What Listen on the phone does to a look's Sound Drive: up to 0.5 where it is
+ * off, so a look that would sit still moves to the room; undefined to leave it.
+ * A look that is painted with a brush is left at 0. Its wind and its brush hear
+ * the music by cords of their own, and Sound Drive there only turns on the
+ * music's pours, whose drops fall on the paint as dark balls (PLAN 21q).
+ */
+export function driveOnListen(s: Partial<VisualizerSettings>): number | undefined {
+  return (s.audioImpact ?? 0) >= 0.05 || (s.brushwork ?? 0) > 0 ? undefined : 0.5;
+}
 
 /**
  * Give every look its music's cords (presets.ts, after the looks and the
@@ -447,14 +524,20 @@ export function drivenBy(settings: VisualizerSettings, feature: AudioFeature): P
  * What each master is worth this frame, written into `out` (reused by the
  * caller: one object for the show): Sound Drive as the music's hands always
  * read it (lib/soundLevels.ts musicHands, its 0.45 the 1x, times the
- * passage's loudness), Kick Bloom kept to its 0 to 4.
+ * passage's loudness), Kick Bloom kept to its 0 to 4. With `hits`, Accent the
+ * One's weight for the last kick it heard (areaCords.ts `accentOf`).
  */
-export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sound: { passage?: number } | null): MasterGains {
-  out.audioImpact = musicHands(s.audioImpact ?? 0.45, sound?.passage);
+export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sound: { passage?: number } | null, hits?: { accent: { gain(amount: number): number } }): MasterGains {
+  const impact = Number.isFinite(s.audioImpact) ? (s.audioImpact as number) : 0.45;
+  out.audioImpact = musicHands(impact, sound?.passage);
+  // Unpassaged Sound Drive (impact / 0.45) for areaAir, matching pre-cord kick bubbles (PLAN 38x-1).
+  out.airDrive = Math.max(0, impact / 0.45);
   const kb = s.kickBloom;
   out.kickBloom = Number.isFinite(kb) ? Math.max(0, Math.min(4, kb as number)) : 1;
   // Bass Boost as the kick's gain (areaCords.ts kickBoost, PLAN 19ak-48), kept to the slider's travel as the bass's is.
   out.bassBoost = bassBoostGain(s.bassBoost);
+  out.accent = hits ? hits.accent.gain(s.beatAccent ?? 0) : 1;
+  out.soundImpact = Number.isFinite(s.soundImpact) ? Math.max(0, s.soundImpact as number) : 1;
   return out;
 }
 

@@ -1,0 +1,212 @@
+<!doctype html>
+<!-- Made by scripts/helppage.mjs from the guide and the OSC page: edit those, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help · ChromaGlass</title>
+<meta name="description" content="Turning WebGPU on, every OSC address with Resolume and TouchDesigner maps, and Art-Net for the room's lights.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; --bg: #07070a; --text: #e8e6e3; --muted: #9a978f; --rule: #24232a; --link: #c9b8ff; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 88px; }
+  h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 22px; font-weight: 600; margin: 0 0 10px; }
+  h3 { font-size: 17px; font-weight: 600; margin: 30px 0 8px; }
+  h4 { font-size: 15px; font-weight: 600; margin: 24px 0 8px; }
+  section { margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  a { color: var(--link); }
+  nav a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 20px; }
+  ul, ol { padding-left: 20px; }
+  li { margin: 6px 0; }
+  code { font-size: 14px; overflow-wrap: anywhere; }
+  pre { overflow-x: auto; background: #111116; border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; }
+  pre code { font-size: 13px; overflow-wrap: normal; }
+  /* A wide table scrolls inside itself, so a phone's page never slides sideways. */
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; min-width: 100%; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--rule); }
+  /* On a phone three columns leave a word each, or break an address in the middle: a row is a small stack instead. */
+  @media (max-width: 600px) {
+    th { display: none; }
+    tr { display: block; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+    td { display: block; padding: 1px 0; border: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>Help</h1>
+<nav><a href="#webgpu">Turning WebGPU on</a><a href="#osc">OSC</a><a href="#art-net">Art-Net</a><a href="/">ChromaGlass</a></nav>
+<section id="webgpu">
+<h2 id="turning-webgpu-on">Turning WebGPU on</h2>
+<p>ChromaGlass draws the plate with WebGPU. It runs in Chrome or Edge on a desktop, Chrome on a recent Android phone, Safari 26 on macOS and iOS, and Firefox on Windows. If a supported browser says WebGPU is missing or no GPU is available:</p>
+<ul>
+<li><strong>Chrome / Edge:</strong> Open Settings → System, turn on <strong>Use graphics acceleration when available</strong>, and relaunch the browser.</li>
+<li><strong>Safari:</strong> Update to macOS / iOS 26+, or turn on WebGPU under <strong>Develop → Feature Flags</strong>.</li>
+<li><strong>Firefox:</strong> Update to the current Windows release with hardware acceleration enabled.</li>
+<li><strong>Phone / tablet without WebGPU:</strong> Choose <strong>Be the laptop's remote</strong> on the Needs WebGPU screen to control a show running on your Mac or laptop over Wi-Fi.</li>
+</ul>
+</section>
+<section id="osc">
+<h2 id="playing-chromaglass-over-osc">Playing ChromaGlass over OSC</h2>
+<p>Resolume, TouchDesigner, Max, Ableton (Connection Kit), a lighting desk and the phone OSC apps can all play the show: cue presets, fire the desk's actions, move settings and put a hand on the plate. This page is every address the show server takes, with a starter map for Resolume and a script for TouchDesigner.</p>
+<h3 id="turning-it-on">Turning it on</h3>
+<ul>
+<li><strong>The Mac app:</strong> <em>Show → OSC input → This Mac only</em> (Resolume or TouchDesigner on the same laptop) or <em>From the network</em> (a second computer or a desk). It starts off, applies at once and is kept between launches. <em>Show → Show Server Details…</em> names the port.</li>
+<li>OSC in is <strong>Pro</strong>. Below Pro the port is open and what arrives is ignored, and Show Server Details says so.</li>
+</ul>
+<p>Send to the laptop's address (127.0.0.1 from the same machine) on port 9000.</p>
+<h3 id="the-addresses">The addresses</h3>
+<p>Every address starts <code>/chromaglass/</code>; anything else on the port (Resolume's own <code>/composition/…</code>, say) is ignored.</p>
+<div class="table"><table><tr><th>Address</th><th>Arguments</th><th>What it does</th></tr>
+<tr><td><code>/chromaglass/setting/&lt;key&gt;</code></td><td>a number, or <code>true</code> / <code>false</code></td><td>Sets one setting. The number is taken as it is and the app holds it to the setting's own travel.</td></tr>
+<tr><td><code>/chromaglass/action/&lt;name&gt;</code></td><td>none, or 1 to fire; 0 fires nothing</td><td>One of the desk's actions (below). A button's press (1) fires it and its release (0) does not, so one press is one blackout.</td></tr>
+<tr><td><code>/chromaglass/preset</code></td><td>the preset's id, a string</td><td>Cues a look.</td></tr>
+<tr><td><code>/chromaglass/preset/&lt;id&gt;</code></td><td>none, or 1 to fire; 0 fires nothing</td><td>The same, for a program that can only send a number from a button.</td></tr>
+<tr><td><code>/chromaglass/drop</code></td><td>x y [amount]</td><td>Dye at a point. x and y run 0 to 1 across the plate, y up; amount 0 to 1, 0.5 if left out.</td></tr>
+<tr><td><code>/chromaglass/blow</code></td><td>x y [amount] [dx dy]</td><td>Air at a point, with a direction if given.</td></tr>
+<tr><td><code>/chromaglass/press</code></td><td>x y [amount]</td><td>A hand on the top glass: the film thins and the dye rings out.</td></tr>
+<tr><td><code>/chromaglass/wall/drop</code></td><td>x y [amount]</td><td>Same as <code>/drop</code>, in wall space (0 to 1 across the projected picture, y up), mapped through the camera and dish turn.</td></tr>
+<tr><td><code>/chromaglass/wall/blow</code></td><td>x y [amount] [dx dy]</td><td>Same as <code>/blow</code>, in wall space; <code>dx dy</code> turns with the dish.</td></tr>
+<tr><td><code>/chromaglass/wall/press</code></td><td>x y [amount]</td><td>Same as <code>/press</code>, in wall space.</td></tr>
+<tr><td><code>/chromaglass/tilt</code></td><td>x y</td><td>Rocks the plate; each -1 to 1, held at the edge past it.</td></tr>
+<tr><td><code>/chromaglass/dye</code></td><td><code>#rrggbb</code> (the <code>#</code> may be left off)</td><td>The dropper's colour.</td></tr></table></div>
+<p>Arguments may be floats (what Resolume and TouchDesigner send), ints (Max, a norns script), strings or OSC's true and false. Bundles are opened and every message in them is played, in order.</p>
+<h4 id="actions">Actions</h4>
+<div class="table"><table><tr><th>Name</th><th>What it does</th></tr>
+<tr><td><code>go</code>, <code>back</code></td><td>The desk's Go and Back: crossfade to the armed look, or back to the one before</td></tr>
+<tr><td><code>preset-next</code>, <code>preset-prev</code></td><td>Step through the preset list (each clears the plate and reseeds)</td></tr>
+<tr><td><code>lucky</code></td><td>A random look, as the desk's Lucky button rolls it</td></tr>
+<tr><td><code>seed</code>, <code>clear</code>, <code>drain</code></td><td>Drop new colour, clear the plate, drain it</td></tr>
+<tr><td><code>undo-reset</code></td><td>Put back the plate the last Reset cleared, the same as the Undo toast's button (<code>/chromaglass/action/undo-reset</code>; does nothing when there is nothing to undo)</td></tr>
+<tr><td><code>play</code>, <code>pause</code></td><td>The plate's motion</td></tr>
+<tr><td><code>automate-on</code>, <code>automate-off</code></td><td>Evolve</td></tr>
+<tr><td><code>blackout-toggle</code></td><td>The house lights down to black, and back</td></tr>
+<tr><td><code>overlays-off</code>, <code>overlays-on</code></td><td>Hide everything over the plate for a clean projected frame</td></tr>
+<tr><td><code>seq-play</code>, <code>seq-pause</code>, <code>seq-next</code>, <code>seq-prev</code>, <code>seq-stop</code></td><td>The Sequence's transport</td></tr>
+<tr><td><code>rings-fire</code></td><td>The Vortex Rings look's Fire: two smoke rings head on, now (does nothing on any other look)</td></tr>
+<tr><td><code>logo-reveal</code></td><td>The Logo Reveal: the logo loaded in Settings › Stage › Logo &amp; Titles poured into the liquid as ink, held for Logo hold beats, then carried off on a kick (does nothing with no logo loaded)</td></tr>
+<tr><td><code>show-warning</code></td><td>Put the photosensitivity warning across the top of the picture now for nine seconds (works even with Show warning off)</td></tr>
+<tr><td><code>record-toggle</code></td><td>Record the show to a video file, and stop</td></tr>
+<tr><td><code>performance-toggle</code></td><td>Record a performance: what is painted, with the song</td></tr>
+<tr><td><code>mix-fade-led</code>, <code>mix-fade-gel</code>, <code>mix-fade-lumia</code>, <code>mix-fade-front</code>, <code>mix-fade-back</code>, <code>mix-fade-film</code>, <code>mix-fade-mark</code></td><td>A Mixer row's take button: out over its fade, or back in</td></tr>
+<tr><td><code>live-stop</code></td><td>End the Mac app's live stream (going live is only from the desk)</td></tr>
+<tr><td><code>standby-on</code>, <code>standby-off</code></td><td>The stand-by card on every wall (the projector window, network displays, the Mac app's projector) and on the Mac app's live stream if one is up, in place of the show, or the show back (both ways, unlike going live: the next press undoes it)</td></tr>
+<tr><td><code>ndi-on</code>, <code>ndi-off</code></td><td>NDI® Out on or off (Mac app, Pro; the same switch as <em>Show → NDI® Out</em> and the phone's Controls row)</td></tr>
+<tr><td><code>wall-test</code></td><td>Toggle the projector's alignment test pattern on the wall</td></tr></table></div>
+<h4 id="presets">Presets</h4>
+<p>The built-in looks by id: <code>classic</code>, <code>pop-mandala</code>, <code>comet</code>, <code>spiral-galaxy</code>, <code>cyberpunk</code>, <code>acid-trip</code>, <code>bass-drop</code>, <code>microscopic-chaos</code>, <code>aurora-borealis</code>, <code>solar-flare</code>, <code>jellyfish-bloom</code>, <code>fractal-dream</code>, <code>velvet-underground</code>, <code>neon-coral-reef</code>, <code>stardust-collapse</code>, <code>turing-print</code>, <code>poster-1969</code>, <code>macro-bead</code>, <code>cell-bloom</code>, <code>lace-run</code>, <code>crowd-plate</code>, <code>milk-marble</code>, <code>soap-film</code>, <code>oil-and-water</code>, <code>fizz</code>, <code>red-cabbage</code>, <code>chemical-clock</code>, <code>magnet-garden</code>, <code>home-movie</code>, <code>clock-glass</code>, <code>splodascope</code>, <code>bead-mandala</code>, <code>foam-cells</code>, <code>night-sea</code>, <code>glow-ink</code>, <code>embers</code>, <code>drifting-light</code>, <code>spark-field</code>, <code>louche</code>, <code>chemical-garden</code>, <code>foam-light</code>, <code>ferro-paint</code>, <code>iron-mandala</code>, <code>stack-ferro-garden</code>, <code>ferro-drop</code>, <code>roy</code>, <code>windblown</code>, <code>saffron-lace</code>, <code>lace-mandala</code>, <code>classical-vibe</code>, <code>mushy-mushy</code>, <code>soapy-mess</code>, <code>moire-star</code>, <code>moire-waves</code>, <code>moire-ripple</code>, <code>moire-garden</code>, <code>moire-press</code>, <code>moire-groove</code>, <code>cut-gels</code>, <code>gel-tiles</code>, <code>black-card</code>, <code>gel-pool</code>, <code>howlround</code>, <code>screen-maze</code>, <code>mirror-loop</code>, <code>worn-tape</code>, <code>scan-relief</code>, <code>false-colour</code>, <code>broken-signal</code>, <code>slit-tunnel</code>, <code>slit-gate</code>. A look you saved yourself has an id starting <code>user-</code>.</p>
+<h4 id="settings-worth-a-fader">Settings worth a fader</h4>
+<p>Any setting MIDI learn offers can be sent, from the MIDI panel's list. These run 0 to 1, so a 0 to 1 slider plays them one to one:</p>
+<div class="table"><table><tr><th>Key</th><th>Setting</th></tr>
+<tr><td><code>audioImpact</code></td><td>Sound Drive: how hard the music plays the plate</td></tr>
+<tr><td><code>dimmer</code></td><td>Dimmer: the house brightness, 0 is black</td></tr>
+<tr><td><code>bloom</code></td><td>Bloom: the glow round the highlights</td></tr>
+<tr><td><code>turbulenceScale</code></td><td>Turbulence</td></tr>
+<tr><td><code>plateRock</code></td><td>Plate Rock: a hand tipping the dish on the beat</td></tr>
+<tr><td><code>beatSqueeze</code></td><td>Beat Squeeze: the rhythm plate pressed on each kick</td></tr>
+<tr><td><code>beatAccent</code></td><td>Accent the One</td></tr>
+<tr><td><code>fingering</code></td><td>Fingering: the press's rim breaking into fingers as the glass lifts</td></tr>
+<tr><td><code>automateRate</code></td><td>Evolve Speed</td></tr>
+<tr><td><code>lampGround</code></td><td>Lamp Ground: dye as light on black, up to the lamp through it</td></tr>
+<tr><td><code>bubbles</code></td><td>Bubbles</td></tr>
+<tr><td><code>iridescence</code></td><td>Iridescence</td></tr></table></div>
+<p>Three that do not run 0 to 1: <code>globalSpeed</code> (Speed, 0 to 0.3), <code>macroZoom</code> (Macro Zoom, 1 to 16) and <code>hueJourney</code> (Hue Journey, 0 to 10 minutes a step). Scale them in the sending program, put them on MIDI learn, or scale them in the show server with <code>OSC_IN</code> below.</p>
+<h4 id="try-it">Try it</h4>
+<p>Each line is an address and its arguments, as the sending program would send them.</p>
+<pre><code>/chromaglass/preset spiral-galaxy
+/chromaglass/preset/oil-and-water
+/chromaglass/action/go
+/chromaglass/action/blackout-toggle 1
+/chromaglass/action/lucky
+/chromaglass/action/preset-next
+/chromaglass/action/seq-play
+/chromaglass/setting/audioImpact 0.8
+/chromaglass/setting/dimmer 0.5
+/chromaglass/setting/bloom 0.3
+/chromaglass/setting/turbulenceScale 0.6
+/chromaglass/setting/plateRock 0.4
+/chromaglass/setting/beatSqueeze 0.7
+/chromaglass/setting/automateRate 0.2
+/chromaglass/setting/lampGround 0.5
+/chromaglass/setting/globalSpeed 0.05
+/chromaglass/drop 0.5 0.5 0.8
+/chromaglass/blow 0.3 0.6 0.5 1 0
+/chromaglass/press 0.5 0.5 0.7
+/chromaglass/tilt 0.4 -0.2
+/chromaglass/dye #ff6a00</code></pre>
+<p>For a pad that shows the projected wall (TouchOSC and similar), send <code>/chromaglass/wall/drop</code>, <code>/chromaglass/wall/blow</code> or <code>/chromaglass/wall/press</code> with the same arguments; the display maps them through the camera and dish turn just like the phone remote's Draw pad.</p>
+<h3 id="a-starter-map-for-resolume">A starter map for Resolume</h3>
+<p>Resolume's OSC output sends its own addresses, so each control you want to send gets a <em>custom output address</em> in the shortcut editor (Resolume's manual: <a href="https://resolume.com/support/en/osc#custom-osc-messages">Custom OSC Messages</a>). Once:</p>
+<ol>
+<li>In ChromaGlass, <em>Show → OSC input → This Mac only</em>.</li>
+<li>In Resolume, <em>Preferences → OSC</em>: turn on <em>OSC Output</em>, send to <em>Localhost</em>, outgoing port <code>9000</code>.</li>
+<li><em>Shortcuts → Edit OSC</em> (Shift ⌘ O). For each row below, click the control, enable its OSC output, and replace the address Resolume filled in with the one in the table. Esc to finish; Resolume keeps the map in its current OSC preset.</li>
+</ol>
+<p>The composition's Dashboard knobs are a good home for the faders: they are 0 to 1, and you can name them in Resolume after what they play.</p>
+<div class="table"><table><tr><th>Resolume control</th><th>Custom address</th><th>Plays</th></tr>
+<tr><td>Dashboard knob 1</td><td><code>/chromaglass/setting/audioImpact</code></td><td>Sound Drive</td></tr>
+<tr><td>Dashboard knob 2</td><td><code>/chromaglass/setting/dimmer</code></td><td>Dimmer</td></tr>
+<tr><td>Dashboard knob 3</td><td><code>/chromaglass/setting/bloom</code></td><td>Bloom</td></tr>
+<tr><td>Dashboard knob 4</td><td><code>/chromaglass/setting/turbulenceScale</code></td><td>Turbulence</td></tr>
+<tr><td>Dashboard knob 5</td><td><code>/chromaglass/setting/plateRock</code></td><td>Plate Rock</td></tr>
+<tr><td>Dashboard knob 6</td><td><code>/chromaglass/setting/beatSqueeze</code></td><td>Beat Squeeze</td></tr>
+<tr><td>Dashboard knob 7</td><td><code>/chromaglass/setting/automateRate</code></td><td>Evolve Speed</td></tr>
+<tr><td>Dashboard knob 8</td><td><code>/chromaglass/setting/lampGround</code></td><td>Lamp Ground</td></tr>
+<tr><td>A button</td><td><code>/chromaglass/action/go</code></td><td>Go to the armed look</td></tr>
+<tr><td>A button</td><td><code>/chromaglass/action/blackout-toggle</code></td><td>Blackout, and back</td></tr>
+<tr><td>A button</td><td><code>/chromaglass/action/lucky</code></td><td>A new look</td></tr>
+<tr><td>A button per look</td><td><code>/chromaglass/preset/spiral-galaxy</code>, <code>/chromaglass/preset/oil-and-water</code>, …</td><td>Cue that look</td></tr></table></div>
+<p>A button sends 1 on its press and 0 on its release; the show fires on the 1 only. A Resolume slider sends 0 to 1 whatever the setting's travel, so leave Speed, Macro Zoom and Hue Journey off this map. Nobody has tried this map in Resolume itself yet.</p>
+<h3 id="another-programs-addresses-and-ranges">Another program's addresses and ranges</h3>
+<p>Like <code>ARTNET_IN</code> for lighting channels, <code>OSC_IN</code> maps another program's OSC addresses onto ChromaGlass targets and scales a 0 to 1 slider onto a setting's own travel. The show server reads it as it starts, so quit the Mac app and open it from Terminal:</p>
+<pre><code>open -a ChromaGlass --env OSC_IN=/composition/layers/1/video/opacity:audioImpact,/composition/layers/2/video/opacity:globalSpeed:0:0.3,/chromaglass/setting/macroZoom:1:16</code></pre>
+<p>Each comma-separated entry takes one of two forms:</p>
+<ul>
+<li><code>&lt;from&gt;:&lt;to&gt;</code> or <code>&lt;from&gt;:&lt;to&gt;:&lt;outLo&gt;:&lt;outHi&gt;[:&lt;inLo&gt;:&lt;inHi&gt;]</code> — maps <code>&lt;from&gt;</code> onto <code>&lt;to&gt;</code> (a setting key like <code>audioImpact</code> or a <code>/chromaglass/...</code> address) and optionally scales <code>inLo..inHi</code> (0 to 1 by default) onto <code>outLo..outHi</code>.</li>
+<li><code>/chromaglass/setting/&lt;key&gt;:&lt;outLo&gt;:&lt;outHi&gt;[:&lt;inLo&gt;:&lt;inHi&gt;]</code> — scales a 0 to 1 (or <code>inLo..inHi</code>) value sent to ChromaGlass's own setting address onto <code>outLo..outHi</code>.</li>
+</ul>
+<p>Resolume's own <code>/composition/…</code> addresses (or custom <code>/chromaglass/setting/&lt;key&gt;</code> addresses sent from a 0 to 1 slider) reach settings like Speed (<code>0:0.3</code>) and Macro Zoom (<code>1:16</code>) at their full travel without a bridge.</p>
+<h3 id="a-starter-for-touchdesigner">A starter for TouchDesigner</h3>
+<p><a href="/help/chromaglass_touchdesigner.py"><code>osc/chromaglass_touchdesigner.py</code></a> is a Text DAT module over an OSC Out DAT: <code>mod.chromaglass.preset('spiral-galaxy')</code>, <code>mod.chromaglass.action('go')</code>, <code>mod.chromaglass.setting('dimmer', 0.5)</code>, and the plate's hands (<code>drop</code>, <code>blow</code>, <code>press</code>, <code>tilt</code>, <code>dye</code>). Its header says how to wire it, and how a CHOP Execute DAT plays a CHOP's channels, named after settings, as settings.</p>
+<h3 id="osc-out-the-plate-to-a-vj-app">OSC out: the plate to a VJ app</h3>
+<p>The show also <em>sends</em> OSC: the plate's colour, what the ear hears and each beat the plate presses on, so a Resolume layer's hue can sit on the dye and a strobe can land on the kick the plate itself pressed on. Turn it on in <em>Settings → Sound</em>, under the tempo: <strong>OSC out</strong>, beside where it sends. It goes to <code>127.0.0.1:7000</code> (Resolume's own OSC input port, on this Mac) until you type another <code>address:port</code>: another machine's Wi-Fi address, or the network's broadcast address (<code>192.168.1.255:7000</code>) for every machine on it. The switch is offered only where a show server is there to send the UDP, as in the Mac app (<code>OSC_OUT=host:port</code> turns it on at launch), is remembered on this machine, and is the same row on the phone layout. It is <strong>Pro</strong>, like OSC in: below Pro the line beside it says so and nothing leaves.</p>
+<p>Each report goes as one bundle, twenty times a second; the beat goes alone the moment it lands. One float per address, which is what Resolume's shortcuts, VDMX and TouchOSC map:</p>
+<pre><code>/chromaglass/out/colour/red        0..1   the plate's colour, each layer weighted by how full it is
+/chromaglass/out/colour/green      0..1
+/chromaglass/out/colour/blue       0..1
+/chromaglass/out/colour/hue        0..1   0 red, 0.33 green, 0.67 blue
+/chromaglass/out/colour/brightness 0..1   its brightest channel
+/chromaglass/out/layer/1/red       0..1   each layer the same way (green, blue, fill), from 1
+/chromaglass/out/master            0..1   the room's dimmer the rig gets; 0 in a blackout
+/chromaglass/out/sound/level       0..1   the ear's fast readings: level kick bass snare hats note
+/chromaglass/out/band/1            0..1   the ear's eight bands, 1 lowest
+/chromaglass/out/bpm               bpm    the beat clock's tempo, 0 before it has one
+/chromaglass/out/beat              1, 0   1 on each beat, 0 a twentieth of a second later</code></pre>
+<p>In Resolume, <em>Preferences → OSC → OSC Input</em> on port 7000, then <em>Shortcuts → Edit OSC</em>, click the parameter (a layer's hue, a strobe's trigger) and give it the address above. In TouchDesigner an <em>OSC In CHOP</em> on port 7000 makes a channel of each address. Nothing under <code>/chromaglass/out/</code> is an address the show acts on, so an app that echoes what it hears back to port 9000 does not drive the show with its own feed.</p>
+</section>
+<section id="art-net">
+<h2 id="art-net-the-rooms-lights-follow-the-plate">Art-Net: the room's lights follow the plate</h2>
+<p>Every lighting box takes Art-Net <em>in</em> so a desk can drive the visuals. This does that too, but the direction worth having is the other one. The plate already knows what colour it is, layer by layer, so the par cans washing the room can be the same blue the dye just went, and the projection and the rig stop being two things somebody matches by hand.</p>
+<p>Art-Net out and in are <strong>Pro</strong>, like OSC: below Pro the server sends no packets and ignores a desk's.</p>
+<p>The browser cannot open a UDP socket, so the show server does the sending, and it reads where to send as it starts. The Mac app runs one: quit the app, then open it from Terminal with the settings in front, which it hands on to its server for that launch:</p>
+<pre><code>open -a ChromaGlass --env ARTNET_HOST=10.0.0.255          # broadcast to the lighting network
+open -a ChromaGlass --env ARTNET_HOST=10.0.0.9 --env ARTNET_FIXTURES=6 --env ARTNET_ORDER=rgbw --env ARTNET_START=17</code></pre>
+<div class="table"><table>
+<tr><td><code>ARTNET_HOST</code></td><td>where to send. Nothing is sent until this is set. A broadcast address works.</td></tr>
+<tr><td><code>ARTNET_UNIVERSE</code></td><td>0 by default; anything up to 32767, net and sub-net handled for you</td></tr>
+<tr><td><code>ARTNET_FIXTURES</code></td><td>how many, 4 by default. They take the plate's layers in turn, so two layers over six pars alternate.</td></tr>
+<tr><td><code>ARTNET_START</code></td><td>the first channel, 1 by default</td></tr>
+<tr><td><code>ARTNET_ORDER</code></td><td><code>rgb</code> (default), <code>grb</code>, <code>brg</code>, <code>rgbw</code>, <code>drgb</code>, <code>drgbw</code> — <code>d</code> is a dimmer taking the brightest channel, <code>w</code> a white taking the colour's own white content</td></tr>
+<tr><td><code>ARTNET_RATE</code></td><td>frames a second, 30 by default, 44 is the spec's ceiling</td></tr>
+<tr><td><code>ARTNET_PORT</code></td><td>6454 by default</td></tr></table></div>
+<p>The plate's own thickness rides the level, so the room dims when the glass thins instead of sitting at full over nothing, and a blackout on the desk is a blackout on the rig.</p>
+<p><strong>The other direction.</strong> <code>ARTNET_IN</code> maps channels onto settings, for a show where the desk holds the running order:</p>
+<pre><code>open -a ChromaGlass --env ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0:0.1</code></pre>
+<p>A channel is 0–255 and maps onto 0–1 unless the pair carries its own range, as <code>globalSpeed</code> does above. A desk sends its universe forty times a second whether anything moved or not, so only a channel that actually changed becomes a change here. It listens on port 6454, which every desk sends to; <code>ARTNET_IN_PORT</code> names another, for two show servers on one computer.</p>
+</section>
+</main>
+</body>
+</html>

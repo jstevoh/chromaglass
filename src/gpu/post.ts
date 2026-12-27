@@ -25,6 +25,7 @@ import type { Opening } from './opening';
 import { GelPass, prepareGels } from './gelPass';
 import { type CutSettings, gelsOn, fillGels } from '../lib/cutGels';
 import { UniformPack } from './uniforms';
+import { copyPicture, type PictureSource } from './pixels';
 import { VideoLoop, loopOn, type LoopSettings } from './videoLoop';
 import type { SceneMapping } from '../types';
 import { STOCK_TYPES } from '../types';
@@ -236,7 +237,7 @@ export class WebGPUPostChain {
   }
 
   /** The mark, uploaded when it arrives and then left alone. */
-  setMark(image: CanvasImageSource | null, width: number, height: number): void {
+  setMark(image: PictureSource | null, width: number, height: number): void {
     if (!image || width <= 0 || height <= 0) {
       if (this.markTexture) { this.disposer.release(this.markTexture); this.markTexture = null; }
       return;
@@ -248,11 +249,7 @@ export class WebGPUPostChain {
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
       }));
     }
-    this.device.queue.copyExternalImageToTexture(
-      { source: image as GPUCopyExternalImageSource },
-      { texture: this.markTexture },
-      [width, height],
-    );
+    copyPicture(this.device.queue, image, this.markTexture, width, height);
   }
 
   private ensureRing(): GPUTexture {

@@ -65,9 +65,20 @@
 #      "The commit that is live" is the head of the newest deploy run, on any
 #      branch, that succeeded and started before this push's own run. A successful run that published
 #      nothing (this rule) had the live commit's site files, so the chain
-#      holds through it. It is compared with the commit live then, not with the
-#      push's parent: a docs-only merge on top of a site change whose deploy went
-#      red differs from what is live, and is deployed (and checked) in full.
+#      holds through it. It is compared with the commit live then, not only with
+#      the push's parent: a docs-only merge on top of a site change whose deploy
+#      went red differs from what is live, and is deployed (and checked) in full.
+#
+#      Since 2026-12-27 a run publishes main's newest commit, not its own head
+#      (deploy.yml, "Latest is always"), so what is live can be newer than the
+#      head of the run that put it up, and two more things have to hold. No
+#      other deploy may have started since that run: one still going may be
+#      about to publish something else, and one cancelled or red names a commit
+#      another run may have carried. And main just before this push must have
+#      the same site files too. With no run between, main has not moved since
+#      that one published, so main just before is the commit it put up. Without
+#      these, a merge published by another merge's run and then reverted would
+#      read as "nothing changed" and stay on Latest.
 #      "Built from" is `reach.mjs --site` (src/, public/, index.html, the build
 #      config, the lockfile, package.json, firebase.json), plus this workflow
 #      and .firebaserc, which decide how it is built and where it goes, and
@@ -76,6 +87,8 @@
 #      A rollback or a deploy from outside this workflow would make the newest
 #      green run not the live one: anything that publishes must do it here.
 #      A re-run of an old deploy does publish here, and counts by when it ran.
+#      Latest put back by hand (deploy.yml's `latest`) is meant to stay through a
+#      merge that changes no site file, and does.
 #
 # Runs from before the title carried the tested SHA (before 2026-09-27) fall
 # back to inferring it: the head has the pushed tree, and main as it stood
@@ -174,7 +187,10 @@ macrun() {
 measurepartial() {
   local jobs job notes
   jobs=$(api "actions/runs/$1/jobs?per_page=100&filter=latest") || { echo "partial: the jobs of run $1 could not be read"; return 0; }
-  job=$(jq -r '.jobs[] | select(.name == "What the change reaches") | .id // empty' <<<"$jobs") || { echo "partial: the jobs of run $1 could not be parsed"; return 0; }
+  # The reach job has to have run. Since 2026-12-26 (PLAN.md 19ak-20b) a pull
+  # request skips it and selects inside its one job, and a skipped job is listed
+  # like any other but has no annotations, which would read as "ran in full".
+  job=$(jq -r '.jobs[] | select(.name == "What the change reaches" and .conclusion == "success") | .id // empty' <<<"$jobs") || { echo "partial: the jobs of run $1 could not be parsed"; return 0; }
   [ -n "$job" ] || { echo "partial: run $1 has no reach job to say whether Measure ran in full"; return 0; }
   notes=$(api "check-runs/$job/annotations") || { echo "partial: the reach job of run $1 has annotations that could not be read"; return 0; }
   # Parse before filtering: `jq | grep | head || true` turned a body that was not
@@ -295,9 +311,9 @@ apart() {
 # Rule 6: echoes "nothing <why>" when no file the site is built from differs
 # between the pushed commit and the one that is live, and nothing at all
 # otherwise (including when anything cannot be read: the other rules decide).
-#   $1 the pushed commit   $2 its tree
+#   $1 the pushed commit   $2 its tree   $3 main before the push
 unchanged() {
-  local sha="$1" tree="$2" runs mine live ltree diff site deployable
+  local sha="$1" tree="$2" before="$3" runs mine last live between ltree btree others
   # Every run of this workflow, on whichever branch: a run by hand started from
   # another branch publishes to the same live channel.
   runs=$(api "actions/workflows/deploy.yml/runs?per_page=100") || return 0
@@ -315,20 +331,36 @@ unchanged() {
   # by when it ran, not by its number: a re-run keeps its number, so an old
   # deploy re-run after newer ones (209, 211, 215 and 218 were re-run on
   # 2026-10-03) put its older tree up last, and a docs merge after it must
-  # replace that, not leave it. run_started_at is the latest attempt's start,
-  # and the concurrency group runs one deploy at a time and drops a waiting one
-  # when a newer one queues, so every run that started before this one has
-  # finished, in the order they started.
-  live=$(jq -r --arg t "$mine" '[.workflow_runs[] | select(.conclusion == "success" and .run_started_at < $t)]
-    | max_by(.run_started_at) | .head_sha // empty' <<<"$runs") || return 0
-  [ -n "$live" ] || return 0
+  # replace that, not leave it. run_started_at is the latest attempt's start.
+  # Any run started between that one and this did not succeed, so it is still
+  # going, or was cancelled, or went red: which commit is live is then not
+  # known from here, and this push publishes. So the runs from that one's start
+  # to this one's must be those two; a third in the same second counts too.
+  last=$(jq -r --arg t "$mine" '[.workflow_runs[] | select(.conclusion == "success" and .run_started_at < $t)]
+    | max_by(.run_started_at) | if . == null then empty else "\(.run_started_at) \(.head_sha)" end' <<<"$runs") || return 0
+  [ -n "$last" ] || return 0
+  live=${last#* }
+  between=$(jq -r --arg s "${last%% *}" --arg t "$mine" '[.workflow_runs[] | select(.run_started_at >= $s and .run_started_at <= $t)] | length' <<<"$runs") || return 0
+  [ "$between" = 2 ] || return 0
   ltree=$(treeof "$live") || return 0
-  [ -n "$ltree" ] || return 0
-  diff=$(treediff "$ltree" "$tree") || return 0
+  btree=$(treeof "$before") || return 0
+  [ -n "$ltree" ] && [ -n "$btree" ] || return 0
+  others=$(samesite "$live" "$ltree" "$sha" "$tree") || return 0
+  [ "$btree" = "$ltree" ] || samesite "$before" "$btree" "$sha" "$tree" > /dev/null || return 0
+  echo "nothing no file the site is built from differs from ${live:0:7}, which is live ($others other files do): nothing to check or publish"
+}
+
+# Do two commits build the same site? True, printing how many other files
+# differ, only when every file that decides the site is the same in both; false
+# when one differs or anything cannot be read.
+#   $1 a commit   $2 its tree   $3 the other   $4 its tree
+samesite() {
+  local diff site deployable
+  diff=$(treediff "$2" "$4") || return 1
   # A filter that fails must not read as "no site file": only an empty diff
   # may leave $site empty without reach.mjs answering.
   site=$(printf '%s\n' "$diff" | grep -v '^$' | node "$(dirname "$0")/reach.mjs" --reaching --site) \
-    || [ -z "$diff" ] || return 0
+    || [ -z "$diff" ] || return 1
   # Besides the site's own files: this workflow, .firebaserc and
   # channelbuild.sh (which builds both channels), which decide how it is
   # built and where it goes, and this gate and reach.mjs, which would
@@ -337,11 +369,11 @@ unchanged() {
   deployable=$( { printf '%s\n' "$site"
                   printf '%s\n' "$diff" | grep -xE '\.github/workflows/deploy\.yml|\.firebaserc|scripts/channelbuild\.sh|scripts/deploygate\.sh|scripts/reach\.mjs' || true; } \
                 | grep -v '^$' | sort -u || true)
-  if grep -qx package.json <<<"$deployable" && scriptsonly "$live" "$sha"; then
+  if grep -qx package.json <<<"$deployable" && scriptsonly "$1" "$3"; then
     deployable=$(grep -vx package.json <<<"$deployable" || true)
   fi
-  [ -z "$deployable" ] || return 0
-  echo "nothing no file the site is built from differs from ${live:0:7}, which is live ($(printf '%s\n' "$diff" | grep -c . || true) other files do): nothing to check or publish"
+  [ -z "$deployable" ] || return 1
+  printf '%s\n' "$diff" | grep -c . || true
 }
 
 # Echoes "nothing <why>", "true <why>", "disjoint <why>" or "false <why>" for
@@ -353,9 +385,9 @@ judge() {
   sha=$(jq -r .sha <<<"$commit")
   tree=$(jq -r '.commit.tree.sha // empty' <<<"$commit")
   [ -n "$tree" ] || { echo "false could not read the pushed commit's tree"; return; }
-  verdict=$(unchanged "$sha" "$tree")
-  [ -z "$verdict" ] || { echo "$verdict"; return; }
   [ -n "$before" ] || before=$(jq -r '.parents[0].sha // empty' <<<"$commit")
+  verdict=$(unchanged "$sha" "$tree" "$before")
+  [ -z "$verdict" ] || { echo "$verdict"; return; }
   heads=$(api "commits/$sha/pulls" | jq -r '.[] | select(.merged_at != null) | "\(.number):\(.head.sha)"')
   [ -n "$heads" ] || { echo "false not the merge of a PR"; return; }
   for entry in $heads; do

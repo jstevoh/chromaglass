@@ -1,6 +1,7 @@
 import { memo, useCallback } from 'react';
 import { askProjector, useProjectorNow } from '../../app/projectorNow';
 import { setLiveStandby } from '../../lib/liveShow';
+import { standbyWanted } from '../../lib/liveStandby';
 import { useStandby } from '../../hooks/useStandby';
 import { Button, Segmented } from '../ui';
 
@@ -70,7 +71,7 @@ export const WallTestBar = memo(function WallTestBar() {
       <Button
         height={32}
         pressed={standby.on}
-        onClick={() => { void setLiveStandby(!standby.on); }}
+        onClick={() => { void setLiveStandby(!standbyWanted()); }}
         testId="plate-standby"
         title={standby.on ? 'Take the stand-by card down and show the plate again' : standby.error ?? 'Put the stand-by card on the wall, and on the stream if there is one, in place of the show'}
       >

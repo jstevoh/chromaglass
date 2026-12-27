@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Rock Depth, the rock seen in the liquid (PLAN 57-30f)
+
+- **Rock Depth** (Settings → Motion → Tilt & Rock under Rock Style, the remote, the phone's Motion sheet, MIDI): how loosely the top glass sits on the liquid. As the dish rocks with the song the pool gathers on the low side, so colour deepens there and pales on the other, and swaps with the beat. Nothing in the picture moves from its place
+- On in 35 looks, where the rock could hardly be seen before. 0 in the rest and in saved looks, which look as they did
+
+### Added — Windblown, and the wind and the brush it is made of (PLAN 21q)
+
+- **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along
+- **Wind** and **Wind Flutter** (Settings → Chemistry → Squish Plate, the desks, the remote, the phone's settings sheet, MIDI): slow gusts and quick ripples over the liquid, for any look, each its own dial so each can follow its own part of the sound
+- **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to twenty-four a second, covering what is under them
+- **Side Gel** (Settings → Look → Lamp & Light, the desks, the remote, MIDI): how deep the side lamp's colour is, down to a plain white lamp
+- All four rest where every other look was, so no other look moves or is painted
+- **Side Light** now falls on the dye's own surface, one flank of a ridge bright and the other in shade, instead of on flat glass. Spark Field, the only other look that ships with it up, is the same picture (its water holds no dye for the lamp to light); a look saved with Side Light up over dye shows more relief
+- **Listen** on the phone no longer turns Sound Drive up on a look painted with a brush, whose wind and brush hear the music by cords of their own. Every other look is raised as before
+
+### Added — The plate rocks with the song, and Rock Style (PLAN 57-30)
+
+- **Plate Rock** follows the song and not only its beat, on every look: small while the band is quiet, winding up to a swing on every beat through a build, one big tip and let go when the beat lands, nearly level while the drums are out. A steady passage rocks as it did
+- **Rock Style** (Settings → Motion → Tilt & Rock under Plate Rock, the remote, the phone's Motion sheet): Rock as before, Sway for one slow lean a bar, or Swirl, round the rim once a bar as a hand swirls a glass. Red Cabbage and Galaxy swirl; Oil & Water, Soap Film, Aurora Borealis, Jellyfish Bloom, Velvet Underground and Night Sea sway; every other look rocks
+- The liquid of **Red Cabbage** now sloshes with the rock, as Bass Drop's does, with a little Frame Sway. Every other look still holds the frame still
+
+### Changed — Galaxy is a new look (PLAN 59-60)
+
+- **Galaxy** is now a spiral of glowing lace wound round a gold middle on black, in place of the sprayed dye it was. Each kick runs out along the arms as light, and each clap scatters new stars. A show or a pad that named the old Galaxy plays the new one; Howlround and Scan Relief, which are made from the old dish, look as they did
+- **Film Arms**, **Film Pulse** and **Film Stars** (Settings → Chemistry → Oil & Soap under Clear Film, the desks, the remote, the phone's Dye sheet, MIDI): the clear film held as that spiral, and the two strikes the music plays on it, for any look. 0 in every other look, where the film is as it was
+
 ### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
 
 - **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging
@@ -42,6 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Opening Variety** (Settings → Look → Show, the phone's look controls, the remote, MIDI, the desks): how differently a look's opening picture is set down each time it is laid. The picture is slid, zoomed, bent and its pools swelled a little, as one smooth move, so the look opens fresh each time. The built-in looks run at 0.5; 0 is the lay as it was, and a look saved before opens as it did.
 - **Same Opening** (the same places, a switch): the look opens on the same picture every night, whatever the night's seed.
+
+### Added — Fine Edges: a dye's edge drawn thin in the close-up (PLAN 47a-3)
+
+- **Fine Edges** (Settings → Look → Macro Closeup beside Fine Detail, the phone's Look controls, MIDI, the desks): the grid holds every dye edge soft, which up close is a rim tens of pixels wide. With Fine Edges up the close-up's fine dye starts each of its lives with the edge put back on the middle of that rim, then carries it with the flow. To half it touches only what is plainly an edge, so threads and bands come out crisp; past half it takes a soft rim as the edge of a body, so poured colours get clear outlines. 0, the default, is every look as it was, and no look wears it yet. It needs Fine Detail.
 
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 

@@ -1,3 +1,4 @@
+import { layWindblown } from './presetsPaint';
 import { DEFAULT_SETTINGS } from './types';
 import type { Preset } from './presets';
 import { layMoireLooks } from './presetsMoire';
@@ -5,8 +6,10 @@ import { layCutLooks, laySlitLooks } from './presetsCut';
 import { layPaceLooks } from './presetsPace';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
+import { layNightLooks, finishNightLooks } from './presetsNight';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
+import { layTideLooks, finishTidePool } from './presetsTide';
 import { layVortexLooks } from './presetsVortex';
 import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { holdLooks } from './lib/lavaHold';
@@ -16,17 +19,22 @@ import { layMusicCords } from './lib/musicCords';
 import { prepBeatLooks, finishBeatLooks, finishKindLooks } from './presetsBeat';
 import { finishSoapFilm } from './presetsSoap';
 import { finishBassDrop } from './presetsBass';
+import { layAccents } from './presetsAccent';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
 import { layLightOnGlass, layKindLooks } from './presetsKinds';
+import { laySpiralGalaxy } from './presetsSpiral';
 import { layVideoLooks } from './presetsVideo';
 import { layOpenings } from './presetsOpening';
+import { layCrowd } from './presetsCrowd';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
   Night Sea, the glow's look, among the house looks after Foam Cells
-  (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
+  (presetsGlow.ts, PLAN 48c-5), the looks for a dark room after it
+  (presetsNight.ts, PLAN 62, whose own hands go in once the music's are laid), and Galaxy made again, before the old one (presetsSpiral.ts,
+  PLAN 59-60), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
   PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b), and Drifting
   Light and Spark Field after Night Sea (presetsKinds.ts, PLAN 59-18); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
@@ -45,7 +53,8 @@ import { layOpenings } from './presetsOpening';
   from the dials the look now has; their pours taken out and the three looks' own
   hands after), and Soap Film's larger pours and its second glass's cords
   (presetsSoap.ts, PLAN 59-22), and Bass Drop's second glass (presetsBass.ts,
-  PLAN 59-40); last, the owner's saved looks, which carry
+  PLAN 59-40), and Accent the One and the hands on the off-beat (presetsAccent.ts,
+  PLAN 57-34), which need every press laid; last, the owner's saved looks, which carry
   their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
   the looks that clip at Classic laid on the Light dial's Physical end
   (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
@@ -63,8 +72,12 @@ import { layOpenings } from './presetsOpening';
 */
 export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
+  layNightLooks(presets);
+  laySpiralGalaxy(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
+  layTideLooks(presets);
+  layWindblown(presets);
   layLightOnGlass(presets);
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);
@@ -79,6 +92,9 @@ export function layLooks(presets: Preset[]): void {
   finishBeatLooks(presets);
   finishSoapFilm(presets);
   finishBassDrop(presets);
+  finishTidePool(presets);
+  finishNightLooks(presets);
+  layAccents(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);
@@ -88,6 +104,8 @@ export function layLooks(presets: Preset[]): void {
   laySlitLooks(presets);
   // Every look's opening set down a little differently each time (presetsOpening.ts, PLAN 59-55), over them all.
   layOpenings(presets);
+  // Lava Pop's flatter dish and gentler hands (presetsCrowd.ts, PLAN 38h-16al), after every look made from it.
+  layCrowd(presets);
   // On hold (lib/lavaHold.ts, PLAN 54r-1n-n): Lava Lamp and the looks made from it leave the
   // list last, after every pass has read them, so the derived looks were laid as they always are.
   holdLooks(presets);

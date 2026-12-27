@@ -147,7 +147,7 @@ const scene = async ({ full }) => {
     lab.dyeDisc(0.5, 0.5, 0.45, [1.2, 0.3, 0.8], 0.05);
     lab.flush(); await lab.step(10);
     const cells = 24, PER = SIZE * 1.5, R = cells / N * PER;
-    lab.solver().setBubbles(new Float32Array([0.5, 0.5, cells / N, 1]), 1, 0.25, new Float32Array([0, 0, 0.5, 0.5]));
+    lab.solver().setBubbles(new Float32Array([0.5, 0.5, cells / N, 1]), 1, new Float32Array([0, 0, 0.5, 0.5]));
     await lab.step(2, { bubbleClear: 1 });
     const cam = { ...plain, view: true, bubbles: 0.8 };
     const bub = async (extra) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, darkField: 1, rheinberg: 1, ...extra }, cam));

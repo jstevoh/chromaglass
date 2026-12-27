@@ -63,7 +63,7 @@ import type { FlashGuard } from '../lib/flashGuard';
 import type { QualityGovernor } from '../lib/governor';
 import type { CarryReading } from '../lib/carryWatch';
 import { GRID_SIZE } from '../sim/constants';
-import { STAGE_TIMINGS, PREPARE_OFF, SWAP_OFF, RECOVERY_TRIES, ERROR_STORM } from '../sim/stepping';
+import { STAGE_TIMINGS, PREPARE_OFF, SWAP_OFF, RECOVERY_TRIES, ERROR_STORM, recoveryWaitMs, recoveryRemainingMs } from '../sim/stepping';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { FrameView, LookPhase, PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
@@ -206,12 +206,18 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     if (gpu.cancelled) { if (!isGpuFailure(s)) s.device.destroy(); return; }
     if (isGpuFailure(s)) {
       // Coming back from a loss, the answer is usually "not yet" rather
-      // than "never": ask again, backing off, for about two minutes.
+      // than "never": ask again, backing off, for about two and a half minutes.
+      // The same holds for a performer who reloads while the GPU is still coming
+      // back: the stored crash log knows a load minutes ago drew or lost a device
+      // (PLAN 55-20b), so do not drop straight to the first-run page.
       const tries = recoveryTriesRef.current;
-      if (glLostRef.current && tries < RECOVERY_TRIES) {
+      const priorLost = !glLostRef.current && !isDraftRef.current && s.failure !== 'no-webgpu' && crashLog.priorLoadDrew();
+      if ((glLostRef.current || priorLost) && tries < RECOVERY_TRIES) {
+        if (priorLost) glLostRef.current = true;
         recoveryTriesRef.current = tries + 1;
-        const wait = Math.min(30_000, 1000 * 2 ** tries);
+        const wait = recoveryWaitMs(tries);
         console.warn(`ChromaGlass: no device yet after a loss (${s.failure}: ${s.detail}); asking again in ${wait / 1000}s.`);
+        tellDevice({ type: 'lost', lost: true, leftMs: recoveryRemainingMs(tries) });
         gpu.retryTimer = setTimeout(() => tellDevice({ type: 'rebuild' }), wait);
         return;
       }
@@ -227,7 +233,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       a device that had lived that long was *lost*, so recoveries in quick
       succession — a heal, then a loss, then another — kept adding to one
       count across unrelated incidents, and a long session could spend all
-      eight tries and put up the permanent screen on a loss it would
+      its tries and put up the permanent screen on a loss it would
       otherwise have come back from. The soak's hung-request check found it.
     */
     gpu.healthyTimer = setTimeout(() => {
@@ -346,7 +352,9 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       tellDevice({ type: 'lost', lost: true });
       if (shortLived && recoveryTriesRef.current < RECOVERY_TRIES) {
         const tries = recoveryTriesRef.current++;
-        gpu.retryTimer = setTimeout(() => tellDevice({ type: 'rebuild' }), Math.min(30_000, 1000 * 2 ** tries));
+        const wait = recoveryWaitMs(tries);
+        tellDevice({ type: 'lost', lost: true, leftMs: recoveryRemainingMs(tries) });
+        gpu.retryTimer = setTimeout(() => tellDevice({ type: 'rebuild' }), wait);
       } else {
         recoveryTriesRef.current = 0;
         tellDevice({ type: 'rebuild' });
@@ -698,6 +706,8 @@ function standBy(ring: LiquidRing, on: boolean): void {
   if (on && hand.on()) return;
   if (on) ring.looping = true;
   void hand.set(on).then(() => {
-    crashLog.recovered(on ? 'the stand-by card on the stream while the plate is laid again' : 'the stand-by card off: the plate held');
+    // Its own source, not `recovery`: the stream's switch resolves when it finishes, which can
+    // land after the plate has stopped again, and a stand-by card moving is not a comeback (55-20c).
+    crashLog.record('info', 'standby', on ? 'the stand-by card on the stream while the plate is laid again' : 'the stand-by card off: the plate held');
   }).catch(() => { /* the stream could not switch: the plate's recovery goes on */ });
 }

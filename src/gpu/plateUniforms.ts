@@ -90,6 +90,9 @@ export interface PlateView {
   flowRate: number;
   /** The lead plate's dye travel, wrapped (lib/detailFlow.ts): what the drawn cells ride. */
   cellClock: number;
+  /** The top glass's lean on the pool (lib/coverLean.ts): the film's extra depth at the right and top rim, as a share of its rest depth. Absent, level. */
+  leanX?: number;
+  leanY?: number;
   /** Where each plate has turned to. */
   rotations: number[];
   /** The working harmony, as indices into `PALETTE_RGB`. */
@@ -102,6 +105,8 @@ export interface PlateView {
    * raises the ferrofluid's spikes. Up to four; none when absent.
    */
   magnets?: readonly { x: number; y: number; height: number; strength: number; radius?: number }[];
+  /** The fires under the dish (lib/fireLamp.ts), as the show walks them; left out, one burning low by itself. */
+  fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts); 0 where nothing turns it. */
   moireTurn?: number;
@@ -166,7 +171,7 @@ export interface PlateFluid {
     readonly restCover?: number;
     readonly restCurve?: number;
     /** Where the closeup looks, for the fine dye's next step (PLAN 47a-1, closeupWindow.ts). */
-    setCloseupWindow?(w: CloseupWindow | null, amount: number): void;
+    setCloseupWindow?(w: CloseupWindow | null, amount: number, edge?: number): void;
     /** The window the fine detail is in now, and how much of it the plate adds. */
     readonly fineWindow?: CloseupWindow | null;
     readonly fineStrength?: number;
@@ -342,9 +347,12 @@ function fillPlateProjectorAndFocus(
   // pass already spreads that light by the depth and the trace then spread
   // it again. So the depth stays the box's alone: 52-8d is parked there (the
   // plan log of 2026-12-25, 52-8c's entry) until the owner reopens it.
-  pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
+  // One plane for the front head, read once: the bubbles' lens is focused on the same plane the caustic is traced to, so
+  // the two cannot part (and `npm run backfoam`, which holds this plane still to read the lens alone, holds it for both).
+  const planeA = wallDz(lookFocus, contrast, rackA);
+  pack.write1(B_WALL_DZ, planeA);
   pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
-  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, wallDz(lookFocus, contrast, rackA) * PROJECTOR_DEFOCUS_METRES));
+  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, planeA * PROJECTOR_DEFOCUS_METRES));
   pack.write1(B_BUBBLE_NA, bubbleNa(s.bubbleGlow));
   pack.write1(B_BUBBLE_WET, bubbleWet(s.bubbleTint));
   if (backRing) {
@@ -451,6 +459,12 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   fillPlateFilmPart(pack, s, filmGeom);
   fillPlateBubblesAndMacroPart(pack, ctx, logicalGrid);
   pack.set('cellClock', view.cellClock);
+  // The lean is the lead dish's; the back one lies turned from it by the difference of their angles (uvToFluid's turn).
+  const leanX = view.leanX ?? 0, leanY = view.leanY ?? 0, turn = (view.rotations[0] ?? 0) - (view.rotations[1] ?? 0);
+  pack.set('leanX', leanX);
+  pack.set('leanY', leanY);
+  pack.set('leanX1', leanX * Math.cos(turn) - leanY * Math.sin(turn));
+  pack.set('leanY1', leanX * Math.sin(turn) + leanY * Math.cos(turn));
   fillPlateAudioAndParticlesPart(pack, s, view);
   fillPlateCloseupAndFinishPart(pack, ctx);
   fillPlateCloseupLens(pack, ctx);

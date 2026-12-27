@@ -580,40 +580,79 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     return threw;
   };
 
-  const until = performance.now() + waitMs;
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  while (!device && !failure && performance.now() < until) await pause(50);
-  if (failure) throw new Error(`the engine found no GPU: ${failure}`);
-  if (!device) throw new Error(`the engine had no device after ${waitMs / 1000} s`);
-  const dev = device as GPUDevice;
-  const cfg = config as unknown as GPUCanvasConfiguration;
-  /*
-   * The app's surfaces are 8-bit BGRA on an SDR screen and half floats on an
-   * HDR one (DawnPlate.swift, 13-native-6b-9). The engine asks for the
-   * preferred canvas format, which is BGRA on a Mac and on Linux's Dawn, and
-   * for half floats when `(dynamic-range: high)` holds and its extended
-   * configuration reads back extended, which the facade's does. A query that
-   * holds the screen SDR by hand (`?screen=sdr`) still disagrees with half
-   * float surfaces, and that is said here rather than drawn wrong.
-   */
-  if (cfg.format !== want) throw new Error(`the engine configured ${cfg.format}; the app's surfaces are ${want}`);
-  faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
-  dev.addEventListener('uncapturederror', faults);
+  const end = () => {
+    if (closed) return;
+    engine({ type: 'close' });
+    closed = true;
+    // The engine cancelled its own asks as it unmounted; anything it left would run on the next engine's frame.
+    queue.clear();
+    // The crash log is one per process, not one per engine: workerHost points
+    // its carry (`carryTo`, src/lib/crashLog.ts) at the engine's post, and its
+    // half-second count keeps running after the engine closes. In a browser
+    // worker that never shows, since a closed engine ends its worker; here the
+    // process goes on, and the first reopen run found the count still
+    // arriving at the closed host half a second later (`late` {"crashLog":1}).
+    // Point it at nothing until the next engine's workerHost points it at its
+    // own post, so the closed host hears nothing, which `late` then proves.
+    carryTo(() => {});
+    try { grabTex?.destroy(); } catch { /* its device is gone */ }
+    grabTex = null;
+  };
 
-  const warm = dev.createTexture({ size: [pixels.width, pixels.height], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
-  current = warm;
-  // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
-  const start = draws;
-  while (draws - start < 2 && performance.now() < until) {
-    const threw = flush(performance.now());
-    if (threw) throw new Error(`the engine's warm frame threw: ${threw}`);
-    await dev.queue.onSubmittedWorkDone();
-    await pause(5);
+  /*
+   * From here to the return, an engine is running that nothing outside holds
+   * yet: the host gets its handle only from the return, so a throw on the way
+   * (no device in time, a canvas format the surfaces are not, a warm frame
+   * that threw) left it alive until the helper ended, with the solver's memory
+   * and its status and crash counts still arriving (13-native-6b-29k). It is
+   * closed here, as the app would close it, and then the refusal goes on.
+   */
+  let warm: GPUTexture | null = null;
+  let dev: GPUDevice;
+  let cfg: GPUCanvasConfiguration;
+  try {
+    const until = performance.now() + waitMs;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    while (!device && !failure && performance.now() < until) await pause(50);
+    if (failure) throw new Error(`the engine found no GPU: ${failure}`);
+    if (!device) throw new Error(`the engine had no device after ${waitMs / 1000} s`);
+    dev = device as GPUDevice;
+    cfg = config as unknown as GPUCanvasConfiguration;
+    /*
+     * The app's surfaces are 8-bit BGRA on an SDR screen and half floats on an
+     * HDR one (DawnPlate.swift, 13-native-6b-9). The engine asks for the
+     * preferred canvas format, which is BGRA on a Mac and on Linux's Dawn, and
+     * for half floats when `(dynamic-range: high)` holds and its extended
+     * configuration reads back extended, which the facade's does. A query that
+     * holds the screen SDR by hand (`?screen=sdr`) still disagrees with half
+     * float surfaces, and that is said here rather than drawn wrong.
+     */
+    if (cfg.format !== want) throw new Error(`the engine configured ${cfg.format}; the app's surfaces are ${want}`);
+    faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
+    dev.addEventListener('uncapturederror', faults);
+
+    warm = dev.createTexture({ size: [pixels.width, pixels.height], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
+    current = warm;
+    // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
+    const start = draws;
+    while (draws - start < 2 && performance.now() < until) {
+      const threw = flush(performance.now());
+      if (threw) throw new Error(`the engine's warm frame threw: ${threw}`);
+      await dev.queue.onSubmittedWorkDone();
+      await pause(5);
+    }
+    if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
+    fits(Number(canvas.width), Number(canvas.height));
+    current = null;
+    warm.destroy();
+  } catch (e) {
+    current = null;
+    // A close that throws must not take the refusal's place: the word the page hears is why the open failed.
+    try { warm?.destroy(); end(); } catch (c) { say({ type: 'fault', kind: 'gpuError', message: `closing the refused engine threw: ${String(c).slice(0, 300)}` }); }
+    // What the closed engine still tries to post is counted like any closed engine's, so the count goes out with
+    // the refusal: the host never holds a handle to ask, and `post` drops those words, so nobody would hear them.
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { late });
   }
-  if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
-  fits(Number(canvas.width), Number(canvas.height));
-  current = null;
-  warm.destroy();
 
   let asks = 0;
   return {
@@ -641,24 +680,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       if (e) say({ type: 'fault', kind: 'gpuError', message: e });
       return { width: Number(canvas.width), height: Number(canvas.height) };
     },
-    close() {
-      if (closed) return;
-      engine({ type: 'close' });
-      closed = true;
-      // The engine cancelled its own asks as it unmounted; anything it left would run on the next engine's frame.
-      queue.clear();
-      // The crash log is one per process, not one per engine: workerHost points
-      // its carry (`carryTo`, src/lib/crashLog.ts) at the engine's post, and its
-      // half-second count keeps running after the engine closes. In a browser
-      // worker that never shows, since a closed engine ends its worker; here the
-      // process goes on, and the first reopen run found the count still
-      // arriving at the closed host half a second later (`late` {"crashLog":1}).
-      // Point it at nothing until the next engine's workerHost points it at its
-      // own post, so the closed host hears nothing, which `late` then proves.
-      carryTo(() => {});
-      try { grabTex?.destroy(); } catch { /* its device is gone */ }
-      grabTex = null;
-    },
+    close: end,
     frame(texture, ts) {
       current = texture;
       const before = draws, was = outgrown, t0 = performance.now();

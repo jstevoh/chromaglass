@@ -35,6 +35,7 @@ import { KNOB_SWEEP, onRing, ringTravel } from '../src/lib/knobDrag.ts';
 import { biggestStep, roleCrossingMeasure, roleFadePlateLines } from './deskRoleFade.mjs';
 import { withSpinCordOnce } from '../src/lib/musicCords.ts';
 import { blendLooks, targetLook, evolvedLook, STRUCTURE, ease, LOOK_BASE, RIG_KEYS, lookOf, lookFadeStep } from '../src/lib/lookFade.ts';
+import { allowedModesFor, devicesControl } from '../src/lib/devices.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -611,6 +612,24 @@ function drive({ from, to, seconds, clearing }) {
   check('a MIDI fader can learn it, 25% to 100%, the default at the top',
     learn && learn.min === 0.25 && learn.max === 1 && DEFAULT_SETTINGS.deskBrightness === 1,
     learn ? `${learn.min}..${learn.max}, default ${DEFAULT_SETTINGS.deskBrightness}` : 'not learnable');
+}
+
+// ── Gadgets: exact relay messages and modes (PLAN 61a-6) ──
+{
+  const sent = [];
+  const state = { on: false, asks: [{ id: 'a1', code: '0421', name: '<b>Lamp</b>', wants: 'play', made: { by: 'M' } }], devices: [{ id: 'k3v9', name: 'Strip', mode: 'listen', wants: 'listen', connected: true }] };
+  const c = devicesControl(state, (m) => sent.push(JSON.stringify(m)));
+  c.setOn(true); c.setOn(false); c.allow('a1', 'listen'); c.allow('a1', 'play'); c.refuse('a1'); c.setMode('k3v9', 'play'); c.setMode('k3v9', 'listen'); c.forget('k3v9');
+  const want = [
+    '{"type":"devices-on","on":true}', '{"type":"devices-on","on":false}',
+    '{"type":"device-allow","id":"a1","mode":"listen"}', '{"type":"device-allow","id":"a1","mode":"play"}',
+    '{"type":"device-refuse","id":"a1"}', '{"type":"device-mode","id":"k3v9","mode":"play"}',
+    '{"type":"device-mode","id":"k3v9","mode":"listen"}', '{"type":"device-forget","id":"k3v9"}',
+  ];
+  check('gadgets: each press sends the exact contract message', sent.join('|') === want.join('|'), sent.join('|'));
+  check('gadgets: a listen-only ask offers Listen alone and keeps a leading-zero code',
+    allowedModesFor('listen').join() === 'listen' && allowedModesFor('play').join() === 'listen,play' && c.asks[0].code === '0421',
+    `${allowedModesFor('listen').join()} / ${allowedModesFor('play').join()} / ${c.asks[0].code}`);
 }
 
 console.log('');

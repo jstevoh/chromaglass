@@ -101,6 +101,8 @@ export const IGNORE: RegExp[] = [
 // `?seed=` — which is exactly the case a report about a seeded render is.
 const LOAD = Math.random().toString(36).slice(2, 8);
 const T0 = performance.now();
+/** The same moment on the wall clock, which is what a stored line is dated by. */
+const BORN = Date.now();
 
 let installed = false;
 let ring: CrashEntry[] = [];
@@ -423,6 +425,31 @@ export const loadId = LOAD;
  * browser to change; one that came, drew and went is a show to get back.
  */
 export const beats = (): number => frames;
+/** How long before this load a show can have been drawing and still be the one a reload is trying to get back. */
+const SHOW_GONE_MS = 15 * 60_000;
+/**
+ * Whether a load just before this one ran WebGPU or lost its device: a
+ * performer who reloads while the GPU is still coming back (PLAN 55-20b).
+ * Reads the whole `ring`, not `previousTail` (only the last 40 lines of the
+ * last load), because a GPU lost while pipelines are building logs more than 40
+ * failed builds after "device lost". A load that only failed to find WebGPU
+ * never sets `snap.engine` off `'none'` and never loses a device, so a machine
+ * that never drew still reads false.
+ *
+ * Just before, not ever. The ring holds 200 lines and a quiet load writes a
+ * handful, so a show from last week is still in it. A browser whose GPU was
+ * switched off since would then be told for two and a half minutes that its GPU
+ * had dropped out, and after that to try again, and never reach the page that
+ * says how to turn it on. Fifteen minutes is the whole ladder several times
+ * over. It is counted back from this load's start and not from now, so the
+ * answer is the same when the ladder ends as when it began; and the asks of a
+ * load that never got a device do not count, or reloading would keep it true.
+ */
+export const priorLoadDrew = (): boolean => ring.some((e) =>
+  e.load !== LOAD && BORN - (e.lastT ?? e.t) < SHOW_GONE_MS && (
+    (typeof e.snap?.engine === 'string' && e.snap.engine !== 'none')
+    || (e.source === 'gpu' && /device lost/i.test(e.msg))
+  ));
 /**
  * A line that says the plate came back: the recovery's own ("a new device,
  * the look laid again") or the heartbeat's "frames resumed". Kept here, beside
@@ -498,7 +525,8 @@ export function jsonSafe(v: unknown, depth = 0, seen = new WeakSet<object>()): u
  * The GPU part, never a throw and never a hang: on the worker path it is an
  * ask across the thread (PLAN 50c-2e), and a worker that never answers (a
  * wedged engine, which is when a report matters most) must not hold the
- * report, so it gets the screenshot's two seconds and then reads as missing.
+ * report, so it gets two seconds and then reads as missing. It needs no frame,
+ * only the engine's thread, so a slow plate answers it as fast as a quick one.
  */
 async function gpuPart(): Promise<unknown> {
   if (!gpuInfo) return null;
@@ -509,13 +537,26 @@ async function gpuPart(): Promise<unknown> {
   } catch (e) { return { failed: describe(e) }; }
 }
 
+/**
+ * How long a report waits for its frame. The frame is a real one: it takes its
+ * turn on the GPU behind the frames already sent, and then as long as a frame
+ * takes. At two seconds, a plate drawing one frame in three (which is when
+ * somebody sends a report) never once had its picture in, fourteen reports
+ * out of fourteen (PLAN 55-20g). Twenty covers three frames of a plate twice
+ * as slow as that one. It is only ever spent on a plate that never answers:
+ * a frame that comes is taken when it comes, and a device known to be gone
+ * says so at once. The worker's ask across the thread (`askNow` in
+ * plateWorker.ts) is a second wait inside this one and uses the same number.
+ */
+export const FRAME_PATIENCE_MS = 20_000;
+
 /** A frame as a JPEG no wider than `maxWidth`, or null — never a throw, never a hang. */
 async function screenshot(maxWidth = 960): Promise<CrashReport['screenshot']> {
   if (!grab) return null;
   try {
     const pending = grab();
     if (!pending) return null;
-    const shot = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+    const shot = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), FRAME_PATIENCE_MS))]);
     if (!shot || !shot.width || !shot.height) return null;
     const full = document.createElement('canvas');
     full.width = shot.width;

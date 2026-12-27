@@ -20,7 +20,10 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     if (closeup) {
       flow1 = fluidFlow(vel1, fuv1) * macroAmt;
     }
+    // The back dish stands on the same table and tips with the front one (Rock Depth, leanDepth), so its pool deepens the same way.
+    gapScale = leanDepth(vec2f(U.leanX1, U.leanY1), fuv1);
     var fluid1 = backFluid(fuv1, phasePx1, blurFluid, useBlur, dof);
+    gapScale = 1.0;
     let through1 = dyeThrough;
     let tint1 = fluid1.rgb;
     let alpha1 = fluid1.a;
@@ -51,6 +54,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       more1 *= grain;
       lampGrain1 = grain;
     }
+    if (U.uvLamp > 0.001) { uvBehind = throughScaled(through1, dish1.x * lampGrain1 * U.mixLevel.z); }   // the back dish's inks (plateBlackLight.ts)
 
     if (darkBlend) { fluid1.a *= 0.6; }
 
@@ -268,6 +272,9 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         let relief1 = select(vec3f(reliefOf(fluid1.rgb, tint1, alpha1)), reliefVec, allBands);
         // wall1: the plate's own caustics on everything its filter passes (52-8c); 1 under the ring.
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * relief1 * wall1;
+        // On one lamp the back dish filters the light entering the front dish's bubbles too (38h-16cg);
+        // Two Projectors adds its own beam via wallB and leaves backFilt at 1.
+        if (!(U.twoProjectors > 0.5 && U.layerCount > 1)) { backFilt = filt1; }
         var lit1 = outColor * filt1;
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;

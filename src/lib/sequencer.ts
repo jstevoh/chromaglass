@@ -24,6 +24,7 @@ import { blendGels } from './cutGels.ts';
 import { blendSlit } from './slitScan.ts';
 import type { StagePace } from './scenePacing';
 import { sectionsAt, sectionKind, type SectionKind } from './songShows';
+import { readMade, type Made } from './strangerFile.ts';
 
 /** How a stage hands over to the next one. */
 export type StageAdvance = 'time' | 'section' | 'hold';
@@ -76,6 +77,8 @@ export interface ShowSequence {
   builtIn?: boolean;
   /** The song this was made for: it starts when that song is identified, at the right point, and stops when it ends. */
   song?: SongRef;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3). */
+  made?: Made;
 }
 
 let idCounter = 0;
@@ -171,9 +174,15 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['lensStop', 0.5],
   ['sideLight', 0.05],
   ['sideLightHue', 5],
+  ['sideLightGel', 0.05],
   ['sideLightAngle', 5],
   ['glassSmearAngle', 5],
   ['darkField', 0.05],
+  ['uvLamp', 0.05],
+  ['uvFade', 0.01],
+  ['fireLamp', 0.05],
+  ['fireFlicker', 0.05],
+  ['inkWater', 0.05],
   ['foamOptics', 0.05],
   ['foamBorder', 0.05],
   ['waxGlow', 0.05],
@@ -359,10 +368,10 @@ export function builtInSequences(): ShowSequence[] {
       loop: false,
       builtIn: true,
       stages: [
-        s('The wash', 40, { presetId: 'poster-1969', transition: 8, paletteSize: 3, paletteLead: 0, settings: { dyeBudget: 0.7, beads: 0.5, fingering: 0.3, beatSqueeze: 0.3, turbulenceScale: 0.2, dishSpread: 0.9 } }),
-        s('The dish comes in', 45, { advance: 'section', transition: 6, paletteSize: 4, paletteLead: 3, settings: { dyeBudget: 1.1, beads: 0.7, fingering: 0.7, beatSqueeze: 0.7, cells: 0.2, turbulenceScale: 0.3 } }),
-        s('Sunburst', 60, { advance: 'section', transition: 3, paletteSize: 6, paletteLead: 3, settings: { dyeBudget: 1.3, beads: 0.8, fingering: 1.0, beatSqueeze: 1.0, cells: 0.3, audioImpact: 0.85, lampHotspot: 0.8 } }),
-        s('Burn out', 45, { transition: 15, paletteSize: 3, paletteLead: 1, settings: { dyeBudget: 0.6, beads: 0.5, fingering: 0.4, beatSqueeze: 0.4, cells: 0.1, audioImpact: 0.5, turbulenceScale: 0.15 } }),
+        s('The wash', 40, { presetId: 'poster-1969', transition: 8, paletteSize: 3, paletteLead: 0, settings: { dyeBudget: 0.7, beads: 0.22, fingering: 0.3, beatSqueeze: 0.3, turbulenceScale: 0.2, dishSpread: 0.9 } }),
+        s('The dish comes in', 45, { advance: 'section', transition: 6, paletteSize: 4, paletteLead: 3, settings: { dyeBudget: 1.1, beads: 0.32, fingering: 0.7, beatSqueeze: 0.7, cells: 0.2, turbulenceScale: 0.3 } }),
+        s('Sunburst', 60, { advance: 'section', transition: 3, paletteSize: 6, paletteLead: 3, settings: { dyeBudget: 1.3, beads: 0.36, fingering: 1.0, beatSqueeze: 1.0, cells: 0.3, audioImpact: 0.85, lampHotspot: 0.8 } }),
+        s('Burn out', 45, { transition: 15, paletteSize: 3, paletteLead: 1, settings: { dyeBudget: 0.6, beads: 0.22, fingering: 0.4, beatSqueeze: 0.4, cells: 0.1, audioImpact: 0.5, turbulenceScale: 0.15 } }),
       ],
     },
     {
@@ -423,7 +432,15 @@ export function loadUserSequences(): ShowSequence[] {
     const raw = localStorage.getItem(SEQUENCES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as ShowSequence[];
-    return Array.isArray(parsed) ? parsed.filter(q => q && Array.isArray(q.stages)) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(q => q && Array.isArray(q.stages)).map(q => {
+        if (!Object.hasOwn(q, 'made')) return q;
+        const made = readMade(q.made);
+        const { made: _m, ...rest } = q;
+        void _m;
+        return made ? { ...rest, made } : rest;
+      })
+      : [];
   } catch {
     return [];
   }

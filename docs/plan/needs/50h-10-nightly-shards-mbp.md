@@ -13,7 +13,7 @@ MacBook Pro, in a checkout of main at or after this merge:
    label and refresh the hook, and change nothing else.
 2. `bash scripts/macrunner-setup.sh owner-mac-b`. The hook now admits main's `sweep.yml`; the
    last line is what the nightly probe would say now.
-3. `cp scripts/maclock.mjs scripts/macdeploy.mjs scripts/filmturn.mjs ~/cg-scratch/bin/` on both
+3. `cp scripts/maclock.mjs scripts/macturns.mjs scripts/macdeploy.mjs scripts/filmturn.mjs ~/cg-scratch/bin/` on both
    Macs, so `maclock run --priority reading` exists for the readings (an old copy still honours
    the order of tickets a new copy wrote).
 4. On the Air, `bash scripts/macrunner-setup.sh` refreshes its hook. Nothing is sent to it now;

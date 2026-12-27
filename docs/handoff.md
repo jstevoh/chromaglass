@@ -154,7 +154,7 @@ scripts (step 4 below) and compares. A claim PR opened as a draft before it has 
 anything is red on this until its first command is quoted.
 
 **Check changes.** CI fails a PR that moves what a check measures against or with and does
-not say so (`npm run checkguard`, the "Check changes named" job, under the required
+not say so (`npm run checkguard`, the "Check changes named" step of the required
 `Measure`; PLAN.md 19x). That is any number a check compares against (`>= 0.05` to
 `>= 0.04`), a comparison turned round, a check or its bar deleted or rewritten, any other
 number on a code line under `scripts/` (a stir strength, a seed, a duration, a run count,
@@ -316,8 +316,8 @@ still hold a moved bar to its stated reason; what changed is only that no one wa
 reading of the diff. (Until 2026-11-15 physics, taste and check changes owed a review
 before merge and the rest a sampled one after; an older PR's `sampled` reads as `none`.)
 
-**1. Green.** When `Checks` finishes green on an Antigravity PR's head (or any PR
-labelled `review-owed`), `.github/workflows/status.yml` adds `ready-for-review` and posts
+**1. Green.** When `Checks` finishes green on an Antigravity PR's head (a
+branch under `antigravity/`), `.github/workflows/status.yml` adds `ready-for-review` and posts
 one comment whose first line is
 
 ```

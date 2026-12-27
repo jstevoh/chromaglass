@@ -38,14 +38,16 @@ import type { FluidSimulation } from '../sim/fluidSimulation';
 import { keepFullState } from '../sim/keepFull';
 import { doseLiquid, pourLiquid } from '../sim/tools';
 import { createNoise2D } from 'simplex-noise';
+import type { StageClocks } from '../lib/stageClocks';
+import { windOnFire } from '../lib/fireLamp';
 import type { EngineInbox } from './mount';
 import { box, type EngineState } from './state';
 
 /** The plate's palette helpers, made once per plate from its state and inbox. */
-export function makePalette(state: EngineState, inbox: EngineInbox) {
+export function makePalette(state: EngineState, inbox: EngineInbox, clocks: StageClocks) {
   const {
     fluidsRef, harmonyRef, harmonyLockRef, journeyRef, paletteWindowRef, presetContractRef, backDyesRef, areaHandsRef,
-    areaBottlesRef, areasRef, injectStyleRef, plateLiquidsRef, musicDropsRef,
+    areaBottlesRef, areasRef, injectStyleRef, plateLiquidsRef, musicDropsRef, bubblesRef,
   } = state;
   const { activeLayerRef, settingsRef } = inbox;
   /*
@@ -226,6 +228,13 @@ export function makePalette(state: EngineState, inbox: EngineInbox) {
       if (area) doseArea(af, layer, area, x, y, strength);
       else doseLiquid(af, liquidsOf(layer), x, y, strength);
     },
+    // The dish has one list of bubbles, whichever plate the hand works (57-25).
+    stone: (x, y, gas) => bubblesRef.current.feedStone(x, y, gas),
+    // Air on a fire: the same puff wakes a coal under it and bends the flames near it (lib/fireLamp.ts, PLAN 62-2).
+    blow: base.blow && ((x, y, r, dx, dy, share) => {
+      base.blow!(x, y, r, dx, dy, share);
+      if ((settingsRef.current.fireLamp ?? 0) > 0.001) windOnFire(clocks.fire, x / af.size, y / af.size, dx, dy, share);
+    }),
   });
 
   return {

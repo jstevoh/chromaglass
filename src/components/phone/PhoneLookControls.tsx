@@ -114,12 +114,24 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <p className="-mt-3 text-[12px] leading-snug text-dim">How differently the look's first picture is set down each time it opens.</p>
             <Toggle label="Same Opening" on={!!p.mixer.settings.openingSame} onChange={on => p.mixer.onSetting({ openingSame: on })} testId="phone-opening-same" />
           </div>
+          {/* The hand that rolls the top glass from kick to kick (lib/glassRoll.ts, PLAN 38w-36), and the switch it needs. */}
+          <div className="mt-3">
+            <Slider label="Glass Roll" value={p.mixer.settings.glassRoll ?? 0} {...pinSlider('glassRoll', p.mixer.settings.glassRoll ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting(v > 0 ? { glassRoll: v, kickGlass: true } : { glassRoll: v })} touch testId="phone-glass-roll" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">The kick&apos;s hand rolls the top glass round the dish and carries the drops past each other. Beat Squeeze is how hard it bears.</p>
+          </div>
           {/* The ferrofluid drop's three dials (PLAN 29f): how much it beads up,
               the size it pours at, and where its corner light sits. */}
           <div className="mt-3">
             <Slider label="Relief / 3D" value={p.mixer.settings.macroRelief ?? 0.7} {...pinSlider('macroRelief', p.mixer.settings.macroRelief ?? 0.7)} step={0.05}
               onChange={(v) => p.mixer.onSetting({ macroRelief: v })} touch testId="phone-drop-bead" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">How much the ferrofluid drop beads up in the close-up, from flat to domed.</p>
+          </div>
+          {/* Fine Edges (PLAN 47a-3): the closeup's dye drawn with thin edges, beside the closeup's other dial here. */}
+          <div className="mt-3">
+            <Slider label="Fine Edges" value={p.mixer.settings.macroEdge ?? 0} {...pinSlider('macroEdge', p.mixer.settings.macroEdge ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ macroEdge: v })} touch testId="phone-fine-edges" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Thin dye edges in the close-up. To half: crisp threads and bands. Past half: soft rims become clear outlines.</p>
           </div>
           <div className="mt-3">
             <Slider label="Domain Size" value={p.mixer.settings.phaseScale ?? 0.4} {...pinSlider('phaseScale', p.mixer.settings.phaseScale ?? 0.4)} step={0.05}

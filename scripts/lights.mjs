@@ -17,7 +17,7 @@
 import { createSocket } from 'node:dgram';
 import { port } from './ports.mjs';
 import {
-  ARTNET_PORT, ORDERS, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx,
+  ARTNET_PORT, ORDERS, artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx,
   hexToRgb, parseInMap, patchFromUniverse,
 } from '../server/artnet.js';
 
@@ -186,6 +186,10 @@ const check = (name, ok, detail = '') => {
   check('Art-Net in hears every universe until one is named', artnetInUniverse({}) === null);
   check('and only the named one after', artnetInUniverse({ ARTNET_IN_UNIVERSE: '3' }) === 3 && artnetInUniverse({ ARTNET_IN_UNIVERSE: '70000' }) === 32767,
     `3 → ${artnetInUniverse({ ARTNET_IN_UNIVERSE: '3' })}, 70000 → ${artnetInUniverse({ ARTNET_IN_UNIVERSE: '70000' })}`);
+  // Two show servers on one computer need two ports; everybody else needs 6454 (PLAN.md 50h-30).
+  const inPorts = [{}, { ARTNET_IN_PORT: 'desk' }, { ARTNET_IN_PORT: '7001', ARTNET_PORT: '7002' }, { ARTNET_PORT: '7002' }].map((env) => artnetInPort(env));
+  check('Art-Net in listens on 6454 unless ARTNET_IN_PORT names another, and the port we send to does not move it',
+    inPorts.join() === '6454,6454,7001,6454', inPorts.join(', '));
   check('and a word there is ignored rather than read as universe NaN', artnetInUniverse({ ARTNET_IN_UNIVERSE: 'house' }) === null);
 }
 

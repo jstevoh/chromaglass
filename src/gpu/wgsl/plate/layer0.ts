@@ -133,6 +133,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   if (closeup) {
     flow0 = fluidFlow(vel0, fuv0) * macroAmt;
   }
+  // Black Water is pushed aside by the dye, so it asks what gets through it on every ground (plateFireLight.ts).
+  if (U.inkWater > 0.001) { wantThrough = true; }
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
   let phasePx = px0;
@@ -155,6 +157,15 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
       depthRatio = max(tex2(derived0, fuvBase).w / max(h0Rest * (nLayer - 1.0), 1e-6), 1e-4);
     }
   }
+  /*
+    The pool under a tipped top glass (Rock Depth, lib/coverLean.ts, PLAN
+    57-30f): deeper toward the low rim and shallower toward the high one, in
+    the plate's own frame, so it turns and zooms with the dish. A straight
+    slope across the plate and no other: nothing in the picture is moved by
+    it. The floor is the film both glasses keep where they touch, met only
+    past the rim, in the corners. Exactly 1 at a level glass.
+  */
+  depthRatio *= leanDepth(vec2f(U.leanX, U.leanY), fuvBase);
   gapScale = select(pow(depthRatio, clamp(U.thickOptics, 1.0, 3.0)), depthRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,
@@ -370,6 +381,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   var glowFilter = vec3f(1.0);
   if (U.photo > 0.5) {
     glowFilter = throughScaled(through0, more0) * ft0;
+    if (U.uvLamp > 0.001) { uvFront = glowFilter; }
+    if (U.inkWater > 0.001) { inkFront = glowFilter; }
     let a = fluid0.a;
     var tr = pow(fluid0.rgb, vec3f(1.0 + 0.9 * a));
     let trl = dot(tr, vec3f(0.299, 0.587, 0.114));
@@ -401,6 +414,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
       throughScaled(t0, glowT0) * reliefOf(fluid0.rgb, tint0, alpha0) * ft0, sc0, layerGap0);
     // Faint scattered veil from the dye itself under the lamp (PLAN 38h-16s), skipped on clear liquid so pixels stay identical.
     let dyeThr0 = throughScaled(through0, glowT0) * ft0;
+    if (U.uvLamp > 0.001) { uvFront = dyeThr0; }   // the black light's inks (plateBlackLight.ts)
+    if (U.inkWater > 0.001) { inkFront = dyeThr0; }   // what was poured, for the black water it pushed aside (plateFireLight.ts)
     if (U.lampGround > 0.001 && any(dyeThr0 < vec3f(0.9999))) {
       let milkExt0 = milkDirect(sc0, layerGap0);
       let veil0 = dyeVeil(-log(lightOf(max(dyeThr0, vec3f(1e-4)))), bubbleIndex(view.oil)) * milkExt0;

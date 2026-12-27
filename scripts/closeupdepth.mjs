@@ -87,7 +87,7 @@ try {
   r = await page.evaluate(async ({ N, S, B, ZOOM, EDGE_ZOOM, EDGE_SHIFT, BALL, BALL_X }) => {
     await lab.create(N);
     const cam = { time: 3, macroAmount: 1, zoom: ZOOM, cx: 0.5, cy: 0.5, bubbles: 1 };
-    const base = { bubbles: 1, lampGround: 1, lightPlay: 0 };
+    const base = { bubbles: 1, lampGround: 1, lightPlay: 0, bubbleGlow: 0, bubbleTint: 0 };
     const shot = async (over, c = cam) => Array.from(await lab.render(S, { ...base, ...over }, c));
     // The lamp through clear water, no dye and no bubble: line 1's reference.
     const clear = await shot({});
@@ -95,7 +95,7 @@ try {
     lab.dye(0.5, 0.5, 1.2, [0.9, 0.5, 0.3], 0.5);
     lab.flush(); await lab.step(4);
     const bubble = async () => {
-      lab.solver().setBubbles(new Float32Array([0.5, 0.5, B / N, 1]), 1, 0.25, new Float32Array([0, 0, 0.5, 0]));
+      lab.solver().setBubbles(new Float32Array([0.5, 0.5, B / N, 1]), 1, new Float32Array([0, 0, 0.5, 0]));
       await lab.step(2, { bubbleClear: 1 });
     };
     await bubble();
@@ -115,7 +115,7 @@ try {
     out.pool = await shot({});
     // Line 5: a ball, BALL cells against the pancake's half-gap of B / 3, away from
     // the pancake's hole (the solver's clearing outlives the bubble) and the pool.
-    lab.solver().setBubbles(new Float32Array([BALL_X, 0.5, BALL / N, 1]), 1, 0.25, new Float32Array([0, 0, 0.5, 0]));
+    lab.solver().setBubbles(new Float32Array([BALL_X, 0.5, BALL / N, 1]), 1, new Float32Array([0, 0, 0.5, 0]));
     await lab.step(2, { bubbleClear: 1 });
     out.ballBlack = await shot({ lampGround: 0 }, { ...cam, cx: BALL_X });
     return out;

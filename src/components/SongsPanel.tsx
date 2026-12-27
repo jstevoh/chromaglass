@@ -2,6 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListMusic, Play, Square, Plus, Trash2, Download, FolderOpen, Save, ChevronUp, ChevronDown, Ear, RotateCcw } from 'lucide-react';
 import { Sheet, Toggle, LIT } from './ui';
 import type { SongRef } from '../lib/songRef';
+import { songLabel } from '../lib/songRef';
+import type { UserPreset } from '../lib/userPresets';
+import { fileText, madeHasVisible } from '../lib/strangerFile.ts';
+import { askMadeExport, type MadeDraft } from '../lib/madeExport';
+import { MadeCredit, MadeCredits, type MadeCreditEntry } from './MadeFields';
 import { hasSongMemory } from '../lib/musicDb';
 import { hearSongAgain, useSongMemoryRev } from '../app/songShowNow';
 import {
@@ -42,9 +47,9 @@ interface SongsPanelProps {
   onStop: () => void;
   onOpenSequences: () => void;
   /** The songs as a file, with the saved looks they use. */
-  exportShows: () => string;
+  exportShows: (madeDraft?: MadeDraft) => string;
   /** Saved looks that arrived in a songs file. */
-  onImportLooks: (looks: unknown[]) => void;
+  onImportLooks: (looks: UserPreset[]) => void;
   onClose: () => void;
   /** Drawn in a desk panel rather than as a sheet (`Sheet embed`). */
   embed?: boolean;
@@ -109,6 +114,9 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
   const [setName, setSetName] = useState('');
   const [chosenSet, setChosenSet] = useState<string>(sets[0]?.id ?? '');
   const [fileError, setFileError] = useState<string | null>(null);
+  /** What an opened file asked for and was not given (the room's own settings), so nobody wonders where a step went. */
+  const [fileNote, setFileNote] = useState<string[]>([]);
+  const [fileCredits, setFileCredits] = useState<MadeCreditEntry[]>([]);
   const songsFile = useRef<HTMLInputElement>(null);
   const setsFileRef = useRef<HTMLInputElement>(null);
   const lookName = (l: SongLook) => looks.find((c) => c.kind === l.kind && c.id === l.id)?.name ?? l.name ?? l.id;
@@ -162,8 +170,14 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
   };
   const readFile = async (file: File) => {
     setFileError(null);
+    setFileNote([]);
+    setFileCredits([]);
     try {
-      const parsed = parseFile(await file.text());
+      const parsed = parseFile(await fileText(file));
+      const credits: MadeCreditEntry[] = [];
+      for (const s of parsed.shows ?? []) if (s.made && madeHasVisible(s.made)) credits.push({ label: songLabel(s.song), made: s.made });
+      for (const l of parsed.looks ?? []) if (l.made && madeHasVisible(l.made)) credits.push({ label: l.name, made: l.made });
+      setFileCredits(credits);
       if (parsed.looks?.length) onImportLooks(parsed.looks);
       if (parsed.shows) {
         // A song already here keeps its place; a new one joins the list.
@@ -177,6 +191,7 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
         onShows(merged);
       }
       if (parsed.set) onSaveSet(parsed.set);
+      setFileNote(parsed.leftOut);
     } catch (e) {
       setFileError(e instanceof Error ? e.message : String(e));
     }
@@ -271,13 +286,26 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
           )}
           <div className="mt-3 flex gap-1.5">
             {shows.length > 0 && (
-              <button onClick={() => download('chromaglass-songs.json', exportShows())} className={`${smallBtn} flex-1`} data-testid="songs-export"><Download size={12} /> Save file</button>
+              <button onClick={() => askMadeExport({
+                title: shows.length === 1 ? 'Export song show' : 'Export song shows',
+                initial: shows.length === 1 ? shows[0].made : undefined,
+                multi: shows.length > 1,
+                note: shows.length > 1 ? 'What you type goes on each song show that doesn’t say who made it. One that does keeps its own.' : undefined,
+                onExport: (draft) => download('chromaglass-songs.json', exportShows(draft)),
+              })} className={`${smallBtn} flex-1`} data-testid="songs-export"><Download size={12} /> Save file</button>
             )}
             <button onClick={() => songsFile.current?.click()} className={`${smallBtn} flex-1`} data-testid="songs-import"><FolderOpen size={12} /> Load file</button>
             <input ref={songsFile} type="file" accept=".json,application/json" className="hidden" data-testid="songs-file-input"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = ''; }} />
           </div>
           {fileError && <p className="mt-2 text-[12px] text-red-300" data-testid="songs-file-error">{fileError}</p>}
+          {fileNote.length > 0 && (
+            <ul className="mt-2 list-disc pl-4 text-[12px] leading-relaxed text-dim" data-testid="songs-file-note">
+              {fileNote.slice(0, 8).map((line, i) => <li key={i}>{line}</li>)}
+              {fileNote.length > 8 && <li>and {fileNote.length - 8} more</li>}
+            </ul>
+          )}
+          {fileCredits.length > 0 && <MadeCredits entries={fileCredits} className="mt-2" testId="songs-file-credits" />}
           {/* A button like its neighbours, not a 10 px link at 40% opacity: the
               sequencer is the other way to cue a set (a timeline of actions
               against the clock rather than a show per song), and one that
@@ -355,6 +383,9 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
                 </label>
                 <button onClick={() => { onShows(shows.filter((s) => s.id !== selected.id)); setSelectedId(null); }} className={smallBtn} title="Remove this song" data-testid="songs-remove"><Trash2 size={12} /></button>
               </div>
+              {selected.made && madeHasVisible(selected.made) && (
+                <MadeCredit made={selected.made} className="mb-4" testId="songs-selected-made" />
+              )}
 
               <label className="mb-4 flex flex-col gap-1">
                 <span className="text-[12px] font-medium text-muted">Look</span>

@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeAlphaScale, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_WAY, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -227,6 +227,7 @@ export class WebGPUFluid extends FluidAirCarry {
       ['filmMu', [R32], open.film],
       ['filmUpdate', [RGBA32], open.film],
       ['filmSplat', [RGBA32], false],
+      ...FluidFilmDrain.armsBuilds(open.filmArms),
       // The reaction (chemical-clock) and the gel, each on its own
       // full-float grid.
       ['rxnStep', [RGBA32], open.reaction],
@@ -554,6 +555,7 @@ export class WebGPUFluid extends FluidAirCarry {
     const flowStale = thin && !this.thinLive && !!this.hsFlow;
     if (!this.phaseLive) { this.phaseGapPrimed = false; this.dropDye?.cool(); }
     if (!thin || !this.mixLive) this.mixGapPrimed = false;
+    if (thin && !this.thinLive) this.dentStale = true;
     this.thinLive = thin;
     this.coverAdvance(p);
     this.writeSim(p, disp);
@@ -584,7 +586,8 @@ export class WebGPUFluid extends FluidAirCarry {
       this.primeMixGap(pass, thin);
       if (!deltasApplied) {
         // A.a.y the thin gap, for the glass's suction on its way up (PLAN 38l), as the delta's update has it.
-        this.run(pass, 'squeezeUpdate', this.squeeze.write, list4(this.squeeze.read, this.deltaVelTex, this.blank('r'), this.blank('rgba')), this.arg8('squeeze no delta', 0, this.thinLive ? 1 : 0, 0, 0));
+        const y = this.thinArg();
+        this.run(pass, 'squeezeUpdate', this.squeeze.write, list5(this.squeeze.read, this.deltaVelTex, this.blank('r'), this.blank('rgba'), this.blank('r')), this.arg8(y > 1.5 ? 'squeeze, no dent' : 'squeeze no delta', 0, y, 0, 0));
         this.squeeze.swap();
       }
       /*
@@ -1451,7 +1454,7 @@ export class WebGPUFluid extends FluidAirCarry {
     if (filmWant > 0.001) {
       const pass = this.stage('film');
       const f = this.ensureFilm();
-      const n = f.size[0];
+      const n = f.size[0], arms = this.armsOf(p);
       /*
         What is on the plate is what was poured, so `filmLaid` follows the
         pours, not the control: a first lay at the precursor (a fade starting
@@ -1466,11 +1469,14 @@ export class WebGPUFluid extends FluidAirCarry {
         const h = Math.max(FILM_HP, FILM_MAX * filmWant);
         { const laid = nums4(h, 0, 0, 0); this.fill(pass, f.a, laid, n); this.fill(pass, f.b, laid, n); }
         this.filmLaid = h / FILM_MAX;
-      } else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
+        if (arms) this.layArms(pass, f, n, h, p.filmDust ?? 1);
+      } else if (arms) this.filmLaid = filmWant; // the feed lays it at its new thickness
+      else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
         this.run(pass, 'filmSplat', f.write, list1(f.read), this.arg8('film level', 0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0), n);
         f.swap();
         this.filmLaid = filmWant;
       }
+      if (arms) this.feedArms(pass, f, n, Math.max(FILM_HP, FILM_MAX * filmWant), arms, p); // Film Arms (fluid/filmArms.ts)
       this.carryFilm(pass, f, disp * n, n);   // in the colour's planned substeps (fluid/filmCarry.ts)
       const span = FILM_RATE * Math.max(0, p.magnetSeconds ?? 1 / 60);
       const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(span / FILM_DT)));
@@ -1499,7 +1505,8 @@ export class WebGPUFluid extends FluidAirCarry {
       const reach = this.ensureReach();
       // The oil blurred wide (four 5×5 binomials: a reach of eight cells),
       // for colour astray from its liquid to find the way back.
-      this.run(pass, 'mixSmooth', reach.write, list1(mix!.read), none);
+      // Only the first leaves the traces of water out (BODY_WAY).
+      this.run(pass, 'mixSmooth', reach.write, list1(mix!.read), this.arg8('bodies way', BODY_WAY, 0, 0, 0));
       reach.swap();
       for (let k = 1; k < BODY_REACH_BLURS; k++) {
         this.run(pass, 'mixSmooth', reach.write, list1(reach.read), none);

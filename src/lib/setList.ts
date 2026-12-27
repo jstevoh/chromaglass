@@ -34,9 +34,9 @@
  * - `song`: `{ title, artist, isrc? }`. When that song is identified (and song
  *   detection is on), the item goes live on its own.
  * - `controls`: performance-control values the item starts on, on top of the
- *   look's own: any numeric setting, by its key (`globalSpeed`,
- *   `turbulenceScale`, `beatSqueeze`, `plateRock`, `dimmer` is not one — the
- *   room's brightness belongs to the room).
+ *   look's own: any numeric setting of a look's, by its key (`globalSpeed`,
+ *   `turbulenceScale`, `beatSqueeze`, `plateRock`), held to its range. Not the
+ *   room's (`dimmer`, the projector, the sound): those are left alone, and said.
  * - `rides`: which controls the desk's strip shows while the item is live.
  *
  * A bare array of items is read too, and a single look, preset file or
@@ -44,12 +44,15 @@
  * Anything unreadable is said, not half-loaded.
  */
 
-import type { VisualizerSettings } from '../types';
+import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SongRef } from './songRef';
 import { parseSongRef } from './songRef';
 import type { UserPreset } from './userPresets';
-import { PRESET_FORMAT, SEQUENCE_FORMAT, upgradeSaved } from './userPresets';
+import { PRESET_FORMAT, SEQUENCE_FORMAT, readCarriedPresets, readPreset, readSequence } from './userPresets';
 import type { ShowSequence } from './sequencer';
+import { isRoomKey } from './lookFade';
+import { sanitizePatch } from './sanitizeSettings.ts';
+import { NAME_MOST, Warnings, idIn, listIn, openFile, prose, readMade, said, words, type Made } from './strangerFile.ts';
 
 export const SETLIST_FORMAT = 'chromaglass-setlist';
 export const SETLIST_VERSION = 1;
@@ -77,6 +80,8 @@ export interface SetList {
   items: SetItem[];
   /** Emptied on purpose ("New empty set"), so it opens empty rather than as the starter set. */
   emptied?: boolean;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3); kept apart from the file format `version`. */
+  made?: Made;
 }
 
 /**
@@ -107,9 +112,6 @@ export interface SetListFile {
   /** What the file says of the room, only when it says something (see `SetListShow`); a file without the block leaves the room alone. */
   show?: SetListShow;
 }
-
-/** Settings a set item may not carry: the room's, not the look's. */
-const NOT_CONTROLS = new Set<string>(['dimmer', 'sensitivity', 'bassBoost', 'simResolution']);
 
 let counter = 0;
 export const setItemId = (): string => `set-${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -142,58 +144,65 @@ export function storeSavedSets(sets: SetList[]): void {
 
 /** `set` kept under its name, replacing a set of the same name. */
 export function withSavedSet(sets: SetList[], set: SetList): SetList[] {
-  const kept = { name: set.name, items: set.items.map((i) => ({ ...i })) };
+  const kept: SetList = { name: set.name, items: set.items.map((i) => ({ ...i })), ...(set.made ? { made: set.made } : {}) };
   const at = sets.findIndex((x) => x.name === set.name);
   return at < 0 ? [...sets, kept] : sets.map((x, i) => (i === at ? kept : x));
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+const str = (v: unknown): string | undefined => words(v, NAME_MOST);
+const refIn = (v: unknown): string | undefined => (typeof v === 'string' ? idIn(v.trim()) : undefined);
+/** A number, or one written as text, as a file made by hand has it. `Number` alone makes 0 of nothing and 1 of yes, and throws on some blocks. */
+const numberIn = (v: unknown): number => (typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN);
+
+/** A setting there is. `known` is the caller's own answer, and the defaults' own keys the last: `in` says yes to `constructor`. */
+const isSetting = (k: string, known: (key: string) => boolean): boolean => Object.hasOwn(DEFAULT_SETTINGS, k) && known(k);
 
 /**
  * One item from what a file says, or null with the reason added to `warnings`.
  * `known` says whether a settings key exists, so a misspelt control is named.
  */
-export function readItem(raw: unknown, warnings: string[], known: (key: string) => boolean, where = 'an item'): SetItem | null {
-  if (!isObj(raw)) { warnings.push(`${where} is not an object`); return null; }
+export function readItem(raw: unknown, warnings: Warnings, known: (key: string) => boolean, where = 'an item'): SetItem | null {
+  if (!isObj(raw)) { warnings.add(`${where} is not an object`); return null; }
   let kind: SetItemKind | null = null, ref: string | undefined;
-  if ((ref = str(raw.look))) kind = 'look';
-  else if ((ref = str(raw.saved))) kind = 'saved';
-  else if ((ref = str(raw.sequence))) kind = 'sequence';
-  else if (str(raw.kind) && str(raw.ref) && ['look', 'saved', 'sequence'].includes(raw.kind as string)) {
-    kind = raw.kind as SetItemKind; ref = str(raw.ref);
+  if ((ref = refIn(raw.look))) kind = 'look';
+  else if ((ref = refIn(raw.saved))) kind = 'saved';
+  else if ((ref = refIn(raw.sequence))) kind = 'sequence';
+  else if (refIn(raw.ref) && ['look', 'saved', 'sequence'].includes(raw.kind as string)) {
+    kind = raw.kind as SetItemKind; ref = refIn(raw.ref);
   }
-  if (!kind || !ref) { warnings.push(`${where} names no look, saved look or sequence`); return null; }
-  const item: SetItem = { id: str(raw.id) ?? setItemId(), kind, ref };
+  if (!kind || !ref) { warnings.add(`${where} names no look, saved look or sequence`); return null; }
+  const item: SetItem = { id: refIn(raw.id) ?? setItemId(), kind, ref };
   const name = str(raw.name); if (name) item.name = name;
   if (raw.fade !== undefined) {
-    const f = Number(raw.fade);
+    const f = numberIn(raw.fade);
     if (Number.isFinite(f) && f >= 0) item.fade = Math.min(60, f);
-    else warnings.push(`${where}: fade ${JSON.stringify(raw.fade)} is not a number of seconds, so the desk's fade is used`);
+    else warnings.add(`${where}: fade ${typeof raw.fade === 'string' ? JSON.stringify(said(raw.fade)) : said(raw.fade)} is not a number of seconds, so the desk's fade is used`);
   }
   if (raw.song !== undefined) {
     const song = parseSongRef(raw.song);
-    if (song) item.song = song; else warnings.push(`${where}: the song needs a title and an artist`);
+    if (song) item.song = song; else warnings.add(`${where}: the song needs a title and an artist`);
   }
   if (raw.controls !== undefined) {
-    if (!isObj(raw.controls)) warnings.push(`${where}: controls is not an object of settings`);
+    if (!isObj(raw.controls)) warnings.add(`${where}: controls is not an object of settings`);
     else {
       const controls: Partial<Record<keyof VisualizerSettings, number>> = {};
       for (const [k, v] of Object.entries(raw.controls)) {
-        if (NOT_CONTROLS.has(k)) { warnings.push(`${where}: ${k} belongs to the room, not a look, and is left alone`); continue; }
-        if (!known(k)) { warnings.push(`${where}: there is no control called ${k}`); continue; }
-        const n = Number(v);
-        if (!Number.isFinite(n)) { warnings.push(`${where}: ${k} is not a number`); continue; }
+        if (isRoomKey(k)) { warnings.add(`${where}: ${k} belongs to the room, not a look, and is left alone`); continue; }
+        if (!isSetting(k, known)) { warnings.add(`${where}: there is no control called ${said(k)}`); continue; }
+        // Held to its range by the one table that has them all. A setting that is a switch or a word comes back as no number.
+        const n = sanitizePatch({ [k]: numberIn(v) })[k as keyof VisualizerSettings];
+        if (typeof n !== 'number') { warnings.add(`${where}: ${k} is not a number`); continue; }
         controls[k as keyof VisualizerSettings] = n;
       }
       if (Object.keys(controls).length) item.controls = controls;
     }
   }
   if (raw.rides !== undefined) {
-    if (!Array.isArray(raw.rides)) warnings.push(`${where}: rides is not a list of controls`);
+    if (!Array.isArray(raw.rides)) warnings.add(`${where}: rides is not a list of controls`);
     else {
-      const rides = raw.rides.filter((k): k is string => typeof k === 'string' && known(k));
-      if (rides.length < raw.rides.length) warnings.push(`${where}: ${raw.rides.length - rides.length} of its rides are not controls`);
+      const rides = listIn(raw.rides, 'rides').filter((k): k is string => typeof k === 'string' && isSetting(k, known));
+      if (rides.length < raw.rides.length) warnings.add(`${where}: ${raw.rides.length - rides.length} of its rides are not controls`);
       if (rides.length) item.rides = rides as (keyof VisualizerSettings)[];
     }
   }
@@ -206,48 +215,64 @@ export function readItem(raw: unknown, warnings: string[], known: (key: string) 
  * Throws with a reason when nothing in it can be used.
  */
 export function readSetListFile(text: string, known: (key: string) => boolean): SetListFile {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('This is not a JSON file.'); }
-  const warnings: string[] = [];
+  const raw = openFile(text, () => 'This is not a JSON file.');
+  const warnings = new Warnings();
   const presets: UserPreset[] = [];
   const sequences: ShowSequence[] = [];
   let name = 'Imported set';
   let rawItems: unknown[] = [];
   let rawShow: unknown;
+  let made: Made | undefined;
 
-  if (Array.isArray(raw)) rawItems = raw;
+  /*
+    The saved looks a file carries, then the sequences, through the readers
+    their own files go through: until PLAN 61b-1 a set list took both as they
+    were written, so a look with every setting at 1e308 went on the shelf. The
+    items after them follow any id that had to be a new one.
+  */
+  const takeLooks = (from: unknown): Map<string, string> => {
+    const { presets: read, renamed } = readCarriedPresets(from, () => warnings.add('a saved look in the file has no settings, and is left out'));
+    presets.push(...read);
+    return renamed;
+  };
+  const takeSequences = (from: unknown, looks: ReadonlyMap<string, string>): Map<string, string> => {
+    const renamed = new Map<string, string>();
+    const list = listIn(from, 'sequences');
+    list.forEach((q, i) => {
+      const seq = readSequence(q, looks, warnings, list.length > 1 ? `sequence ${i + 1}` : undefined);
+      if (!seq) { warnings.add('a sequence in the file has no stages, and is left out'); return; }
+      const was = (q as { id?: unknown }).id;
+      if (typeof was === 'string' && was !== seq.id) renamed.set(was, seq.id);
+      sequences.push(seq);
+    });
+    return renamed;
+  };
+  let looksNow = new Map<string, string>(), sequencesNow = new Map<string, string>();
+
+  if (Array.isArray(raw)) rawItems = listIn(raw, 'items');
   else if (isObj(raw) && raw.format === PRESET_FORMAT) {
     // A saved look on its own: one item, carrying it.
     if (!str(raw.id) || !isObj(raw.settings)) throw new Error('This preset file has no id or settings.');
-    presets.push(upgradeSaved(raw as unknown as UserPreset));
-    rawItems = [{ saved: raw.id, name: raw.name }];
+    const look = readPreset(raw);
+    presets.push(look);
+    rawItems = [{ saved: look.id, name: raw.name }];
     name = str(raw.name) ?? name;
   } else if (isObj(raw) && raw.format === SEQUENCE_FORMAT) {
     const seq = raw.sequence;
     if (!isObj(seq) || !str(seq.id) || !Array.isArray(seq.stages)) throw new Error('This sequence file has no sequence in it.');
-    sequences.push(seq as unknown as ShowSequence);
-    if (Array.isArray(raw.presets)) presets.push(...(raw.presets as UserPreset[]).map(upgradeSaved));
-    rawItems = [{ sequence: seq.id, name: seq.name }];
+    takeSequences([seq], takeLooks(raw.presets));
+    rawItems = [{ sequence: sequences[0].id, name: seq.name }];
     name = str(seq.name) ?? name;
   } else if (isObj(raw) && (raw.format === SETLIST_FORMAT || Array.isArray(raw.items))) {
-    if (raw.format === SETLIST_FORMAT && Number(raw.version) > SETLIST_VERSION) {
-      warnings.push(`written by a newer version (${raw.version}); what this one knows is read`);
+    if (raw.format === SETLIST_FORMAT && numberIn(raw.version) > SETLIST_VERSION) {
+      warnings.add(`written by a newer version (${said(raw.version)}); what this one knows is read`);
     }
     rawShow = raw.show;
+    made = readMade(raw.made);
     name = str(raw.name) ?? name;
-    rawItems = Array.isArray(raw.items) ? raw.items : [];
-    if (Array.isArray(raw.presets)) {
-      for (const p of raw.presets) {
-        if (isObj(p) && str(p.id) && isObj(p.settings)) presets.push(upgradeSaved(p as unknown as UserPreset));
-        else warnings.push('a saved look in the file has no id or settings, and is left out');
-      }
-    }
-    if (Array.isArray(raw.sequences)) {
-      for (const q of raw.sequences) {
-        if (isObj(q) && str(q.id) && Array.isArray(q.stages)) sequences.push(q as unknown as ShowSequence);
-        else warnings.push('a sequence in the file has no id or stages, and is left out');
-      }
-    }
+    rawItems = listIn(raw.items, 'items');
+    looksNow = takeLooks(raw.presets);
+    sequencesNow = takeSequences(raw.sequences, looksNow);
   } else if (isObj(raw) && (raw.look || raw.saved || raw.sequence)) {
     rawItems = [raw];
   } else {
@@ -257,23 +282,25 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
   const items: SetItem[] = [];
   rawItems.forEach((r, i) => {
     const item = readItem(r, warnings, known, `item ${i + 1}`);
-    if (item) items.push(item);
+    if (!item) return;
+    const now = item.kind === 'saved' ? looksNow.get(item.ref) : item.kind === 'sequence' ? sequencesNow.get(item.ref) : undefined;
+    items.push(now ? { ...item, ref: now } : item);
   });
-  if (!items.length) throw new Error(warnings[0] ? `Nothing in it could be used: ${warnings[0]}.` : 'There are no items in it.');
+  if (!items.length) throw new Error(warnings.lines[0] ? `Nothing in it could be used: ${warnings.lines[0]}.` : 'There are no items in it.');
   // Read after the items, so a set with nothing usable still names an item as its reason, not the room.
   const show = readShow(rawShow, warnings);
-  return { list: { name, items }, presets, sequences, warnings, ...(show ? { show } : {}) };
+  return { list: { name, items, ...(made ? { made } : {}) }, presets, sequences, warnings: warnings.all(), ...(show ? { show } : {}) };
 }
 
 /** The file's show block, held to the switches a set list may carry for the room; each thing left out is named. */
-function readShow(raw: unknown, warnings: string[]): SetListShow | null {
+function readShow(raw: unknown, warnings: Warnings): SetListShow | null {
   if (raw === undefined) return null;
-  if (!isObj(raw)) { warnings.push('the show block is not a block of settings, and is left out'); return null; }
+  if (!isObj(raw)) { warnings.add('the show block is not a block of settings, and is left out'); return null; }
   const show: SetListShow = {};
   for (const [k, v] of Object.entries(raw)) {
     const key = SHOW_SWITCHES.find((s) => s === k);
-    if (!key) warnings.push(`the show block's "${k}" is not a setting a set list carries for the room, and is left out`);
-    else if (typeof v !== 'boolean') warnings.push(`the show block's "${k}" is neither on nor off, and is left out`);
+    if (!key) warnings.add(`the show block's "${said(k)}" is not a setting a set list carries for the room, and is left out`);
+    else if (typeof v !== 'boolean') warnings.add(`the show block's "${said(k)}" is neither on nor off, and is left out`);
     else show[key] = v;
   }
   return Object.keys(show).length ? show : null;
@@ -292,8 +319,10 @@ export function writeSetListFile(list: SetList, presets: UserPreset[], sequences
     if (i.rides && i.rides.length) out.rides = i.rides;
     return out;
   });
+  const made = readMade(list.made);
   return JSON.stringify({
     format: SETLIST_FORMAT, version: SETLIST_VERSION, name: list.name, items,
+    ...(made ? { made } : {}),
     ...(usedPresets.length ? { presets: usedPresets } : {}),
     ...(usedSequences.length ? { sequences: usedSequences } : {}),
   }, null, 2);
@@ -315,7 +344,8 @@ export function loadSetList(first: () => SetList = emptySet): SetList {
       const items = parsed.items.filter((i: unknown): i is SetItem =>
         isObj(i) && typeof i.id === 'string' && typeof i.ref === 'string' && ['look', 'saved', 'sequence'].includes(i.kind as string));
       if (items.length === 0 && parsed.emptied !== true) return first();
-      return { name: str(parsed.name) ?? 'My set', items, ...(parsed.emptied === true ? { emptied: true } : {}) };
+      const made = readMade(parsed.made);
+      return { name: str(parsed.name) ?? 'My set', items, ...(parsed.emptied === true ? { emptied: true } : {}), ...(made ? { made } : {}) };
     }
   } catch { /* a broken store is a fresh start */ }
   return first();

@@ -38,6 +38,9 @@ import type { DesktopUpdateState } from './macApp';
 /** How often a waiting hand-over writes the kit again. */
 export const HANDOVER_KIT_EVERY_MS = 5 * 60 * 1000;
 
+/** Where the native app keeps the kit once the page has had it (mac/…/Handover.swift `kitTaken`, in Launch.swift's folder). */
+export const KIT_SET_ASIDE = '~/Library/Application Support/ChromaGlass Native/handover-kit-taken.json';
+
 /** The members of the Mac bridge this file uses (desktop/preload.cjs, mac/…/bridge.js). */
 export interface HandoverBridge {
   handoverKit?: () => Promise<string | null>;
@@ -119,17 +122,30 @@ export function startHandoverWriter(bridge: HandoverBridge, deps: WriterDeps): (
  * Answers the kit's summary when one was taken in (the caller then reloads),
  * null when there was none. A kit that will not go in is logged and dropped:
  * the app has already set it aside, so a broken one cannot loop the page.
+ *
+ * `say` puts words in front of the person and holds the page until they are
+ * read (window.alert). It is asked for songs that did not fit (PLAN 54n-2i):
+ * nobody asked for this restore, so nobody would think to count, and a line in
+ * the console was all there was. The kit the app set aside still has them, so
+ * the words name that file, and say to do it first: a restore replaces the show.
  */
 export async function takeHandoverKit(
   bridge: HandoverBridge,
-  importKit: (text: string) => Promise<{ summary: string }>,
+  importKit: (text: string) => Promise<{ summary: string; missed?: string | null }>,
+  say: (message: string) => void = () => {},
 ): Promise<string | null> {
   if (typeof bridge.handoverKit !== 'function') return null;
   let text: string | null = null;
   try { text = await bridge.handoverKit(); } catch { return null; }
   if (typeof text !== 'string' || text.length === 0) return null;
   try {
-    const { summary } = await importKit(text);
+    const { summary, missed } = await importKit(text);
+    // A song the disk refused (54n-2e) is said here too, where a loss of its fingerprint alone leaves the summary whole.
+    if (missed) {
+      console.warn(`[handover] ${missed}`);
+      say(`Your show came across from the old ChromaGlass app, but some of what it had learnt of your songs did not.\n\n${missed[0].toUpperCase()}${missed.slice(1)}. Its storage may be full.\n\n`
+        + `To bring them in, make room, then choose Set › Restore from backup…, press Shift-Command-G and open ${KIT_SET_ASIDE}. Do it before you change anything here: a restore puts the old show back as it was.`);
+    }
     return summary;
   } catch (err) {
     console.warn('[handover] the Electron app\'s show kit did not go in', err);

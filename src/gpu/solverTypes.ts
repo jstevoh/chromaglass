@@ -132,6 +132,10 @@ export interface GpuStepParams {
    * plate would be computed and never seen (PLAN 20b-5).
    */
   clearFilm?: number;
+  /** The film fed as a spiral galaxy, 0 none (Film Arms, fluid/filmArms.ts), and the music's two strikes on it: a kick's front out along the arms, a clap's new stars. */
+  clearFilmArms?: number;
+  clearFilmPulse?: number;
+  clearFilmStars?: number;
   /** The dish's dust under the clear film: 1 in a show; 0 a clean dish, for a check. */
   filmDust?: number;
   /** Marangoni flow: liquid pulled away from where soap lowers the tension. */
@@ -415,6 +419,8 @@ export interface PlateSolver {
    */
   layDye?(dye: Float32Array, oil: Float32Array | null): boolean;
   layShare?(k: number): void;
+  /** Fresh strokes over the plate (sim/brushwork.ts): in each box, in cells with rows from the foot, a cell keeps `keep` of its dye and takes `add` in layDye's format. Boxes must not overlap. */
+  layOver?(patches: readonly { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array }[]): void;
   /**
    * A pour on a thin gap (PLAN 18c, 18d): `take` of the column at the middle
    * comes in as new liquid, its volume pushing the plate's aside and out
@@ -462,6 +468,10 @@ export interface PlateSolver {
    * (lib/squish.ts). Optional because only the WebGPU solver has one.
    */
   readonly thinGapLive?: boolean;
+  /** Nothing holds the glass down any more: the dent the thin gap carries is forgotten at its next update (sim/gapLays.ts). */
+  dentsAtRest?(): void;
+  /** Lay the glass's change of dent on a thin gap (the clock glass, the piles), landing at the next flush: `add` adds it to the grid it is handed and says how many cells it laid, which this returns. */
+  layGlass?(add: (out: Float32Array) => number): number;
   /**
    * A press's bowl in the glass on a thin gap, at the solver's own cells
    * (PLAN 18a-14): centre and radius in logical cells, unrounded, the bowl
@@ -503,9 +513,10 @@ export interface PlateSolver {
    * A frame of the video pour, its dye and its motion worked out on the GPU
    * and added to the CPU's deltas at the next flush (PLAN 14ab-2). Optional:
    * without it the app pours the frame through the CPU's arrays
-   * (lib/videoFlow.ts). False when it poured nothing.
+   * (lib/videoFlow.ts). False when it poured nothing. `angle` is the dish's
+   * turn in radians so the film and its flow land level on screen (37x-12e-j).
    */
-  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number): boolean;
+  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number, angle?: number): boolean;
   /**
    * A title poured as ink (PLAN 37x-10, lib/inkTitle.ts): `mask` n × n of
    * coverage 0..1, row 0 at the plate's bottom, sampled onto the solver's own
@@ -517,7 +528,7 @@ export interface PlateSolver {
    * species field under the same mask (`share` of the column at coverage 1,
    * its ln(ν/ν_water) and refractive index), so thick ink holds its letters.
    */
-  pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number }): boolean;
+  pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array; shearIndex?: number }): boolean;
   step(p: GpuStepParams, deltasApplied: boolean): void;
   /**
    * `hands`, when a hand is in the liquid on a thin gap: L²×4 of (Σ χ·U, Σ χ, 0),
