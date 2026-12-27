@@ -131,7 +131,7 @@ Give this whole page to an AI assistant when you want to build a gadget that lis
 
 Paste this page, then describe the gadget in a few plain lines: what hardware or language it runs on, whether it only listens (\`"wants": "listen"\`) or also plays (\`"wants": "play"\`), which \`feed\` or \`beat\` values it reads or which dials and gestures from the list at the bottom it sends, and how it should store the \`device-\` key it receives on first pairing.
 
-- Example (listener): *"Using the ChromaGlass link page above, write a sketch that pairs with \`ws://HOST:3000/remote-ws\` as \`"Desk LED strip"\` (\`"wants": "listen"\`), keeps the \`device-\` key after pairing, reads \`colour\` and \`master\` from \`feed\`, and flashes briefly on \`beat\`. Wait and retry cleanly on \`denied\`."*
+- Example (listener): *"Using the ChromaGlass link page above, write a sketch that pairs with \`ws://HOST:3000/remote-ws\` as \`"Desk LED strip"\` (\`"wants": "listen"\`), keeps the \`device-\` key after pairing, reads \`colour\` and \`master\` from \`feed\`, and flashes briefly on \`beat\`. On \`denied\`, do what the page's table says for that \`reason\`: some mean wait, some mean stop."*
 - Example (player): *"Using the ChromaGlass link page above, write a program that pairs with \`"wants": "play"\`, sends \`dial\` messages with \`glide\` for \`spinRpm\` and \`oilTension\` at no more than four setting changes a second, reads \`answer\`, and pauses a dial when refused for \`hand\`."*
 
 ## Try it against the stand-in show

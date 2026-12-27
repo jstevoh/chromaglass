@@ -8,7 +8,7 @@ Give this whole page to an AI assistant when you want to build a gadget that lis
 
 Paste this page, then describe the gadget in a few plain lines: what hardware or language it runs on, whether it only listens (`"wants": "listen"`) or also plays (`"wants": "play"`), which `feed` or `beat` values it reads or which dials and gestures from the list at the bottom it sends, and how it should store the `device-` key it receives on first pairing.
 
-- Example (listener): *"Using the ChromaGlass link page above, write a sketch that pairs with `ws://HOST:3000/remote-ws` as `"Desk LED strip"` (`"wants": "listen"`), keeps the `device-` key after pairing, reads `colour` and `master` from `feed`, and flashes briefly on `beat`. Wait and retry cleanly on `denied`."*
+- Example (listener): *"Using the ChromaGlass link page above, write a sketch that pairs with `ws://HOST:3000/remote-ws` as `"Desk LED strip"` (`"wants": "listen"`), keeps the `device-` key after pairing, reads `colour` and `master` from `feed`, and flashes briefly on `beat`. On `denied`, do what the page's table says for that `reason`: some mean wait, some mean stop."*
 - Example (player): *"Using the ChromaGlass link page above, write a program that pairs with `"wants": "play"`, sends `dial` messages with `glide` for `spinRpm` and `oilTension` at no more than four setting changes a second, reads `answer`, and pauses a dial when refused for `hand`."*
 
 ## Try it against the stand-in show
@@ -140,8 +140,8 @@ change that would break a gadget gets a new number, and the show keeps speaking 
 | `motion` | see below, or `null` | How the liquid moves. `null` when no plate is up, or the show cannot tell. |
 
 Every number is rounded to four decimals, except `t`, which is whole. They are the numbers
-OSC out sends ([osc.md](osc.md)), one for one: a gadget and a VJ app at the same show read
-the same plate.
+OSC out sends under `/chromaglass/out/`, one for one: a gadget and a VJ app at the same show
+read the same plate.
 
 **A slow gadget is skipped, never queued.** If a gadget has not taken the last report, the
 next is not sent to it, so what it reads is always now. Use `t` to see a gap.

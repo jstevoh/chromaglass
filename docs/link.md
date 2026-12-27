@@ -130,8 +130,8 @@ change that would break a gadget gets a new number, and the show keeps speaking 
 | `motion` | see below, or `null` | How the liquid moves. `null` when no plate is up, or the show cannot tell. |
 
 Every number is rounded to four decimals, except `t`, which is whole. They are the numbers
-OSC out sends ([osc.md](osc.md)), one for one: a gadget and a VJ app at the same show read
-the same plate.
+OSC out sends under `/chromaglass/out/`, one for one: a gadget and a VJ app at the same show
+read the same plate.
 
 **A slow gadget is skipped, never queued.** If a gadget has not taken the last report, the
 next is not sent to it, so what it reads is always now. Use `t` to see a gap.
