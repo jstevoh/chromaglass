@@ -208,14 +208,25 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --owed=stand-in,byline,made,lock,examples,page",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=byline,made,lock,page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
-        "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
-        "(stand-in), the list of dials (dials), the made block and the lock in the",
-        "five kinds of shared file (byline, made, lock), the three examples and the",
-        "page to paste (examples, page). Held today: a shared file with no maker on",
-        "it opens and saves as the same file, byte for byte."
+        "from, held to the contract before it is built: the list of dials (dials), the",
+        "made block and the lock in the five kinds of shared file (byline, made, lock)",
+        "and the page to paste (page). Held today: the dials, and a shared file with no",
+        "maker on it opens and saves as the same file, byte for byte. The two parts that",
+        "open a page in Chromium are the next entry, since this shard has no browser."
+      ]
+    },
+    {
+      "name": "The pretend ChromaGlass and the examples a maker builds from",
+      "shard": "browser4",
+      "run": "npm run kit -- --only=stand-in,examples --owed=examples",
+      "why": [
+        "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
+        "stand-in show answers a gadget in the contract's words, sends the song twenty",
+        "times a second, outlives a bad address and a board that resets at the door, and",
+        "draws its page in Chromium, on a phone too. Owed: the three examples (examples)."
       ]
     },
     {
