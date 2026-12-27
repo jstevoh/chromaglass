@@ -1251,7 +1251,7 @@ export class WebGPUPlate {
       };
       this.keptState = st;
     }
-    const rings = this.beads.rings;
+    const rings = this.beads.list;
     const hasOil = !!this.oilBuf && fields.some((f) => !!f.oilDye && !!f.mix && f.oilDye.width === f.dye.width && f.mix.width === f.dye.width);
     const oilBuf = hasOil ? this.oilBuf : null;
     const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
@@ -1378,7 +1378,7 @@ export class WebGPUPlate {
       timestampWrites: timestamps,
     });
     pass.setPipeline(display);
-    const rings = this.beads.rings;
+    const rings = this.beads.list;
     const hasOil = !!this.oilBuf && fields.some((f) => !!f.oilDye && !!f.mix && f.oilDye.width === f.dye.width && f.mix.width === f.dye.width);
     pass.setBindGroup(0, groupOf(this.device, display, [
       uniforms, this.sampler,
@@ -1390,7 +1390,7 @@ export class WebGPUPlate {
       // The lead plate's bubbles as its air was stamped (38h-15); per-pixel oil dye (47z-1b) in slot 21.
       // With the bubbles' landed light laid inside it when the lens is off the liquid (38h-16ap).
       this.bubbleCaustic.lit ?? fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
-      // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
+      // The beads' list the mask was drawn from (rings and drops, with walls behind the tile entries), read at the screen's resolution (38h-17, 38r-2c).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
       // The shaken dish's standing waves' caustic light (48f, 48f-11), the front plate's alone.
       this.faradayCaustic.buf ?? this.blankStore,

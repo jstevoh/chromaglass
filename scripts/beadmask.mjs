@@ -35,8 +35,15 @@
  *   - the rings' mask against each pixel's share of bead, dome and rim,
  *     counted a third way (the canvas `render()` draws is printed beside it
  *     but not judged: it antialiases by its own rasteriser's lights);
- *   - the plate drawn through `draw` with the field against the plate drawn
- *     with the CPU's picture: the list is drawn before the display reads it;
+ *   - the plate drawn through `draw` with the GPU's mask handed in as a
+ *     picture against the plate drawn with the CPU's. It handed in the field
+ *     until 38r-2c, when the display began to read the drops from the list
+ *     itself at the screen's resolution, for sharper edges than either
+ *     picture has: the two then differ all round every drop, on purpose, and
+ *     the mask is still what the surface and a pressed crowd's corners read.
+ *     So the mask is compared with the mask, and the field drawn from the
+ *     list has only to be the same drops in the same places (the edges
+ *     themselves are `npm run dropslist`'s). The owner's answer, 2026-12-27;
  *   - and the CPU's time to write the list there against the time to draw.
  * Controls, which must read far apart: the GPU's masks against their
  * references moved a pixel, the drops' upside down too; the plate with no
@@ -406,14 +413,21 @@ if (!nodeOnly) {
       const canvas = new OffscreenCanvas(S * 2, S);
       canvas.getContext('2d').putImageData(new ImageData(px, S * 2, S), 0, 0);
       const viaList = await lab.render(256, set, { beadMask: field.moved() });
+      const g = await bm.gpu(bm.field(beads, 1));
+      const mask = new OffscreenCanvas(g.W, g.H);
+      mask.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(g.px), g.W, g.H), 0, 0);
+      const viaMask = await lab.render(256, set, { beadMask: mask });
       const viaPicture = await lab.render(256, set, { beadMask: canvas });
       const none = await lab.render(256, set, {});
       const diff = (a, b) => { let over = 0, most = 0; for (let i = 0; i < a.length; i++) { if (i % 4 === 3) continue; const d = Math.abs(a[i] - b[i]); if (d > 4) over++; most = Math.max(most, d); } return { over, most }; };
-      return { same: diff(viaList, viaPicture), none: diff(none, viaPicture), n: 256 * 256 * 3 };
+      return { same: diff(viaMask, viaPicture), list: diff(viaList, viaPicture), none: diff(none, viaPicture), n: 256 * 256 * 3 };
     }, { beads: data(FIELDS[1].field), S });
-    check('the plate drawn with the field is the plate drawn with the CPU\'s picture, and the beads are on it',
+    check('the plate drawn with the GPU\'s mask is the plate drawn with the CPU\'s picture, and the beads are on it',
       drawn.same.over <= 20 && drawn.none.over > 50 * Math.max(1, drawn.same.over),
       `values past 4 levels: ${drawn.same.over} of ${drawn.n} (most ${drawn.same.most}); with no beads ${drawn.none.over}`);
+    check('and drawn from the list it has the same drops in the same places, their edges apart',
+      drawn.list.over * 3 < drawn.none.over,
+      `values past 4 levels: ${drawn.list.over} (under a third of the ${drawn.none.over} with no beads)`);
 
     /*
       An empty list (13-native-6b-23). The MacBook Pro's readings of 2026-12-22
