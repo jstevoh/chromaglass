@@ -439,7 +439,7 @@ export class FluidCover extends FluidReads {
     super.stepSpecies(pass, carry);
     if (!this.pouredShearLive || !this.pouredShear) { this.pouredShearCarried = false; return; }
     const ps = this.pouredShear;
-    if (!this.pouredShearCarried) this.carrySubsteps(pass, 'bodyAdvect', ps, this.arg('poured shear advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    if (!this.pouredShearCarried) this.carrySubsteps(pass, 'bodyAdvect', ps, this.arg('poured shear advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, this.airCarry ? this.airArgBufs : undefined);
     this.pouredShearCarried = false;
     this.run(pass, 'speciesSplat', ps.write, [ps.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
     ps.swap();

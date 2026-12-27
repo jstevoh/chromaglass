@@ -600,7 +600,7 @@ const M = (source, depth, key = 'turbulenceScale') => {
       { id: 'b3', source: { kind: 'cc', channel: 0, number: 3 }, target: { kind: 'setting', key: 'constructor', min: 0, max: 1 } },
       { id: 'b4', source: { kind: 'cc', channel: 0, number: 4 }, target: { kind: 'setting', key: '__proto__', min: 0, max: 1 } },
       { id: 'b5', source: { kind: 'cc', channel: 0, number: 5 }, target: { kind: 'setting', key: 'notReal', min: 0, max: 1 } },
-      { id: 'b6', source: { kind: 'cc', channel: 0, number: 6 }, target: { kind: 'action', action: 'play' } },
+      { id: 'b6', source: { kind: 'cc', channel: 0, number: 6 }, target: { kind: 'action', action: 'play-toggle' } },
     ]
   }));
   check('setting bindings keep only keys in LEARNABLE_BY_KEY with today\'s travel',

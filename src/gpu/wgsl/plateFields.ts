@@ -219,6 +219,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'bubbleThrow', type: 'f32', note: "how far past the middle of the liquid the lens is focused, metres: the Bubble Glow dial and Projector Focus's rack together, 0 the liquid itself" },
   { name: 'bubbleNa', type: 'f32', note: "sine of the widest ray the lens takes from a bubble: 0.25 a projector's, wider past real" },
   { name: 'bubbleWet', type: 'f32', note: "the Bubble Tint dial's wetting film: dyed liquid a bubble leaves on the two glasses, a share of the gap (lib/bubbleTint.ts)" },
+  { name: 'uvLamp', type: 'f32', note: 'the UV Lamp dial (PLAN 62-1, plateBlackLight.ts): 0 the white lamp alone, 1 one black light and no lamp, past 1 more tubes' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

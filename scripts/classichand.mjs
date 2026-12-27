@@ -49,7 +49,8 @@
  *      under it down at the first kick's bottom, and opened again
  *   4. the oil kept in the frame: its share inside the middle third of the
  *      dish, read each second from the first, within KEPT points of where it
- *      started, and the gap there back at rest between kicks
+ *      started, and the gap there back at rest between kicks (for a hand that
+ *      rolls the glass and so stays on it, once the kicks stop)
  *   5. the colour kept: the last second's colourfulness at least COLOUR of
  *      the first second's
  *   6. the control: the same kicks pressed as the old discs (no render, the
@@ -97,6 +98,7 @@ const KEPT = 2.5;    // points of the oil in the middle third over 5 s; the glas
 const PUMPED = KEPT;
 const COLOUR = 0.9;
 const SETTLE_SECS = 20;
+const LIFT = 4;           // seconds with no kick for a hand that rolls the glass to come up off it
 const SETTLE_WINDOW = 10;
 const SETTLE_DRIFT = 1;     // points of middle-third oil over the last 10 s (PLAN 38w-37)
 const TOTAL_DRIFT = 0.005;  // total oil (its volume, Σ c·h over the rest gap) kept within 0.5% over 20 s
@@ -157,7 +159,7 @@ function handOf(settings, press, secs = SECONDS) {
       if (R > 0) app.kickRock(rock, 0.8, 1);
       // Where the app lands it (sim/tools.ts kickCenter): the sheet anywhere in the middle half, the glass within 30 cells of 128 of the middle.
       const spread = press === 'sheet' ? 0.5 : 30 / 128;
-      if (SQ > 0) kick = { x: 0.5 + (rnd() - 0.5) * spread, y: 0.5 + (rnd() - 0.5) * spread, a: app.kickDepth(SQ, 0.8, 1) * kp.share, radii: kp.radii };
+      if (SQ > 0) kick = { x: 0.5 + (rnd() - 0.5) * spread, y: 0.5 + (rnd() - 0.5) * spread, a: app.kickDepth(SQ, 0.8, 1) * kp.share, radii: kp.radii, roll: settings.glassRoll ?? 0 };
     }
     app.stepRock(rock, 1 / 60);
     const [sx, sy] = app.rockSwing(rock, R, 0, 0);
@@ -196,7 +198,7 @@ async function run(settings, press, render, label, secs = SECONDS) {
           const h = hand[k];
           if (h.kick) {
             const L = lab.solver().N ?? 256;
-            if (press === 'glass') lab.glassPress(h.kick.x, h.kick.y, h.kick.a, h.kick.radii, down);
+            if (press === 'glass') lab.glassPress(h.kick.x, h.kick.y, h.kick.a, h.kick.radii, down, h.kick.roll);
             else if (press === 'sheet') lab.sheetPress(h.kick.x, h.kick.y, h.kick.a, nu, undefined, curve);
             else globalThis.__discs = { cx: Math.round(h.kick.x * L), cy: Math.round(h.kick.y * L), radii: h.kick.radii.map((r) => Math.round(r * L / 128)), a: h.kick.a, k: 0 };
           }
@@ -264,6 +266,22 @@ async function run(settings, press, render, label, secs = SECONDS) {
       }
     }
     /*
+      A hand that rolls the glass (Glass Roll, PLAN 38w-36) keeps some of its
+      weight on it between kicks, so the gap is not at rest there and is not
+      meant to be. What ask 4 is after is that the glass takes nothing with it:
+      let the kicks stop, and the glass comes up and leaves the gap where it
+      was. So a rolled run goes on LIFT seconds with no kick, and the gap is
+      read then, by the same bar. The hand has its own time to come up
+      (lib/glassRoll.ts ROLL_LIFT_AFTER and ROLL_UP, 2.7 s together).
+    */
+    let lifted = null;
+    if (press === 'glass' && settings.glassRoll > 0) lifted = await page.evaluate(async ({ P, steps, curve }) => {
+      for (let k = 0; k < steps; k++) { lab.sheetStep(1 / 60, P.gapSpring, curve); lab.glassStep(1 / 60, P.gapSpring, curve); lab.flush(); await lab.step(1, { ...P, rockX: 0, rockY: 0 }, true); }
+      const q = await lab.squeeze(); let gm = 0, gn = 0;
+      for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3) { gm += q.gap[i + j * q.n]; gn++; }
+      return gm / gn;
+    }, { P, steps: LIFT * 60, curve: P.plateCurve });
+    /*
       The dish's own rest under the reads (PLAN 42a-1 made every dish a
       little curved, 3 mm in the middle and 1 mm at the rim, Lava Pop's
       among them). Ask 3's press is read against each cell's own rest (below),
@@ -307,7 +325,7 @@ async function run(settings, press, render, label, secs = SECONDS) {
         if (d > deepest.depth) deepest = { depth: d, i, j, rest };
       }
     }
-    const res = { oil, total0, totals, gaps, restMid, least: least?.gap ?? null, leastRest, deepest, curve, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
+    const res = { oil, total0, totals, gaps, lifted, restMid, least: least?.gap ?? null, leastRest, deepest, curve, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
     if (render) {
       const ds = designSummary(design, pacc);
       const ps = physicsSummary(phys, { rate: RATE, cut: design.map(() => false), W, scale: ds.scaleX?.med ?? null });
@@ -411,9 +429,10 @@ const kept = now.oil.at(-1) - now.oil[0] - own;
   the 0.5 dish as PLAN 42a-5) and is the owner's call, not a bar here.
 */
 const stillWay = (d, bar) => fin(d) && (now.curve > 0 ? d > -bar : Math.abs(d) <= bar);
-const atRest = now.gaps.length === SECONDS && fin(now.restMid) && now.gaps.every((x) => fin(x) && Math.abs(x - now.restMid) < 3e-4);
-check('4. the oil kept in the frame, the glass back at rest between kicks', fin(kept) && Math.abs(kept) <= KEPT && stillWay(own, KEPT) && atRest,
-  `${r(now.oil[0], 1)} → ${r(now.oil.at(-1), 1)} % in the middle third, the still dish ${r(still.oil[0], 1)} → ${r(still.oil[now.oil.length - 1], 1)} % (${own >= 0 ? '+' : ''}${r(own, 1)}, ${now.curve > 0 ? `not below -${KEPT} on a curved dish` : `within ${KEPT} on a flat one`}): the hand's own ${kept >= 0 ? '+' : ''}${r(kept, 1)} (within ${KEPT} points); the gap there ${now.gaps.map((x) => r(x, 5)).join(', ')} (the dish's own rest there ${r(now.restMid, 5)}, Plate Shape ${now.curve})`);
+const rolls = shipped.glassRoll > 0;
+const atRest = now.gaps.length === SECONDS && fin(now.restMid) && (rolls ? [now.lifted] : now.gaps).every((x) => fin(x) && Math.abs(x - now.restMid) < 3e-4);
+check(`4. the oil kept in the frame, the glass back at rest ${rolls ? 'once the hand comes up' : 'between kicks'}`, fin(kept) && Math.abs(kept) <= KEPT && stillWay(own, KEPT) && atRest,
+  `${r(now.oil[0], 1)} → ${r(now.oil.at(-1), 1)} % in the middle third, the still dish ${r(still.oil[0], 1)} → ${r(still.oil[now.oil.length - 1], 1)} % (${own >= 0 ? '+' : ''}${r(own, 1)}, ${now.curve > 0 ? `not below -${KEPT} on a curved dish` : `within ${KEPT} on a flat one`}): the hand's own ${kept >= 0 ? '+' : ''}${r(kept, 1)} (within ${KEPT} points); the gap there ${now.gaps.map((x) => r(x, 5)).join(', ')}${rolls ? `, and ${r(now.lifted, 5)} once the hand came up` : ''} (the dish's own rest there ${r(now.restMid, 5)}, Plate Shape ${now.curve})`);
 check('5. the colour kept', now.colours >= 2 * RATE && now.colourStart > 0 && now.colourEnd >= COLOUR * now.colourStart, `colourfulness ${r(now.colourStart, 1)} → ${r(now.colourEnd, 1)} (at least ${COLOUR * 100}%, ${now.colours} frames read)`);
 /*
   The control shows ask 4 catching a hand that pumps, and ask 4 is two-sided

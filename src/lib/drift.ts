@@ -202,6 +202,8 @@ const NOT_THE_LOOK = new Set([
   // which one it reached for, so `npm run slowevolve`'s answer-in-half-a-minute
   // check read 63.5 s with this dial in the pool and passes without it.
   'kickBloom',
+  // How far the kick's hand rolls the glass (Glass Roll, PLAN 38w-36): the performer's hand, and it answers the music by its own cord.
+  'glassRoll',
   // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look
   // is dyed now. While the default was 0, the "a look's zero is off" rule kept Evolve away from it; at 1
   // a wander down would bleach a look's beads toward clear oil with nobody asking, and a clear bead is
@@ -320,7 +322,7 @@ const NOT_THE_LOOK = new Set([
     by a hand at the projector, and wandering in it would black every level
     part of the plate out under nobody's hand.
   */
-  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
+  'darkField', 'uvLamp', 'uvFade', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
   /*
     Water Glass (PLAN 48t) is what the dish was filled with: it is read when
     the first salt lands, so a wander would change nothing on the plate it

@@ -49,7 +49,7 @@
 // 19 and Classic's 9 since the kick's bubbles are a cord of their own (PLAN
 // 38x-1, `areaAir`): one more row on each look.
 const LOOKS = [['bass-drop', 'Bass Drop', 19], ['classic', 'Classic', 9]];
-const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress', 'areaBlow', 'areaAir', 'areaStone']);
+const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress', 'areaBlow', 'areaAir', 'areaStone', 'areaNeedle']);
 
 /** Close whatever phone sheet is open, by its scrim, near the corner: the sheet covers the scrim's middle. */
 export const closeSheet = async (page) => {

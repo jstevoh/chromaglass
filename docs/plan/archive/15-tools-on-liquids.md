@@ -248,3 +248,34 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   colour; `npm run bubbleair` id `refill` asks the donor for that ring too.
   - 2026-12-25, #2332: (`bubbleair`'s owed `donor` lines): without `airShed` the bubble of radius 0.05 now leaves   0.0198 of the pool in its middle, under the 0.02 bar, so that one line is held and no longer owed. The   0.08 one still leaves 0.033, and both holes are still uneven after a pop (0.67 and 0.57 of the pool at   worst), so the rest stays owed.
   - 2026-12-26, #2382: Tried and not enough: two passes whatever the bubble (a pop at radius 0.08 left cells   at 0.948), and colour followed one cell a pass (eight passes, the same pop at 0.84).   `npm run splitcarry`'s "and cheaper" is a clock on the machine it runs on: in a cloud container   it is red on main too (1.13 there, 1.10 here, bar 0.95).
+- **15g-8e Every carry of what the liquid holds takes the air.** — **Shipped** 2026-12-26, #2532 (`docs/plan/log/2026-12/26-15g-8e.md`). With 15g-8b the colour, the
+  poured liquids, the oil's colour, the reaction and the species riding with the colour move per
+  unit of liquid under a bubble; the species carried alone (`passes.ts`, A.a.y 0), the maze's own
+  path and the oil's mix (`mixAdvectSub`) do not. So under a bubble with Oil Bodies a body's
+  colour and its edge can part, and two setups `npm run thick` holds equal differ under air.
+  Give each the same accounting (airLiquid takes any amount carry), with a lab case per carry.
+  *The oil's mix shipped 2026-12-11* (`mixAdvectSubAir`, wgsl/fluid/airCarry.ts; 38h-19c's first
+  half): the mix's upwind values take the colour's donor rule where a face has air, airGive
+  before each substep on the colour's own arguments, airShed after. Left in a whole bubble's
+  middle: 0.220 of the pool's oil (main) to -0.008, the amount kept to 0.000%.
+  Check written first: `npm run bubbleair` ids `species`, `mix`, `maze` (no more left in a whole
+  bubble's middle than the colour's own carry leaves there, 0.005 over it at most, today a bar of
+  0.011; main 0.343 for the species alone, 0.203 for the oil's mix, 0.031 on the maze's path,
+  which takes the air but has no airShed after it).
+  - 2026-12-26, #2532: All three sub-cases in `npm run bubbleair` (`species`, `mix`, `maze`) now pass with no `--owed` entry; `press` (15g-8g) remains owed in `scripts/checks.json:4637`.
+  - 2026-12-26, #2532: `npm run thick` fails its timing line on this Mac both before and after this change (`1 of 9 failed`): `origin/main` measured `0.85` of its own stage (`pair 16.183 ms`, `dye 8.524 ms`, `alone 8.979 ms`) and this branch measured `0.92` then `0.89` (`pair 17.788 / 15.756 ms`) against the default `0.75` `speciesShare` bar (`scripts/macbars.mjs:103` only sets a `0.95` override for `mbp`). Every physics and equality line passed identically (`4.17e-7` in colour, `3.58e-7` in species, `0.044`, `1.000`, `1.970`, `332.0`).
+  - 2026-12-26, #2532: `npm run ouzo` failed line 12 (`15/16 checks passed`): `186 at 1.0% oil, a take of 0.131; ground 0` against `90 to 185` on a bubble-free Louche render (untouched by this change, since `this.airCarry` is false with no bubbles).
+  - 2026-12-26, #2532: `stepGarden`'s and `cover.ts`'s `pouredShear` fall-back carries were updated identically (`argsAt` handed to `carrySubsteps`), though neither was verified against a live non-zero pool under a bubble in this run (`metalsalt` returned `0.000` in the scratch script's channel-0 read; `pouredShear` was not poured in the scratch script).
+  - 2026-12-26, #2532: `src/gpu/fluid/passes.ts` is now 99.0 KB (under the 100 KB limit); `src/gpu/fluid.ts` was not modified.
+- **15g-8g The app still presses the glass under every bubble.** — **Shipped** 2026-12-27, #2551 (`docs/plan/log/2026-12/27-15g-8g.md`). `LiquidVisualizer` lays a
+  standing 'press' squish on each bubble's footprint "so the field flows round the bubbles". With
+  the solve's air shut (15g-8d) the liquid goes round them by itself; the press is a shortcut that
+  dents the gap under the air, a source the solve then has to answer. Measure the plate with and
+  without it (`npm run holeline`, `bubbles`, the Mac's `tools`), and take it out if the flow round
+  a bubble is the same. Measured (`npm run bubbleair`): in the lab the flow round a drifting
+  bubble is the same with the app's press and without it to 0.09%, nothing runs through it
+  either way, and the press dents the gap under it 0.0300 → 0.0273, so it goes; owed id `press`
+  (no applySquish with the presser 'bubble' left in src/). Still the Mac's `bubbles`/`tools`. **Thin-gap half shipped** (PR #1288, 19ak-38d-2d): no squeeze under a pocket on a thin gap (it held the gap at the solver's floor and, beside the kick's pressed glass, blew the dye up on GitHub's Mac; `npm run bubblephysics` 15). The old plate keeps it until its own air carries the colour (15g-8c), so the owed `press` line stays owed.
+  - 2026-12-26, #2382: Still owed in `npm run bubbleair` (`--owed=species,press`), as is the species' own line.
+  - 2026-12-26, #2467: Still owed in `npm run bubbleair` (`--owed=species,press`), as is the species' own line.
+  - 2026-12-27, #2551: On the old plate (`Thin Gap` off), `through` is nonzero and exceeds `round` (`2.779e-1` vs `1.445e-1` at 0.04, `2.860e-1` vs `1.528e-1` at 0.08 without the press; higher with it) because the projection pushes fluid outward as a source inside the bubble rather than shutting air mobility as the thin solve does. Colour inside remained `0.0000` in every run.

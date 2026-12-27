@@ -1025,6 +1025,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Back Depth" field="backDepth" step={0.05} value={value('backDepth') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            <Slider label="UV Lamp" field="uvLamp" step={0.05} value={value('uvLamp') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.uvLamp ?? 0) > 0.001 && (
+              <Slider label="Dye Fade" field="uvFade" step={0.01} value={value('uvFade') as number | undefined} {...sliderProps} connected={connected} />
+            )}
             <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
             {(settings?.foamOptics ?? 0) > 0.001 && (
               <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
@@ -1191,6 +1195,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             >
               Same opening
             </button>
+            <Slider label="Glass Roll" field="glassRoll" step={0.05} value={(value('glassRoll') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />

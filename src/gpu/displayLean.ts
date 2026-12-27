@@ -130,6 +130,8 @@ const GATES: readonly Gate[] = [
   // shutting this gate folds both to `false` and `wgslStrip.ts` drops their branches. Default is 0
   // (only Foam Light sets it), and `darkField` is a cordable target (`src/lib/midi.ts`).
   { test: 'U.darkField > 0.001', may: above('darkField'), corded: ['darkField'] },
+  // 62-1: the black light (`blackLightOver` and its six bands, plateBlackLight.ts). Default 0; Glow Ink sets it.
+  { test: 'U.uvLamp > 0.001', may: above('uvLamp'), corded: ['uvLamp'] },
 ];
 
 /** All of them on: the whole display. */

@@ -30,6 +30,7 @@ export const APP_FILES = `
   export { readLiquidFile, writeLiquidFile, loadCustomLiquids, saveCustomLiquids } from './src/lib/liquidFile';
   export { parseFile, showsFile, loadShows, saveShows } from './src/lib/songShows';
   export { loadUserSequences, saveUserSequences } from './src/lib/sequencer';
+  export { applyMadeToMany } from './src/lib/madeExport';
   export { DEFAULT_SETTINGS } from './src/types';`;
 
 /** The most each field holds (docs/link.md); the first three are cut there, the rest left out past it. */
@@ -151,6 +152,13 @@ export function fileRows(app) {
       rows.lock.push([`${what}, is refused whole`, right === said.length, `${right} of ${said.length} refused${right === said.length ? '' : `; ${[...new Set(said)].filter((s) => !s.includes(LOCKED_FILE)).join(', ')}`}`]);
     }
   }
+  // "Save all" asks one maker's question for a whole shelf, and a shelf holds other
+  // people's liquids. Typed over theirs, the answer would sell their work as yours.
+  const mine = { by: 'Me', about: '', terms: 'Mine.' };
+  const theirs = [{ ...FULL }, { maker: 'ed25519:abc' }, { by: 'B. Maker' }];
+  const out = tried(() => app.applyMadeToMany([{ name: 'plain' }, ...theirs.map((made) => ({ name: 'theirs', made }))], mine));
+  rows.made.push(['several saved to one file: what is typed goes on the one that names nobody, and no other maker is written over',
+    Array.isArray(out) && same(out[0].made, { by: 'Me', terms: 'Mine.' }) && theirs.every((m, i) => same(byName(out[i + 1].made), byName(m))), short(out.map?.((o) => o.made?.by ?? o.made?.maker ?? 'nobody') ?? out)]);
   // A set list's door also opens a look or a sequence on its own, and a liquid
   // may come with no wrapper at all: each is another way past a lock.
   const [look, seq, set, liquid] = all;

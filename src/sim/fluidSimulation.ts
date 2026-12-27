@@ -16,11 +16,12 @@
  */
 import { layFinger, handEdge } from '../lib/handSolid';
 import { hypot } from '../lib/hypot';
-import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } from '../lib/breath';
+import { layBreath, holdBreath, breatheHeld, type HeldBreath } from '../lib/breath';
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { seedBudgetOf } from './seedBudget';
+import { bleachLeft } from '../lib/blackLight';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -42,6 +43,7 @@ import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
 import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
+import { AirDents } from '../lib/airDent';
 import { PopPiles, type PopSource } from '../lib/bubbleClose';
 import { layGaps } from './gapLays';
 import { layBesideAreas } from './areaLays';
@@ -281,6 +283,7 @@ export class FluidSimulation {
    * (sim/speciesPoll.ts); a plate with no bubbles of its own has none.
    */
   readonly popPiles = new PopPiles();
+  readonly airDents = new AirDents();
   popsFrom: PopSource | null = null;
   /** The sheet's change this step on the plate's grid, and whether anything is in it. */
   private sheetGap: Float32Array | null = null;
@@ -294,7 +297,7 @@ export class FluidSimulation {
   /** The last lift this plate laid: where, and how many cells it touched. */
   lastLift: { x: number; y: number; cells: number } | null = null;
   /** Forget the last press, as a fresh plate has none: a song render starts here, on its own clock. */
-  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.bassPresses.forget(); this.boilHolds = []; this.lastLift = null; }
+  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.airDents.forget(); this.bassPresses.forget(); this.boilHolds = []; this.lastLift = null; }
   /**
    * Forget everything this plate carries from one frame to the next that is
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
@@ -1010,7 +1013,7 @@ export class FluidSimulation {
     if (this.breathLaid) { this.breath!.fill(0); this.breathLaid = false; }
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
-    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.bassPresses.forget(); this.lastLift = null;
+    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.airDents.forget(); this.bassPresses.forget(); this.lastLift = null;
     if (this.sheetLaid) { this.sheetGap?.fill(0); this.sheetLaid = false; }
     this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
@@ -1669,7 +1672,7 @@ export class FluidSimulation {
       }
 
       default:
-        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), (x, y, r, a, cr, cg, cb) => this.splatBlob(x, y, r, a, cr, cg, cb));
+        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), this.splatBlob.bind(this), (x, y, a, c) => this.addDensity(x, y, a, c.r, c.g, c.b), this.opening);
         break;
     }
 
@@ -1733,9 +1736,9 @@ export class FluidSimulation {
     if (layGaps(this, this.sheetGapSync, () => this.sheetGap ??= new Float32Array(this.size * this.size))) this.sheetLaid = this.dirty = true;
   }
 
-  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass pressed whole (sim/kickLay.ts). */
-  pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0): void {
-    layKick(this, x, y, amount, fingering, radii, nu, curve);
+  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass (kickLay.ts). */
+  pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0, roll = 0): void {
+    layKick(this, x, y, amount, fingering, radii, nu, curve, roll);
   }
 
   /** Sound Drive's bass hands on a thin gap (see `BassPresses`, PLAN 27e / 38x-3). */
@@ -2017,13 +2020,12 @@ export class FluidSimulation {
       flow carries the colour, the oil and the ferrofluid, so neither the
       push below nor any carry runs. The Amount is how hard one blows. A
       remote hand's (`remote`) is held between its messages and laid by
-      the step. Held still, a puff keeps the carries until the jet's dimple
-      is built (PLAN.md 15g-2), for the hands that still ask for one.
+      the step. Held still it is the straw's bubble, and lays nothing.
     */
     if (this.airsFilm()) {
       const r = radius * GRID_SCALE, share = strength / BLOW_STRENGTH;
-      if (this.gpu!.pressBowl) { this.gpu!.pressBowl(x + 0.5, y + 0.5, r, breathDimple(share, this.dtSeconds)); this.foldDue = true; }
       if (!moving) { this.lastBlowAired = true; return 0; }
+      if (!remote) this.airDents.blow(this.size, x, y, r, dx, dy, share);
       if (!this.breath) this.breath = new Float32Array(GRID_AREA * 4);
       if (remote) { holdBreath(this.held, x, y, r, dx, dy, share); this.lastBlowAired = true; }
       else if (layBreath(this.breath, this.size, x, y, r, dx, dy, share, this.rows) > 0) this.breathLaid = this.lastBlowAired = true;
@@ -2204,8 +2206,8 @@ export class FluidSimulation {
     // Finite first, then clamped: a clamp cannot catch a NaN, it carries one.
     this.dt = Number.isFinite(wantDt) ? Math.min(Math.max(wantDt, DT_FLOOR), dtCeiling(this.dtSeconds)) : DT_FLOOR;
     this.stepIndex++;
+    if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows, this.airDents) > 0) this.breathLaid = true;
     this.liftStep();
-    if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
     this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
@@ -2551,11 +2553,10 @@ export class FluidSimulation {
       and the regulator switches itself off the moment the plate reaches its
       budget. It cannot dry past the target however steep it is.
 
-      The control said so plainly — with the ceiling and without it, the same
-      readings to two decimal places — so it was taken out rather than kept as
-      insurance against something that does not happen.
+      With the ceiling and without, the same readings, so it went.
     */
-    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL);
+    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL)
+      * bleachLeft(settings, this.dtSeconds);
     const spin = layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS, SPIN_SCRATCH);
     const sharp01 = c01(settings.sharpness);
     const p = out ?? ({

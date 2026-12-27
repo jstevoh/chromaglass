@@ -67,6 +67,8 @@ const AIR_NBR_SLOTS: i32 = ${AIR_GEO_NBR_VEC4S * 8};
  * (each float packs two 10-bit slots lo + hi * 1024; 0 marks end, 1..512 maps
  * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals),
  * then cap stretches, one vec4f each (stretchAt, wgsl/air.ts).
+ * cap is the room the list claims, more than the bubbles there can be: the dye
+ * round each lies where the discs of those would (wgsl/filmRing.ts, 38h-16cf).
  */
 @group(0) @binding(20) var<storage, read> airGeo: array<vec4f>;
 
@@ -79,6 +81,8 @@ struct AirHere {
   film: f32,
   id: f32,
   opac: f32,
+  /** Its place in the list and one, 0 for air no list laid. */
+  listed: i32,
 };
 
 /*
@@ -264,6 +268,7 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
     let rim = airGeo[2 * best + 1];
     o.geo = vec3f(fuv - bestD.xy * bestD.z, bestD.z);
     o.centre = d.xy;
+    o.listed = best + 1;
     o.rim = bestIn + length(fuv - o.centre);
     o.film = clamp(rim.w, 0.0, 1.0);
     o.id = (floor(fract(rim.z / 6.2831853) * 7.99) + 0.5) / 8.0;
