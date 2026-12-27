@@ -1819,13 +1819,14 @@
     {
       "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
       "shard": "logic",
-      "run": "npm run bubblecrowd",
+      "run": "npm run bubblecrowd -- --owed=length",
       "why": [
         "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
         "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
         "clear of its waist it pushed and joined. And with Bubble Raft at 1, one to four pairs of 128",
-        "press into each other. Two lines are owed; round bubbles pushing and joining is held, and so is",
-        "the top of the dial's pull, so the raft cannot be fixed by pulling less.",
+        "press into each other. All of it is held now, with round bubbles pushing and joining, and the top",
+        "of the dial's pull, so the raft cannot be fixed by pulling less. Owed: [length, 38h-16ba-2] a pair",
+        "that joins at a stretched one's end starts as long as the two reached (0.53 of a stretch for 0.69).",
         "About 10 s."
       ]
     },
@@ -10714,11 +10715,11 @@
       },
       "why": [
         "PLAN 47g-11, 47g-15, 47g-20 (scripts/finelayer.mjs): one drop on a shallow pool at the app's step and",
-        "at an eighth or a tenth of it, on cells as fine as 512 over the plate's own dish. Held now: the short",
+        "at a sixth or an eighth of it, on cells as fine as 512 over the plate's own dish. Held now: the short",
         "step's front and rim are where they were measured, the coarse grid's front agrees at both steps, the",
         "pool has no checkerboard in it, and the drop spreads while its water is counted. Owed: [pull, 47g-11]",
-        "the front of a 1 mm pool runs as far at the app's step (0.64 of it now); [lag, 47g-15] its rim is no",
-        "taller (1.28 times now); [kept, 47g-20] 100 steps gain under 4.5e-8 of the water (3.9e-7 now)."
+        "the front of a 1 mm pool runs as far at the app's step (0.74 of it now); [lag, 47g-15] its rim is no",
+        "taller (1.21 times now); [kept, 47g-20] 100 steps gain under 4.5e-8 of the water (3.9e-7 now)."
       ]
     },
     {

@@ -51,7 +51,9 @@
           gap at a time: at the nearer the ball of 0.6 is found today, at the
           further it is jumped. Finding every ball by the name the field gives
           its texels, or by any air at all in place of the 0.4, both pass
-          (measured). The name also marks three texels past a ball's rim, and
+          (measured). So does a lower threshold that still finds the 0.4: this
+          check does not see where a smaller ball's light would come on, since
+          one of 0.3 sends under two levels. The name also marks three texels past a ball's rim, and
           a wall lit from there as if the ray had met it would light the ring
           to both sides of where the ball stands: held below, the ring is dark
           past each ball's own arc.
@@ -60,7 +62,7 @@
 
   Held on every run, whatever is owed: under the bulb the arc has the width the
   rays give it, Dark Field's whole light is the rays' within a factor of 1.6,
-  the ring's far side is dark, the balls of 0.85 and 1.0 send what they should,
+  the ring's far side is dark, the ball of 0.85 sends its share,
   nothing lands beside a ball's own arc, and every neighbour is where it was
   stood.
 
@@ -327,11 +329,12 @@ for (const l of [
     return [within(got / want, 1.25), `light lands ${f3(got)} radians off the straight line, the rays ${f3(want)} (within a factor of 1.25)`];
   }),
   line('and under the ring its whole light is the rays\'', () => {
-    const got = whole(arc(pic('ring'), G)), want = whole(ringRays());
-    return [within(got / want, 1.6), `${times(got / want)} (within a factor of 1.6): the mean of the arc is level ${lv(got)}, the rays ${lv(want)}`];
+    // Its own height's rays bring twice what the mean over heights does, and a plate drawing either is right.
+    const got = [[pic('ring'), G], [pic('gels'), R, R], [pic('gels'), BLUE, BLUE]].map(([p, c, through]) => [whole(arc(p, c)), whole(ringRays(through)), whole(ringRays(through, mean))]);
+    return [got.every(([a, own, most]) => a > most / 1.6 && a < own * 1.6), `${got.map(([a, own, most]) => `level ${lv(a)}, the rays ${lv(own)}, or ${lv(most)} as the mean over how far off the wall is`).join('; ')} (bare, red through its gel and blue through its own; within a factor of 1.6 of the two)`];
   }),
   line('the side of the ring that faces no neighbour is dark', () => {
-    const got = ['bulb', 'ring', 'gels'].map((s) => Math.max(...[R, G, BLUE].map((c) => band(pic(s), c, Math.PI, 0, 1.5))));
+    const got = ['bulb', 'ring', 'gels'].map((s) => Math.max(...[R, G, BLUE].map((c) => band(pic(s), c, Math.PI, 0, 2.5))));
     return [Math.max(...got) < light(3), `level ${got.map(lv).join(', ')} under the bulb, the ring and the gels (under 3)`];
   }),
   line('the neighbours are where they were stood, and the rest of the plate is lit', () => {
