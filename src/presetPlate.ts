@@ -98,6 +98,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
+  'glow-ink':           [2, 17, 0, 16],            // under the black light: hot pink glows orange, amber yellow, lemon green, and a little teal blue (62-1)
   'chemical-garden':    [9, 16, 12, 19],           // cobalt, copper's teal, iron's sienna and nickel's green: each a salt's own colour (48t)
   'vortex-rings':       [22, 7],                   // the two rings' dyes, magenta and icy blue, as their light (56-1b)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
@@ -172,6 +173,8 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'drifting-light': [0, 0, 0],
   // Spark Field (59-18): clear water, so every spark is on black.
   'spark-field': [0, 0, 0],
+  // Glow Ink (62-1): clear water; its opening is a dozen strokes of its own needle (sim/solverLay.ts layPlainPreset).
+  'glow-ink': [0, 0, 0],
   // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
   'vortex-rings': [0, 0, 0],
 };
@@ -218,6 +221,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
   'foam-light':         ['drop'],
+  'glow-ink':           ['drop'],                 // a drop now and then; the needle draws the rest (62-1)
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
@@ -331,6 +335,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'foam-light':         ['oil', 'water'],
   // Sea water with drifting plankton patches, thinned by clear water drops (PLAN 48c-1, 48c-2).
   'night-sea':          ['plankton', 'water', 'water'],
+  'glow-ink':           ['water'],
   // A third of the drops are Ouzo, which bloom white in the water; a third Alcohol, which thins a
   // bloom it lands on and clears it at the second drop (presetsOuzo.ts has the sums; PLAN 48s).
   // 48s-7: still half Ouzo, so the cloud leads, and a third Alcohol (a quarter before), which

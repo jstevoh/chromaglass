@@ -5,6 +5,7 @@ import { layCutLooks, laySlitLooks } from './presetsCut';
 import { layPaceLooks } from './presetsPace';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
+import { layNightLooks, finishNightLooks } from './presetsNight';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
 import { layVortexLooks } from './presetsVortex';
@@ -28,7 +29,8 @@ import { layCrowd } from './presetsCrowd';
 /*
   What is laid over the built-in looks once they are written, in this order:
   Night Sea, the glow's look, among the house looks after Foam Cells
-  (presetsGlow.ts, PLAN 48c-5), and Galaxy made again, before the old one (presetsSpiral.ts,
+  (presetsGlow.ts, PLAN 48c-5), the looks for a dark room after it
+  (presetsNight.ts, PLAN 62, whose own hands go in once the music's are laid), and Galaxy made again, before the old one (presetsSpiral.ts,
   PLAN 59-60), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
   PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b), and Drifting
@@ -66,6 +68,7 @@ import { layCrowd } from './presetsCrowd';
 */
 export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
+  layNightLooks(presets);
   laySpiralGalaxy(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
@@ -83,6 +86,7 @@ export function layLooks(presets: Preset[]): void {
   finishBeatLooks(presets);
   finishSoapFilm(presets);
   finishBassDrop(presets);
+  finishNightLooks(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);

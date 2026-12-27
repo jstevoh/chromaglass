@@ -56,9 +56,9 @@ export const NEEDLE_MIN_CELLS = 1.1;
 /** The needle itself against its thread: the liquid is dragged a little wider than the dye. */
 export const NEEDLE_DRAG = 2;
 /** How much of its film is left when it has gone a reach's length: 1/e. */
-export const NEEDLE_RINSE = 1.1;
+export const NEEDLE_RINSE = 0.5;
 /** The dye at the middle of the thread where a full hit's needle goes in, in the plate's density. */
-export const NEEDLE_DYE = 1.6;
+export const NEEDLE_DYE = 0.5;
 /** With no gate, the times a second a needle held down at full goes round. */
 export const NEEDLE_WALK = 0.12;
 /** The golden angle. */
