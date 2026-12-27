@@ -10614,6 +10614,24 @@
       ]
     },
     {
+      "name": "A drop opens the same hole in a shallow pool on a fine grid and at the app's step, and the water adds up",
+      "shard": "lab50",
+      "run": "npm run finelayer -- --owed=pull,lag,kept",
+      "minutes": 1.9,
+      "timeout": 9,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 47g-11, 47g-15, 47g-20 (scripts/finelayer.mjs): one drop on a shallow pool at the app's step and",
+        "at an eighth or a tenth of it, on cells as fine as 512 over the plate's own dish. Held now: the short",
+        "step's front and rim are where they were measured, the coarse grid's front agrees at both steps, the",
+        "pool has no checkerboard in it, and the drop spreads while its water is counted. Owed: [pull, 47g-11]",
+        "the front of a 1 mm pool runs as far at the app's step (0.64 of it now); [lag, 47g-15] its rim is no",
+        "taller (1.28 times now); [kept, 47g-20] 100 steps gain under 4.5e-8 of the water (3.9e-7 now)."
+      ]
+    },
+    {
       "name": "A drop on a thin layer thins it, raises a rim and spreads as t^(1/4)",
       "shard": "lab40",
       "run": "npm run marangonidrop",
@@ -11206,6 +11224,25 @@
         "the stop at a film's border it ran seven to one in half a second. 5 min on SwiftShader here",
         "beside two other checks, so 6 with room for",
         "a hosted runner's two fewer cores, in a part of its own."
+      ]
+    },
+    {
+      "name": "A neighbour's wall lights a bubble's ring where the lamp's rays land, whatever its size",
+      "shard": "lab23",
+      "run": "npm run neighbourlight -- --owed=cone,ball",
+      "minutes": 1.5,
+      "timeout": 8,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38h-16p-2, 38h-16p-3 (scripts/neighbourlight.mjs): where on a bubble's ring the light off a",
+        "neighbour's round wall lands, drawn by the lab's plate and held against rays followed in the check.",
+        "Held now: under the bulb the arc has the rays' width, Dark Field's whole light is theirs within a",
+        "factor of 1.6, the side that faces no neighbour is dark, a ball of 0.85 of half the gap sends its",
+        "share and nothing lands beside a ball's own arc. Owed: [cone, 38h-16p-2] under Dark Field's ring the",
+        "arc is twice as wide with its light to both sides of the straight line, and two gels give two widths;",
+        "[ball, 38h-16p-3] balls of 0.4 to 0.6 of half the gap send their share too, at two distances."
       ]
     },
     {
