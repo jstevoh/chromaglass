@@ -50,12 +50,12 @@ const check = (name, ok, detail = '') => {
 const blown = (steps) => steps.filter(Boolean);
 
 // ── 1. The looks' own cords, on the real hands ──────────────────────
-const WANT = ['comet', 'aurora-borealis', 'solar-flare'];
+const WANT = ['comet', 'aurora-borealis', 'solar-flare', 'microscopic-chaos', 'oil-and-water', 'roy'], WANT_HELD = ['night-sea', 'louche', 'classical-vibe'];
 const own = PRESETS.flatMap(look => (look.settings.sceneMappings ?? []).filter(m => m.setting === 'areaBlow' && m.enabled !== false).map(cord => ({ look, cord })));
-const straws = own.filter(s => s.cord.feature === 'snareHit');
+const straws = own.filter(s => s.cord.feature === 'snareHit'), draughts = own.filter(s => s.cord.feature === 'held');
 const has = new Set(own.map(s => s.look.id));
-check('the patch bay offers it, and the looks that should blow do', AREA_TARGETS.some(t => t.key === 'areaBlow') && own.length === straws.length && WANT.every(id => straws.some(s => s.look.id === id)),
-  `on the snare ${straws.map(s => s.look.id).join(', ')}`);
+check('the patch bay offers it, and the looks that should blow do', AREA_TARGETS.some(t => t.key === 'areaBlow') && own.length === straws.length + draughts.length && WANT.every(id => straws.some(s => s.look.id === id)) && WANT_HELD.every(id => draughts.some(s => s.look.id === id)),
+  `on the snare ${straws.map(s => s.look.id).join(', ')}; on a held note ${draughts.map(s => s.look.id).join(', ')}`);
 const mirrored = PRESETS.filter(p => p.settings.kaleidoscope > 1).map(p => p.id);
 check('no look behind a mirror does: it would show one puff many times, all blowing at the middle', mirrored.length >= 4 && !mirrored.some(id => has.has(id)), `${mirrored.length} mirrored looks`);
 
@@ -281,11 +281,17 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   check('and not for a quick run of them, a chord in sixteenths, nor the band alone', quick < 0.05 && chord < 0.05 && none < 0.05, `${quick.toFixed(2)}, ${chord.toFixed(2)}, ${none.toFixed(2)}`);
   check('it waits for a note to last, and lets go between two', top(alone, 0, 1.25) < 0.05 && Math.min(...alone.slice(4 * HZ, 5 * HZ)) < 0.3, `${top(alone, 0, 1.25).toFixed(2)} a quarter of a second in, ${Math.min(...alone.slice(4 * HZ, 5 * HZ)).toFixed(2)} at its least between them`);
 
-  // The straw on that reading, with no attack or release on the cord: either is a gate, and the breath would be a run of puffs thrown round the rim.
-  const cord = { source: 'hits', feature: 'held', setting: 'areaBlow', depth: 0.45, size: 1, masters: ['audioImpact'], role: 'blow' }, look = straws[0].look;
-  const drums = blown(play(cord, look).hits.flat()).length, steps = blown(play(cord, look, { drum: null, sound: { ...QUIET, silent: false, pitchFine: 62 }, hits: 4 }).hits.flat());
-  const went = steps.length > 2 * HZ ? turn(place(steps[2 * HZ]) - place(steps[HZ])) : 0, hardest = Math.max(0, ...steps.map(s => s.share));
-  check('a Blow patch on it is one breath for as long as the note lasts, and none on the drums, the straw walking', !drums && steps.length > 3 * HZ && hardest > 0.05 && Math.abs(went - 2 * Math.PI / DRAUGHT_TURN_S) < 0.01, `${(steps.length / HZ).toFixed(1)} s, ${(14 * Math.sqrt(hardest)).toFixed(0)} m/s, ${deg(went)}° a second; ${drums} steps on the drums`);
+  const bad = { drums: [], breath: [], walk: [] }, said = [];
+  for (const { look, cord } of draughts) {
+    const id = look.id, note = { ...QUIET, silent: false, pitchFine: 62 };
+    if (blown(play(cord, look).hits.flat()).length) bad.drums.push(id);
+    const steps = blown(play(cord, look, { drum: null, sound: note, hits: 4 }).hits.flat()), top = Math.max(...steps.map(s => s.share));
+    if (!(steps.length > 3 * HZ && top > 0.05)) bad.breath.push(id);
+    const went = steps.length > 1 ? turn(place(steps[2 * HZ]) - place(steps[HZ])) : 0;
+    if (Math.abs(went - 2 * Math.PI / DRAUGHT_TURN_S) > 0.01) bad.walk.push(id);
+    said.push(`${id} ${(14 * Math.sqrt(top)).toFixed(0)} m/s`);
+  }
+  check('the looks with a draught breathe out on a held note and not on the drums, the straw walking', draughts.length >= 3 && !bad.drums.length && !bad.breath.length && !bad.walk.length, `${said.join(', ')}${Object.values(bad).flat().length ? `; not so: ${JSON.stringify(bad)}` : ''}`);
 }
 {
   // The loop tells them: once a step, before any plate's hands, with the show's own shape and bar.

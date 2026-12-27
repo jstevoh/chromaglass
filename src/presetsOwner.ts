@@ -2,6 +2,7 @@ import type { Preset } from './presets';
 import { DEFAULT_SETTINGS } from './types';
 import { stirCordDepth, withMusicStir } from './lib/stir';
 import { withBeatHandsOnce } from './lib/musicCords';
+import { draught } from './presetsBeat';
 
 /**
  * The owner's three saved looks, shipped to everyone (PLAN 34b-7).
@@ -184,6 +185,8 @@ export const CLASSICAL_VIBE: Preset = {
         'audioImpact',
       ], role: 'swell', volume: 5.1, size: 0.14, wander: 0.56, bottle: 3 },
       { source: 'sound', feature: 'timbre', setting: 'areaHue', depth: 0.6, mode: 'follow', role: 'bottle', wander: 1 },
+      // A held note breathes on it (57-31): the slow look whose name asks for a long line rather than a drum.
+      draught(0.6),
     ],
   },
 };
