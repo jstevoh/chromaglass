@@ -1,0 +1,102 @@
+{
+  "$schema": "../formats/setlist.schema.json",
+  "format": "chromaglass-setlist",
+  "version": 1,
+  "name": "Evening Room Set",
+  "items": [
+    {
+      "id": "ev-1",
+      "look": "classic",
+      "name": "Opening Dish",
+      "fade": 4,
+      "controls": {
+        "dyeBudget": 0.72,
+        "globalSpeed": 0.012
+      },
+      "rides": ["dyeBudget", "plateRock"]
+    },
+    {
+      "id": "ev-2",
+      "saved": "user-warm-slide",
+      "name": "Warm Slide",
+      "fade": 6,
+      "song": {
+        "title": "Paper Lantern Drift",
+        "artist": "North Pier Trio",
+        "durationSec": 218
+      },
+      "controls": {
+        "exposure": 0.62,
+        "saturationBoost": 1.3
+      },
+      "rides": ["exposure", "turbulenceScale"]
+    },
+    {
+      "id": "ev-3",
+      "sequence": "seq-room-bridge",
+      "name": "Mid-Set Bridge",
+      "fade": 5
+    },
+    {
+      "id": "ev-4",
+      "look": "aurora-borealis",
+      "name": "Late Cool Down",
+      "fade": 8,
+      "controls": {
+        "dyeBudget": 0.38,
+        "rotationSpeed": 0.06
+      },
+      "rides": ["rotationSpeed"]
+    }
+  ],
+  "presets": [
+    {
+      "format": "chromaglass-preset",
+      "version": 9,
+      "id": "user-warm-slide",
+      "name": "Warm Slide",
+      "description": "Soft coral and sienna wash with low speed and gentle warmth.",
+      "settings": {
+        "lampGround": 1,
+        "lampWarmth": 0.55,
+        "dyeBudget": 0.64,
+        "globalSpeed": 0.013,
+        "turbulenceScale": 0.18,
+        "exposure": 0.62,
+        "audioImpact": 0.3
+      },
+      "contract": [21, 17, 12],
+      "injectStyles": ["pour"],
+      "liquids": ["water", "glycerine"]
+    }
+  ],
+  "sequences": [
+    {
+      "id": "seq-room-bridge",
+      "name": "Room Bridge",
+      "description": "Two calm looks handing the evening from warm glass to deep violet.",
+      "loop": false,
+      "stages": [
+        {
+          "name": "Warm Slide",
+          "seconds": 45,
+          "presetId": "user-warm-slide",
+          "transition": 6
+        },
+        {
+          "name": "Clock Glass",
+          "seconds": 60,
+          "presetId": "clock-glass",
+          "transition": 10
+        }
+      ]
+    }
+  ],
+  "made": {
+    "id": "example-evening-room-set",
+    "version": "1.0",
+    "by": "ChromaGlass",
+    "about": "Example set list using short target keys and carrying its own look and sequence.",
+    "terms": "MIT — copy, change, and share."
+  }
+}
