@@ -133,6 +133,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   if (closeup) {
     flow0 = fluidFlow(vel0, fuv0) * macroAmt;
   }
+  // Black Water is pushed aside by the dye, so it asks what gets through it on every ground (plateFireLight.ts).
+  if (U.inkWater > 0.001) { wantThrough = true; }
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
   let phasePx = px0;
@@ -155,6 +157,15 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
       depthRatio = max(tex2(derived0, fuvBase).w / max(h0Rest * (nLayer - 1.0), 1e-6), 1e-4);
     }
   }
+  /*
+    The pool under a tipped top glass (Rock Depth, lib/coverLean.ts, PLAN
+    57-30f): deeper toward the low rim and shallower toward the high one, in
+    the plate's own frame, so it turns and zooms with the dish. A straight
+    slope across the plate and no other: nothing in the picture is moved by
+    it. The floor is the film both glasses keep where they touch, met only
+    past the rim, in the corners. Exactly 1 at a level glass.
+  */
+  depthRatio *= leanDepth(vec2f(U.leanX, U.leanY), fuvBase);
   gapScale = select(pow(depthRatio, clamp(U.thickOptics, 1.0, 3.0)), depthRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,
@@ -255,7 +266,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   */
   var lampGrain0 = 1.0;
   if (U.granulation > 0.002 && fluid0.a > 0.004) {
-    let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain0, fuv0) * 1.6);
+    let grain = grainAtLens(grain0, fuv0, bare0, vec2f(U.closeLens.x, U.closeLens.z));
     let gd0 = grainedDepth(bare0, grain);
     fluid0.a = min(1.0, fluid0.a * gd0);
     more0 *= grain;
@@ -330,7 +341,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     let grad0 = clamp((1.0 - normal0.z) * 5.0, 0.0, 1.0);
     var camK0 = 0.0;
     if (sharp0 && U.derivedOn > 0.5 && U.macroRelief > 0.005) { camK0 = camLap(derived0, air0, fuv0, U.macroRelief * CAMERA_DEFOCUS); }
-    let detail0 = macroDetail(fluid0.rgb, fluid0.a, grain0, fuv0, flow0, normal0, grad0, dof, camK0);
+    let detail0 = macroDetail(fluid0.rgb, fluid0.a, grain0, fuv0, flow0, normal0, grad0, dof, camK0, vec2f(U.closeLens.x, U.closeLens.z));
     // The film follows what the closeup does to the opacity, as it did when
     // it read fluid0.a here; only the grain is kept out of it.
     film0 = mix(film0, detail0.a * film0 / max(fluid0.a, 1e-4), macroAmt);
@@ -371,6 +382,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   if (U.photo > 0.5) {
     glowFilter = throughScaled(through0, more0) * ft0;
     if (U.uvLamp > 0.001) { uvFront = glowFilter; }
+    if (U.inkWater > 0.001) { inkFront = glowFilter; }
     let a = fluid0.a;
     var tr = pow(fluid0.rgb, vec3f(1.0 + 0.9 * a));
     let trl = dot(tr, vec3f(0.299, 0.587, 0.114));
@@ -403,6 +415,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     // Faint scattered veil from the dye itself under the lamp (PLAN 38h-16s), skipped on clear liquid so pixels stay identical.
     let dyeThr0 = throughScaled(through0, glowT0) * ft0;
     if (U.uvLamp > 0.001) { uvFront = dyeThr0; }   // the black light's inks (plateBlackLight.ts)
+    if (U.inkWater > 0.001) { inkFront = dyeThr0; }   // what was poured, for the black water it pushed aside (plateFireLight.ts)
     if (U.lampGround > 0.001 && any(dyeThr0 < vec3f(0.9999))) {
       let milkExt0 = exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
       let veil0 = dyeVeil(-log(lightOf(max(dyeThr0, vec3f(1e-4)))), bubbleIndex(view.oil)) * milkExt0;

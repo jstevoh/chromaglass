@@ -419,6 +419,8 @@ export interface PlateSolver {
    */
   layDye?(dye: Float32Array, oil: Float32Array | null): boolean;
   layShare?(k: number): void;
+  /** Fresh strokes over the plate (sim/brushwork.ts): in each box, in cells with rows from the foot, a cell keeps `keep` of its dye and takes `add` in layDye's format. Boxes must not overlap. */
+  layOver?(patches: readonly { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array }[]): void;
   /**
    * A pour on a thin gap (PLAN 18c, 18d): `take` of the column at the middle
    * comes in as new liquid, its volume pushing the plate's aside and out

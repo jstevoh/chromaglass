@@ -67,13 +67,19 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
 stable one). One Firebase site carries both: Stable at the root of chromaglass.art, Latest under
 chromaglass.art/latest/. `scripts/channelbuild.sh` builds each commit in its own worktree
 (Stable with base `/`, Latest with `--base /latest/`), lays them into one `dist` and writes
-`version.json` (`sha`, `channel`) at both paths. `Build and deploy` builds every push as Latest
+`version.json` (`sha`, `channel`) at both paths. `Build and deploy` builds main as Latest
 beside the Stable commit it reads from the live `/version.json` (the first deploy, finding no
 such file, makes its own commit Stable and warns). Only a `workflow_dispatch` run with
 `promote=<sha of main>` moves Stable, in the `Promote to Stable` job, which rebuilds that commit
 at the root beside the newest main at /latest. The Mac release train runs it at 7 PM Pacific
 after its review; a rollback is a promote of an older sha. Both jobs share the
 `firebase-hosting-live` group (never two publishes at once, since each uploads the whole site).
+Latest is main's newest commit when a job publishes, not the commit whose run it is (since
+2026-12-27, when the older of two merges published second and took Latest back;
+`npm run latestorder`). So a merge can go live in another merge's run, and its own may read
+"cancelled": what is live is what `/latest/version.json` says. To put Latest back on purpose, run
+`deploy.yml` by hand with `latest=<older sha of main>`; it stays until the next publish. Re-running
+an old deploy publishes main's newest.
 GitHub keeps one waiting run per group and cancels the older, so a promote still waiting when
 another merge's deploy queues is cancelled: whatever starts a promote checks that it went green
 and runs it again if it was cancelled. After the first channel deploy (the merge that added

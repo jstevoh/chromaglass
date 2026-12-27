@@ -38,6 +38,7 @@ kit, or a file made with it, and holds none of our program's code, is yours to s
 - `kit/formats.md` — human-readable reference for the five shared files (looks, sequences, set lists, liquids, and song shows).
 - `kit/formats/` — machine-readable JSON Schemas for the five shared files (`look.schema.json`, `sequence.schema.json`, `setlist.schema.json`, `liquids.schema.json`, `songshow.schema.json`) and `steps.json` (dial step sizes for the checker), generated from the app tables by the build.
 - `kit/check.mjs` — standalone Node checker (`node kit/check.mjs file.json`, `--json` for structured output).
+- `kit/files/` — ten starter example files (two looks, two sequences, two set lists, two liquids, two song shows) with a `README.md` saying what to change first.
 - `kit/pretend.mjs` — stand-in show server for building gadgets without the app.
 
 ## What to know before you charge

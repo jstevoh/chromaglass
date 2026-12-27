@@ -1,3 +1,4 @@
+import { layWindblown } from './presetsPaint';
 import { DEFAULT_SETTINGS } from './types';
 import type { Preset } from './presets';
 import { layMoireLooks } from './presetsMoire';
@@ -8,6 +9,7 @@ import { layGlowLooks } from './presetsGlow';
 import { layNightLooks, finishNightLooks } from './presetsNight';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
+import { layTideLooks, finishTidePool } from './presetsTide';
 import { layVortexLooks } from './presetsVortex';
 import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { holdLooks } from './lib/lavaHold';
@@ -17,6 +19,7 @@ import { layMusicCords } from './lib/musicCords';
 import { prepBeatLooks, finishBeatLooks, finishKindLooks } from './presetsBeat';
 import { finishSoapFilm } from './presetsSoap';
 import { finishBassDrop } from './presetsBass';
+import { layAccents } from './presetsAccent';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
@@ -50,7 +53,8 @@ import { layCrowd } from './presetsCrowd';
   from the dials the look now has; their pours taken out and the three looks' own
   hands after), and Soap Film's larger pours and its second glass's cords
   (presetsSoap.ts, PLAN 59-22), and Bass Drop's second glass (presetsBass.ts,
-  PLAN 59-40); last, the owner's saved looks, which carry
+  PLAN 59-40), and Accent the One and the hands on the off-beat (presetsAccent.ts,
+  PLAN 57-34), which need every press laid; last, the owner's saved looks, which carry
   their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
   the looks that clip at Classic laid on the Light dial's Physical end
   (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
@@ -72,6 +76,8 @@ export function layLooks(presets: Preset[]): void {
   laySpiralGalaxy(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
+  layTideLooks(presets);
+  layWindblown(presets);
   layLightOnGlass(presets);
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);
@@ -86,7 +92,9 @@ export function layLooks(presets: Preset[]): void {
   finishBeatLooks(presets);
   finishSoapFilm(presets);
   finishBassDrop(presets);
+  finishTidePool(presets);
   finishNightLooks(presets);
+  layAccents(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);

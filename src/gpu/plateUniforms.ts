@@ -30,6 +30,7 @@ import { bubbleWet } from '../lib/bubbleTint';
 import { PROJECTOR_DEFOCUS_METRES } from './wgsl/caustic';
 import {
   lensToPlateUniforms,
+  resolveLensSpec,
   type LensSpec,
   type LensTypeId,
   type PlateLensInput,
@@ -37,7 +38,7 @@ import {
   type ProjectorLensDials,
 } from '../lib/lens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
-import { closeupLensUniforms } from '../lib/closeupLens';
+import { closeupLensUniforms, closeupStop } from '../lib/closeupLens';
 import { SOAP } from '../lib/filmTable';
 import { soapLampGains } from '../lib/soapLamp';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
@@ -90,6 +91,9 @@ export interface PlateView {
   flowRate: number;
   /** The lead plate's dye travel, wrapped (lib/detailFlow.ts): what the drawn cells ride. */
   cellClock: number;
+  /** The top glass's lean on the pool (lib/coverLean.ts): the film's extra depth at the right and top rim, as a share of its rest depth. Absent, level. */
+  leanX?: number;
+  leanY?: number;
   /** Where each plate has turned to. */
   rotations: number[];
   /** The working harmony, as indices into `PALETTE_RGB`. */
@@ -102,6 +106,8 @@ export interface PlateView {
    * raises the ferrofluid's spikes. Up to four; none when absent.
    */
   magnets?: readonly { x: number; y: number; height: number; strength: number; radius?: number }[];
+  /** The fires under the dish (lib/fireLamp.ts), as the show walks them; left out, one burning low by itself. */
+  fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts); 0 where nothing turns it. */
   moireTurn?: number;
@@ -416,7 +422,17 @@ function fillPlateCloseupLens(pack: UniformPack, ctx: PlateContext): void {
     grid: ctx.grid ?? ctx.fluids[0]?.gpu?.N ?? ctx.logicalGrid ?? LOGICAL_GRID,
   });
   pack.set('closeLens', closeLens[0], closeLens[1], closeLens[2], closeLens[3]);
-  if (on) pack.write1(B_MACRO_DEPTH, 0);
+  if (on) {
+    pack.write1(B_MACRO_DEPTH, 0);
+    // One lens for the dye and the glitter (PLAN 38q-2g): `closeupLensUniforms`
+    // only returns true with the closeup in, the camera pass off and a non-legacy
+    // camera lens picked, so `closeupStop` gives the exact stop the dye used.
+    // At Depth 0 with no explicit f-number it answers 0 ("no blur asked for",
+    // not an f-number), so leave `lensStop` as `fillPlateProjectorAndFocus`
+    // wrote it rather than opening the glitter's lens wide to 0.
+    const stop = closeupStop(resolveLensSpec(ctx.cameraLens), s.macroDepth, ctx.projectorLensDials?.fNumber);
+    if (stop > 0) pack.write1(B_LENS_STOP, stop);
+  }
 }
 
 /**
@@ -454,6 +470,12 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   fillPlateFilmPart(pack, s, filmGeom);
   fillPlateBubblesAndMacroPart(pack, ctx, logicalGrid);
   pack.set('cellClock', view.cellClock);
+  // The lean is the lead dish's; the back one lies turned from it by the difference of their angles (uvToFluid's turn).
+  const leanX = view.leanX ?? 0, leanY = view.leanY ?? 0, turn = (view.rotations[0] ?? 0) - (view.rotations[1] ?? 0);
+  pack.set('leanX', leanX);
+  pack.set('leanY', leanY);
+  pack.set('leanX1', leanX * Math.cos(turn) - leanY * Math.sin(turn));
+  pack.set('leanY1', leanX * Math.sin(turn) + leanY * Math.cos(turn));
   fillPlateAudioAndParticlesPart(pack, s, view);
   fillPlateCloseupAndFinishPart(pack, ctx);
   fillPlateCloseupLens(pack, ctx);

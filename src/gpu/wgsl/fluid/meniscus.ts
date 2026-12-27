@@ -24,7 +24,7 @@
  * its edge is a half round of radius H/2 (Hele-Shaw drops and bubbles; it is
  * why a pressed bubble's outline is a dark band half the gap wide in every
  * photograph of one, and the bubble block in plate.ts already draws the air's
- * that way, airWallSeen and meniscusBend). Across that band the share of the
+ * that way, airWallAt and meniscusBend). Across that band the share of the
  * column the drop fills at a distance s inside its outline is
  *
  *     share(s) = sqrt(1 − (1 − s/R)²),  R = H/2,  1 past s = R

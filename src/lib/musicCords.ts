@@ -412,6 +412,17 @@ export function withAirCordOnce<T extends Partial<VisualizerSettings>>(settings:
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
 
 /**
+ * What Listen on the phone does to a look's Sound Drive: up to 0.5 where it is
+ * off, so a look that would sit still moves to the room; undefined to leave it.
+ * A look that is painted with a brush is left at 0. Its wind and its brush hear
+ * the music by cords of their own, and Sound Drive there only turns on the
+ * music's pours, whose drops fall on the paint as dark balls (PLAN 21q).
+ */
+export function driveOnListen(s: Partial<VisualizerSettings>): number | undefined {
+  return (s.audioImpact ?? 0) >= 0.05 || (s.brushwork ?? 0) > 0 ? undefined : 0.5;
+}
+
+/**
  * Give every look its music's cords (presets.ts, after the looks and the
  * pack's are written, beside layStirCords). `areasFor` is a look's areas by
  * id, the built-in looks' own (plateAreas.ts PRESET_AREAS) unless given:
@@ -513,9 +524,10 @@ export function drivenBy(settings: VisualizerSettings, feature: AudioFeature): P
  * What each master is worth this frame, written into `out` (reused by the
  * caller: one object for the show): Sound Drive as the music's hands always
  * read it (lib/soundLevels.ts musicHands, its 0.45 the 1x, times the
- * passage's loudness), Kick Bloom kept to its 0 to 4.
+ * passage's loudness), Kick Bloom kept to its 0 to 4. With `hits`, Accent the
+ * One's weight for the last kick it heard (areaCords.ts `accentOf`).
  */
-export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sound: { passage?: number } | null): MasterGains {
+export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sound: { passage?: number } | null, hits?: { accent: { gain(amount: number): number } }): MasterGains {
   const impact = Number.isFinite(s.audioImpact) ? (s.audioImpact as number) : 0.45;
   out.audioImpact = musicHands(impact, sound?.passage);
   // Unpassaged Sound Drive (impact / 0.45) for areaAir, matching pre-cord kick bubbles (PLAN 38x-1).
@@ -524,6 +536,8 @@ export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sou
   out.kickBloom = Number.isFinite(kb) ? Math.max(0, Math.min(4, kb as number)) : 1;
   // Bass Boost as the kick's gain (areaCords.ts kickBoost, PLAN 19ak-48), kept to the slider's travel as the bass's is.
   out.bassBoost = bassBoostGain(s.bassBoost);
+  out.accent = hits ? hits.accent.gain(s.beatAccent ?? 0) : 1;
+  out.soundImpact = Number.isFinite(s.soundImpact) ? Math.max(0, s.soundImpact as number) : 1;
   return out;
 }
 

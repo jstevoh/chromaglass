@@ -25,15 +25,16 @@
 */
 import type { PlateSolver } from '../gpu/solverTypes';
 import { layCrowd, CLOCK_GLASS_INKS } from '../lib/oilLay';
+import { layTide, type Place } from '../lib/tideLay';
+import { placeBlob, type Opening } from './openingPicture';
 import { plainSeed } from '../presetPlate';
 import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
 import { plateLook } from '../presetPlate';
 import { layNightThreads } from './nightLay';
-import type { Opening } from './openingPicture';
 
 type MixSplat = { x: number; y: number; r: number; oil: number };
-type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[] };
+type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[]; shape?: (x: number, y: number, n: number) => number };
 
 /** Area-weighted resample of an `oldN²×4` RGBA array onto `newN²×4` (same overlap math as `carryArea`). */
 export function resampleRgba(src: Float32Array, oldN: number, newN: number): Float32Array {
@@ -65,11 +66,11 @@ export function resampleRgba(src: Float32Array, oldN: number, newN: number): Flo
   return dst;
 }
 
-export type CrowdPresetId = 'clock-glass' | 'splodascope' | 'classic';
+export type CrowdPresetId = 'clock-glass' | 'splodascope' | 'classic' | 'tide-pool' | 'tide-pool-back';
 
 function buildCrowdSolverLay(
   presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
-  col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
+  col: (i: number) => { r: number; g: number; b: number }, dishArea: number, place: Place | null = null,
 ): { mean: number; mass: number; seed: SolverSeed } | null {
   const n = gpu?.N ?? 0;
   if (!gpu?.layDye || !gpu.layShare || !(n > S)) return null;
@@ -84,9 +85,14 @@ function buildCrowdSolverLay(
   const put = (to: Float32Array, i: number, d: number, a: readonly number[]) => {
     to[i * 4] += d * a[0]; to[i * 4 + 1] += d * a[1]; to[i * 4 + 2] += d * a[2]; to[i * 4 + 3] += d;
   };
-  layCrowd(presetId, n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
-    (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; },
-    (x, y, d, k) => { const a = absOf(k); put(dye, x + y * n, d, a); put(oil, x + y * n, d, a); mass += d; });
+  const inOil = (x: number, y: number, d: number, k: number) => { const a = absOf(k); put(dye, x + y * n, d, a); put(oil, x + y * n, d, a); mass += d; };
+  let shape: SolverSeed['shape'];
+  if (presetId === 'tide-pool' || presetId === 'tide-pool-back') {
+    // Tide Pool's bodies are no sum of discs, so its oil is laid cell for cell and the shape kept to lay it again (upload).
+    shape = layTide(rand, presetId === 'tide-pool' ? 0 : 1, n, inOil, place);
+    gpu.layOil?.(shape);
+  } else layCrowd(presetId, n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
+    (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; }, inOil);
   if (!gpu.layDye(dye, oil)) return null;
   // The same in-rim sum dishSum takes over the CPU's arrays, capped as it caps.
   for (let j = 0; j < n; j++) {
@@ -97,7 +103,7 @@ function buildCrowdSolverLay(
     }
   }
   const cell = (S / n) * (S / n);
-  return { mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix } };
+  return { mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix, shape } };
 }
 
 export function layClassicOnSolver(
@@ -179,6 +185,7 @@ export class SolverSeeds {
   private upload(gpu: PlateSolver, entry: SolverSeed): boolean {
     if (this.needMixOn.has(gpu)) {
       this.needMixOn.delete(gpu);
+      if (entry.shape) gpu.layOil?.(entry.shape);
       for (const m of entry.mix) gpu.addMix?.(m.x, m.y, m.r, { oil: m.oil });
     }
     if (!this.uploaded || this.uploaded.gpu !== gpu || this.uploaded.seed !== entry || this.uploaded.n !== gpu.N) {
@@ -203,8 +210,32 @@ export class SolverSeeds {
    * waits for `took`, so seedPreset's sum of the CPU arrays can add it.
    */
   lay(presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
-    col: (i: number) => { r: number; g: number; b: number }, dishArea: number): number {
-    const res = buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea);
+    col: (i: number) => { r: number; g: number; b: number }, dishArea: number, place: Place | null = null): number {
+    return this.settle(buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea, place), gpu);
+  }
+
+  /**
+   * A look laid as brush strokes (paintLay.ts), at the solver's own grid: the
+   * dye laid, 0 where there is no solver to take it. `paint` draws the look on
+   * a canvas `n` cells on a side. It has no oil, and no bodies to hand over.
+   */
+  layPainted(paint: (n: number) => { px: Float32Array }, gpu: PlateSolver | null, S: number, dishArea: number): number {
+    const n = gpu?.N ?? S;
+    if (!gpu?.layDye || !gpu.layShare || !(n > S)) return 0;
+    const dye = paint(n).px, oil = new Float32Array(n * n * 4);
+    if (!gpu.layDye(dye, oil)) return 0;
+    let mass = 0, inRim = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const d = dye[(i + j * n) * 4 + 3], u = (i + 0.5) / n - 0.5, v = (j + 0.5) / n - 0.5;
+      mass += d;
+      if (u * u + v * v < OPEN_RIM * OPEN_RIM) inRim += Math.min(6.0, d);
+    }
+    const cell = (S / n) * (S / n);
+    return this.settle({ mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix: [] } }, gpu);
+  }
+
+  /** Give a lay just made its share at once, or hold it for the look change it belongs to. */
+  private settle(res: ReturnType<typeof buildCrowdSolverLay>, gpu: PlateSolver | null): number {
     if (!res) return 0;
     this.laid = true;
     this.mean += res.mean;
@@ -323,9 +354,10 @@ export function scaleSince(arrays: Float32Array[], before: Float32Array[], k: nu
   on it, oil and all. Lava Lamp keeps its oil splats directly in `mixWait`
   (`src/sim/mixWait.ts`, PLAN 27f-9m); this holds the looks that lay onto the
   solver's own grid (`layDye`, `layOil`: Classic, Clock Glass, Splodascope,
-  Foam Cells).
+  Foam Cells). Windblown has no oil, but its strokes are laid on the solver's
+  own grid too, so opened on it the app showed clear glass until this held it.
 */
-export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light']);
+export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light', 'tide-pool', 'windblown']);
 
 type Noise = (x: number, y: number) => number;
 type OwedEntry = { look: string; noise: Noise; dyes: readonly number[] | null; delta: Float32Array[]; oilDelta: Float32Array | null; draws: number[] };
@@ -547,18 +579,27 @@ export function layOilCrowdPreset(
   waitLay: (x: number, y: number, r: number, what: { oil: number }) => void,
   addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
   addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
+  plate: { layerIndex: number; opening: Opening | null } = { layerIndex: 0, opening: null },
 ): number {
+  // Tide Pool's second pool is a lay of its own: other shapes, larger and paler, seen through the first (lib/tideLay.ts).
+  if (presetId === 'tide-pool' && plate.layerIndex > 0) presetId = 'tide-pool-back';
+  // Opening Variety: its bodies are placed through the map every blob is (openingPicture.ts), on a plate one unit wide.
+  const { opening } = plate, place: Place | null = opening ? (x, y, out) => placeBlob(opening, 1, x, y, out) : null;
   seeds.dyedApart = {
     water: col(0), oils: Array.from({ length: Math.max(1, dyes - 1) }, (_, k) => col(1 + k)),
     ...(presetId === 'clock-glass' ? { inks: CLOCK_GLASS_INKS, turn: 0 } : {}),
   };
-  const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea);
+  const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea, place);
   if (g) return g;
   const water = col(0);
   // Plain lays with no solver yet are re-laid by OwedLay at attach; captureSeed or attached fallback uses waitLay.
   const put = !gpu && seeds.plain()
     ? () => {}
     : (x: number, y: number, r: number, oil: number) => waitLay(x, y, r, { oil });
+  if (presetId === 'tide-pool' || presetId === 'tide-pool-back') {
+    layTide(rand, presetId === 'tide-pool' ? 0 : 1, S, (x, y, d, k) => { const c = col(k); addOil(x, y, d, c.r, c.g, c.b); }, place);
+    return 0;
+  }
   layCrowd(presetId, S, rand, dyes, put,
     (x, y, d) => addWater(x, y, d, water.r, water.g, water.b),
     (x, y, d, dye) => { const c = col(dye); addOil(x, y, d, c.r, c.g, c.b); });

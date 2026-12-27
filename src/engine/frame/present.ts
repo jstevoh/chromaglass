@@ -47,6 +47,7 @@ import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
 import { turnClocks, turnLumia } from '../../lib/stageClocks';
+import { walkFire } from './firelight';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -153,6 +154,7 @@ export function makePresent(refs: PresentRefs) {
     }
 
     turnClocks(clocks, realDt, currentSettings);
+    walkFire(clocks.fire, currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas);
     if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
@@ -198,6 +200,10 @@ export function makePresent(refs: PresentRefs) {
     // mask stands), drawn on the GPU (14ab-6). Off, the shader is told 0.
     const beadMask = (currentSettings.beads ?? 0) > 0 ? beadsRef.current.moved() : null;
 
+    const beatPhase = beatClockRef.current?.period > 0
+      ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
+      : 0;
+
     // ── The frame, handed to whatever draws it ────────────
     // The renderer reads the show's state through `view` and nothing
     // else, which is what lets a second one take the same call
@@ -237,6 +243,8 @@ export function makePresent(refs: PresentRefs) {
         // rock, and how far the beat turns a kaleidoscope. `npm run render-app` holds them at 0 by default.
         coverVx: coverRef.current.vx,
         coverVy: coverRef.current.vy,
+        leanX: coverRef.current.leanX ?? 0,
+        leanY: coverRef.current.leanY ?? 0,
         lampRock: lampRockLen,
         beatSway: roomSway(currentSettings),
         loudness: loudnessRef.current,
@@ -256,8 +264,20 @@ export function makePresent(refs: PresentRefs) {
         rockY: rockRef.current.y,
         lampX: lampRef.current.x,
         lampY: lampRef.current.y,
+        // The show's own seconds, the stage clocks (copied as strings so later
+        // frames cannot rewrite an earlier digest), the beat's phase and the
+        // closeup's cell slide (PLAN 46-0c-g).
+        seconds: wanderClockRef.current,
         gel: clocks.gel,
+        moire: clocks.moire,
+        cut: clocks.cut,
+        lumia: clocks.lumia,
+        shutters: clocks.shutters.join(','),
+        lamps: clocks.lamps.join(','),
+        rack: clocks.rack.share.join(','),
         kaleido: kaleidoPhaseRef.current,
+        beatPhase,
+        flowRate,
         filmLevel: filmLevelRef.current,
         filmGain: filmGainRef.current,
         flashGain: flashGainRef.current,
@@ -298,10 +318,13 @@ export function makePresent(refs: PresentRefs) {
       settings: currentSettings, time, seconds: wanderClockRef.current, lumiaSeconds: wanderClockRef.current + clocks.lumia, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
+      // The top glass's lean on the pool (Rock Depth, lib/coverLean.ts).
+      leanX: coverRef.current.leanX, leanY: coverRef.current.leanY,
       rotations: rotationAnglesRef.current,
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
+      fires: clocks.fire,
       gelAngle: clocks.gel, moireTurn: clocks.moire, cutTurn: clocks.cut, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,
@@ -317,9 +340,7 @@ export function makePresent(refs: PresentRefs) {
       audio: {
         pitchClass: audioDataRef.current?.features?.pitchClass ?? 0,
         brightness: audioDataRef.current?.features?.brightness ?? 0,
-        beatPhase: beatClockRef.current?.period > 0
-            ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
-            : 0,
+        beatPhase,
         // How far the beat may turn and breathe the frame (Frame Sway, lib/plateRock.ts).
         beatSway: roomSway(currentSettings),
       },

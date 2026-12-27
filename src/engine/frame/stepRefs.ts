@@ -16,6 +16,7 @@
  * else changes, and the component keeps handing over one object, once per
  * effect run, as it did.
  */
+import type { StageClocks } from '../../lib/stageClocks';
 import type { HandTool } from '../../sim/tools';
 import type { Box } from '../types';
 import type { Emit } from '../inbox';
@@ -149,4 +150,6 @@ export interface StepRefs {
   remoteHoldsRef: Box<RemoteHoldMap>;
   layPhaseRef: Box<(presetId?: string, amt?: number, scale?: number) => void>;
   handPoursFerro: (af: FluidSimulation) => void;
+  /** The stage clocks: the fire under the dish is walked there and warms the liquid here (`firelight.ts`). */
+  clocks: StageClocks;
 }

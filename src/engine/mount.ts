@@ -514,7 +514,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
     autoEventsRef, autoStrokeRef, emit, gestureFrameRef, beadFrameRef,
     dropClockRef, dropLaidRef, macroCamRef, simMsRef, magnetHandRef, remoteHoldsRef, layPhaseRef,
-    handPoursFerro,
+    handPoursFerro, clocks,
   });
 
   // The frame loop itself, moved to the engine as it was (src/engine/frame/loop.ts, PLAN 50c-7d-9):

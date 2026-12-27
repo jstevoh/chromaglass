@@ -101,6 +101,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
   'moire-star': 0.5,
   'moire-waves': 0.5,
   'moire-tunnel': 0.35,
+  // Its pours would sum its eight dyes to one brown (presetsTide.ts finishTidePool, which adds the rest of its hands).
+  'tide-pool': 0.3,
 };
 
 /*
@@ -219,8 +221,8 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
 
   Every look answered the drums by pressing the glass and pouring, so the three
   here, whose answers were presses, pours and dials and no hand of their own,
-  get a straw: a puff of air across the liquid on each snare, from a new side
-  each time. The snare because the kick is taken on all of them (the pulse,
+  get a straw: a puff of air across the liquid on each snare, from where that
+  beat stands round the dish (lib/airSong.ts, 57-31). The snare because the kick is taken on all of them (the pulse,
   the bloom, a dial), so the bar has two hands that do two different things.
 
   Each has its own breath. Comet River's is a firm gust across the stream, 28
@@ -414,6 +416,8 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     Slit Gate is copied from it without any look's own hits (presetsCut.ts `laySlitLooks`).
   */
   'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 1, area: 1, masters: ['audioImpact'] }] },
+  // Tide Pool's washes are not stirred by the band: the snare shivers the water behind them instead (presetsTide.ts finishTidePool adds it).
+  'tide-pool': { drop: [MIDS_STIR] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 

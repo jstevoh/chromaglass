@@ -1,0 +1,56 @@
+{
+  "$schema": "../formats/liquids.schema.json",
+  "format": "chromaglass.liquids",
+  "version": 1,
+  "liquids": [
+    {
+      "id": "custom-citrus-cut",
+      "name": "Citrus Cut",
+      "color": "#e8f59a",
+      "description": "Buoyant warm alkaline soap solvent that splits colour films open into curling rims.",
+      "drop": {
+        "size": 5,
+        "amount": 0.45,
+        "heat": 0.65
+      },
+      "behaviour": {
+        "weight": -0.35,
+        "polarity": -0.8,
+        "soap": 0.9,
+        "repel": 0.6,
+        "acid": -0.4
+      },
+      "made": {
+        "id": "example-citrus-cut",
+        "version": "1.0",
+        "by": "ChromaGlass",
+        "about": "Example buoyant soap solvent for tearing open dye films.",
+        "terms": "MIT — copy, change, and share."
+      }
+    },
+    {
+      "id": "custom-cobalt-slurry",
+      "name": "Cobalt Slurry",
+      "color": "#1c2d6e",
+      "description": "Oily magnetic ink that beads against water and follows a magnet beneath the glass.",
+      "drop": {
+        "size": 3,
+        "amount": 0.9,
+        "heat": 0.1
+      },
+      "behaviour": {
+        "weight": 0.18,
+        "polarity": -0.55,
+        "magnetic": 0.85,
+        "repel": 0.7
+      },
+      "made": {
+        "id": "example-cobalt-slurry",
+        "version": "1.0",
+        "by": "ChromaGlass",
+        "about": "Example magnetic non-polar bottle for magnet shows.",
+        "terms": "MIT — copy, change, and share."
+      }
+    }
+  ]
+}

@@ -72,12 +72,28 @@
  * the partition's sharpness, not the flow's; a tail as thin as the real
  * edge's, a few molecules, would hold neither.
  *
+ * And home is a body, not merely up (PLAN 38h-16aw). The slope of a trace out
+ * in the open points at the middle of the trace, where there is no body and
+ * nothing for the dye to go home to, and `homeward` followed any slope over
+ * one in ten thousand: it raked the dye of the whole trace into the cell or two
+ * at its top. In the lab (`npm run oiltrace`) a trace laid at 0.09 of a drop's
+ * dye stood at 0.72 two seconds later, and in Classic's dish left still such
+ * spots showed as small dark squares in the water. So a cell looks three cells
+ * up its own slope first (`bodyUp`), and its dye moves only if there is an
+ * edge's share of oil there, by the two numbers the oil's own edge step goes by
+ * (oilTrace.ts). Three reaches the middle of the widest film whose tails meet
+ * (four cells, above) and past the tail of any rim. Jain and Mani's flux is a
+ * model of an interface too, and has no meaning where there is none. A trace's
+ * dye then lies where it was left, as faint as it was, until the oil round it
+ * is gone and bodyPartition counts it the water's.
+ *
  * The kernels with a book are the plain ones with the summing written in
  * (`booked`, which refuses to build if the text it hangs on has moved), so a
  * look without Oil Bodies runs what it ran, byte for byte.
  */
 import { HEAD, W } from './shared';
 import { OIL_KERNELS } from './oil';
+import { OIL_TRACE } from '../oilTrace';
 
 /** `from` in `src` as `to`, once and only once: a kernel edited elsewhere fails the build here, not on the plate. */
 function booked(src: string, from: string, to: string): string {
@@ -156,6 +172,8 @@ export const OIL_DYE_CARRY_KERNELS: Record<string, string> = {
 const DISSOLVED = 0.05;
 // The least step in the oil's share across a cell that says which way its body is; under it there is no body near, and the dye stays put.
 const NO_OIL = 1e-4;
+// What share of oil is an edge's and not a trace's (oilTrace.ts).
+const TRACE = vec2f(${OIL_TRACE.none}, ${OIL_TRACE.full});
 fn at(p: vec2i, n: i32) -> vec2f {
   if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0); }
   return flux[p.y * n + p.x];
@@ -188,6 +206,12 @@ fn crossing(p: vec2i, q: vec2i, gain: f32, n: i32) -> vec4f {
   return gain * liquid(p, q) * rich(giver, gains(giver, n));
 }
 fn oilAt(p: vec2i, n: i32) -> f32 { return textureLoad(mixT, clamp(p, vec2i(0), vec2i(n - 1)), 0).r; }
+// Whether a body stands within three cells up the slope from p: 0 in a trace, whose slope leads only to its own middle.
+fn bodyUp(p: vec2i, way: vec2f, c: f32, n: i32) -> f32 {
+  var most = c;
+  for (var k = 1; k <= 3; k++) { most = max(most, oilAt(p + vec2i(round(way * f32(k))), n)); }
+  return smoothstep(TRACE.x, TRACE.y, most);
+}
 // The share of a cell's oil dye that goes home over each face this step: east, north, west, south.
 fn homeward(p: vec2i, n: i32) -> vec4f {
   let c = oilAt(p, n);
@@ -195,8 +219,10 @@ fn homeward(p: vec2i, n: i32) -> vec4f {
   let steep = length(up);
   if (steep < NO_OIL) { return vec4f(0.0); }
   let way = up / steep;
+  let near = bodyUp(p, way, c, n);
+  if (near <= 0.0) { return vec4f(0.0); }
   let open = vec4f(f32(p.x + 1 < n), f32(p.y + 1 < n), f32(p.x > 0), f32(p.y > 0)); // nothing leaves the plate's edge
-  return A.a.y * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
+  return A.a.y * near * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
 }
 // What of the oil dye in p is astray, seen from its neighbour q up the slope. A cell that is water by DISSOLVED holds no oil to have a
 // dye, so all of it; as the cell comes to be an oil's edge it keeps what its own oil holds at q's strength, and only the rest is astray.
