@@ -39,7 +39,10 @@ export const WINDBLOWN: Preset = {
     airVelocity: 0,
     vibrationFrequency: 0,
     turbulenceScale: 0,
-    audioImpact: 0.15,
+    // The music plays the wind and the brush, by the cords below. The hands Sound Drive rides are
+    // there to turn up, and silent: their thin pour saved itself up and fell as one dark blue
+    // ball the size of a clump, at 83 s and at 230 s of a four-minute film.
+    audioImpact: 0,
     boundaryContrast: 0.2,
     saturationBoost: 1.05,
     dyeBudget: 0.7,
