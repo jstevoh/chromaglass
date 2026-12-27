@@ -376,6 +376,7 @@
     "smear": "node scripts/smear.mjs",
     "oilpace": "node scripts/oilpace.mjs",
     "joinpace": "node scripts/joinpace.mjs",
+    "joinround": "node scripts/joinround.mjs",
     "mixpace": "node scripts/mixpace.mjs",
     "solverlay": "node scripts/solverlay.mjs",
     "glarelight": "node scripts/glarelight.mjs",

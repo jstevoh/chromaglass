@@ -8230,6 +8230,20 @@
       ]
     },
     {
+      "name": "Two touching drops of Lava Pop's oil run into one within a second",
+      "shard": "plate",
+      "run": "npm run joinround",
+      "timeout": 15,
+      "why": [
+        "PLAN 38h-16av: in the film of a 1969 dish the waist between two",
+        "touching drops is gone in about 0.13 s. Ours took 1.6, because Lava",
+        "Pop was poured with both its liquids as thick as mineral oil. Two",
+        "touching pairs at 384², timed; the liquids it had before are the",
+        "control and must fail. Needs a real GPU: a step is two to three",
+        "seconds on software WebGPU."
+      ]
+    },
+    {
       "name": "Lava Pop's crowd of drops lasts a minute of music",
       "shard": "plate",
       "run": "npm run crowdapp -- --no-build",
