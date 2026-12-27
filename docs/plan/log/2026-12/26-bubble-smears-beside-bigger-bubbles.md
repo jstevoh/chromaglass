@@ -39,15 +39,21 @@ with a bright patch beside them, by the measure 38h-16cj used, with the same cir
 
 | radius, cells | before | after | no bubble there, before / after |
 |---|---|---|---|
-| 0.7 to 1.0 | 5 of 140 (4%) | 1 of 149 (1%) | 3% / 6% |
-| 1.0 to 1.2 | 19 of 178 (11%) | 8 of 187 (4%) | 1% / 2% |
-| 1.2 and up | 113 of 560 (20%) | 39 of 539 (7%) | 3% / 3% |
+| 0.7 to 1.0 | 5 of 140 (4%) | 2 of 152 (1%) | 3% / 3% |
+| 1.0 to 1.2 | 19 of 178 (11%) | 2 of 186 (1%) | 1% / 2% |
+| 1.2 and up | 113 of 560 (20%) | 34 of 585 (6%) | 3% / 4% |
 
-The measure also flags a drop's real edge. Looked at one by one with the labels hidden, smears went from
+The measure also flags a drop's real edge: none of the 38 left is a smear by eye, most are the grey patches
+of 38h-16aw. On an earlier take of the fix (before the last two corrections below), looked at one by one with the labels hidden, smears went from
 80 of 596 bubbles to 1 of 580 in the Fizz 1 pair (some tiles had been seen before, so not fully blind).
 At 2x the soft dark lobes round bubbles in coloured liquid are mostly gone by eye; the measure does not
 see them (4.4% for both builds). What stays at 2x: small dark blocky marks where a bubble sits by a
 drop's grey wall, smaller than before.
+
+The 2x film gave one doubt: hard slices of colour inside bubbles over clear liquid, in 6 of 32 on main and
+11 of 36 on the fix, different liquid each take. Drawn in the lab from one frozen dish by both builds, forty
+bubbles over hard-edged pools, the fix has no more of them: sharp folds in 8.8% of the pixels inside before
+and 4.5% after for bubbles of 0.9 to 3.3 cells, 3.9% and 3.9% for 1.5 to 6 cells, stretched and fingered.
 
 **Checks that had the copy built in.** Three checks read the liquid by a rim, and each assumed the copy
 or the unfilled hole:
@@ -85,11 +91,16 @@ The owner agreed to the first two on 2026-12-26.
   with no air. It draws a faint pale arc, on the old shader too. The solver should push that dye out
   ahead of the rim, not thin it.
 - **38h-16co** (S, open): the fill reads up to 49 texels of air and 25 of each field, in the cells by a
-  bubble only. On the Mac it adds about 0.03 ms a frame (pack pass 0.020 to 0.050 ms;
-  the plate pass 4.6 and 4.5 ms). A phone's GPU has not been read.
-
+  bubble only. On the Mac, four rounds with the builds in turn, 128 bubbles: the pack pass 0.019 to 0.049 ms,
+  the plate pass 4.68 and 4.63 ms, 60 frames a second. In a crowd of 90 wide bubbles the pack is 0.068 ms and
+  the plate 10.0 and 11.1 ms, within one build's own swing (9.0 to 12.7), so the twelve film reads may cost up
+  to 1 ms there. That crowd runs at 17 frames a second on main too, most of it the solver. A phone's GPU has
+  not been read.
 - **38h-16cp** (S, open): at 2x zoom small dark blocky marks remain where a bubble sits by a drop's grey
   wall, on film with 38h-16ck in. Older than it, and larger before it.
+- **38h-16cx** (S, open): a stretched or fingered bubble, or one overlapping another, can draw hard bright
+  streaks and slices from its middle. On main and with 38h-16ck alike, in the lab's frozen dish, and more the more it is stretched; by that,
+  the rim's shape as the bubble's own optics reads it, not the liquid beside it (cause not traced).
 
 ## Notes
 - **38h-16cm** is easy now: the rim's colour (`holeB`) reads three texels out to clear a hole that is no
