@@ -28,21 +28,54 @@ export function useDeviceTilt(onTilt: (t: { upright: number; direction: number }
   const [silent, setSilent] = useState(false);
   const onTiltRef = useRef(onTilt);
   onTiltRef.current = onTilt;
+  const blockedRef = useRef(false);
+  blockedRef.current = !on && (refused || silent);
+  const askGenRef = useRef(0);
+
+  useEffect(() => () => { askGenRef.current++; }, []);
 
   const start = useCallback(async () => {
     if (!supported) return false;
-    const ask = (window.DeviceOrientationEvent as unknown as Permissioned).requestPermission;
-    if (typeof ask === 'function') {
-      try {
-        if ((await ask()) !== 'granted') { setRefused(true); return false; }
-      } catch { setRefused(true); return false; }
-    }
+    const gen = ++askGenRef.current;
+    // Clear refused and silent before asking, not after, so a second tap while
+    // the tile already reads "No sensor" flips back to "Tilt" before the answer
+    // lands. Nothing is awaited before requestPermission: Safari only keeps the
+    // tap's user gesture if requestPermission is called synchronously inside it.
+    const wasBlocked = blockedRef.current;
     setRefused(false);
     setSilent(false);
+    const ask = (window.DeviceOrientationEvent as unknown as Permissioned).requestPermission;
+    if (typeof ask === 'function') {
+      let denied = false;
+      try {
+        denied = (await ask()) !== 'granted';
+      } catch {
+        denied = true;
+      }
+      if (askGenRef.current !== gen) return false;
+      if (denied) {
+        // Headless Chromium (and iOS Safari once motion access is off in
+        // Settings) answers refusal in ~2 ms, within the same animation frame
+        // as the tap. Setting refused back to true straight away hides the
+        // cleared "Tilt" state completely, making a retry look like a dead
+        // button. On a retry, wait two animation frames so one frame paints
+        // "Tilt" before the tile settles back on "No sensor".
+        if (wasBlocked && typeof requestAnimationFrame === 'function') {
+          await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+          if (askGenRef.current !== gen) return false;
+        }
+        setRefused(true);
+        return false;
+      }
+    }
+    if (askGenRef.current !== gen) return false;
     setOn(true);
     return true;
   }, [supported]);
-  const stop = useCallback(() => setOn(false), []);
+  const stop = useCallback(() => {
+    askGenRef.current++;
+    setOn(false);
+  }, []);
 
   useEffect(() => {
     if (!on) return;
