@@ -213,3 +213,194 @@ export function patchFromUniverse(data, map, last) {
   }
   return patch;
 }
+
+/** Local Capture / loopback default when Lights Out is switched on from Settings → Stage (PLAN 63-1). */
+export const LIGHTS_DEFAULT_HOST = '127.0.0.1';
+/** Default Rig Ceiling when switched on from Settings: protects the projection screen from wash-out. */
+export const LIGHTS_DEFAULT_CEILING = 0.75;
+/** How long a Locate flash holds the patched rig at soft 50% white so load-in patching can see which lights answer. */
+export const LOCATE_MS = 2000;
+
+/**
+ * Validate an Art-Net destination host: IPv4 unicast/broadcast (e.g. 2.0.0.20,
+ * 192.168.1.255) or `localhost` (normalised to 127.0.0.1). Names are refused
+ * rather than looked up: a venue with no DNS would stall the UDP loop.
+ */
+export function lightsHost(text) {
+  const m = /^\s*(localhost|\d{1,3}(?:\.\d{1,3}){3})\s*$/.exec(String(text ?? ''));
+  if (!m) return null;
+  const host = m[1] === 'localhost' ? '127.0.0.1' : m[1];
+  return host.split('.').some((o) => Number(o) > 255) ? null : host;
+}
+
+const unit = (v, fallback) => {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+};
+
+/**
+ * Live Art-Net out controller for the show server (PLAN 63-1).
+ *
+ * Replaces the launch-only `ARTNET_HOST` socket so the performer can switch
+ * stage lights on, change the node IP / universe / fixture patch, cap the
+ * room's brightness (`ceiling`) and flash `locate` live from Settings → Stage
+ * or the phone without restarting the show server. Legacy `ARTNET_*` env vars
+ * still seed the initial state (with `ceiling: 1` so env-only launches behave
+ * identically to before).
+ */
+export function createLightsOut({ initial = null, proLinks, getPlate, onState, createUdp }) {
+  let cfg = {
+    on: Boolean(initial),
+    host: initial?.host ?? LIGHTS_DEFAULT_HOST,
+    port: initial?.port ?? ARTNET_PORT,
+    universe: initial?.universe ?? 0,
+    count: initial?.count ?? 4,
+    start: initial?.start ?? 1,
+    order: initial?.order ?? 'rgbw',
+    rate: initial?.rate ?? 30,
+    ceiling: initial ? 1 : LIGHTS_DEFAULT_CEILING,
+  };
+  let stopped = false;
+  let error = null;
+  let locating = false;
+  let locateTimer = null;
+  let socket = null;
+  let tick = null;
+  let seq = 0;
+
+  const says = () => {
+    if (error) return `off (${error})`;
+    if (!cfg.on) return 'off';
+    return `${cfg.host}:${cfg.port} universe ${cfg.universe}`;
+  };
+
+  const state = () => ({
+    type: 'lights-out',
+    on: cfg.on,
+    host: cfg.host,
+    port: cfg.port,
+    universe: cfg.universe,
+    count: cfg.count,
+    start: cfg.start,
+    order: cfg.order,
+    rate: cfg.rate,
+    ceiling: cfg.ceiling,
+    locating,
+    pro: Boolean(proLinks()),
+    says: says(),
+    stopped,
+  });
+  const message = () => JSON.stringify(state());
+  const emit = () => onState?.(message());
+
+  const clearLocate = () => {
+    if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
+    locating = false;
+  };
+
+  const closeSocket = () => {
+    if (tick) { clearInterval(tick); tick = null; }
+    if (socket) { const s = socket; socket = null; try { s.close(); } catch { /* already */ } }
+  };
+
+  const sendFrame = () => {
+    if (!socket || !proLinks()) return;
+    const p = getPlate?.() ?? { layers: [], master: 0 };
+    const frame = locating
+      ? buildUniverse([{ colour: '#ffffff', fill: 1 }], { ...cfg, master: 0.5 })
+      : buildUniverse(p.layers, { ...cfg, master: Math.max(0, Math.min(1, (p.master ?? 0) * cfg.ceiling)) });
+    const packet = encodeArtDmx(cfg.universe, (seq = (seq % 255) + 1), frame);
+    socket.send(packet, cfg.port, cfg.host, () => { /* a rig that is not there is not an error */ });
+  };
+
+  const openSocket = () => {
+    closeSocket();
+    error = null;
+    const s = createUdp();
+    socket = s;
+    s.on('error', (err) => {
+      if (socket !== s) return;
+      error = err.code ?? err.message ?? 'socket error';
+      cfg = { ...cfg, on: false };
+      clearLocate();
+      closeSocket();
+      emit();
+    });
+    // Broadcast needs asking for, and a lighting network is very often reached
+    // that way — 2.255.255.255 and 10.255.255.255 are both conventional here.
+    s.bind(() => { try { s.setBroadcast(true); } catch { /* unicast only, which is fine */ } });
+    tick = setInterval(sendFrame, Math.round(1000 / cfg.rate));
+    tick.unref?.();
+  };
+
+  if (cfg.on) openSocket();
+
+  const configure = (patch = {}) => {
+    const prevOn = cfg.on;
+    const prevRate = cfg.rate;
+    const next = { ...cfg };
+    if (typeof patch.host === 'string') {
+      const h = lightsHost(patch.host);
+      if (h) next.host = h;
+    }
+    if (patch.port !== undefined) next.port = within(patch.port, next.port, 1, 65535);
+    if (patch.universe !== undefined) next.universe = within(patch.universe, next.universe, 0, 32767);
+    if (patch.count !== undefined) next.count = within(patch.count, next.count, 1, 170);
+    if (patch.start !== undefined) next.start = within(patch.start, next.start, 1, UNIVERSE_SIZE);
+    if (typeof patch.order === 'string') {
+      const o = patch.order.toLowerCase();
+      if (o in ORDERS) next.order = o;
+    }
+    if (patch.rate !== undefined) next.rate = within(patch.rate, next.rate, 1, 44);
+    if (patch.ceiling !== undefined) next.ceiling = Math.round(unit(patch.ceiling, next.ceiling) * 100) / 100;
+    if (typeof patch.on === 'boolean') {
+      next.on = patch.on;
+      stopped = !patch.on;
+    }
+    cfg = next;
+    if (!cfg.on) {
+      error = null;
+      clearLocate();
+      closeSocket();
+    } else if (!prevOn || !socket || cfg.rate !== prevRate) {
+      openSocket();
+    }
+    emit();
+    return state();
+  };
+
+  const locate = (want = true, ms = LOCATE_MS) => {
+    if (!cfg.on || !proLinks() || want === false) {
+      const was = locating;
+      clearLocate();
+      if (was) emit();
+      return locating;
+    }
+    clearLocate();
+    locating = true;
+    sendFrame();
+    emit();
+    locateTimer = setTimeout(() => {
+      locateTimer = null;
+      locating = false;
+      emit();
+    }, Math.max(200, Math.min(10000, Number(ms) || LOCATE_MS)));
+    locateTimer.unref?.();
+    return locating;
+  };
+
+  const stop = () => { clearLocate(); closeSocket(); };
+
+  return {
+    configure,
+    locate,
+    state,
+    message,
+    status: () => says(),
+    config: () => ({ ...cfg }),
+    activeUniverse: () => (cfg.on ? cfg.universe : null),
+    onTierChange: () => emit(),
+    stop,
+  };
+}
+
