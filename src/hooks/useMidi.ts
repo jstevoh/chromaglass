@@ -6,7 +6,7 @@ import {
   MIDI_BANKS, MIDI_FILE_EXT, MIDI_FORMAT, MIDI_MAP_KEY, settingLed, curveOf, valueAt, travelOf, CHANNEL_PRESSURE,
   type FactoryMapId,
   type MidiAction, type MidiBinding, type MidiEvent, type MidiMap, type MidiRealtime, type MidiSource, type MidiTarget,
-  type SoundBinding,
+  type RigMidiParam, type SoundBinding,
 } from '../lib/midi';
 import { SurfaceWatcher, buildAutoMap } from '../lib/autoMap';
 import { useCloudSyncReload } from '../lib/cloudSyncApp';
@@ -101,6 +101,9 @@ export interface MidiHost {
   pickHand?: (target: HandTarget) => void;
   toolAmount?: (tool: AmountTool) => number;
   setToolAmount?: (tool: AmountTool, amount: number) => void;
+  /** Live Stage Lights Rig Ceiling / Rig Energy (0..1, PLAN 63-3). */
+  rigParam?: (param: RigMidiParam) => number;
+  setRigParam?: (param: RigMidiParam, value: number) => void;
   /** Let go of every held pad: the grid's layout changed under them. */
   releasePads?: () => void;
 }
@@ -305,8 +308,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     const learn = learningRef.current;
     if (learn && e.kind !== 'noteoff') {
       if (learn.target.kind === 'voices' && src.kind !== 'note') return;
-      // toolAmount only handles CC messages below, so ignore accidental notes/pads while learning it.
-      if (learn.target.kind === 'toolAmount' && src.kind !== 'cc') return;
+      // toolAmount and rig only handle CC messages below, so ignore accidental notes/pads while learning them.
+      if ((learn.target.kind === 'toolAmount' || learn.target.kind === 'rig') && src.kind !== 'cc') return;
       const key = sourceKey(src);
       // Learn onto the layer that is live. Bank 1 is the base layer and its
       // bindings are always live (`bank: undefined`), so a map made by
@@ -435,6 +438,15 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           h.setToolAmount?.(t.tool, amountOfKnob(v01));
           break;
         }
+        case 'rig': {
+          if (e.kind !== 'cc') break;
+          const cur = h.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
+          const v01 = b.mode === 'relative'
+            ? Math.max(0, Math.min(1, cur + relativeDelta(e.value) / 100))
+            : e.value / 127;
+          h.setRigParam?.(t.param, Math.round(v01 * 100) / 100);
+          break;
+        }
         case 'padLayout': if (pressed) stepPadLayoutRef.current(t.step); break;
         // A binding whose kind has no case here is a control that does
         // nothing when it is touched, and says nothing about why.
@@ -449,10 +461,15 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         that is a fader moving, which is exactly when you want to see which
         one you have hold of.
       */
-      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' ? e.kind !== 'noteoff' : pressed)) {
+      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' || t.kind === 'rig' ? e.kind !== 'noteoff' : pressed)) {
         // The value goes with it, so the activity view can say where a fader
         // landed without reading the setting back and racing the update.
-        touch(touchKey(t), t.kind === 'setting' ? hostRef.current.getSetting(t.key) : undefined);
+        const val = t.kind === 'setting'
+          ? hostRef.current.getSetting(t.key)
+          : t.kind === 'rig'
+            ? hostRef.current.rigParam?.(t.param)
+            : undefined;
+        touch(touchKey(t), val);
       }
     }
   }, [setMap, takeover]);
@@ -697,6 +714,9 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         level = f.inHand?.(t) ? 1 : 0;
       } else if (t.kind === 'toolAmount' && b.source.kind === 'cc' && b.mode !== 'relative') {
         level = Math.round(knobOfAmount(hostRef.current.toolAmount?.(t.tool) ?? 1) * 127);
+      } else if (t.kind === 'rig' && b.source.kind === 'cc' && b.mode !== 'relative') {
+        const cur = hostRef.current.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
+        level = Math.round(Math.max(0, Math.min(1, cur)) * 127);
       } else if (t.kind === 'dye' && b.source.kind === 'note' && b.source.number === 0x33) {
         // Track Select's LEDs are one colour: lit for the dye in hand, dark for the rest (Liquids × Tools).
         level = f.dyeIndex === t.paletteIndex ? 1 : 0;

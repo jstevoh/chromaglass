@@ -16,7 +16,7 @@ import type { LightsOutConfig, LightsOutLabel } from '../lib/lightsOut';
 export type LightsOutState = Extract<RemoteMessage, { type: 'lights-out' }>;
 export type LightsOutPatch = Partial<LightsOutConfig>;
 export type LightsOutDoor = (patch: LightsOutPatch) => boolean;
-export type LightsLocateDoor = (on?: boolean) => void;
+export type LightsLocateDoor = (on?: boolean, groupId?: string | null) => void;
 
 let current: LightsOutLabel | null = null;
 const listeners = new Set<() => void>();
@@ -44,8 +44,8 @@ export function configureLightsOut(patch: LightsOutPatch): boolean {
   return configDoor ? configDoor(patch) : false;
 }
 
-export function locateLightsOut(on = true): void {
-  locateDoor?.(on);
+export function locateLightsOut(on = true, groupId?: string | null): void {
+  locateDoor?.(on, groupId ?? null);
 }
 
 export const subscribeLightsOut = (fn: () => void) => {

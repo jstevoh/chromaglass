@@ -23,6 +23,7 @@ import type { SongSection } from './musicTypes';
 import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
 import type { ActionWhat, ActionWhen, SongShow } from './songShows';
+import type { VenueRig } from './lightsRig';
 import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
@@ -742,15 +743,17 @@ export type RemoteMessage =
   | {
       type: 'lights-out'; on: boolean; host: string; port: number; universe: number;
       count: number; start: number; order: string; rate: number; ceiling: number;
-      locating: boolean; pro: boolean; says: string; stopped?: boolean;
+      energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
+      locating: boolean; locatingGroupId?: string | null; pro: boolean; says: string; stopped?: boolean;
     }
-  /** Display → relay: switch Stage Lights (Art-Net) on/off or update host, universe, patch or ceiling. */
+  /** Display → relay (or phone remote for ceiling/energy): update Stage Lights config or venue rig patch. */
   | {
       type: 'lights-out-config'; on?: boolean; host?: string; port?: number; universe?: number;
       count?: number; start?: number; order?: string; rate?: number; ceiling?: number;
+      energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
     }
-  /** Display → relay: flash patched fixtures at 50% white for load-in verification, or cancel early (`on: false`). */
-  | { type: 'lights-out-locate'; on?: boolean }
+  /** Display or phone remote → relay: flash whole rig or one fixture group (`groupId`) at 50% white, or cancel (`on: false`). */
+  | { type: 'lights-out-locate'; on?: boolean; groupId?: string | null }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
   /**
