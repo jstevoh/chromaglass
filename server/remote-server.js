@@ -1274,6 +1274,7 @@ wss.on('connection', (socket, req) => {
         bands: Array.isArray(message.bands) ? message.bands.slice(0, 32) : null,
         bpm: typeof message.bpm === 'number' && Number.isFinite(message.bpm) ? message.bpm : 0,
         motion: message.motion && typeof message.motion === 'object' ? message.motion : null,
+        zones: message.zones && typeof message.zones === 'object' ? message.zones : null,
       };
       if (oscOut) sendOscOut(encodeBundle(feedMessages(message)));
       deviceFeed.feed(message);

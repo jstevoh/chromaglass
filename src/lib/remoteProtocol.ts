@@ -15,6 +15,7 @@
 
 import type { VisualizerSettings } from '../types';
 import type { PlateMotion } from './liquidMotion';
+import type { PlateZones } from './plateZones';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
@@ -635,6 +636,8 @@ export type RemoteMessage =
       bpm?: number;
       /** How the liquid moves, in `docs/link.md`'s units, sent while somebody listens (PLAN 61a-4). */
       motion?: PlateMotion | null;
+      /** Sampled spatial zone colours (5 stage areas + 8-point edge ring) for small-club lights (PLAN 63-4). */
+      zones?: PlateZones | null;
     }
   /**
    * A TV at home (PLAN 12-tv, lib/tvFeed.ts). Relay → display: a TV joined,

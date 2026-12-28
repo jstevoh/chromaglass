@@ -21,6 +21,8 @@ export const ENGINE_UNIVERSE_SIZE = 512;
 
 /** Fixture roles a small-club rig can assign to any patched group. */
 export const LIGHTS_ROLES = ['wash', 'accent', 'bar', 'mover', 'hold'];
+/** Spatial wall zone assignments supported on fixture groups (PLAN 63-4). */
+export const LIGHTS_ZONES = ['auto', 'left', 'centre', 'right', 'top', 'bottom', 'edge', 'edge-left', 'edge-right'];
 
 /**
  * Channel slot tokens supported in a fixture group's `slots` array.
@@ -56,6 +58,7 @@ const LEGACY_ORDERS = {
 const COLOR_SLOTS = new Set(['r', 'g', 'b', 'w', 'a', 'uv', 'c', 'm', 'y']);
 const SLOT_SET = new Set(LIGHTS_SLOTS);
 const ROLE_SET = new Set(LIGHTS_ROLES);
+const ZONE_SET = new Set(LIGHTS_ZONES);
 const TRIGGER_SET = new Set(['beat', 'kick', 'snare', 'any']);
 
 /**
@@ -216,7 +219,7 @@ export function normalizeFixtureGroup(raw, index = 0) {
     invertPan: Boolean(raw.invertPan),
     invertTilt: Boolean(raw.invertTilt),
     trigger: TRIGGER_SET.has(raw.trigger) ? raw.trigger : 'any',
-    zone: typeof raw.zone === 'string' ? raw.zone : null,
+    zone: typeof raw.zone === 'string' && ZONE_SET.has(raw.zone) ? raw.zone : null,
   };
 }
 
@@ -237,6 +240,7 @@ export function normalizeRig(rig) {
     energy: unit(src.energy, ENGINE_DEFAULT_ENERGY),
     flashLimit: src.flashLimit !== false,
     vivid: src.vivid !== false,
+    spatial: src.spatial !== false,
     fixtures,
   };
 }
@@ -257,6 +261,7 @@ export function rigFromArtnetConfig(cfg = {}) {
     energy: cfg.energy ?? ENGINE_DEFAULT_ENERGY,
     flashLimit: cfg.flashLimit !== false,
     vivid: false,
+    spatial: false,
     fixtures: [{
       id: 'wash-1',
       name: 'Wash',
@@ -375,6 +380,97 @@ function mixRgb(c0, c1, t) {
     c0[1] + (c1[1] - c0[1]) * f,
     c0[2] + (c1[2] - c0[2]) * f,
   ];
+}
+
+/** Sample a non-wrapping open arc of RGB triples at `t` in `0..1`. */
+function sampleArc(stops, t) {
+  if (!stops.length) return [0, 0, 0];
+  if (stops.length === 1) return stops[0];
+  const u = clamp(t, 0, 1) * (stops.length - 1);
+  const i0 = Math.min(stops.length - 1, Math.floor(u));
+  const i1 = Math.min(stops.length - 1, i0 + 1);
+  return mixRgb(stops[i0], stops[i1], u - i0);
+}
+
+/** Parse optional spatial `zones` report into RGB triples, or null when absent. */
+function parseZones(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const edge = Array.isArray(raw.edge) && raw.edge.length >= 4
+    ? raw.edge.slice(0, 16).map(parseHex)
+    : null;
+  const left = typeof raw.left === 'string' ? parseHex(raw.left) : null;
+  const centre = typeof raw.centre === 'string' ? parseHex(raw.centre) : null;
+  const right = typeof raw.right === 'string' ? parseHex(raw.right) : null;
+  const top = typeof raw.top === 'string' ? parseHex(raw.top) : null;
+  const bottom = typeof raw.bottom === 'string' ? parseHex(raw.bottom) : null;
+  if (!left && !centre && !right && !top && !bottom && !edge) return null;
+  const fallback = centre ?? left ?? right ?? top ?? bottom ?? edge[0] ?? [0, 0, 0];
+  return {
+    left: left ?? fallback,
+    centre: centre ?? fallback,
+    right: right ?? fallback,
+    top: top ?? fallback,
+    bottom: bottom ?? fallback,
+    edge: edge ?? [left ?? fallback, top ?? fallback, right ?? fallback, right ?? fallback, bottom ?? fallback, bottom ?? fallback, left ?? fallback, left ?? fallback],
+  };
+}
+
+/**
+ * Resolve one fixture/cell's RGB colour from sampled spatial plate zones
+ * (PLAN 63-4), or null when zones are unavailable/disabled so callers fall back
+ * to layer palette distribution.
+ *
+ * Edge ring layout (8 sectors clockwise from top-left):
+ *   0:TL, 1:T, 2:TR, 3:R, 4:BR, 5:B, 6:BL, 7:L
+ */
+function zoneColorFor(zones, group, fixtureIdx, cellIdx, totalCells) {
+  if (!zones) return null;
+  const z = group.zone && group.zone !== 'auto' ? group.zone : null;
+  const e = zones.edge;
+  const leftArc = e.length >= 8 ? [e[6], e[7], e[0]] : [zones.bottom, zones.left, zones.top];
+  const rightArc = e.length >= 8 ? [e[4], e[3], e[2]] : [zones.bottom, zones.right, zones.top];
+
+  if (z === 'left' || z === 'centre' || z === 'right' || z === 'top' || z === 'bottom') {
+    return zones[z];
+  }
+  if (z === 'edge-left') {
+    const t = group.cells > 1 ? cellIdx / (group.cells - 1) : (group.count > 1 ? fixtureIdx / (group.count - 1) : 0.5);
+    return sampleArc(leftArc, t);
+  }
+  if (z === 'edge-right') {
+    const t = group.cells > 1 ? cellIdx / (group.cells - 1) : (group.count > 1 ? fixtureIdx / (group.count - 1) : 0.5);
+    return sampleArc(rightArc, t);
+  }
+  if (z === 'edge') {
+    const pos = group.role === 'bar'
+      ? (fixtureIdx * group.cells + cellIdx) / Math.max(1, totalCells)
+      : fixtureIdx / Math.max(1, group.count);
+    return samplePalette(e, pos);
+  }
+
+  // Automatic spatial mapping by role so clubs get stage-matched colour with zero extra patching.
+  if (group.role === 'bar') {
+    if (group.count === 2) {
+      const arc = fixtureIdx === 0 ? leftArc : rightArc;
+      const t = group.cells > 1 ? cellIdx / (group.cells - 1) : 0.5;
+      return sampleArc(arc, t);
+    }
+    return samplePalette(e, (fixtureIdx * group.cells + cellIdx) / Math.max(1, totalCells));
+  }
+  if (group.role === 'wash') {
+    if (group.count >= 3) return sampleArc([zones.left, zones.centre, zones.right], fixtureIdx / (group.count - 1));
+    if (group.count === 2) return fixtureIdx === 0 ? zones.left : zones.right;
+    return zones.centre;
+  }
+  if (group.role === 'mover') {
+    const side = (fixtureIdx % 2 === 0) ? zones.left : zones.right;
+    return mixRgb(side, zones.top, 0.35);
+  }
+  if (group.role === 'accent') {
+    if (group.count === 2) return fixtureIdx === 0 ? zones.left : zones.right;
+    return zones.centre;
+  }
+  return null;
 }
 
 /** Sample a continuous loop across the plate's colour palette at position `u` (0..1). */
@@ -553,6 +649,7 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
     ? state.layers
     : [{ colour: '#000000', fill: 0 }];
   const rgbs = layers.map((l) => parseHex(l?.colour));
+  const zones = rig.spatial ? parseZones(state?.zones) : null;
   const blackout = Boolean(state?.blackout) || unit(state?.master, 0) === 0;
   const master = blackout ? 0 : unit(state?.master, 0);
   const locatingAll = Boolean(state?.locating) && !state?.locateGroupId;
@@ -600,12 +697,12 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
             writeSlots(frame, base, group.slots, { ...cols, shutter: group.shutterOpen });
             continue;
           }
-          // Spread the plate's palette across cells with a dynamic chase wave and bass breathing so strips frame the screen visibly.
+          // Spread the plate's spatial edge or palette across cells with a dynamic chase wave and bass breathing so strips frame the screen visibly.
           const u = (idx / totalCells) + mem.barPhase * 0.25;
           const wave = 0.55 + 0.45 * Math.sin(idx * 0.85 + mem.barPhase * 2.4);
           const breathe = mem.soundActive ? (0.45 + 0.35 * mem.smoothBass + 0.25 * mem.beatPulse) : 1;
           const gain = master * groupCap * (1 - 0.35 * rig.energy + 0.35 * rig.energy * wave) * (1 - 0.5 * rig.energy + 0.5 * rig.energy * breathe);
-          const [r, g, b] = samplePalette(rgbs, u);
+          const [r, g, b] = zoneColorFor(zones, group, f, cell, totalCells) ?? samplePalette(rgbs, u);
           const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, rig.vivid);
           writeSlots(frame, base, group.slots, {
             ...cols,
@@ -624,7 +721,7 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
       const gain = isLocating ? 0.5 : env * groupCap;
       for (let f = 0; f < group.count; f++) {
         const base = group.start - 1 + f * group.stride;
-        const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[f % rgbs.length];
+        const [r, g, b] = isLocating ? [255, 255, 255] : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[f % rgbs.length]);
         const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
         const vals = {
           ...cols,
@@ -708,7 +805,9 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
         const pairPulse = (f % 2 === 0) ? (0.6 + 0.4 * Math.max(mem.smoothBass, mem.beatPulse)) : (0.7 + 0.3 * mem.smoothLevel);
         const dyn = mem.soundActive ? (1 - 0.45 * rig.energy + 0.45 * rig.energy * pairPulse) : 1;
         const gain = isLocating ? 0.5 : master * groupCap * dyn;
-        const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[(pairIdx + colorShift) % rgbs.length];
+        const [r, g, b] = isLocating
+          ? [255, 255, 255]
+          : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[(pairIdx + colorShift) % rgbs.length]);
         const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
 
         const vals = {
@@ -732,7 +831,9 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
     for (let f = 0; f < group.count; f++) {
       const base = group.start - 1 + f * group.stride;
       const gain = isLocating ? 0.5 : master * groupCap;
-      const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[f % rgbs.length];
+      const [r, g, b] = isLocating
+        ? [255, 255, 255]
+        : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[f % rgbs.length]);
       const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
       const vals = {
         ...cols,
