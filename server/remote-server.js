@@ -1269,16 +1269,21 @@ wss.on('connection', (socket, req) => {
       plate = {
         layers: Array.isArray(message.layers) ? message.layers.slice(0, 64) : [],
         master: typeof message.master === 'number' ? message.master : 1,
+        sound: message.sound && typeof message.sound === 'object' ? message.sound : null,
+        bands: Array.isArray(message.bands) ? message.bands.slice(0, 32) : null,
+        bpm: typeof message.bpm === 'number' && Number.isFinite(message.bpm) ? message.bpm : 0,
+        motion: message.motion && typeof message.motion === 'object' ? message.motion : null,
       };
       if (oscOut) sendOscOut(encodeBundle(feedMessages(message)));
       deviceFeed.feed(message);
       addons.report(socket, message);
       return;
     }
-    // A beat the plate pressed on, out to gadgets and the VJ app at once: OSC
+    // A beat the plate pressed on, out to lights, gadgets and the VJ app at once: OSC
     // sends 1 now and 0 a twentieth of a second later, a button's press and release.
     if (message.type === 'beat') {
       if (from !== 'display') return;
+      lightsOut.beat();
       deviceFeed.beat();
       addons.beat(socket);
       if (!oscOut) return;
