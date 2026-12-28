@@ -422,9 +422,10 @@ export function makeDraw(
           moment before the compositor samples the target, which is
           what makes one splat enough.
         */
+        const timePass = (label: string) => gpu.stage?.profiler.renderPass(label);
         for (const f of fluidsRef.current) {
           if (f.gpu instanceof WebGPUFluid) {
-            f.gpu.splatParticles(encoder, (label) => gpu.stage?.profiler.renderPass(label));
+            f.gpu.splatParticles(encoder, timePass);
           }
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
@@ -432,9 +433,10 @@ export function makeDraw(
           encoder,
           plateTarget,
           size, live,
-          gpu.stage?.profiler.renderPass('plate'),
+          undefined,
           !!cam || !!post || !!out,
           plateFormat,
+          timePass,
         );
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
         plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));

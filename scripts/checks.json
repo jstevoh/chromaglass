@@ -1818,7 +1818,7 @@
     {
       "name": "Bubble Glow's own light is in the GPU total",
       "shard": "lab2",
-      "run": "npm run glowtimed -- --owed=timed",
+      "run": "npm run glowtimed",
       "minutes": 0.8,
       "timeout": 8,
       "why": [
