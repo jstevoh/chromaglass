@@ -19,6 +19,10 @@
  * and the high 7 (net).
  */
 
+import {
+  ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig,
+} from './lightsEngine.js';
+
 export const ARTNET_PORT = 6454;
 /** "Art-Net" and its terminator: the first eight bytes of every packet. */
 const ID = Buffer.from('Art-Net\0', 'ascii');
@@ -259,14 +263,20 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     order: initial?.order ?? 'rgbw',
     rate: initial?.rate ?? 30,
     ceiling: initial ? 1 : LIGHTS_DEFAULT_CEILING,
+    energy: ENGINE_DEFAULT_ENERGY,
+    flashLimit: true,
+    rig: null,
   };
   let stopped = false;
   let error = null;
   let locating = false;
+  let locateGroupId = null;
   let locateTimer = null;
   let socket = null;
   let tick = null;
-  let seq = 0;
+  const seqByUniverse = new Map();
+  const engine = createLightsEngine();
+  let lastTickMs = 0;
 
   const says = () => {
     if (error) return `off (${error})`;
@@ -296,21 +306,36 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
   const clearLocate = () => {
     if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
     locating = false;
+    locateGroupId = null;
   };
 
   const closeSocket = () => {
     if (tick) { clearInterval(tick); tick = null; }
+    lastTickMs = 0;
     if (socket) { const s = socket; socket = null; try { s.close(); } catch { /* already */ } }
+  };
+
+  const activeRig = () => (cfg.rig
+    ? normalizeRig({ ...cfg.rig, ceiling: cfg.ceiling, energy: cfg.energy, flashLimit: cfg.flashLimit })
+    : rigFromArtnetConfig(cfg));
+
+  const nextSeq = (u) => {
+    const s = ((seqByUniverse.get(u) ?? 0) % 255) + 1;
+    seqByUniverse.set(u, s);
+    return s;
   };
 
   const sendFrame = () => {
     if (!socket || !proLinks()) return;
+    const now = Date.now();
+    const dt = lastTickMs > 0 ? Math.max(0.001, Math.min(0.25, (now - lastTickMs) / 1000)) : 1 / cfg.rate;
+    lastTickMs = now;
     const p = getPlate?.() ?? { layers: [], master: 0 };
-    const frame = locating
-      ? buildUniverse([{ colour: '#ffffff', fill: 1 }], { ...cfg, master: 0.5 })
-      : buildUniverse(p.layers, { ...cfg, master: Math.max(0, Math.min(1, (p.master ?? 0) * cfg.ceiling)) });
-    const packet = encodeArtDmx(cfg.universe, (seq = (seq % 255) + 1), frame);
-    socket.send(packet, cfg.port, cfg.host, () => { /* a rig that is not there is not an error */ });
+    const frames = engine.step(activeRig(), { ...p, locating, locateGroupId }, dt);
+    for (const [universe, frame] of frames) {
+      const packet = encodeArtDmx(universe, nextSeq(universe), frame);
+      socket.send(packet, cfg.port, cfg.host, () => { /* a rig that is not there is not an error */ });
+    }
   };
 
   const openSocket = () => {
@@ -353,6 +378,13 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     }
     if (patch.rate !== undefined) next.rate = within(patch.rate, next.rate, 1, 44);
     if (patch.ceiling !== undefined) next.ceiling = Math.round(unit(patch.ceiling, next.ceiling) * 100) / 100;
+    if (patch.energy !== undefined) next.energy = Math.round(unit(patch.energy, next.energy) * 100) / 100;
+    if (typeof patch.flashLimit === 'boolean') next.flashLimit = patch.flashLimit;
+    if (patch.rig === null) {
+      next.rig = null;
+    } else if (patch.rig && typeof patch.rig === 'object' && Array.isArray(patch.rig.fixtures)) {
+      next.rig = normalizeRig(patch.rig);
+    }
     if (typeof patch.on === 'boolean') {
       next.on = patch.on;
       stopped = !patch.on;
@@ -369,7 +401,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     return state();
   };
 
-  const locate = (want = true, ms = LOCATE_MS) => {
+  const locate = (want = true, ms = LOCATE_MS, groupId = null) => {
     if (!cfg.on || !proLinks() || want === false) {
       const was = locating;
       clearLocate();
@@ -378,22 +410,27 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     }
     clearLocate();
     locating = true;
+    locateGroupId = typeof groupId === 'string' && groupId.trim() ? groupId.trim() : null;
     sendFrame();
     emit();
     locateTimer = setTimeout(() => {
       locateTimer = null;
       locating = false;
+      locateGroupId = null;
       emit();
     }, Math.max(200, Math.min(10000, Number(ms) || LOCATE_MS)));
     locateTimer.unref?.();
     return locating;
   };
 
-  const stop = () => { clearLocate(); closeSocket(); };
+  const beat = () => { engine.beat(); };
+
+  const stop = () => { clearLocate(); closeSocket(); engine.reset(); };
 
   return {
     configure,
     locate,
+    beat,
     state,
     message,
     status: () => says(),

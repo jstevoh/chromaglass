@@ -1,0 +1,7 @@
+# 63-2: multi-fixture DMX slot engine (`server/lightsEngine.js`)
+
+Ships: 63-2
+
+Added `server/lightsEngine.js` as a pure, I/O-free multi-fixture DMX frame synthesizer taking `(rig, state, dt, memory)` → `{ universes: Map<universe, Uint8Array(512)>, memory }`. Supports all five small-club fixture roles (`wash`, `accent`, `bar`, `mover`, `hold`), all 15 ordered channel slots (`d`, `r`, `g`, `b`, `w`, `a`, `uv`, `pan`, `panFine`, `tilt`, `tiltFine`, `zoom`, `shutter`, `fixed` / `fixed:<n>`, `skip`) with `stride`, 16-bit safe pan/tilt bounds with symmetric `mirrorPair`, `energy`-gated beat/kick/snare envelopes capped room-wide by Flash Limit (≤ 3 Hz sustained, ≥ 340 ms between onsets), `hold` fixtures surviving blackout and Rig Ceiling, `CAPTURE_REFERENCE_RIG` (Universe 0, Ch 1–120), and `rigFromArtnetConfig()` mapping legacy `ARTNET_*` launches onto a single `wash` fixture entry with byte-for-byte parity.
+
+Wired `server/artnet.js` (`createLightsOut`) to drive `createLightsEngine()` with multi-universe Art-Net sequence tracking, live `beat()` latching, optional `rig` / `energy` / `flashLimit` config fields, and optional per-group `locate(want, ms, groupId)`. Updated `server/remote-server.js` to pass full `lights` payloads (`sound`, `bands`, `bpm`, `motion`) and `beat` pulses to `lightsOut`, added `lightsEngine.js` to `desktop/electron-builder.config.cjs`'s `server` bundle filter, updated `server/README.md`, and filed `docs/plan/needs/63-2-lights-engine-check.md` (`Need: check`).
