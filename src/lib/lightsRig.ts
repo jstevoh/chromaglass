@@ -13,6 +13,7 @@
  */
 
 import { NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
+import { LIGHTS_ZONES, type LightsZone } from './plateZones.ts';
 
 export const RIG_FILE_EXT = '.chromaglass-rig.json';
 export const RIG_FORMAT = 'chromaglass-rig';
@@ -57,6 +58,8 @@ export interface RigFixtureGroup {
   invertPan?: boolean;
   invertTilt?: boolean;
   trigger?: AccentTrigger;
+  /** Spatial plate zone for this group (`auto`, `left`, `centre`, `right`, `top`, `bottom`, `edge`, `edge-left`, `edge-right`). */
+  zone?: LightsZone;
 }
 
 /** Portable venue rig description shared with `server/lightsEngine.js`. */
@@ -188,6 +191,7 @@ export const CAPTURE_CLUB_RIG: VenueRig = {
 const ROLE_SET = new Set<string>(LIGHTS_ROLES);
 const SLOT_SET = new Set<string>(LIGHTS_SLOTS);
 const TRIGGER_SET = new Set<string>(ACCENT_TRIGGERS);
+const ZONE_SET = new Set<string>(LIGHTS_ZONES);
 
 const clampInt = (v: unknown, fallback: number, lo: number, hi: number): number => {
   const n = typeof v === 'number' ? v : Number(v);
@@ -263,6 +267,9 @@ export function normalizeRigGroup(raw: unknown, index = 0): RigFixtureGroup | nu
   }
   if (role === 'accent') {
     group.trigger = typeof o.trigger === 'string' && TRIGGER_SET.has(o.trigger) ? (o.trigger as AccentTrigger) : 'any';
+  }
+  if (typeof o.zone === 'string' && ZONE_SET.has(o.zone) && o.zone !== 'auto') {
+    group.zone = o.zone as LightsZone;
   }
   return group;
 }

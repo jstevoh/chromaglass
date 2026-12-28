@@ -70,13 +70,15 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       const master = blackoutRef.current ? 0 : Math.min(1, fill * 1.6);
       const f = hearRef.current()?.features;
       const sound = f ? Object.fromEntries(SOUND_OUT.map(k => [k, f[k]])) : undefined;
-      // Ask the plate for motion only while somebody listens (PLAN 61a-4, 63-1).
+      // Ask the plate for motion and spatial zones only while somebody listens (PLAN 61a-4, 63-1, 63-4).
       const motion = motionWantedRef.current ? wallRef.current?.motionReport?.() ?? null : null;
+      const zones = motionWantedRef.current ? wallRef.current?.zonesReport?.() ?? null : null;
       relaySendRef.current?.({
         type: 'lights', layers: layers.map(l => ({ colour: l.colour, fill: l.fill })), master,
         ...(f ? { sound, bands: f.bands.slice() } : {}),
         bpm: tempoRef.current?.bpm ?? 0,
         ...(motion ? { motion } : {}),
+        ...(zones ? { zones } : {}),
       });
     }, 50);
     return () => clearInterval(id);

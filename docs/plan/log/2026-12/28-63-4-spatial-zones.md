@@ -1,0 +1,7 @@
+# 63-4: spatial plate zones and edge strip sampling
+
+Ships: 63-4
+
+Added `src/lib/plateZones.ts` (`zonesFromLayers`, `PlateZones`, `LIGHTS_ZONES`, `EDGE_RING_COUNT`) to sample five audience-space stage zones (`left`, `centre`, `right`, `top`, `bottom`) plus an 8-point clockwise outer edge ring (`TL, T, TR, R, BR, B, BL, L`) directly from each live layer's existing `ReadGate` CPU mirror (`gpu.rbDyeView` or CPU `densityR/G/B`), rotating by each dish's turn angle with zero extra GPU readback or dispatch.
+
+Plumbed `zonesReport()` through `src/engine/acts.ts`, `src/engine/handle.ts`, `src/engine/messages.ts`, `src/engine/workerHost.ts`, `src/components/plateWorker.ts`, `src/app/useShowFeed.ts` (sampled only while Stage Lights or feed listeners are active), `src/lib/remoteProtocol.ts`, and `server/remote-server.js`. Extended `server/lightsEngine.js` with `LIGHTS_ZONES` and spatial zone routing (`auto`, `left`, `centre`, `right`, `top`, `bottom`, `edge`, `edge-left`, `edge-right`) so flanking pixel bars automatically track the left/right edges of the projection and stage-left/centre/right pars follow where dye sits on the wall (while legacy `rigFromArtnetConfig` sets `spatial: false` to preserve byte-for-byte `buildUniverse` parity). Added a Wall zone selector per fixture group in `LightsRigEditor.tsx` and persisted `zone` in `src/lib/lightsRig.ts`. Filed `docs/plan/needs/63-4-spatial-zones-check.md` (`Need: check`).

@@ -12,6 +12,7 @@ import {
   parseRigFile, parseSlotList, serializeRigFile,
   type AccentTrigger, type LightsRole, type RigFixtureGroup, type VenueRig,
 } from '../../lib/lightsRig';
+import { LIGHTS_ZONES, type LightsZone } from '../../lib/plateZones';
 import { downloadText } from '../../lib/userPresets';
 import { fileText } from '../../lib/strangerFile';
 
@@ -153,6 +154,27 @@ function GroupRow({
           />
         </label>
       </div>
+
+      {group.role !== 'hold' && (
+        <label className="flex items-center gap-2 text-[11px] text-dim">
+          <span>Wall zone</span>
+          <select
+            value={group.zone ?? 'auto'}
+            onChange={(e) => {
+              const z = e.target.value as LightsZone;
+              setField({ zone: z === 'auto' ? undefined : z });
+            }}
+            data-testid={`${testId}-group-zone-${group.id}`}
+            className={`${field} border border-white/10 bg-white/5 px-2 text-text outline-none`}
+          >
+            {LIGHTS_ZONES.map((z) => (
+              <option key={z} value={z} className="bg-gray-900">
+                {z === 'auto' ? 'Auto (by stage layout)' : z === 'edge' ? 'Edge ring' : z === 'edge-left' ? 'Left edge strip' : z === 'edge-right' ? 'Right edge strip' : z[0].toUpperCase() + z.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {group.role === 'bar' && (
         <label className="flex items-center gap-2 text-[11px] text-dim">
