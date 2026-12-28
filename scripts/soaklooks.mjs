@@ -17,6 +17,10 @@
  * row could start to fail for:
  *
  *   - the row written as the next look is asked for may already show that one;
+ *   - a row written on the next ask that shows a third look (neither this look nor the next) marks
+ *     this look lost, naming the third look and that time;
+ *   - a row written on the next ask that shows this look's own id still counts as a reading, so
+ *     with every other row of its time unreadable and nothing read at its end, it is still seen;
  *   - a row within ten seconds of the ask may still show the last look, which is dissolving;
  *   - a row that could not read the glass says nothing either way, and a look with no reading at
  *     all is not seen;
@@ -66,6 +70,9 @@ const FINE = {
 };
 const fine = Object.entries(FINE).map(([name, args]) => ({ name, ...ask(...args) }));
 check('a set where every look stayed is passed, as each ask is written over the last look', fine.every((f) => f.ok === true && f.seen.every(Boolean)), fine.map((f) => `${f.name}: ${f.words}`).join('; '));
+/* A row on the next ask showing this look's own id counts as a reading even when nothing else in its time could read the glass. */
+const ownAtNext = ask({ ...Object.fromEntries([781, 841, 901, 961, 1021].map((t) => [t, undefined])), 1081: OIL }, { [OIL]: null });
+check("a row on the next ask showing this look's own id counts as a reading when every other row and the end are unread", ownAtNext.ok === true && ownAtNext.seen.every(Boolean), ownAtNext.words);
 /* An ask four seconds before a row: the row still shows the look that is leaving. */
 const soon = looksMark([{ t: 57, id: LAST, held: LAST, heldAt: 416 }, { t: 417, id: OIL, held: OIL, heldAt: 776 }], rows({ ...Object.fromEntries([121, 181, 241, 301, 361].map((t) => [t, LAST])), 421: LAST, ...Object.fromEntries([481, 541, 601, 661, 721].map((t) => [t, OIL])), 61: 'classic' }).slice(0, 12), 12, 6);
 check('and a row within ten seconds of an ask may still show the look that is leaving', soon[1] === true, soon[2]);
@@ -92,6 +99,9 @@ const lost = LOST.map((c) => ({ ...c, ...ask(...c.args) }));
 /** The mark names the look, what stood in its place and when that was first read, and no other look is called lost. */
 const told = (l) => l.ok === false && l.seen.join() === [LAST, OIL, NEXT].map((id) => id !== l.lost).join() && [l.lost, l.by, String(l.at)].every((w) => l.words.includes(w));
 owing('rows', 'a look that was lost inside its time is not seen, and the mark says when and to what (54r-1n-v)', lost.every(told), lost.map((l) => `${l.name}: ${l.ok ? 'passed' : 'failed'}, "${l.words}"`).join('; '), lost.every((l) => l.ok === true && l.seen.every(Boolean)));
+/* A row on the next ask showing a third look (neither this look nor the next) is a lost look, named with that time. */
+const thirdAtNext = ask({ 1081: 'ferro-rose' });
+check('a row on the next ask showing a third look marks this look lost, naming it and that time', told({ ...thirdAtNext, lost: OIL, by: 'ferro-rose', at: 1081 }), `${thirdAtNext.ok ? 'passed' : 'failed'}, "${thirdAtNext.words}"`);
 
 console.log(failed ? `${failed} failed` : `all passed${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);
