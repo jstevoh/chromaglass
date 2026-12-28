@@ -734,6 +734,23 @@ export type RemoteMessage =
     }
   /** Display → relay: OSC out on at `target` ("host:port"), or off. The relay takes it from the laptop's own page only. */
   | { type: 'osc-out-enable'; on: boolean; target?: string }
+  /**
+   * Relay → display: live Stage Lights (Art-Net out) state (PLAN 63-1). Sent on
+   * hello so Settings → Stage and the phone know a show server is present; `pro`
+   * false means the server holds packets until a Pro licence is active.
+   */
+  | {
+      type: 'lights-out'; on: boolean; host: string; port: number; universe: number;
+      count: number; start: number; order: string; rate: number; ceiling: number;
+      locating: boolean; pro: boolean; says: string; stopped?: boolean;
+    }
+  /** Display → relay: switch Stage Lights (Art-Net) on/off or update host, universe, patch or ceiling. */
+  | {
+      type: 'lights-out-config'; on?: boolean; host?: string; port?: number; universe?: number;
+      count?: number; start?: number; order?: string; rate?: number; ceiling?: number;
+    }
+  /** Display → relay: flash patched fixtures at 50% white for load-in verification, or cancel early (`on: false`). */
+  | { type: 'lights-out-locate'; on?: boolean }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
   /**
