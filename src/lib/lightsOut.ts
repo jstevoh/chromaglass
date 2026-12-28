@@ -17,8 +17,23 @@ import {
 export const LIGHTS_ORDERS = ['rgb', 'grb', 'brg', 'rgbw', 'drgb', 'drgbw'] as const;
 export type LightsOrder = (typeof LIGHTS_ORDERS)[number];
 
+export const LIGHTS_PROTOCOLS = ['artnet', 'sacn'] as const;
+export type LightsProtocol = (typeof LIGHTS_PROTOCOLS)[number];
+
+/** Compute the standard ANSI E1.31 sACN multicast IPv4 address for a universe (`1..63999`). */
+export function sacnMulticastHost(universe: number): string {
+  const u = Math.max(1, Math.min(63999, Math.round(Number.isFinite(universe) && universe > 0 ? universe : 1)));
+  return `239.255.${(u >> 8) & 0xff}.${u & 0xff}`;
+}
+
 export interface LightsOutConfig {
   on: boolean;
+  /** Output protocol: Art-Net (UDP 6454) or ANSI E1.31 sACN (UDP 5568) (PLAN 63-5). */
+  protocol: LightsProtocol;
+  /** Emit Art-Net ArtSync after multi-fixture / multi-universe frames to prevent pixel-bar tearing. */
+  artSync: boolean;
+  /** When protocol is `sacn`, route each universe to `239.255.hi.lo` multicast instead of unicast `host`. */
+  sacnMulticast: boolean;
   host: string;
   universe: number;
   count: number;
@@ -46,6 +61,9 @@ export interface LightsOutLabel extends LightsOutConfig {
 
 export const LIGHTS_OUT_DEFAULT: LightsOutConfig = {
   on: false,
+  protocol: 'artnet',
+  artSync: true,
+  sacnMulticast: false,
   host: '127.0.0.1',
   universe: 0,
   count: 4,
@@ -82,24 +100,28 @@ const clampUnit = (v: unknown, fallback: number): number => {
 
 /** Status line beside the Stage Lights switch. */
 export function lightsOutLine(o: LightsOutLabel): string {
-  if (!o.on) return o.says.startsWith('off (') ? `Stopped: ${o.says.slice(5, -1)}` : `Off. Sends Art-Net to ${o.host} (universe ${o.universe}) when on.`;
+  const protoLabel = o.protocol === 'sacn' ? 'sACN' : 'Art-Net';
+  const dest = o.protocol === 'sacn' && o.sacnMulticast ? `${sacnMulticastHost(o.universe)} (multicast)` : o.host;
+  const univLabel = o.protocol === 'sacn' ? Math.max(1, o.universe || 1) : o.universe;
+  if (!o.on) return o.says.startsWith('off (') ? `Stopped: ${o.says.slice(5, -1)}` : `Off. Sends ${protoLabel} to ${dest} (universe ${univLabel}) when on.`;
   if (!o.pro) return 'Needs a Pro licence: nothing is sent until one is in.';
   if (o.locating) {
     if (o.locatingGroupId && o.rig) {
       const g = o.rig.fixtures.find((x) => x.id === o.locatingGroupId);
-      if (g) return `Locating: 50% white on ${g.name} (ch ${g.start}, univ ${g.universe}) → ${o.host}`;
+      if (g) return `Locating: 50% white on ${g.name} (ch ${g.start}, univ ${g.universe}) → ${dest}`;
     }
     if (o.rig && o.rig.fixtures.length > 0) {
-      return `Locating: 50% white on ${o.rig.fixtures.length} groups → ${o.host}`;
+      return `Locating: 50% white on ${o.rig.fixtures.length} groups → ${dest}`;
     }
-    return `Locating: 50% white on ${o.count} × ${o.order.toUpperCase()} from ch ${o.start} → ${o.host}`;
+    return `Locating: 50% white on ${o.count} × ${o.order.toUpperCase()} from ch ${o.start} → ${dest}`;
   }
   if (o.rig && o.rig.fixtures.length > 0) {
     const total = rigFixtureTotal(o.rig);
     const title = o.rig.name ? `${o.rig.name}: ` : '';
-    return `Sending ${title}${o.rig.fixtures.length} groups (${total} fixtures, cap ${Math.round(o.ceiling * 100)}%, energy ${Math.round(o.energy * 100)}%) → ${o.host}`;
+    const syncTag = o.protocol === 'artnet' && o.artSync ? ', ArtSync' : '';
+    return `Sending ${protoLabel} · ${title}${o.rig.fixtures.length} groups (${total} fixtures, cap ${Math.round(o.ceiling * 100)}%, energy ${Math.round(o.energy * 100)}%${syncTag}) → ${dest}`;
   }
-  return `Sending ${o.count} × ${o.order.toUpperCase()} (ch ${o.start}, cap ${Math.round(o.ceiling * 100)}%) → ${o.host} univ ${o.universe}`;
+  return `Sending ${protoLabel} · ${o.count} × ${o.order.toUpperCase()} (ch ${o.start}, cap ${Math.round(o.ceiling * 100)}%) → ${dest} univ ${univLabel}`;
 }
 
 const KEY = 'chromaglass.lightsOut';
@@ -110,6 +132,7 @@ export function loadLightsOut(): LightsOutConfig {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Record<keyof LightsOutConfig, unknown>> | null;
     if (!v || typeof v !== 'object') return { ...LIGHTS_OUT_DEFAULT };
     const host = typeof v.host === 'string' ? lightsHost(v.host) : null;
+    const protocol: LightsProtocol = v.protocol === 'sacn' ? 'sacn' : 'artnet';
     const order = typeof v.order === 'string' && (LIGHTS_ORDERS as readonly string[]).includes(v.order)
       ? (v.order as LightsOrder)
       : LIGHTS_OUT_DEFAULT.order;
@@ -118,8 +141,11 @@ export function loadLightsOut(): LightsOutConfig {
       : null;
     return {
       on: v.on === true,
+      protocol,
+      artSync: v.artSync !== false,
+      sacnMulticast: v.sacnMulticast === true,
       host: host ?? LIGHTS_OUT_DEFAULT.host,
-      universe: clampInt(v.universe, LIGHTS_OUT_DEFAULT.universe, 0, 32767),
+      universe: clampInt(v.universe, LIGHTS_OUT_DEFAULT.universe, 0, 63999),
       count: clampInt(v.count, LIGHTS_OUT_DEFAULT.count, 1, 170),
       start: clampInt(v.start, LIGHTS_OUT_DEFAULT.start, 1, 512),
       order,

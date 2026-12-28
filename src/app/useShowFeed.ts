@@ -127,12 +127,15 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
   useEffect(() => {
     setLightsOutHear((m) => {
       const want = lightsWantRef.current;
+      const protocol = m.protocol === 'sacn' ? 'sacn' : 'artnet';
+      const artSync = typeof m.artSync === 'boolean' ? m.artSync : want.artSync;
+      const sacnMulticast = typeof m.sacnMulticast === 'boolean' ? m.sacnMulticast : want.sacnMulticast;
       const order: LightsOrder = (LIGHTS_ORDERS as readonly string[]).includes(m.order) ? (m.order as LightsOrder) : want.order;
       const energy = typeof m.energy === 'number' && Number.isFinite(m.energy) ? m.energy : want.energy;
       const flashLimit = typeof m.flashLimit === 'boolean' ? m.flashLimit : want.flashLimit;
       const rig = m.rig !== undefined ? m.rig : want.rig;
       const nextLabel: LightsOutLabel = {
-        on: m.on, host: m.host, port: m.port, universe: m.universe, count: m.count,
+        on: m.on, protocol, artSync, sacnMulticast, host: m.host, port: m.port, universe: m.universe, count: m.count,
         start: m.start, order, rate: m.rate, ceiling: m.ceiling, energy, flashLimit,
         rig: rig ?? null, locating: m.locating, locatingGroupId: m.locatingGroupId ?? null,
         pro: m.pro, says: m.says,
@@ -140,7 +143,7 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       setLightsOutLabel(nextLabel);
       if (m.on) {
         const synced: LightsOutConfig = {
-          on: true, host: m.host, universe: m.universe, count: m.count,
+          on: true, protocol, artSync, sacnMulticast, host: m.host, universe: m.universe, count: m.count,
           start: m.start, order, ceiling: m.ceiling, energy, flashLimit, rig: rig ?? null,
         };
         lightsWantRef.current = synced;
@@ -167,8 +170,11 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
     if (!host) return false;
     const next: LightsOutConfig = {
       on: patch.on ?? prev.on,
+      protocol: patch.protocol ?? prev.protocol,
+      artSync: patch.artSync ?? prev.artSync,
+      sacnMulticast: patch.sacnMulticast ?? prev.sacnMulticast,
       host,
-      universe: patch.universe === undefined ? prev.universe : Math.max(0, Math.min(32767, Math.round(patch.universe))),
+      universe: patch.universe === undefined ? prev.universe : Math.max(0, Math.min(63999, Math.round(patch.universe))),
       count: patch.count === undefined ? prev.count : Math.max(1, Math.min(170, Math.round(patch.count))),
       start: patch.start === undefined ? prev.start : Math.max(1, Math.min(512, Math.round(patch.start))),
       order: patch.order && (LIGHTS_ORDERS as readonly string[]).includes(patch.order) ? patch.order : prev.order,

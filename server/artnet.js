@@ -22,11 +22,17 @@
 import {
   ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig,
 } from './lightsEngine.js';
+import {
+  SACN_PORT, encodeSacnDmx, sacnMulticastAddress, sacnUniverse,
+} from './sacn.js';
 
 export const ARTNET_PORT = 6454;
+export const LIGHTS_PROTOCOLS = ['artnet', 'sacn'];
 /** "Art-Net" and its terminator: the first eight bytes of every packet. */
 const ID = Buffer.from('Art-Net\0', 'ascii');
 const OP_DMX = 0x5000;
+/** ArtSync opcode (0x5200, Art-Net 4): latches all previously received ArtDmx universes together. */
+const OP_SYNC = 0x5200;
 /** Protocol 14, the current revision, high byte first — the one field that is not little-endian. */
 const PROTOCOL = 14;
 /** A universe is 512 channels and a packet must carry an even number of them. */
@@ -63,6 +69,24 @@ export function decodeArtDmx(buf) {
     sequence: buf.readUInt8(12),
     data: buf.subarray(18, 18 + len),
   };
+}
+
+/** Pack a 14-byte ArtSync packet (OpSync 0x5200, Art-Net 4, PLAN 63-5) to latch multi-fixture frames without tearing. */
+export function encodeArtSync() {
+  const out = Buffer.alloc(14);
+  ID.copy(out, 0);
+  out.writeUInt16LE(OP_SYNC, 8);
+  out.writeUInt8(PROTOCOL >> 8, 10);
+  out.writeUInt8(PROTOCOL & 0xff, 11);
+  // Aux1 (byte 12) and Aux2 (byte 13) are 0x00 per Art-Net 4 spec.
+  return out;
+}
+
+/** Return true if `buf` is a valid 14-byte Art-Net ArtSync packet. */
+export function decodeArtSync(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 14) return false;
+  if (!buf.subarray(0, 8).equals(ID)) return false;
+  return buf.readUInt16LE(8) === OP_SYNC;
 }
 
 /**
@@ -255,8 +279,11 @@ const unit = (v, fallback) => {
 export function createLightsOut({ initial = null, proLinks, getPlate, onState, createUdp }) {
   let cfg = {
     on: Boolean(initial),
+    protocol: initial?.protocol === 'sacn' ? 'sacn' : 'artnet',
+    artSync: initial ? Boolean(initial.artSync) : true,
+    sacnMulticast: Boolean(initial?.sacnMulticast),
     host: initial?.host ?? LIGHTS_DEFAULT_HOST,
-    port: initial?.port ?? ARTNET_PORT,
+    port: initial?.port ?? (initial?.protocol === 'sacn' ? SACN_PORT : ARTNET_PORT),
     universe: initial?.universe ?? 0,
     count: initial?.count ?? 4,
     start: initial?.start ?? 1,
@@ -281,12 +308,20 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
   const says = () => {
     if (error) return `off (${error})`;
     if (!cfg.on) return 'off';
+    if (cfg.protocol === 'sacn') {
+      const u = sacnUniverse(cfg.universe);
+      const dest = cfg.sacnMulticast ? sacnMulticastAddress(u) : cfg.host;
+      return `sACN ${dest}:${cfg.port} universe ${u}`;
+    }
     return `${cfg.host}:${cfg.port} universe ${cfg.universe}`;
   };
 
   const state = () => ({
     type: 'lights-out',
     on: cfg.on,
+    protocol: cfg.protocol,
+    artSync: cfg.artSync,
+    sacnMulticast: cfg.sacnMulticast,
     host: cfg.host,
     port: cfg.port,
     universe: cfg.universe,
@@ -336,9 +371,22 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     lastTickMs = now;
     const p = getPlate?.() ?? { layers: [], master: 0 };
     const frames = engine.step(activeRig(), { ...p, locating, locateGroupId }, dt);
+    if (cfg.protocol === 'sacn') {
+      for (const [universe, frame] of frames) {
+        const u = sacnUniverse(universe);
+        const packet = encodeSacnDmx({ universe: u, sequence: nextSeq(u), data: frame });
+        const dest = cfg.sacnMulticast ? sacnMulticastAddress(u) : cfg.host;
+        socket.send(packet, cfg.port, dest, () => { /* a rig that is not there is not an error */ });
+      }
+      return;
+    }
     for (const [universe, frame] of frames) {
       const packet = encodeArtDmx(universe, nextSeq(universe), frame);
       socket.send(packet, cfg.port, cfg.host, () => { /* a rig that is not there is not an error */ });
+    }
+    // Emit ArtSync after multi-fixture / multi-universe frames so LED pixel bars latch simultaneously without tearing (PLAN 63-5).
+    if (cfg.artSync && frames.size > 0 && (cfg.rig || frames.size > 1)) {
+      socket.send(encodeArtSync(), cfg.port, cfg.host, () => { /* ignore */ });
     }
   };
 
@@ -357,7 +405,10 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     });
     // Broadcast needs asking for, and a lighting network is very often reached
     // that way — 2.255.255.255 and 10.255.255.255 are both conventional here.
-    s.bind(() => { try { s.setBroadcast(true); } catch { /* unicast only, which is fine */ } });
+    s.bind(() => {
+      try { s.setBroadcast(true); } catch { /* unicast only, which is fine */ }
+      try { s.setMulticastTTL?.(1); } catch { /* unicast / mock socket */ }
+    });
     tick = setInterval(sendFrame, Math.round(1000 / cfg.rate));
     tick.unref?.();
   };
@@ -368,6 +419,16 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     const prevOn = cfg.on;
     const prevRate = cfg.rate;
     const next = { ...cfg };
+    if (patch.protocol === 'artnet' || patch.protocol === 'sacn') {
+      const changed = patch.protocol !== next.protocol;
+      next.protocol = patch.protocol;
+      if (changed && patch.port === undefined) {
+        if (next.protocol === 'sacn' && next.port === ARTNET_PORT) next.port = SACN_PORT;
+        if (next.protocol === 'artnet' && next.port === SACN_PORT) next.port = ARTNET_PORT;
+      }
+    }
+    if (typeof patch.artSync === 'boolean') next.artSync = patch.artSync;
+    if (typeof patch.sacnMulticast === 'boolean') next.sacnMulticast = patch.sacnMulticast;
     if (typeof patch.host === 'string') {
       const h = lightsHost(patch.host);
       if (h) next.host = h;
