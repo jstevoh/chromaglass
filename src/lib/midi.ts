@@ -142,7 +142,16 @@ export type MidiTarget =
    * the grid's layout.
    */
   | PadFamilyTarget
-  | AddonDialTarget;
+  | AddonDialTarget
+  /** Live Stage Lights rig faders (PLAN 63-3): Rig Ceiling and Rig Energy (0..1). */
+  | { kind: 'rig'; param: RigMidiParam };
+
+export type RigMidiParam = 'ceiling' | 'energy';
+export const RIG_MIDI_PARAMS: readonly RigMidiParam[] = ['ceiling', 'energy'];
+export const RIG_MIDI_LABELS: Record<RigMidiParam, string> = {
+  ceiling: 'Rig Ceiling',
+  energy: 'Rig Energy',
+};
 
 export interface MidiBinding {
   id: string;
@@ -529,6 +538,7 @@ export function targetLabel(
     }
     case 'pad': case 'hand': case 'toolAmount': case 'padLayout': return padTargetLabel(t);
     case 'addon': return addonTargetLabel(t);
+    case 'rig': return RIG_MIDI_LABELS[t.param];
   }
 }
 
@@ -1284,6 +1294,8 @@ function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
       return cleanPadTarget(t);
     case 'addon':
       return cleanAddonTarget(t);
+    case 'rig':
+      return t.param === 'ceiling' || t.param === 'energy' ? { kind: 'rig', param: t.param } : null;
     default:
       return null;
   }

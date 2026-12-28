@@ -11,6 +11,7 @@ import { laidColour } from '../lib/liquidColour';
 import { useProjector } from '../hooks/useProjector';
 import { midiDoorOf, publishMidi, setMidiDoor } from './outputsNow';
 import { publishCast, setCastDoor } from './projectorNow';
+import { configureLightsOut, readLightsOut } from './lightsNow';
 import type { SettingRide } from '../lib/ride';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
@@ -108,6 +109,8 @@ export function useControllers({
       pad: pads.pad, padPressure: pads.padPressure, padLift: pads.padLift, releasePads: pads.releasePads, pickHand: pads.pickHand,
       toolAmount: pads.toolAmount, setToolAmount: pads.setToolAmount,
       getAddonDial, setAddonDial,
+      rigParam: (p) => (p === 'ceiling' ? (readLightsOut()?.ceiling ?? 0.75) : (readLightsOut()?.energy ?? 0.5)),
+      setRigParam: (p, v) => { configureLightsOut(p === 'ceiling' ? { ceiling: v } : { energy: v }); },
     },
     {
       activePresetId,

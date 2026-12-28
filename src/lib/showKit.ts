@@ -147,6 +147,8 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-film-camera': 'a camera\'s device id, random per browser profile',
   'chromaglass-scene-on': 'the room camera asks for its grant again on a new machine',
   'chromaglass.live.upload': 'the last stream\'s numbers on this network',
+  'chromaglass.lightsOut': 'the lighting node address and venue rig patch for this room machine (exported separately as .chromaglass-rig.json, PLAN 63-3)',
+  'chromaglass-rig': 'file format tag inside .chromaglass-rig.json (not a localStorage store; move to NOT_STORES in scripts/showkit.mjs)',
   'chromaglass-phone-screen': 'the phone\'s own screen',
   'chromaglass-phone-off': 'the phone\'s own screen',
   'chromaglass-remote-view': 'the phone remote\'s own view',

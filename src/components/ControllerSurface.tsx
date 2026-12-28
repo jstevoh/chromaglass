@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEscape } from '../hooks/useEscape';
 import { X, Printer, Eraser, Search } from 'lucide-react';
-import { ACTION_LABELS, LEARNABLE_SETTINGS, type MidiAction, type MidiTarget } from '../lib/midi';
+import { ACTION_LABELS, LEARNABLE_SETTINGS, RIG_MIDI_LABELS, RIG_MIDI_PARAMS, type MidiAction, type MidiTarget } from '../lib/midi';
 import { useMidiLastEvent, type MidiController } from '../hooks/useMidi';
 import { PALETTE } from '../constants';
 import { DEFAULT_LIQUID_TYPES } from '../types';
@@ -41,6 +41,7 @@ const KIND_COLOUR: Record<MidiTarget['kind'], string> = {
   toolAmount: '#38bdf8',
   padLayout: '#fbbf24',
   addon: '#c084fc',
+  rig: '#f59e0b',
 };
 
 /**
@@ -76,6 +77,7 @@ function shortLabel(t: MidiTarget, presetName: (id: string) => string | undefine
     case 'toolAmount': return `${AMOUNT_TOOL_LABELS[t.tool]} Size`;
     case 'padLayout': return t.step > 0 ? 'Layout ▶' : '◀ Layout';
     case 'addon': return t.dial;
+    case 'rig': return RIG_MIDI_LABELS[t.param];
   }
 }
 
@@ -567,6 +569,7 @@ export function ControllerSurface({ midi, presets, surface, onClose }: Props) {
               {section('Actions', (Object.keys(ACTION_LABELS) as MidiAction[]).map(a => ({ key: `action-${a}`, label: ACTION_LABELS[a], target: { kind: 'action', action: a } as MidiTarget })))}
               {section('Controls', LEARNABLE_SETTINGS.map(s => ({ key: `setting-${s.key}`, label: s.label, target: { kind: 'setting', key: s.key, min: s.min, max: s.max } as MidiTarget })))}
               {section('Tool Amounts', ACTIVE_AMOUNT_TOOLS.map(t => ({ key: `toolAmount-${t}`, label: `${AMOUNT_TOOL_LABELS[t]} Amount`, target: { kind: 'toolAmount', tool: t } as MidiTarget })))}
+              {section('Stage Lights', RIG_MIDI_PARAMS.map(p => ({ key: `rig-${p}`, label: RIG_MIDI_LABELS[p], target: { kind: 'rig', param: p } as MidiTarget })))}
             </div>
           </div>
         </div>

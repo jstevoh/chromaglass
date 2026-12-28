@@ -23,6 +23,7 @@ import type { SongSection } from './musicTypes';
 import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
 import type { ActionWhat, ActionWhen, SongShow } from './songShows';
+import type { VenueRig } from './lightsRig';
 import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
@@ -734,6 +735,25 @@ export type RemoteMessage =
     }
   /** Display → relay: OSC out on at `target` ("host:port"), or off. The relay takes it from the laptop's own page only. */
   | { type: 'osc-out-enable'; on: boolean; target?: string }
+  /**
+   * Relay → display: live Stage Lights (Art-Net out) state (PLAN 63-1). Sent on
+   * hello so Settings → Stage and the phone know a show server is present; `pro`
+   * false means the server holds packets until a Pro licence is active.
+   */
+  | {
+      type: 'lights-out'; on: boolean; host: string; port: number; universe: number;
+      count: number; start: number; order: string; rate: number; ceiling: number;
+      energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
+      locating: boolean; locatingGroupId?: string | null; pro: boolean; says: string; stopped?: boolean;
+    }
+  /** Display → relay (or phone remote for ceiling/energy): update Stage Lights config or venue rig patch. */
+  | {
+      type: 'lights-out-config'; on?: boolean; host?: string; port?: number; universe?: number;
+      count?: number; start?: number; order?: string; rate?: number; ceiling?: number;
+      energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
+    }
+  /** Display or phone remote → relay: flash whole rig or one fixture group (`groupId`) at 50% white, or cancel (`on: false`). */
+  | { type: 'lights-out-locate'; on?: boolean; groupId?: string | null }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
   /**
