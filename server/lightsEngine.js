@@ -28,15 +28,15 @@ export const LIGHTS_ROLES = ['wash', 'accent', 'bar', 'mover', 'hold'];
  * compact inline constants such as lamp-on or macro-disable channels.
  */
 export const LIGHTS_SLOTS = [
-  'd', 'r', 'g', 'b', 'w', 'a', 'uv',
+  'd', 'r', 'g', 'b', 'w', 'a', 'uv', 'c', 'm', 'y',
   'pan', 'panFine', 'tilt', 'tiltFine',
   'zoom', 'shutter', 'fixed', 'skip',
 ];
 
 /** Default global brightness cap so house lights frame the projected plate rather than washing it out. */
 export const ENGINE_DEFAULT_CEILING = 0.75;
-/** Default audio/motion reactivity (0 = calm colour wash, 1 = full beat accents and mover sweeps). */
-export const ENGINE_DEFAULT_ENERGY = 0.65;
+/** Default audio/motion reactivity (0 = calm colour wash, 1 = peak-hour beat accents and sweeps). */
+export const ENGINE_DEFAULT_ENERGY = 0.5;
 /** WCAG / ChromaGlass Flash Limit ceiling: never more than 3 sustained flashes per second. */
 export const FLASH_LIMIT_HZ = 3;
 /** Minimum gap between accent flash onsets under Flash Limit (340 ms → ≤ 2.94 Hz sustained). */
@@ -53,7 +53,7 @@ const LEGACY_ORDERS = {
   drgbw: ['d', 'r', 'g', 'b', 'w'],
 };
 
-const COLOR_SLOTS = new Set(['r', 'g', 'b', 'w', 'a', 'uv']);
+const COLOR_SLOTS = new Set(['r', 'g', 'b', 'w', 'a', 'uv', 'c', 'm', 'y']);
 const SLOT_SET = new Set(LIGHTS_SLOTS);
 const ROLE_SET = new Set(LIGHTS_ROLES);
 const TRIGGER_SET = new Set(['beat', 'kick', 'snare', 'any']);
@@ -236,6 +236,7 @@ export function normalizeRig(rig) {
     ceiling: unit(src.ceiling, ENGINE_DEFAULT_CEILING),
     energy: unit(src.energy, ENGINE_DEFAULT_ENERGY),
     flashLimit: src.flashLimit !== false,
+    vivid: src.vivid !== false,
     fixtures,
   };
 }
@@ -255,6 +256,7 @@ export function rigFromArtnetConfig(cfg = {}) {
     ceiling: cfg.ceiling ?? 1,
     energy: cfg.energy ?? ENGINE_DEFAULT_ENERGY,
     flashLimit: cfg.flashLimit !== false,
+    vivid: false,
     fixtures: [{
       id: 'wash-1',
       name: 'Wash',
@@ -279,33 +281,67 @@ export function createEngineState() {
     panPhase: 0,
     tiltPhase: 0,
     barPhase: 0,
+    beatCount: 0,
+    beatPulse: 0,
     smoothSpeed: 0,
     smoothLevel: 0,
+    smoothBass: 0,
+    soundActive: false,
     accentEnv: 0,
     accentEnvs: { beat: 0, kick: 0, snare: 0, any: 0 },
     prevKick: 0,
     prevSnare: 0,
+    /** Per-fixture smoothed mover pan/tilt positions so formation changes glide instead of snapping. */
+    moverPos: {},
     /** Timestamps (in engine `timeMs`) of accent flash onsets in the recent 1 s window. */
     flashTimes: [],
   };
 }
 
 /**
+ * Boost chroma on DMX colours so liquid dye averages (often 40–60% saturated)
+ * read as vivid, locked-in beams in a dark room rather than washed-out beige.
+ * Preserves peak brightness so dimmer scaling stays accurate.
+ */
+function saturateRgb(r, g, b, boost = 0.55) {
+  const hi = Math.max(r, g, b);
+  const lo = Math.min(r, g, b);
+  if (hi <= 0 || hi === lo) return [r, g, b];
+  const floor = lo * (1 - boost);
+  const span = hi - lo;
+  const targetSpan = hi - floor;
+  const scale = targetSpan / span;
+  return [
+    hi - (hi - r) * scale,
+    hi - (hi - g) * scale,
+    hi - (hi - b) * scale,
+  ];
+}
+
+/**
  * Decompose an RGB triple (already scaled 0..255) into multi-chip colour slots
- * (`r`, `g`, `b`, `w`, `a`, `uv`, `d`).
+ * (`r`, `g`, `b`, `w`, `a`, `uv`, `c`, `m`, `y`, `d`).
  *
  * White extraction matches `buildUniverse` verbatim so RGBW washes stay at the
  * same perceived brightness instead of adding a fourth lamp's worth of white on
- * top. Amber pulls warm red+green overlap (only when warmer than blue) and UV
- * pulls deep violet/blue content (when green is low).
+ * top. Subtractive `c`/`m`/`y` normalises hue to peak brightness before
+ * inverting (`255 - channel/peak*255`) so dimmed colours stay saturated on CMY
+ * moving heads while `d` handles intensity.
  */
-function colourChannels(rIn, gIn, bIn, slotKinds) {
-  const r0 = byte(rIn);
-  const g0 = byte(gIn);
-  const b0 = byte(bIn);
+function colourChannels(rIn, gIn, bIn, slotKinds, vivid = false) {
+  const [rv, gv, bv] = vivid ? saturateRgb(rIn, gIn, bIn) : [rIn, gIn, bIn];
+  const r0 = byte(rv);
+  const g0 = byte(gv);
+  const b0 = byte(bv);
   const hasW = slotKinds.has('w');
   const hasA = slotKinds.has('a');
   const hasUv = slotKinds.has('uv');
+
+  const peak = Math.max(r0, g0, b0);
+  // Subtractive CMY for discharge / LED moving heads (Robe, Martin, Vari-Lite, Clay Paky).
+  const c = peak > 0 ? byte(255 - (r0 / peak) * 255) : 0;
+  const m = peak > 0 ? byte(255 - (g0 / peak) * 255) : 0;
+  const y = peak > 0 ? byte(255 - (b0 / peak) * 255) : 0;
 
   const w = Math.min(r0, g0, b0);
   let r = hasW ? r0 - w : r0;
@@ -328,7 +364,7 @@ function colourChannels(rIn, gIn, bIn, slotKinds) {
     b = byte(b - Math.round(uv * 0.5));
   }
 
-  return { r, g, b, w, a, uv, d: Math.max(r0, g0, b0) };
+  return { r, g, b, w, a, uv, c, m, y, d: peak };
 }
 
 /** Linearly blend two `#rrggbb` / `[r,g,b]` colours at factor `t` in `0..1`. */
@@ -367,28 +403,32 @@ function advanceMemory(prev, rig, input, dtSec) {
   const energy = rig.energy;
 
   const kick = unit(sound?.kick, 0);
+  const bass = unit(sound?.bass, 0);
   const snare = unit(sound?.snare, 0);
   const level = unit(sound?.level, 0);
   const rawSpeed = motion && Number.isFinite(motion.speed) ? clamp(motion.speed, 0, 4) : 0;
   const turning = motion && Number.isFinite(motion.turning) ? clamp(motion.turning, -2, 2) : 0;
   const driftX = motion && Number.isFinite(motion.driftX) ? clamp(motion.driftX, -2, 2) : 0;
 
-  // Smooth audio level and fluid speed so zoom and mover sweeps never jitter on noisy frames.
-  const alpha = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
+  // Smooth audio level, bass, and fluid speed so zoom and mover sweeps breathe musically without jitter.
+  const alpha = dt > 0 ? 1 - Math.exp(-dt * 7) : 1;
   const smoothSpeed = (prev.smoothSpeed ?? 0) + (rawSpeed - (prev.smoothSpeed ?? 0)) * alpha;
   const smoothLevel = (prev.smoothLevel ?? 0) + (level - (prev.smoothLevel ?? 0)) * alpha;
+  const smoothBass = (prev.smoothBass ?? 0) + (Math.max(bass, kick) - (prev.smoothBass ?? 0)) * alpha;
+  const soundActive = smoothLevel > 0.04 || smoothBass > 0.04 || bpm > 0;
 
-  // Mover oscillation rate follows tempo when a beat clock is running, else a gentle room drift.
-  const tempoRadPerSec = bpm > 0 ? (bpm / 60) * Math.PI * 0.25 : 0.35;
-  const motionBoost = 1 + smoothSpeed * 0.35 + Math.abs(turning) * 0.25;
+  // Mover oscillation glides smoothly with tempo (1 cycle per 2–4 bars) so beams feel liquid, never frantic.
+  const tempoRadPerSec = bpm > 0 ? (bpm / 60) * Math.PI * 0.22 : 0.28;
+  const motionBoost = 1 + smoothSpeed * 0.25 + Math.abs(turning) * 0.15;
   const rateScale = 0.25 + 0.75 * energy;
   const panPhase = (prev.panPhase ?? 0) + dt * tempoRadPerSec * motionBoost * rateScale;
-  // Slightly incommensurate ratio (0.618) so movers trace an organic figure-8 rather than a mechanical line.
   const tiltPhase = (prev.tiltPhase ?? 0) + dt * tempoRadPerSec * 0.618 * motionBoost * rateScale;
-  const barPhase = (prev.barPhase ?? 0) + dt * (0.2 + smoothSpeed * 0.5 + driftX * 0.4) * (0.3 + 0.7 * energy);
+  const barPhase = (prev.barPhase ?? 0) + dt * (0.25 + smoothSpeed * 0.4 + driftX * 0.3) * (0.3 + 0.7 * energy);
 
-  // Decay each accent envelope smoothly (~140 ms time constant).
+  // Decay each accent envelope (~140 ms) and the musical beat pulse (~200 ms).
   const decay = dt > 0 ? Math.exp(-dt / 0.14) : 1;
+  let beatPulse = (prev.beatPulse ?? 0) * (dt > 0 ? Math.exp(-dt / 0.2) : 1);
+  if (beatPulse < 0.004) beatPulse = 0;
   const prevEnvs = prev.accentEnvs ?? { beat: 0, kick: 0, snare: 0, any: prev.accentEnv ?? 0 };
   const accentEnvs = {
     beat: (prevEnvs.beat ?? 0) * decay,
@@ -413,6 +453,12 @@ function advanceMemory(prev, rig, input, dtSec) {
   const beatHit = input?.beat ? 1 : 0;
   const hitStrength = Math.max(beatHit, kickHit, snareHit);
 
+  let beatCount = prev.beatCount ?? 0;
+  if (master > 0 && (beatHit > 0 || kickHit > 0)) {
+    beatCount += 1;
+    beatPulse = Math.max(beatPulse, clamp(Math.max(beatHit, kickHit) * (0.4 + 0.6 * energy), 0, 1));
+  }
+
   if (master > 0 && energy > 0.05 && hitStrength > 0) {
     const lastFlash = flashTimes.length ? flashTimes[flashTimes.length - 1] : -Infinity;
     const withinLimit = !rig.flashLimit
@@ -430,6 +476,7 @@ function advanceMemory(prev, rig, input, dtSec) {
     accentEnvs.kick = 0;
     accentEnvs.snare = 0;
     accentEnvs.any = 0;
+    beatPulse = 0;
   }
 
   return {
@@ -437,12 +484,17 @@ function advanceMemory(prev, rig, input, dtSec) {
     panPhase,
     tiltPhase,
     barPhase,
+    beatCount,
+    beatPulse,
     smoothSpeed,
     smoothLevel,
+    smoothBass,
+    soundActive,
     accentEnv: accentEnvs.any,
     accentEnvs,
     prevKick: kick,
     prevSnare: snare,
+    moverPos: prev.moverPos && typeof prev.moverPos === 'object' ? { ...prev.moverPos } : {},
     flashTimes,
   };
 }
@@ -548,12 +600,13 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
             writeSlots(frame, base, group.slots, { ...cols, shutter: group.shutterOpen });
             continue;
           }
-          // Spread the plate's palette across cells with a subtle flowing wave so flanking strips breathe with the dye.
+          // Spread the plate's palette across cells with a dynamic chase wave and bass breathing so strips frame the screen visibly.
           const u = (idx / totalCells) + mem.barPhase * 0.25;
-          const wave = 0.78 + 0.22 * Math.sin(idx * 0.85 + mem.barPhase * 2);
-          const gain = master * groupCap * (1 - 0.2 * rig.energy + 0.2 * rig.energy * wave);
+          const wave = 0.55 + 0.45 * Math.sin(idx * 0.85 + mem.barPhase * 2.4);
+          const breathe = mem.soundActive ? (0.45 + 0.35 * mem.smoothBass + 0.25 * mem.beatPulse) : 1;
+          const gain = master * groupCap * (1 - 0.35 * rig.energy + 0.35 * rig.energy * wave) * (1 - 0.5 * rig.energy + 0.5 * rig.energy * breathe);
           const [r, g, b] = samplePalette(rgbs, u);
-          const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds);
+          const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, rig.vivid);
           writeSlots(frame, base, group.slots, {
             ...cols,
             d: hasColor ? cols.d : byte(255 * gain),
@@ -572,7 +625,7 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
       for (let f = 0; f < group.count; f++) {
         const base = group.start - 1 + f * group.stride;
         const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[f % rgbs.length];
-        const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds);
+        const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
         const vals = {
           ...cols,
           d: hasColor ? cols.d : byte(255 * gain),
@@ -592,31 +645,71 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
       const panHalf = (panMax - panMin) * 0.5;
       const tiltHalf = (tiltMax - tiltMin) * 0.5;
       // Scale sweep travel by energy so calm looks hover softly inside the safe box.
-      const travel = isLocating ? 0 : (0.15 + 0.85 * rig.energy);
-      const zoomNorm = isLocating ? 0.5 : clamp(0.35 + 0.45 * mem.smoothLevel + 0.2 * Math.min(1, mem.smoothSpeed), 0, 1);
+      const travel = isLocating ? 0 : (0.18 + 0.82 * rig.energy);
+      // Zoom punches wider on kicks and loud drops, tightening back to crisp beams in quiet sections.
+      const zoomNorm = isLocating
+        ? 0.5
+        : clamp(0.25 + 0.4 * mem.smoothBass + 0.25 * mem.beatPulse + 0.15 * Math.min(1, mem.smoothSpeed), 0, 1);
+      // Cycle musical formations every 4 bars (16 beats) or slowly via panPhase when no tempo is present.
+      const phrase = mem.beatCount > 0 ? Math.floor(mem.beatCount / 16) : Math.floor(mem.panPhase / (Math.PI * 4));
+      const formation = ((phrase % 4) + 4) % 4;
+      const colorShift = mem.beatCount > 0 ? Math.floor(mem.beatCount / 4) : 0;
 
       for (let f = 0; f < group.count; f++) {
         const base = group.start - 1 + f * group.stride;
         // Pair index gives symmetrical L/R phase for `mirrorPair` (pairs 0-1, 2-3, ...).
         const pairIdx = group.mirrorPair ? Math.floor(f / 2) : f;
-        const phaseOffset = pairIdx * 0.9;
-        const rawPan = Math.sin(mem.panPhase + phaseOffset) * 0.85 + driftX * 0.15;
-        const rawTilt = Math.cos(mem.tiltPhase + phaseOffset * 0.7) * 0.85 + driftY * 0.15;
+        const pairCount = Math.max(1, group.mirrorPair ? Math.ceil(group.count / 2) : group.count);
+        const slotSpread = pairCount > 1 ? (pairIdx / (pairCount - 1)) * 2 - 1 : 0;
+        const phaseOffset = pairIdx * 0.85;
 
-        let panNorm = clamp(panCenter + clamp(rawPan, -1, 1) * panHalf * travel, panMin, panMax);
-        let tiltNorm = clamp(tiltCenter + clamp(rawTilt, -1, 1) * tiltHalf * travel, tiltMin, tiltMax);
+        let rawPan = 0;
+        let rawTilt = 0;
+        if (formation === 0) {
+          // Wide fan out with rhythmic tilt lift on beats.
+          rawPan = slotSpread * 0.6 + Math.sin(mem.panPhase + phaseOffset) * 0.4 + driftX * 0.15;
+          rawTilt = Math.cos(mem.tiltPhase + phaseOffset * 0.6) * 0.65 + mem.beatPulse * 0.35 + driftY * 0.15;
+        } else if (formation === 1) {
+          // Criss-cross X sweep: beams cross stage-centre and breathe with bass.
+          rawPan = -slotSpread * 0.55 + Math.sin(mem.panPhase * 1.25 + phaseOffset) * 0.45;
+          rawTilt = Math.sin(mem.panPhase + phaseOffset * 0.5) * 0.7 + mem.smoothBass * 0.3;
+        } else if (formation === 2) {
+          // Traveling liquid wave across the truss (pairIdx keeps mirrorPair strictly symmetric).
+          rawPan = Math.sin(mem.panPhase * 1.35 + pairIdx * 0.7) * 0.85 + driftX * 0.15;
+          rawTilt = Math.cos(mem.tiltPhase * 1.2 + pairIdx * 0.7) * 0.85 + driftY * 0.15;
+        } else {
+          // Tight center cone that opens wide on beat kicks.
+          const open = 0.25 + 0.75 * Math.max(mem.beatPulse, mem.smoothBass);
+          rawPan = Math.sin(mem.panPhase + phaseOffset) * open;
+          rawTilt = -0.35 + open * 0.95 + Math.cos(mem.tiltPhase + phaseOffset) * 0.25;
+        }
+
+        let targetPan = clamp(panCenter + clamp(rawPan, -1, 1) * panHalf * travel, panMin, panMax);
+        let targetTilt = clamp(tiltCenter + clamp(rawTilt, -1, 1) * tiltHalf * travel, tiltMin, tiltMax);
 
         if (group.mirrorPair && (f % 2 === 1)) {
-          panNorm = clamp(panMin + panMax - panNorm, panMin, panMax);
+          targetPan = clamp(panMin + panMax - targetPan, panMin, panMax);
         }
-        if (group.invertPan) panNorm = clamp(panMin + panMax - panNorm, panMin, panMax);
-        if (group.invertTilt) tiltNorm = clamp(tiltMin + tiltMax - tiltNorm, tiltMin, tiltMax);
+        if (group.invertPan) targetPan = clamp(panMin + panMax - targetPan, panMin, panMax);
+        if (group.invertTilt) targetTilt = clamp(tiltMin + tiltMax - targetTilt, tiltMin, tiltMax);
+
+        // Smooth slew onto target pan/tilt so formation changes and beat lifts glide like liquid instead of whipping.
+        const posKey = `${group.id}:${f}`;
+        const prevPos = mem.moverPos?.[posKey];
+        const slewRate = 1.4 + 3.2 * rig.energy;
+        const slew = dt > 0 && !isLocating && prevPos ? 1 - Math.exp(-Math.min(dt, 0.25) * slewRate) : 1;
+        const panNorm = clamp(prevPos ? prevPos.pan + (targetPan - prevPos.pan) * slew : targetPan, panMin, panMax);
+        const tiltNorm = clamp(prevPos ? prevPos.tilt + (targetTilt - prevPos.tilt) * slew : targetTilt, tiltMin, tiltMax);
+        if (mem.moverPos) mem.moverPos[posKey] = { pan: panNorm, tilt: tiltNorm };
 
         const pan16 = split16(panNorm);
         const tilt16 = split16(tiltNorm);
-        const gain = isLocating ? 0.5 : master * groupCap;
-        const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[f % rgbs.length];
-        const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds);
+        // Gentle musical dimmer breathing when sound is present so beams frame the wall without strobing.
+        const pairPulse = (f % 2 === 0) ? (0.6 + 0.4 * Math.max(mem.smoothBass, mem.beatPulse)) : (0.7 + 0.3 * mem.smoothLevel);
+        const dyn = mem.soundActive ? (1 - 0.45 * rig.energy + 0.45 * rig.energy * pairPulse) : 1;
+        const gain = isLocating ? 0.5 : master * groupCap * dyn;
+        const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[(pairIdx + colorShift) % rgbs.length];
+        const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
 
         const vals = {
           ...cols,
@@ -640,7 +733,7 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
       const base = group.start - 1 + f * group.stride;
       const gain = isLocating ? 0.5 : master * groupCap;
       const [r, g, b] = isLocating ? [255, 255, 255] : rgbs[f % rgbs.length];
-      const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds);
+      const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
       const vals = {
         ...cols,
         d: hasColor ? cols.d : byte(255 * gain),
