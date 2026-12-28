@@ -15,6 +15,7 @@ holds the three longest:
 |---|---|
 | `PlaySections.tsx` | `master`, `mixer` |
 | `SoundSection.tsx` | `audio-input` |
+| `SoundFolds.tsx` | none of its own: `OtherProgramsFold` (Ableton Link, DAW bridge, OSC out), `SetupFold` (Input Delay, On a New Song), `useSettingsSearchQuery`, `matchesOtherPrograms`, `matchesSetup`, and `otherProgramsSummary`, drawn inside `audio-input` so one-time setup stays folded until opened, active, in trouble, or matched by Settings search |
 | `RoomFilmSections.tsx` | `room`, `film` |
 | `PatchesSection.tsx` | `patches` |
 | `ControlSelect.tsx` | `ControlSelect`, a patch row's Control list: one option until someone reaches it, then the whole list (`npm run golookdom`) |
