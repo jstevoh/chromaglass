@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { LIT, Slider } from './index';
 import { Info } from '../Info';
-import { LIGHTS_ORDERS, lightsOutLine, type LightsOrder } from '../../lib/lightsOut';
+import { LIGHTS_ORDERS, LIGHTS_PROTOCOLS, lightsOutLine, sacnMulticastHost, type LightsOrder, type LightsProtocol } from '../../lib/lightsOut';
 import { configureLightsOut, locateLightsOut, useLightsOut } from '../../app/lightsNow';
 import { LightsRigEditor } from './LightsRigEditor';
 
@@ -42,7 +42,7 @@ export function LightsOutRow({ touch = false, testId = 'lights-out' }: {
   return (
     <div className="mt-5 flex flex-col gap-3 border-t border-white/[0.07] pt-4" data-testid={`${testId}-section`}>
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[13px] font-medium text-text">Stage Lights (Art-Net)</div>
+        <div className="text-[13px] font-medium text-text">Stage Lights ({lights.protocol === 'sacn' ? 'sACN E1.31' : 'Art-Net'})</div>
         <button
           type="button"
           onClick={() => setRigOpen((v) => !v)}
@@ -55,29 +55,74 @@ export function LightsOutRow({ touch = false, testId = 'lights-out' }: {
           {hasRig ? `Venue rig (${lights.rig!.fixtures.length})` : (rigOpen ? 'Hide venue rig' : 'Venue rig patch')}
         </button>
       </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {LIGHTS_PROTOCOLS.map((proto: LightsProtocol) => (
+          <button
+            key={proto}
+            type="button"
+            onClick={() => configureLightsOut({ protocol: proto })}
+            aria-pressed={lights.protocol === proto}
+            data-testid={`${testId}-proto-${proto}`}
+            className={`${touch ? 'min-h-11 rounded-xl px-3 text-[13px]' : 'min-h-7 rounded-lg px-2.5 text-[11px]'} border font-medium transition-all ${
+              lights.protocol === proto ? LIT : 'border-white/10 bg-white/5 text-text-2 hover:bg-white/10'
+            }`}
+          >
+            {proto === 'sacn' ? 'sACN (E1.31)' : 'Art-Net'}
+          </button>
+        ))}
+        {lights.protocol === 'artnet' ? (
+          <button
+            type="button"
+            onClick={() => configureLightsOut({ artSync: !lights.artSync })}
+            aria-pressed={lights.artSync}
+            data-testid={`${testId}-artsync`}
+            title="Send Art-Net ArtSync after each multi-fixture frame to prevent LED pixel-bar tearing"
+            className={`${touch ? 'min-h-11 rounded-xl px-3 text-[13px]' : 'min-h-7 rounded-lg px-2.5 text-[11px]'} border transition-all ${
+              lights.artSync ? LIT : 'border-white/10 bg-white/5 text-text-2 hover:bg-white/10'
+            }`}
+          >
+            ArtSync
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => configureLightsOut({ sacnMulticast: !lights.sacnMulticast })}
+            aria-pressed={lights.sacnMulticast}
+            data-testid={`${testId}-sacn-multicast`}
+            title={`Route sACN universes via IPv4 multicast (${sacnMulticastHost(lights.universe)}) instead of unicast IP`}
+            className={`${touch ? 'min-h-11 rounded-xl px-3 text-[13px]' : 'min-h-7 rounded-lg px-2.5 text-[11px]'} border transition-all ${
+              lights.sacnMulticast ? LIT : 'border-white/10 bg-white/5 text-text-2 hover:bg-white/10'
+            }`}
+          >
+            {lights.sacnMulticast ? 'Multicast' : 'Unicast'}
+          </button>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => configureLightsOut({ on: !lights.on })}
           aria-pressed={lights.on}
           data-testid={testId}
-          title="Send the plate's colours to house DMX lights or Capture over Art-Net"
+          title="Send the plate's colours to house DMX lights or Capture over Art-Net or sACN"
           className={`${btn} flex-none border font-medium transition-all ${lights.on ? LIT : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
         >
           Stage lights
         </button>
-        <input
-          value={hostDraft}
-          onChange={(e) => { setHostDraft(e.target.value); setRefused(false); }}
-          onBlur={commitHost}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-          aria-label="Art-Net node IP address"
-          aria-invalid={refused}
-          inputMode="decimal"
-          spellCheck={false}
-          data-testid={`${testId}-host`}
-          className={`${field} w-36 border bg-white/5 px-3 font-mono outline-none focus:border-accent-border ${refused ? 'border-red-400/60' : 'border-white/10'}`}
-        />
+        {!(lights.protocol === 'sacn' && lights.sacnMulticast) && (
+          <input
+            value={hostDraft}
+            onChange={(e) => { setHostDraft(e.target.value); setRefused(false); }}
+            onBlur={commitHost}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            aria-label={lights.protocol === 'sacn' ? 'sACN unicast IP address' : 'Art-Net node IP address'}
+            aria-invalid={refused}
+            inputMode="decimal"
+            spellCheck={false}
+            data-testid={`${testId}-host`}
+            className={`${field} w-36 border bg-white/5 px-3 font-mono outline-none focus:border-accent-border ${refused ? 'border-red-400/60' : 'border-white/10'}`}
+          />
+        )}
         <button
           type="button"
           onClick={() => locateLightsOut(!(lights.locating && !lights.locatingGroupId))}

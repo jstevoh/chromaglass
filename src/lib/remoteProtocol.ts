@@ -744,14 +744,16 @@ export type RemoteMessage =
    * false means the server holds packets until a Pro licence is active.
    */
   | {
-      type: 'lights-out'; on: boolean; host: string; port: number; universe: number;
+      type: 'lights-out'; on: boolean; protocol?: 'artnet' | 'sacn'; artSync?: boolean; sacnMulticast?: boolean;
+      host: string; port: number; universe: number;
       count: number; start: number; order: string; rate: number; ceiling: number;
       energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
       locating: boolean; locatingGroupId?: string | null; pro: boolean; says: string; stopped?: boolean;
     }
   /** Display → relay (or phone remote for ceiling/energy): update Stage Lights config or venue rig patch. */
   | {
-      type: 'lights-out-config'; on?: boolean; host?: string; port?: number; universe?: number;
+      type: 'lights-out-config'; on?: boolean; protocol?: 'artnet' | 'sacn'; artSync?: boolean; sacnMulticast?: boolean;
+      host?: string; port?: number; universe?: number;
       count?: number; start?: number; order?: string; rate?: number; ceiling?: number;
       energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
     }
