@@ -128,17 +128,23 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
     setLightsOutHear((m) => {
       const want = lightsWantRef.current;
       const order: LightsOrder = (LIGHTS_ORDERS as readonly string[]).includes(m.order) ? (m.order as LightsOrder) : want.order;
+      const energy = typeof m.energy === 'number' && Number.isFinite(m.energy) ? m.energy : want.energy;
+      const flashLimit = typeof m.flashLimit === 'boolean' ? m.flashLimit : want.flashLimit;
+      const rig = m.rig !== undefined ? m.rig : want.rig;
       const nextLabel: LightsOutLabel = {
         on: m.on, host: m.host, port: m.port, universe: m.universe, count: m.count,
-        start: m.start, order, rate: m.rate, ceiling: m.ceiling, locating: m.locating,
+        start: m.start, order, rate: m.rate, ceiling: m.ceiling, energy, flashLimit,
+        rig: rig ?? null, locating: m.locating, locatingGroupId: m.locatingGroupId ?? null,
         pro: m.pro, says: m.says,
       };
       setLightsOutLabel(nextLabel);
       if (m.on) {
-        lightsWantRef.current = {
+        const synced: LightsOutConfig = {
           on: true, host: m.host, universe: m.universe, count: m.count,
-          start: m.start, order, ceiling: m.ceiling,
+          start: m.start, order, ceiling: m.ceiling, energy, flashLimit, rig: rig ?? null,
         };
+        lightsWantRef.current = synced;
+        saveLightsOut(synced);
         return;
       }
       if (want.on && !m.on && m.stopped) {
@@ -167,6 +173,9 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       start: patch.start === undefined ? prev.start : Math.max(1, Math.min(512, Math.round(patch.start))),
       order: patch.order && (LIGHTS_ORDERS as readonly string[]).includes(patch.order) ? patch.order : prev.order,
       ceiling: patch.ceiling === undefined ? prev.ceiling : Math.round(Math.max(0, Math.min(1, patch.ceiling)) * 100) / 100,
+      energy: patch.energy === undefined ? prev.energy : Math.round(Math.max(0, Math.min(1, patch.energy)) * 100) / 100,
+      flashLimit: patch.flashLimit === undefined ? prev.flashLimit : patch.flashLimit,
+      rig: patch.rig === undefined ? prev.rig : patch.rig,
     };
     lightsWantRef.current = next;
     saveLightsOut(next);
@@ -174,8 +183,8 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
     setLightsOutLabel((o) => (o ? { ...o, ...next } : o));
     return true;
   }, [relaySendRef]);
-  const onLightsLocate = useCallback((on = true) => {
-    relaySendRef.current?.({ type: 'lights-out-locate', on });
+  const onLightsLocate = useCallback((on = true, groupId?: string | null) => {
+    relaySendRef.current?.({ type: 'lights-out-locate', on, ...(groupId ? { groupId } : {}) });
   }, [relaySendRef]);
   useEffect(() => { publishLightsOut(lightsOut); }, [lightsOut]);
   useEffect(() => {

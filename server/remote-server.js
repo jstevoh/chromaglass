@@ -1019,6 +1019,7 @@ wss.on('connection', (socket, req) => {
         }
         broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
         sendTo(socket, guests.message());
+        if (socket.readyState === 1) socket.send(lightsOut.message());
       }
       if (role === 'mirror') {
         broadcastTo('display', JSON.stringify({ type: 'request-cast' }));
@@ -1302,10 +1303,16 @@ wss.on('connection', (socket, req) => {
     }
     if (message.type === 'lights-out-config') {
       if (from === 'display') lightsOut.configure(message);
+      else if (from === 'controller') {
+        const live = {};
+        if (message.ceiling !== undefined) live.ceiling = message.ceiling;
+        if (message.energy !== undefined) live.energy = message.energy;
+        if (Object.keys(live).length > 0) lightsOut.configure(live);
+      }
       return;
     }
     if (message.type === 'lights-out-locate') {
-      if (from === 'display') lightsOut.locate(message.on);
+      if (from === 'display' || from === 'controller') lightsOut.locate(message.on, undefined, message.groupId);
       return;
     }
     // Link on or off, from the laptop's own page only: a phone switching the
@@ -1493,7 +1500,7 @@ const lightsOut = createLightsOut({
   initial: artnetConfig(),
   proLinks,
   getPlate: () => plate,
-  onState: (msg) => broadcastTo('display', msg),
+  onState: (msg) => { broadcastTo('display', msg); broadcastTo('controller', msg); },
   createUdp: () => createSocket({ type: 'udp4', reuseAddr: true }),
 });
 
