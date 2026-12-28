@@ -63,7 +63,7 @@ import { soapPlan, soapStrength } from './fluid/soap';
 import { disperseBuilds, HEAT_BUILDS, thinBuilds, thinHeld, thinOptional } from './fluid/behind';
 import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { list0, list1, list2, list3, list4, list5, list6, list7, list8, dsts3, nums4, visc4, ZERO } from './fluid/lists';
-import { HalfStep, oilDoubleOn, type HalfBuffers, type ThinBodyHost } from './fluid/halfStep';
+import { HalfStep, oilDoubleOn, type HalfBuffers } from './fluid/halfStep';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
@@ -780,7 +780,7 @@ export class WebGPUFluid extends FluidAirCarry {
       const closing = thin && !(!!mix && this.mixLive && oil > 0.001) && (rockOn || (dripWeightOf(p) > 0 && upright > 0.001));
       const mixTex = lifting ? mix!.read : this.blank('rgba');
       const pass = this.stage('thin body');
-      this.halves.runThinBody(this as unknown as ThinBodyHost, pass, sP, sDisp, breath, rockOn, rockGain, lifting, closing, mixTex, bodiesOn, this.coverH2);
+      this.runThinBody(pass, sP, sDisp, breath, rockOn, rockGain, lifting, closing, mixTex, bodiesOn);
     }
     if (thin) {
       const body = magnetOn || mazeFlow || mixOn || thinBody || phaseCapOn || phaseTiltOn;
@@ -1639,6 +1639,68 @@ export class WebGPUFluid extends FluidAirCarry {
 
   private oldBuilt(): boolean {
     return WebGPUFluid.oldPlateBuilds(this.dyeFormat).every(([key, code]) => this.pipelines.hasCompute(key, code));
+  }
+
+  /** Encode the `thin body` stage (kept in fluid.ts so `npm run gap` sees its cover-gap readers here). */
+  private runThinBody(
+    pass: GPUComputePassEncoder,
+    p: GpuStepParams,
+    disp: number,
+    breath: GPUTexture | null,
+    rockOn: boolean,
+    rockGain: number,
+    lifting: boolean,
+    closing: boolean,
+    mixTex: GPUTexture,
+    bodiesOn: boolean,
+  ): void {
+    this.ensureThinGap();
+    const h0 = this.coverGap * GAP_METRES;
+    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
+    const breathScale = breath ? (h0 / (2 * LIQUID_DENSITY * NU_REF)) * seconds / (this.dishMetres * Math.max(disp, 1e-9)) : 0;
+    const breathTex = breath ?? this.blank('rgba');
+    const oilDyeTex = lifting && bodiesOn && this.oilDye ? this.oilDye.read : this.blank('rgba');
+    const liqOn = this.liquidsLive && hypot(p.rockX, p.rockY) > 1e-5;
+    const liqK = liqOn ? LIQUID_FALL * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
+    const liq0 = liqOn ? this.liquids0.read : this.blank('rgba');
+    const liq1 = liqOn ? this.liquids1.read : this.blank('rgba');
+    const ph = liqOn && this.phaseLive ? this.phase.read : this.blankPhase();
+    let closedB = 0, closedK = 0;
+    if (lifting) {
+      if (this.liftReady('hsLiftRelaxOil')) {
+        const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
+        // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
+        const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
+        this.hsRun(pass, 'hsLiftSource', this.arg8('lift source', m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK),
+          list8(mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph), m * m);
+        const omega = 2 / (1 + Math.sin(Math.PI / m));
+        for (let k = 0; k < LIFT_SWEEPS; k++) {
+          for (let parity = 0; parity < 2; parity++) {
+            this.hsRun(pass, 'hsLiftRelaxOil', this.arg8(`lift relax ${parity}`, m, parity, omega, 0),
+              list3(this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!), m * (m / 2));
+          }
+        }
+        closedB = lnB; closedK = 1;
+      }
+    } else if (closing) {
+      if (this.liftReady('hsLiftRelax')) {
+        const m = this.liftN, blank = this.blank('rgba');
+        this.hsRun(pass, 'hsLiftSource', this.arg8('lift source', m, 0, 0, liqK),
+          list8(blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph), m * m);
+        const omega = 2 / (1 + Math.sin(Math.PI / m));
+        for (let k = 0; k < LIFT_SWEEPS; k++) {
+          for (let parity = 0; parity < 2; parity++) {
+            this.hsRun(pass, 'hsLiftRelax', this.arg8(`weight relax ${parity}`, m, parity, omega, 0), list2(this.hsLiftSrc!, this.hsLiftPsi!), m * (m / 2));
+          }
+        }
+        closedB = 0; closedK = 2;
+      }
+    }
+    this.hsRun(pass, 'hsBody',
+      this.arg8('thin body', dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
+        rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockX : 0, rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockY : 0, closedB, closedK),
+      list7(this.vel.read, this.dye.read, this.squeeze.read, this.vel.write, breathTex, mixTex, this.hsLiftPsi!));
+    this.vel.swap();
   }
 
   /** Whether every pipeline a thin step needs is already built (at the opening, by prepare). */

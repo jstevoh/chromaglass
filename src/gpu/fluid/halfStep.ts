@@ -81,13 +81,7 @@
 import type { GpuStepParams } from '../solverTypes';
 import type { Disposer, GpuProfiler } from '../kit';
 import { CAP_PACE_RATE } from '../wgsl/fluid/capFace';
-import {
-  AIR_SHEAR, GAP_METRES, LIFT_SWEEPS, LIQUID_DENSITY, LIQUID_FALL,
-  NU_REF, OIL_LIFT, REST_GAP, ROCK_FALL, SIM_FLOATS, THIN_GAP_THICKNESS,
-  dripWeightOf, lampCoolOf, oilLightnessOf, thinGapViscosity,
-} from './constants';
-import { list2, list3, list7, list8 } from './lists';
-import { hypot } from '../../lib/hypot.ts';
+import { GAP_METRES, REST_GAP, SIM_FLOATS, lampCoolOf } from './constants';
 
 /**
  * Shortest step length (seconds) that doubles the oil edge, solve and carries:
@@ -105,33 +99,6 @@ export function oilDoubleOn(
   seconds: number | undefined,
 ): boolean {
   return thin && mixLive && faces && !bottle && seconds !== undefined && Number.isFinite(seconds) && seconds >= DOUBLE_SECONDS;
-}
-
-/** Callback surface `HalfStep.thinBody` needs from `WebGPUFluid`. */
-export interface ThinBodyHost {
-  readonly coverGap: number;
-  readonly dishMetres: number;
-  readonly liquidsLive: boolean;
-  readonly phaseLive: boolean;
-  readonly liftN: number;
-  readonly hsLiftSrc: GPUBuffer | null;
-  readonly hsLiftPsi: GPUBuffer | null;
-  readonly hsLiftB: GPUBuffer | null;
-  readonly vel: { read: GPUTexture; write: GPUTexture; swap(): void };
-  readonly dye: { read: GPUTexture };
-  readonly squeeze: { read: GPUTexture };
-  readonly oilDye: { read: GPUTexture } | null;
-  readonly liquids0: { read: GPUTexture };
-  readonly liquids1: { read: GPUTexture };
-  readonly phase: { read: GPUTexture };
-  blank(kind: 'r' | 'rgba'): GPUTexture;
-  blankPhase(): GPUTexture;
-  ensureThinGap(): GPUTexture;
-  liftReady(relax: string): boolean;
-  oilBodyLnEffective(nu: number, oilThickness?: number, oilWeight?: number): number;
-  liftKappaFor(p: GpuStepParams, kappa: number, seconds: number, disp: number): number;
-  hsRun(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void;
-  arg8(name: string, a: number, b?: number, c?: number, d?: number, e?: number, f?: number, g?: number, h?: number): GPUBuffer;
 }
 
 /** State the `HalfStep` controller needs to save/restore `sim`, `hsGap` and `hsPour` around the two halves. */
@@ -335,74 +302,6 @@ export class HalfStep {
   ): GPUBuffer {
     const invFull = 1 / Math.max(this.fullDisp, 1e-9);
     return arg8('thin divergence', airPush, capDrive, airCover, REST_GAP, (airCover - airCoverPrev) * invFull, invFull, primed ? 0 : 1, 0);
-  }
-
-  /**
-   * Encode the `thin body` stage (extracted from `gpu/fluid.ts` so `fluid.ts`
-   * stays under its 100 KB ceiling while keeping every `this.stage(...)` call
-   * inside `step`).
-   */
-  runThinBody(
-    host: ThinBodyHost,
-    pass: GPUComputePassEncoder,
-    p: GpuStepParams,
-    disp: number,
-    breath: GPUTexture | null,
-    rockOn: boolean,
-    rockGain: number,
-    lifting: boolean,
-    closing: boolean,
-    mixTex: GPUTexture,
-    bodiesOn: boolean,
-    coverH2: number,
-  ): void {
-    host.ensureThinGap();
-    const h0 = host.coverGap * GAP_METRES;
-    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
-    const breathScale = breath ? (h0 / (2 * LIQUID_DENSITY * NU_REF)) * seconds / (host.dishMetres * Math.max(disp, 1e-9)) : 0;
-    const breathTex = breath ?? host.blank('rgba');
-    const oilDyeTex = lifting && bodiesOn && host.oilDye ? host.oilDye.read : host.blank('rgba');
-    const liqOn = host.liquidsLive && hypot(p.rockX, p.rockY) > 1e-5;
-    const liqK = liqOn ? LIQUID_FALL * seconds / (host.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
-    const liq0 = liqOn ? host.liquids0.read : host.blank('rgba');
-    const liq1 = liqOn ? host.liquids1.read : host.blank('rgba');
-    const ph = liqOn && host.phaseLive ? host.phase.read : host.blankPhase();
-    let closedB = 0, closedK = 0;
-    if (lifting) {
-      if (host.liftReady('hsLiftRelaxOil')) {
-        const m = host.liftN, lnB = host.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
-        // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
-        const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (host.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
-        host.hsRun(pass, 'hsLiftSource', host.arg8('lift source', m, lnB, host.liftKappaFor(p, kappa, seconds, disp), liqK),
-          list8(mixTex, host.hsLiftSrc!, host.hsLiftB!, host.dye.read, oilDyeTex, liq0, liq1, ph), m * m);
-        const omega = 2 / (1 + Math.sin(Math.PI / m));
-        for (let k = 0; k < LIFT_SWEEPS; k++) {
-          for (let parity = 0; parity < 2; parity++) {
-            host.hsRun(pass, 'hsLiftRelaxOil', host.arg8(`lift relax ${parity}`, m, parity, omega, 0),
-              list3(host.hsLiftSrc!, host.hsLiftPsi!, host.hsLiftB!), m * (m / 2));
-          }
-        }
-        closedB = lnB; closedK = 1;
-      }
-    } else if (closing) {
-      if (host.liftReady('hsLiftRelax')) {
-        const m = host.liftN, blank = host.blank('rgba');
-        host.hsRun(pass, 'hsLiftSource', host.arg8('lift source', m, 0, 0, liqK),
-          list8(blank, host.hsLiftSrc!, host.hsLiftB!, host.dye.read, blank, liq0, liq1, ph), m * m);
-        const omega = 2 / (1 + Math.sin(Math.PI / m));
-        for (let k = 0; k < LIFT_SWEEPS; k++) {
-          for (let parity = 0; parity < 2; parity++) {
-            host.hsRun(pass, 'hsLiftRelax', host.arg8(`weight relax ${parity}`, m, parity, omega, 0), list2(host.hsLiftSrc!, host.hsLiftPsi!), m * (m / 2));
-          }
-        }
-        closedB = 0; closedK = 2;
-      }
-    }
-    host.hsRun(pass, 'hsBody',
-      host.arg8('thin body', dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
-        rockOn ? ROCK_FALL * coverH2 * rockGain * p.rockX : 0, rockOn ? ROCK_FALL * coverH2 * rockGain * p.rockY : 0, closedB, closedK),
-      list7(host.vel.read, host.dye.read, host.squeeze.read, host.vel.write, breathTex, mixTex, host.hsLiftPsi!));
-    host.vel.swap();
   }
 
   private writeIfChanged(buf: GPUBuffer, data: Uint32Array, held: Uint32Array, written: boolean): void {
