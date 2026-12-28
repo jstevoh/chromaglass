@@ -392,12 +392,26 @@ knows what colour it is, layer by layer, so the par cans washing the room can be
 the same blue the dye just went, and the projection and the rig stop being two
 things somebody matches by hand.
 
-Art-Net out and in are **Pro**, like OSC: below Pro the server sends no packets and
-ignores a desk's.
+Art-Net / sACN out and Art-Net in are **Pro**, like OSC: below Pro the server sends no
+packets and ignores a desk's.
 
-The browser cannot open a UDP socket, so the show server does the sending, and it reads
-where to send as it starts. The Mac app runs one: quit the app, then open it from
-Terminal with the settings in front, which it hands on to its server for that launch:
+The browser cannot open a UDP socket, so the show server does the sending. Configure
+**Stage Lights** live in **Settings → Stage → Wall** (no restart needed) to switch
+between **Art-Net** (with Art-Net 4 **ArtSync** to prevent multi-universe and pixel-bar
+tearing) and **sACN (E1.31)** (unicast or `239.255.hi.lo` multicast on UDP 5568), set the
+target IPv4 host and universe, cap room brightness with **Rig Ceiling**, dial beat/mover
+activity with **Rig Energy**, and flash fixtures with **Locate**. Use the **Venue Rig**
+patch editor there to lay out wash pars, LED pixel bars, moving heads (RGBW or CMY, with
+pan/tilt safe-box bounds and L/R mirroring), Flash-Limit-safe accent blinders, and
+blackout-safe **Hold** channels (such as a hazer), map groups to spatial zones of the
+plate (left, centre, right, top, bottom, or edge strip), and save or load venue patches
+as `.chromaglass-rig.json` independently of looks. **Rig Ceiling** and **Rig Energy**
+can also be driven from the phone remote or bound in MIDI learn.
+
+You can still seed the server at launch with `ARTNET_*` environment variables, which
+map onto a single wash group until edited live. The Mac app runs a show server: quit the
+app, then open it from Terminal with the settings in front, which it hands on to its
+server for that launch:
 
 ```
 open -a ChromaGlass --env ARTNET_HOST=10.0.0.255          # broadcast to the lighting network
@@ -911,8 +925,10 @@ src/
     RunLocallyCard.tsx         # Hosted-build nudge to run the show locally
     OutputPanel.tsx            # Setup's Wall panel: drag the corners square, pull the masks in, grade for the room
 server/
-  remote-server.js             # LAN static server + control relay + OSC in + Art-Net (npm run remote)
-  artnet.js                    # Art-Net packet and patch: the plate's colour out to the rig, a desk's faders in
+  remote-server.js             # LAN static server + control relay + OSC in + Art-Net / sACN (npm run remote)
+  artnet.js                    # Art-Net packet, ArtSync and patch: the plate's colour out to the rig, a desk's faders in
+  lightsEngine.js              # Pure multi-fixture DMX engine: wash, bar, mover (RGBW/CMY), accent (Flash Limit), hold, spatial zones
+  sacn.js                      # ANSI E1.31-2018 sACN UDP packet encoder and multicast/unicast sender
 public/
   manifest.webmanifest         # PWA manifest: installable, standalone window
   sw.js                        # Service worker: light cache, never the relay
