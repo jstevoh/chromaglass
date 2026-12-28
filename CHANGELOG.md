@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Small-club stage lights over Art-Net & sACN (PLAN 63-1–63-5)
+
+- **Stage Lights** in **Settings → Stage → Wall** (and on the phone remote): turn lighting output on and off live without restarting the server, switch between **Art-Net** (with optional Art-Net 4 **ArtSync**) and **sACN (E1.31)** (unicast or RFC multicast `239.255.hi.lo`), set the target IPv4 host and universe, cap room wash brightness with **Rig Ceiling**, dial movement and beat punch with **Rig Energy**, and hit **Locate** to flash fixtures during load-in. **Rig Ceiling** and **Rig Energy** are also MIDI-learnable and available from the phone remote
+- **Venue Rig** patch editor (`Settings → Stage → Wall`, saved separately from looks as `.chromaglass-rig.json`): one-click templates for small-club fixtures (RGB/RGBW/RGBAW-UV wash pars, 6-cell LED pixel bars, 11ch RGBW and 12ch CMY moving heads with pan/tilt safe-box bounds and L/R mirror, 1ch blinders capped by **Flash Limit** at ≤ 3 Hz, and a **Hold** role for hazers or utility channels that survives blackout), plus a one-click **Capture 2026 Club Rig** preset
+- **Spatial plate zones**: fixtures can sample left, centre, right, top, bottom, or an 8-point edge strip directly from the plate's existing dye mirror (accounting for dish rotation, with zero extra GPU readback) so stage-left/right pars and flanking pixel bars follow where colour actually sits on the wall
+- Existing `ARTNET_*` launch environment variables remain backwards-compatible and seed the initial default rig
+
 ### Fixed — A show opens rocking along the picture, not across it (PLAN 57-32f)
 
 - **Plate Rock** always began up and down the picture, the short way on a wide screen, and the snare's puffs follow it, so Embers opened up to a third darker than it had. It now begins along the long side, on a wide screen or an upright phone
