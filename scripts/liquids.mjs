@@ -181,16 +181,41 @@ const check = (name, ok, detail = '') => {
     ph.step(p.vx, p.vy, DISP, DT);
   };
   for (let s = 0; s < 60; s++) stepOnce();
-  const t0 = performance.now();
-  for (let s = 0; s < STEPS; s++) stepOnce();
-  const per = (performance.now() - t0) / STEPS;
+  /*
+    Time each step and take the median rather than the mean over the whole loop.
+
+    On a shared two-core runner this read 4.10 ms at 192² once and 2.85, 2.07
+    and 2.02 alone (PLAN 19ak-20c): a single scheduler preemption of ~100 ms
+    during the 240 steps adds 1.67 ms to the mean at 192² and fails a step that
+    is actually fast. Taking the median of the 240 individual step timings keeps
+    the 4.0 ms bar intact while ignoring stalls on a minority of steps; a real
+    regression that slows the step itself still moves the median past the bar.
+    `performance.now()` in Node has sub-microsecond resolution (about 0.0002 ms
+    a call against ~0.23 ms a step here), and the array is allocated before the
+    loop so timing adds no garbage. Mean and worst are still printed for context.
+  */
+  const times = new Float64Array(STEPS);
+  let last = performance.now();
+  let total = 0;
+  for (let s = 0; s < STEPS; s++) {
+    stepOnce();
+    const now = performance.now();
+    const took = now - last;
+    times[s] = took;
+    total += took;
+    last = now;
+  }
+  times.sort();
+  const per = (times[STEPS / 2 - 1] + times[STEPS / 2]) * 0.5;
+  const mean = total / STEPS;
+  const worst = times[STEPS - 1];
   // Every channel must still be on the plate when the clock stops, or the warm-up
   // would have let the skips above make the step cheap by emptying it.
   const held = (a) => a.reduce((s, v) => s + Math.abs(v), 0);
   const left = ['soap', 'body', 'repel', 'weight', 'polarity'].map((k) => held(ph[k]));
   // At 192² the plate is four times these cells, so quote both.
-  console.log(`     cost: ${per.toFixed(3)} ms a step at ${N}², about ${(per * 4).toFixed(2)} ms at 192², carrying ${left.map((v) => v.toFixed(0)).join(' / ')} (soap / body / repel / weight / polarity)`);
-  check('a step of it fits in a frame', per * 4 < 4.0 && left.every((v) => v > 1), `${(per * 4).toFixed(2)} ms at 192²`);
+  console.log(`     cost: ${per.toFixed(3)} ms median a step at ${N}² (mean ${mean.toFixed(3)}, worst ${worst.toFixed(3)}), about ${(per * 4).toFixed(2)} ms at 192², carrying ${left.map((v) => v.toFixed(0)).join(' / ')} (soap / body / repel / weight / polarity)`);
+  check('a step of it fits in a frame', per * 4 < 4.0 && left.every((v) => v > 1), `${(per * 4).toFixed(2)} ms median at 192² (mean ${(mean * 4).toFixed(2)}, worst ${(worst * 4).toFixed(2)})`);
 }
 
 console.log('');
