@@ -11181,7 +11181,7 @@
     {
       "name": "The dye beside a drop of oil stays the pool's when a bubble grows by it",
       "shard": "lab53",
-      "run": "npm run bubbleoilside -- --owed=beside",
+      "run": "npm run bubbleoilside",
       "minutes": 1.6,
       "timeout": 12,
       "why": [
