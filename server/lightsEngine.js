@@ -60,6 +60,7 @@ const SLOT_SET = new Set(LIGHTS_SLOTS);
 const ROLE_SET = new Set(LIGHTS_ROLES);
 const ZONE_SET = new Set(LIGHTS_ZONES);
 const TRIGGER_SET = new Set(['beat', 'kick', 'snare', 'any']);
+const CURVE_SET = new Set(['linear', 'square']);
 
 /**
  * Reference Capture 2026 Student Edition small-club rig (docs/plan/63-club-lights.md).
@@ -220,6 +221,8 @@ export function normalizeFixtureGroup(raw, index = 0) {
     invertTilt: Boolean(raw.invertTilt),
     trigger: TRIGGER_SET.has(raw.trigger) ? raw.trigger : 'any',
     zone: typeof raw.zone === 'string' && ZONE_SET.has(raw.zone) ? raw.zone : null,
+    dimmerCurve: CURVE_SET.has(raw.dimmerCurve) ? raw.dimmerCurve : 'linear',
+    whiteBalance: typeof raw.whiteBalance === 'number' && Number.isFinite(raw.whiteBalance) ? clamp(raw.whiteBalance, -1, 1) : 0,
   };
 }
 
@@ -241,6 +244,7 @@ export function normalizeRig(rig) {
     flashLimit: src.flashLimit !== false,
     vivid: src.vivid !== false,
     spatial: src.spatial !== false,
+    fadeMs: clampInt(src.fadeMs, 0, 0, 5000),
     fixtures,
   };
 }
@@ -262,6 +266,7 @@ export function rigFromArtnetConfig(cfg = {}) {
     flashLimit: cfg.flashLimit !== false,
     vivid: false,
     spatial: false,
+    fadeMs: cfg.fadeMs ?? 0,
     fixtures: [{
       id: 'wash-1',
       name: 'Wash',
@@ -484,6 +489,31 @@ function samplePalette(rgbs, u) {
   return mixRgb(rgbs[i0], rgbs[i1], pos - Math.floor(pos));
 }
 
+/** Apply per-group dimmer curve (`square` perceptual curve) and warm/cool white-balance tint. */
+function applyGroupCalibration(r, g, b, rawGain, group) {
+  const gain = group.dimmerCurve === 'square' ? rawGain * rawGain : rawGain;
+  const wb = group.whiteBalance || 0;
+  if (wb === 0) return { r: r * gain, g: g * gain, b: b * gain, gain };
+  // Warm (< 0) nudges toward 2700K tungsten; Cool (> 0) nudges toward 6500K daylight.
+  const rScale = wb < 0 ? 1 + (-wb) * 0.12 : 1 - wb * 0.22;
+  const gScale = wb < 0 ? 1 - (-wb) * 0.06 : 1 - wb * 0.04;
+  const bScale = wb < 0 ? 1 - (-wb) * 0.28 : 1 + wb * 0.12;
+  return {
+    r: clamp(r * rScale, 0, 255) * gain,
+    g: clamp(g * gScale, 0, 255) * gain,
+    b: clamp(b * bScale, 0, 255) * gain,
+    gain,
+  };
+}
+
+/** Move `current` toward `target` by at most `maxStep`. */
+function rampToward(current, target, maxStep) {
+  if (current === null || current === undefined || maxStep >= 1) return target;
+  const diff = target - current;
+  if (Math.abs(diff) <= maxStep) return target;
+  return current + Math.sign(diff) * maxStep;
+}
+
 /**
  * Advance stateful envelopes, Flash Limit window, and mover/bar phases by `dt`
  * seconds. Returns a new state object (never mutating caller input when used
@@ -495,7 +525,11 @@ function advanceMemory(prev, rig, input, dtSec) {
   const sound = input?.sound && typeof input.sound === 'object' ? input.sound : null;
   const motion = input?.motion && typeof input.motion === 'object' ? input.motion : null;
   const bpm = typeof input?.bpm === 'number' && Number.isFinite(input.bpm) ? clamp(input.bpm, 0, 400) : 0;
-  const master = input?.blackout ? 0 : unit(input?.master, 0);
+  const targetMaster = input?.blackout ? 0 : unit(input?.master, 0);
+  const fadeStep = rig.fadeMs > 0 && dt > 0 ? (dt * 1000) / rig.fadeMs : 1;
+  const smoothMaster = rampToward(prev.smoothMaster, targetMaster, fadeStep);
+  const smoothCeiling = rampToward(prev.smoothCeiling, rig.ceiling, fadeStep);
+  const master = smoothMaster;
   const energy = rig.energy;
 
   const kick = unit(sound?.kick, 0);
@@ -585,6 +619,8 @@ function advanceMemory(prev, rig, input, dtSec) {
     smoothSpeed,
     smoothLevel,
     smoothBass,
+    smoothMaster,
+    smoothCeiling,
     soundActive,
     accentEnv: accentEnvs.any,
     accentEnvs,
@@ -650,8 +686,9 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
     : [{ colour: '#000000', fill: 0 }];
   const rgbs = layers.map((l) => parseHex(l?.colour));
   const zones = rig.spatial ? parseZones(state?.zones) : null;
-  const blackout = Boolean(state?.blackout) || unit(state?.master, 0) === 0;
-  const master = blackout ? 0 : unit(state?.master, 0);
+  const blackout = mem.smoothMaster === 0 && (Boolean(state?.blackout) || unit(state?.master, 0) === 0);
+  const master = mem.smoothMaster;
+  const effCeiling = mem.smoothCeiling;
   const locatingAll = Boolean(state?.locating) && !state?.locateGroupId;
   const locateId = state?.locating && typeof state?.locateGroupId === 'string' ? state.locateGroupId : null;
   const driftX = state?.motion && Number.isFinite(state.motion.driftX) ? clamp(state.motion.driftX, -1, 1) : 0;
@@ -662,7 +699,7 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
     const slotKinds = new Set(group.slots.map((s) => s.kind));
     const hasColor = [...slotKinds].some((k) => COLOR_SLOTS.has(k));
     const isLocating = locatingAll || (locateId !== null && locateId === group.id);
-    const groupCap = rig.ceiling * group.ceiling;
+    const groupCap = effCeiling * group.ceiling;
 
     if (group.role === 'hold') {
       // Hold fixtures (hazer, house bar lights, utility channels) survive blackout
@@ -703,10 +740,11 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
           const breathe = mem.soundActive ? (0.45 + 0.35 * mem.smoothBass + 0.25 * mem.beatPulse) : 1;
           const gain = master * groupCap * (1 - 0.35 * rig.energy + 0.35 * rig.energy * wave) * (1 - 0.5 * rig.energy + 0.5 * rig.energy * breathe);
           const [r, g, b] = zoneColorFor(zones, group, f, cell, totalCells) ?? samplePalette(rgbs, u);
-          const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, rig.vivid);
+          const cal = applyGroupCalibration(r, g, b, gain, group);
+          const cols = colourChannels(cal.r, cal.g, cal.b, slotKinds, rig.vivid);
           writeSlots(frame, base, group.slots, {
             ...cols,
-            d: hasColor ? cols.d : byte(255 * gain),
+            d: hasColor ? cols.d : byte(255 * cal.gain),
             shutter: group.shutterOpen,
           });
         }
@@ -722,10 +760,11 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
       for (let f = 0; f < group.count; f++) {
         const base = group.start - 1 + f * group.stride;
         const [r, g, b] = isLocating ? [255, 255, 255] : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[f % rgbs.length]);
-        const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
+        const cal = isLocating ? { r: r * gain, g: g * gain, b: b * gain, gain } : applyGroupCalibration(r, g, b, gain, group);
+        const cols = colourChannels(cal.r, cal.g, cal.b, slotKinds, !isLocating && rig.vivid);
         const vals = {
           ...cols,
-          d: hasColor ? cols.d : byte(255 * gain),
+          d: hasColor ? cols.d : byte(255 * cal.gain),
           // Under Flash Limit, never send a hardware strobe value on the shutter channel.
           shutter: group.shutterOpen,
         };
@@ -808,11 +847,12 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
         const [r, g, b] = isLocating
           ? [255, 255, 255]
           : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[(pairIdx + colorShift) % rgbs.length]);
-        const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
+        const cal = isLocating ? { r: r * gain, g: g * gain, b: b * gain, gain } : applyGroupCalibration(r, g, b, gain, group);
+        const cols = colourChannels(cal.r, cal.g, cal.b, slotKinds, !isLocating && rig.vivid);
 
         const vals = {
           ...cols,
-          d: hasColor ? cols.d : byte(255 * gain),
+          d: hasColor ? cols.d : byte(255 * cal.gain),
           pan: pan16.coarse,
           panFine: pan16.fine,
           tilt: tilt16.coarse,
@@ -834,10 +874,11 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
       const [r, g, b] = isLocating
         ? [255, 255, 255]
         : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[f % rgbs.length]);
-      const cols = colourChannels(r * gain, g * gain, b * gain, slotKinds, !isLocating && rig.vivid);
+      const cal = isLocating ? { r: r * gain, g: g * gain, b: b * gain, gain } : applyGroupCalibration(r, g, b, gain, group);
+      const cols = colourChannels(cal.r, cal.g, cal.b, slotKinds, !isLocating && rig.vivid);
       const vals = {
         ...cols,
-        d: hasColor ? cols.d : byte(255 * gain),
+        d: hasColor ? cols.d : byte(255 * cal.gain),
         shutter: group.shutterOpen,
       };
       if (!writeSlots(frame, base, group.slots, vals)) break;

@@ -27,9 +27,12 @@ import {
 } from './sacn.js';
 
 export const ARTNET_PORT = 6454;
+export const ARTNET_POLL_REPLY_SIZE = 239;
 export const LIGHTS_PROTOCOLS = ['artnet', 'sacn'];
 /** "Art-Net" and its terminator: the first eight bytes of every packet. */
 const ID = Buffer.from('Art-Net\0', 'ascii');
+const OP_POLL = 0x2000;
+const OP_POLL_REPLY = 0x2100;
 const OP_DMX = 0x5000;
 /** ArtSync opcode (0x5200, Art-Net 4): latches all previously received ArtDmx universes together. */
 const OP_SYNC = 0x5200;
@@ -87,6 +90,73 @@ export function decodeArtSync(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 14) return false;
   if (!buf.subarray(0, 8).equals(ID)) return false;
   return buf.readUInt16LE(8) === OP_SYNC;
+}
+
+/** Return true if `buf` is a valid Art-Net ArtPoll discovery request (OpPoll 0x2000). */
+export function decodeArtPoll(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 14) return false;
+  if (!buf.subarray(0, 8).equals(ID)) return false;
+  return buf.readUInt16LE(8) === OP_POLL;
+}
+
+/**
+ * Pack a 239-byte Art-Net 4 ArtPollReply packet (OpPollReply 0x2100) so
+ * Capture 2026, lighting consoles, and Art-Net nodes discover ChromaGlass by name.
+ */
+export function encodeArtPollReply({
+  ip = '127.0.0.1',
+  port = ARTNET_PORT,
+  shortName = 'ChromaGlass',
+  longName = 'ChromaGlass Stage Lights',
+  universes = [0],
+} = {}) {
+  const out = Buffer.alloc(ARTNET_POLL_REPLY_SIZE);
+  ID.copy(out, 0);
+  out.writeUInt16LE(OP_POLL_REPLY, 8);
+  const octets = String(lightsHost(ip) ?? '127.0.0.1').split('.').map((n) => Number(n) & 0xff);
+  for (let i = 0; i < 4; i++) out[10 + i] = octets[i];
+  out.writeUInt16LE(port & 0xffff, 14);
+  out[16] = 0; out[17] = PROTOCOL;
+  const list = Array.isArray(universes) && universes.length ? universes.slice(0, 4) : [0];
+  const primary = Math.max(0, Math.min(32767, Math.round(Number(list[0]) || 0)));
+  out[18] = (primary >> 8) & 0x7f;      // NetSwitch
+  out[19] = (primary >> 4) & 0x0f;      // SubSwitch
+  out[20] = 0x00; out[21] = 0xff;       // Oem (unknown / generic)
+  out[23] = 0xd0;                       // Status1: normal indicator + network programmed
+  Buffer.from(String(shortName).slice(0, 17), 'ascii').copy(out, 26);
+  Buffer.from(String(longName).slice(0, 63), 'ascii').copy(out, 44);
+  Buffer.from('#0001 [0000] ChromaGlass Art-Net OK', 'ascii').copy(out, 108);
+  out.writeUInt16BE(list.length, 172);  // NumPorts
+  for (let i = 0; i < list.length; i++) {
+    out[174 + i] = 0x40;                // PortTypes: originates Art-Net DMX
+    out[186 + i] = Math.max(0, Math.min(32767, Math.round(Number(list[i]) || 0))) & 0x0f; // SwIn
+  }
+  out[200] = 0x01;                      // Style: StController
+  for (let i = 0; i < 4; i++) out[212 + i] = octets[i]; // BindIp
+  out[216] = 1;                         // BindIndex
+  return out;
+}
+
+/** Decode an Art-Net ArtPollReply packet, or null if invalid. */
+export function decodeArtPollReply(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < ARTNET_POLL_REPLY_SIZE) return null;
+  if (!buf.subarray(0, 8).equals(ID)) return null;
+  if (buf.readUInt16LE(8) !== OP_POLL_REPLY) return null;
+  const readStr = (start, len) => {
+    const slice = buf.subarray(start, start + len);
+    const z = slice.indexOf(0);
+    return (z >= 0 ? slice.subarray(0, z) : slice).toString('ascii');
+  };
+  return {
+    ip: `${buf[10]}.${buf[11]}.${buf[12]}.${buf[13]}`,
+    port: buf.readUInt16LE(14),
+    netSwitch: buf[18],
+    subSwitch: buf[19],
+    shortName: readStr(26, 18),
+    longName: readStr(44, 64),
+    numPorts: buf.readUInt16BE(172),
+    style: buf[200],
+  };
 }
 
 /**
@@ -292,6 +362,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     ceiling: initial ? 1 : LIGHTS_DEFAULT_CEILING,
     energy: ENGINE_DEFAULT_ENERGY,
     flashLimit: true,
+    fadeMs: 0,
     rig: null,
   };
   let stopped = false;
@@ -332,6 +403,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     ceiling: cfg.ceiling,
     energy: cfg.energy,
     flashLimit: cfg.flashLimit,
+    fadeMs: cfg.fadeMs,
     rig: cfg.rig,
     locating,
     locatingGroupId: locateGroupId,
@@ -355,7 +427,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
   };
 
   const activeRig = () => (cfg.rig
-    ? normalizeRig({ ...cfg.rig, ceiling: cfg.ceiling, energy: cfg.energy, flashLimit: cfg.flashLimit })
+    ? normalizeRig({ ...cfg.rig, ceiling: cfg.ceiling, energy: cfg.energy, flashLimit: cfg.flashLimit, fadeMs: cfg.fadeMs })
     : rigFromArtnetConfig(cfg));
 
   const nextSeq = (u) => {
@@ -403,6 +475,19 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
       closeSocket();
       emit();
     });
+    s.on('message', (buf, rinfo) => {
+      if (socket !== s || cfg.protocol !== 'artnet' || !proLinks()) return;
+      if (!decodeArtPoll(buf)) return;
+      const universes = cfg.rig
+        ? [...new Set(cfg.rig.fixtures.map((g) => g.universe))]
+        : [cfg.universe];
+      const reply = encodeArtPollReply({
+        ip: s.address?.()?.address || '127.0.0.1',
+        port: cfg.port,
+        universes,
+      });
+      s.send(reply, rinfo?.port || ARTNET_PORT, rinfo?.address || cfg.host, () => { /* ignore */ });
+    });
     // Broadcast needs asking for, and a lighting network is very often reached
     // that way — 2.255.255.255 and 10.255.255.255 are both conventional here.
     s.bind(() => {
@@ -445,6 +530,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     if (patch.ceiling !== undefined) next.ceiling = Math.round(unit(patch.ceiling, next.ceiling) * 100) / 100;
     if (patch.energy !== undefined) next.energy = Math.round(unit(patch.energy, next.energy) * 100) / 100;
     if (typeof patch.flashLimit === 'boolean') next.flashLimit = patch.flashLimit;
+    if (patch.fadeMs !== undefined) next.fadeMs = within(patch.fadeMs, next.fadeMs, 0, 5000);
     if (patch.rig === null) {
       next.rig = null;
     } else if (patch.rig && typeof patch.rig === 'object' && Array.isArray(patch.rig.fixtures)) {

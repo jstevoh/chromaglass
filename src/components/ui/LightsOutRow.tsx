@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { LIT, Slider } from './index';
 import { Info } from '../Info';
-import { LIGHTS_ORDERS, LIGHTS_PROTOCOLS, lightsOutLine, sacnMulticastHost, type LightsOrder, type LightsProtocol } from '../../lib/lightsOut';
+import { LIGHTS_FADE_PRESETS, LIGHTS_ORDERS, LIGHTS_PROTOCOLS, lightsOutLine, sacnMulticastHost, type LightsOrder, type LightsProtocol } from '../../lib/lightsOut';
 import { configureLightsOut, locateLightsOut, useLightsOut } from '../../app/lightsNow';
 import { LightsRigEditor } from './LightsRigEditor';
 
@@ -215,6 +215,25 @@ export function LightsOutRow({ touch = false, testId = 'lights-out' }: {
         touch={touch}
         testId={`${testId}-energy`}
       />
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] text-dim">Fade</span>
+        {LIGHTS_FADE_PRESETS.map((ms) => (
+          <button
+            key={ms}
+            type="button"
+            onClick={() => configureLightsOut({ fadeMs: ms })}
+            aria-pressed={lights.fadeMs === ms}
+            data-testid={`${testId}-fade-${ms}`}
+            title="Smooth transition time for blackout and Rig Ceiling changes (Hold fixtures stay steady)"
+            className={`${touch ? 'min-h-10 rounded-xl px-3 text-[13px]' : 'min-h-7 rounded-lg px-2 text-[11px]'} border transition-all ${
+              lights.fadeMs === ms ? LIT : 'border-white/10 bg-white/5 text-text-2 hover:bg-white/10'
+            }`}
+          >
+            {ms === 0 ? 'Instant' : `${ms / 1000}s`}
+          </button>
+        ))}
+      </div>
 
       {showEditor && (
         <LightsRigEditor

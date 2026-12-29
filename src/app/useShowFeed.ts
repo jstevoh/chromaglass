@@ -135,10 +135,11 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       const order: LightsOrder = (LIGHTS_ORDERS as readonly string[]).includes(m.order) ? (m.order as LightsOrder) : want.order;
       const energy = typeof m.energy === 'number' && Number.isFinite(m.energy) ? m.energy : want.energy;
       const flashLimit = typeof m.flashLimit === 'boolean' ? m.flashLimit : want.flashLimit;
+      const fadeMs = typeof m.fadeMs === 'number' && Number.isFinite(m.fadeMs) ? Math.max(0, Math.min(5000, Math.round(m.fadeMs))) : want.fadeMs;
       const rig = m.rig !== undefined ? m.rig : want.rig;
       const nextLabel: LightsOutLabel = {
         on: m.on, protocol, artSync, sacnMulticast, host: m.host, port: m.port, universe: m.universe, count: m.count,
-        start: m.start, order, rate: m.rate, ceiling: m.ceiling, energy, flashLimit,
+        start: m.start, order, rate: m.rate, ceiling: m.ceiling, energy, flashLimit, fadeMs,
         rig: rig ?? null, locating: m.locating, locatingGroupId: m.locatingGroupId ?? null,
         pro: m.pro, says: m.says,
       };
@@ -146,7 +147,7 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       if (m.on) {
         const synced: LightsOutConfig = {
           on: true, protocol, artSync, sacnMulticast, host: m.host, universe: m.universe, count: m.count,
-          start: m.start, order, ceiling: m.ceiling, energy, flashLimit, rig: rig ?? null,
+          start: m.start, order, ceiling: m.ceiling, energy, flashLimit, fadeMs, rig: rig ?? null,
         };
         lightsWantRef.current = synced;
         saveLightsOut(synced);
@@ -183,6 +184,7 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       ceiling: patch.ceiling === undefined ? prev.ceiling : Math.round(Math.max(0, Math.min(1, patch.ceiling)) * 100) / 100,
       energy: patch.energy === undefined ? prev.energy : Math.round(Math.max(0, Math.min(1, patch.energy)) * 100) / 100,
       flashLimit: patch.flashLimit === undefined ? prev.flashLimit : patch.flashLimit,
+      fadeMs: patch.fadeMs === undefined ? prev.fadeMs : Math.max(0, Math.min(5000, Math.round(patch.fadeMs))),
       rig: patch.rig === undefined ? prev.rig : patch.rig,
     };
     lightsWantRef.current = next;

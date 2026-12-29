@@ -35,6 +35,9 @@ export type LightsSlot = (typeof LIGHTS_SLOTS)[number];
 export const ACCENT_TRIGGERS = ['any', 'beat', 'kick', 'snare'] as const;
 export type AccentTrigger = (typeof ACCENT_TRIGGERS)[number];
 
+export const DIMMER_CURVES = ['linear', 'square'] as const;
+export type DimmerCurve = (typeof DIMMER_CURVES)[number];
+
 /** One patched group of identical DMX fixtures sharing a role and channel layout. */
 export interface RigFixtureGroup {
   id: string;
@@ -60,6 +63,10 @@ export interface RigFixtureGroup {
   trigger?: AccentTrigger;
   /** Spatial plate zone for this group (`auto`, `left`, `centre`, `right`, `top`, `bottom`, `edge`, `edge-left`, `edge-right`). */
   zone?: LightsZone;
+  /** Per-group intensity curve: `linear` (default) or `square` (smooth low-end dimming for 8-bit LED pars). */
+  dimmerCurve?: DimmerCurve;
+  /** Warm (-1, ~2700K) to cool (+1, ~6500K) colour-temperature trim to match cheap LEDs to the projector lamp. */
+  whiteBalance?: number;
 }
 
 /** Portable venue rig description shared with `server/lightsEngine.js`. */
@@ -270,6 +277,13 @@ export function normalizeRigGroup(raw: unknown, index = 0): RigFixtureGroup | nu
   }
   if (typeof o.zone === 'string' && ZONE_SET.has(o.zone) && o.zone !== 'auto') {
     group.zone = o.zone as LightsZone;
+  }
+  if (o.dimmerCurve === 'square') {
+    group.dimmerCurve = 'square';
+  }
+  if (typeof o.whiteBalance === 'number' && Number.isFinite(o.whiteBalance)) {
+    const wb = Math.round(Math.max(-1, Math.min(1, o.whiteBalance)) * 100) / 100;
+    if (wb !== 0) group.whiteBalance = wb;
   }
   return group;
 }

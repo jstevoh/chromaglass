@@ -20,6 +20,9 @@ export type LightsOrder = (typeof LIGHTS_ORDERS)[number];
 export const LIGHTS_PROTOCOLS = ['artnet', 'sacn'] as const;
 export type LightsProtocol = (typeof LIGHTS_PROTOCOLS)[number];
 
+/** Preset blackout / Rig Ceiling fade durations in milliseconds (0 = instant cut). */
+export const LIGHTS_FADE_PRESETS = [0, 300, 800, 1500] as const;
+
 /** Compute the standard ANSI E1.31 sACN multicast IPv4 address for a universe (`1..63999`). */
 export function sacnMulticastHost(universe: number): string {
   const u = Math.max(1, Math.min(63999, Math.round(Number.isFinite(universe) && universe > 0 ? universe : 1)));
@@ -45,6 +48,8 @@ export interface LightsOutConfig {
   energy: number;
   /** Cap accent flashes room-wide at ≤ 3 Hz (WCAG / ChromaGlass Flash Limit). */
   flashLimit: boolean;
+  /** Optional smooth fade duration in ms for blackout and Rig Ceiling transitions (0 = instant, `hold` unaffected). */
+  fadeMs: number;
   /** Optional multi-fixture venue rig patch (PLAN 63-3); null uses the simple wash patch above. */
   rig: VenueRig | null;
 }
@@ -72,6 +77,7 @@ export const LIGHTS_OUT_DEFAULT: LightsOutConfig = {
   ceiling: RIG_DEFAULT_CEILING,
   energy: RIG_DEFAULT_ENERGY,
   flashLimit: true,
+  fadeMs: 0,
   rig: null,
 };
 
@@ -152,6 +158,7 @@ export function loadLightsOut(): LightsOutConfig {
       ceiling: clampUnit(v.ceiling, LIGHTS_OUT_DEFAULT.ceiling),
       energy: clampUnit(v.energy, LIGHTS_OUT_DEFAULT.energy),
       flashLimit: v.flashLimit !== false,
+      fadeMs: clampInt(v.fadeMs, LIGHTS_OUT_DEFAULT.fadeMs, 0, 5000),
       rig,
     };
   } catch {

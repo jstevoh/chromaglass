@@ -747,7 +747,7 @@ export type RemoteMessage =
       type: 'lights-out'; on: boolean; protocol?: 'artnet' | 'sacn'; artSync?: boolean; sacnMulticast?: boolean;
       host: string; port: number; universe: number;
       count: number; start: number; order: string; rate: number; ceiling: number;
-      energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
+      energy?: number; flashLimit?: boolean; fadeMs?: number; rig?: VenueRig | null;
       locating: boolean; locatingGroupId?: string | null; pro: boolean; says: string; stopped?: boolean;
     }
   /** Display → relay (or phone remote for ceiling/energy): update Stage Lights config or venue rig patch. */
@@ -755,7 +755,7 @@ export type RemoteMessage =
       type: 'lights-out-config'; on?: boolean; protocol?: 'artnet' | 'sacn'; artSync?: boolean; sacnMulticast?: boolean;
       host?: string; port?: number; universe?: number;
       count?: number; start?: number; order?: string; rate?: number; ceiling?: number;
-      energy?: number; flashLimit?: boolean; rig?: VenueRig | null;
+      energy?: number; flashLimit?: boolean; fadeMs?: number; rig?: VenueRig | null;
     }
   /** Display or phone remote → relay: flash whole rig or one fixture group (`groupId`) at 50% white, or cancel (`on: false`). */
   | { type: 'lights-out-locate'; on?: boolean; groupId?: string | null }
