@@ -39,6 +39,16 @@ import {
   type TvEarListener,
 } from '../../lib/tvEarListen';
 import type { TvEarReading } from '../../lib/tvEar.mjs';
+import {
+  TV_CALIB_DURATION_MS,
+  TV_CALIB_QUIET_RATIO,
+  clearRoomCalibration,
+  computeRoomCalibration,
+  loadRoomCalibration,
+  saveRoomCalibration,
+  type RoomCalibrationProfile,
+  type RoomCalibrationSample,
+} from '../../lib/tvRoomCalib';
 
 const FACTS_OPTIONS: { value: TvNearFacts; label: string }[] = [
   { value: 0, label: 'Off' },
@@ -102,8 +112,37 @@ export default function PhoneTvEar(): React.ReactElement {
   const [micError, setMicError] = useState<TvEarUiError | null>(null);
   const [meter, setMeter] = useState<TvEarReading>(EMPTY_LEVEL);
   const platform = getTvNearPlatform();
+  const [calib, setCalib] = useState<RoomCalibrationProfile | null>(() => loadRoomCalibration());
+  const [calibState, setCalibState] = useState<{ active: boolean; phase: 'quiet' | 'sweep'; progress: number; remainingSec: number }>({
+    active: false,
+    phase: 'quiet',
+    progress: 0,
+    remainingSec: TV_CALIB_DURATION_MS / 1000,
+  });
+  const calibRef = useRef<RoomCalibrationProfile | null>(calib);
+  calibRef.current = calib;
+  const calibRunRef = useRef<{
+    active: boolean;
+    startedAt: number;
+    timer: ReturnType<typeof setInterval> | null;
+    quiet: RoomCalibrationSample[];
+    music: RoomCalibrationSample[];
+  }>({ active: false, startedAt: 0, timer: null, quiet: [], music: [] });
+
+  const cancelCalibration = useCallback(() => {
+    const run = calibRunRef.current;
+    if (run.timer) {
+      clearInterval(run.timer);
+      run.timer = null;
+    }
+    run.active = false;
+    run.quiet = [];
+    run.music = [];
+    setCalibState({ active: false, phase: 'quiet', progress: 0, remainingSec: TV_CALIB_DURATION_MS / 1000 });
+  }, []);
 
   const stopListening = useCallback(() => {
+    cancelCalibration();
     listeningRef.current = false;
     const active = listenerRef.current;
     listenerRef.current = null;
@@ -116,7 +155,7 @@ export default function PhoneTvEar(): React.ReactElement {
     }
     setListening(false);
     setMeter(EMPTY_LEVEL);
-  }, []);
+  }, [cancelCalibration]);
 
   useEffect(() => {
     const plugin = getTvNearPlugin();
@@ -129,6 +168,7 @@ export default function PhoneTvEar(): React.ReactElement {
     const unsub = client.subscribe((next) => {
       setSnap(next);
       if (next.phase !== 'linked' && listeningRef.current) {
+        cancelCalibration();
         listeningRef.current = false;
         const active = listenerRef.current;
         listenerRef.current = null;
@@ -180,6 +220,7 @@ export default function PhoneTvEar(): React.ReactElement {
     void client.startFinding();
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      cancelCalibration();
       listeningRef.current = false;
       listenerRef.current?.stop();
       listenerRef.current = null;
@@ -189,15 +230,11 @@ export default function PhoneTvEar(): React.ReactElement {
       clientRef.current = null;
       void client.dispose();
     };
-  }, [platform]);
+  }, [cancelCalibration]);
 
-  const handleToggleListen = () => {
+  const startListening = useCallback(() => {
     const client = clientRef.current;
-    if (!client || snap.phase !== 'linked') return;
-    if (listeningRef.current) {
-      stopListening();
-      return;
-    }
+    if (!client || snap.phase !== 'linked' || listeningRef.current) return;
     setMicError(null);
     listeningRef.current = true;
     // Remember which Listen tap started this request so a late answer cannot
@@ -230,6 +267,15 @@ export default function PhoneTvEar(): React.ReactElement {
       send: (eightBytes) => {
         clientRef.current?.sendMeasure(eightBytes);
       },
+      onRawMeasure: (raw) => {
+        const run = calibRunRef.current;
+        if (!run.active) return;
+        const progress = Math.min(1, (Date.now() - run.startedAt) / TV_CALIB_DURATION_MS);
+        const sample = { level: raw.level, bass: raw.bass, mid: raw.mid, treble: raw.treble };
+        if (progress < TV_CALIB_QUIET_RATIO) run.quiet.push(sample);
+        else run.music.push(sample);
+      },
+      getCalibration: () => (calibRunRef.current.active ? null : calibRef.current),
       onMeasure: (reading) => {
         const now = performance.now();
         if (now - lastDraw >= 30) {
@@ -256,6 +302,52 @@ export default function PhoneTvEar(): React.ReactElement {
         const code = err instanceof TvEarListenError ? err.code : 'mic-busy';
         setMicError(code);
       });
+  }, [snap.phase, stopListening]);
+
+  const handleToggleListen = () => {
+    const client = clientRef.current;
+    if (!client || snap.phase !== 'linked') return;
+    if (listeningRef.current) {
+      stopListening();
+      return;
+    }
+    startListening();
+  };
+
+  const handleStartCalibration = () => {
+    if (snap.phase !== 'linked') return;
+    if (!listeningRef.current) startListening();
+    cancelCalibration();
+    const run = calibRunRef.current;
+    run.active = true;
+    run.startedAt = Date.now();
+    run.quiet = [];
+    run.music = [];
+    setCalibState({ active: true, phase: 'quiet', progress: 0, remainingSec: TV_CALIB_DURATION_MS / 1000 });
+    run.timer = setInterval(() => {
+      if (!run.active) return;
+      const elapsed = Date.now() - run.startedAt;
+      const progress = Math.min(1, elapsed / TV_CALIB_DURATION_MS);
+      if (progress >= 1) {
+        const result = computeRoomCalibration(run.quiet, run.music);
+        cancelCalibration();
+        saveRoomCalibration(result);
+        setCalib(result);
+        return;
+      }
+      setCalibState({
+        active: true,
+        phase: progress < TV_CALIB_QUIET_RATIO ? 'quiet' : 'sweep',
+        progress,
+        remainingSec: Math.max(0, (TV_CALIB_DURATION_MS - elapsed) / 1000),
+      });
+    }, 100);
+  };
+
+  const handleResetCalibration = () => {
+    cancelCalibration();
+    clearRoomCalibration();
+    setCalib(null);
   };
 
   const handleLinkTv = (tv: TvNearFound) => {
@@ -436,6 +528,66 @@ export default function PhoneTvEar(): React.ReactElement {
                     : platform === 'android' ? TV_NEAR_MESSAGES.screenOffAndroid : TV_NEAR_MESSAGES.screenOffIos}
                 </p>
               )}
+
+              <div className="mt-1 flex flex-col gap-2 rounded-xl border border-white/10 bg-neutral-950/70 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-neutral-200">Room calibration (10s)</div>
+                    <div data-testid="tv-ear-calib-summary" className="truncate text-[11px] text-neutral-400">
+                      {calib ? calib.summary : 'Measures noise floor + speaker bass/treble'}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {!calibState.active ? (
+                      <button
+                        type="button"
+                        data-testid="tv-ear-calibrate"
+                        onClick={handleStartCalibration}
+                        className="min-h-9 rounded-lg border border-white/15 bg-neutral-900 px-2.5 text-xs font-medium text-neutral-100 active:bg-neutral-800"
+                      >
+                        {calib ? 'Recalibrate' : 'Calibrate'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="tv-ear-calib-cancel"
+                        onClick={cancelCalibration}
+                        className="min-h-9 rounded-lg border border-amber-300/40 bg-amber-300/10 px-2.5 text-xs font-medium text-amber-100"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    {calib && !calibState.active && (
+                      <button
+                        type="button"
+                        data-testid="tv-ear-calib-reset"
+                        onClick={handleResetCalibration}
+                        className="min-h-9 rounded-lg border border-white/10 bg-neutral-900 px-2 text-xs text-neutral-400 active:bg-neutral-800"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {calibState.active && (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between text-[11px] text-amber-200">
+                      <span>
+                        {calibState.phase === 'quiet'
+                          ? '1/2 · Keep room quiet…'
+                          : '2/2 · Play music at normal volume…'}
+                      </span>
+                      <span className="font-mono tabular-nums">{calibState.remainingSec.toFixed(1)}s</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-800">
+                      <div
+                        className="h-full rounded-full bg-amber-300 transition-[width] duration-100"
+                        style={{ width: `${Math.round(calibState.progress * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
 
             <section className="flex flex-col gap-2.5">

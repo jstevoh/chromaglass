@@ -260,8 +260,55 @@ export default function TvDisplay() {
   }, [fullScreen]);
   const pickLook = useCallback((presetId: string) => link.send({ type: 'tv-pick', presetId }), [link]);
 
+  // Idle Ember silence breathing on Google TV / `/tv`: when a live WebRTC plate settles
+  // into dark silence (an LP side ended or playlist paused) for >= 4.5 s, crossfade a dim,
+  // ultra-slow warm tube ember glow over `#000` black instead of leaving a dead black screen,
+  // and snap back to the live picture the moment luminance rises again.
+  const [idleEmber, setIdleEmber] = useState(false);
+  useEffect(() => {
+    if (state !== 'live') {
+      setIdleEmber(false);
+      return;
+    }
+    const probe = document.createElement('canvas');
+    probe.width = 16;
+    probe.height = 9;
+    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    if (!pctx) return;
+
+    let darkMs = 0;
+    const timer = setInterval(() => {
+      const v = liveRef.current;
+      if (!v || v.readyState < 2 || !v.videoWidth) {
+        darkMs = 0;
+        setIdleEmber(false);
+        return;
+      }
+      try {
+        pctx.drawImage(v, 0, 0, 16, 9);
+        const data = pctx.getImageData(0, 0, 16, 9).data;
+        let lumaSum = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          lumaSum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+        }
+        const meanLuma = lumaSum / ((data.length / 4) * 255);
+        if (meanLuma < 0.03) {
+          darkMs = Math.min(30_000, darkMs + 500);
+          if (darkMs >= 4500) setIdleEmber(true);
+        } else if (meanLuma >= 0.05) {
+          darkMs = 0;
+          setIdleEmber(false);
+        }
+      } catch {
+        /* video frame not readable */
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [state]);
+
   const live = state === 'live';
   const films = !live;
+  const showEmber = (live && idleEmber) || (films && filmFailed >= TV_FILMS.length);
   return (
     <div
       className="fixed inset-0 bg-black select-none overflow-hidden"
@@ -269,6 +316,13 @@ export default function TvDisplay() {
       data-state={state}
       onClick={fullScreen}
     >
+      <style>{`
+        @keyframes cgTvEmberBreath {
+          0%   { opacity: 0.72; transform: scale(1.00) translate3d(-1.2%, -0.7%, 0); }
+          50%  { opacity: 1.00; transform: scale(1.04) translate3d(1.0%, 0.6%, 0); }
+          100% { opacity: 0.80; transform: scale(1.01) translate3d(-0.4%, 0.9%, 0); }
+        }
+      `}</style>
       <video
         ref={liveRef}
         data-testid="tv-live"
@@ -277,6 +331,17 @@ export default function TvDisplay() {
         muted
         autoPlay
         playsInline
+      />
+      <div
+        data-testid="tv-ember"
+        data-active={showEmber ? 'true' : 'false'}
+        className="pointer-events-none absolute inset-0"
+        style={{
+          opacity: showEmber ? 1 : 0,
+          transition: showEmber ? 'opacity 2800ms ease' : 'opacity 320ms ease-out',
+          background: 'radial-gradient(42% 36% at 50% 54%, rgba(235, 92, 18, 0.28), rgba(120, 26, 5, 0.13) 48%, rgba(0, 0, 0, 0) 82%)',
+          animation: showEmber ? 'cgTvEmberBreath 7.2s ease-in-out infinite alternate' : 'none',
+        }}
       />
       {films && filmFailed >= TV_FILMS.length && (
         <img src={TV_LOGO} alt="ChromaGlass" data-testid="tv-logo" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[28vh] h-[28vh]" />

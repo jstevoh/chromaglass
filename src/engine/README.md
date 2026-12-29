@@ -217,7 +217,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   are made in plain Node, wired to the state they were handed.
 - `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
   `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
-  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), the spatial wall zone report (`zonesReport`, 5 stage areas + 8-point edge ring via `zonesFromLayers`, zero extra GPU readback, PLAN 63-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
   the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;

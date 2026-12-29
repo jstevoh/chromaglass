@@ -24,14 +24,25 @@ const SHARED = new Float64Array(4);
 
 /*
   One implementation for both the pure functions and the hot-loop `void`
-  wrappers (PLAN 46j-4b, 46j-4c): `volInto` and `radInto` cross function
-  boundaries through a typed array and return `void`, so even when V8 leaves
-  them out of its cumulative inlining budget they box no float arguments or
-  return values.
+  wrappers (PLAN 46j-4b, 46j-4c, 46j-4f): `volInto` and `radiusInto` cross
+  function boundaries through a typed array and return `void`, so they box
+  no float arguments or return values once V8 optimizes them — either by
+  inlining them or by compiling them standalone as leaf helpers with no calls
+  inside them. Measured on `eargcbubbles.mjs --merge-alone` (PLAN 46j-4f):
+  that did NOT hold for `pairVolumesInto`, a wrapper called once a merge
+  that read `buf[2..3]` and held `va` across two `volInto` calls. Under the
+  800-byte cumulative inlining budget on Node 22, TurboFan inlined
+  `pairReach` (351), `getPrev` (152), `keepNext` (67) and `radiusInto` (179)
+  — 749 bytes in all — leaving `pairVolumesInto` (69) and `commit` (280) out
+  of line; unoptimized `pairVolumesInto` boxed all four array reads (226.2 B
+  a merge against 162.2 at 3000, 1.39x). On Node 25 at budget 630, even after
+  Maglev compiled `pairVolumesInto`, leaving it out of line boxed three reads
+  held live across the `volInto` calls (+48.0 B a merge, 244.4 against 196.4).
+  `stepBubbleMerges` therefore calls the leaf `volInto` directly.
 */
 
 /** Read `(r, rho)` from `buf[0..1]`; write air volume to `buf[0]`. */
-function volInto(buf: Float64Array): void {
+export function volInto(buf: Float64Array): void {
   const r = buf[0], rho = buf[1];
   if (!(r > 0) || !(rho > 0)) { buf[0] = 0; return; }
   if (r <= rho) { buf[0] = FOUR_THIRDS_PI * r * r * r; return; }
@@ -157,15 +168,4 @@ export function resizeInto(buf: Float64Array): void {
   volInto(buf);
   buf[1] = rhoTo;
   radiusInto(buf);
-}
-
-/** Read `(ar, rhoA, cr, rhoC)` from `buf[0..3]`; write `(volA, volC)` to `buf[0..1]`. */
-export function pairVolumesInto(buf: Float64Array): void {
-  const cr = buf[2], rhoC = buf[3];
-  volInto(buf);
-  const va = buf[0];
-  buf[0] = cr; buf[1] = rhoC;
-  volInto(buf);
-  buf[1] = buf[0];
-  buf[0] = va;
 }
