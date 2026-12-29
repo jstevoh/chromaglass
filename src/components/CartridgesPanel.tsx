@@ -21,7 +21,7 @@ import {
   type HardwareBinding,
 } from '../lib/cartridge';
 import { fileText } from '../lib/strangerFile';
-import { Slider, SwitchPill } from './ui';
+import { LIT, Slider, SwitchPill } from './ui';
 
 /**
  * Shared Visual Cartridges & CG-L1 Hardware Controls panel (Desktop Desk + Phone).
@@ -188,10 +188,11 @@ function ControlView({
             <button
               key={opt}
               type="button"
+              aria-pressed={cur === opt}
               onClick={() => setCartridgeParam(cart.id, ctrl.key, opt)}
               className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 cur === opt
-                  ? 'bg-amber-400/25 text-amber-200 ring-1 ring-amber-400/45'
+                  ? LIT
                   : 'bg-white/5 text-white/70 hover:bg-white/10'
               }`}
             >
@@ -275,10 +276,11 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
             <button
               key={c.id}
               type="button"
+              aria-pressed={active?.id === c.id}
               onClick={() => { setActiveCartridge(c.id); setPanelIdx(0); }}
               className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${
                 active?.id === c.id
-                  ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/40'
+                  ? LIT
                   : 'bg-white/5 text-white/75 hover:bg-white/10'
               }`}
             >
@@ -330,10 +332,11 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={shelf.presetIndex[active.id] === idx}
                   onClick={() => applyCartridgePreset(active.id, idx)}
                   className={`rounded-md px-2 py-1 text-[11px] font-medium ${
                     shelf.presetIndex[active.id] === idx
-                      ? 'bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-400/40'
+                      ? LIT
                       : 'bg-white/5 text-white/70 hover:bg-white/10'
                   }`}
                 >
@@ -344,15 +347,17 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
           )}
 
           {active.panels.length > 1 && (
-            <div className="flex flex-wrap gap-1.5 border-b border-white/10 pb-2">
+            <div className="flex flex-wrap gap-1.5 border-b border-white/10 pb-2" role="tablist">
               {active.panels.map((p, idx) => (
                 <button
                   key={p.id}
                   type="button"
+                  role="tab"
+                  aria-selected={clampedPanelIdx === idx}
                   onClick={() => setPanelIdx(idx)}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
                     clampedPanelIdx === idx
-                      ? 'bg-white/15 text-white'
+                      ? LIT
                       : 'bg-white/[0.04] text-white/60 hover:text-white/90'
                   }`}
                 >
@@ -382,6 +387,7 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
       <div className="rounded-lg border border-white/10 bg-white/[0.02] p-3">
         <button
           type="button"
+          aria-expanded={showHw}
           onClick={() => setShowHw((v) => !v)}
           className="flex w-full items-center justify-between text-left text-[12px] font-medium text-white/85"
           data-testid="cartridge-hw-toggle"
@@ -406,15 +412,17 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
               <div className="flex gap-1">
                 <button
                   type="button"
+                  aria-pressed={hwScope === 'global'}
                   onClick={() => setHwScope('global')}
-                  className={`rounded px-2 py-1 text-[11px] ${hwScope === 'global' ? 'bg-white/15 text-white' : 'text-white/60'}`}
+                  className={`rounded px-2 py-1 text-[11px] ${hwScope === 'global' ? LIT : 'text-white/60'}`}
                 >
                   Global
                 </button>
                 <button
                   type="button"
+                  aria-pressed={hwScope === 'target'}
                   onClick={() => setHwScope('target')}
-                  className={`rounded px-2 py-1 text-[11px] ${hwScope === 'target' ? 'bg-white/15 text-white' : 'text-white/60'}`}
+                  className={`rounded px-2 py-1 text-[11px] ${hwScope === 'target' ? LIT : 'text-white/60'}`}
                 >
                   This Cartridge
                 </button>

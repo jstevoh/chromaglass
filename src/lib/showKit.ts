@@ -161,6 +161,8 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
   'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
+  'chromaglass:cartridges:v2': 'third-party visual cartridge files stay on the machine they were loaded onto, and are never carried inside a show backup file',
+  'chromaglass:cg-l1-hwmap:v1': 'per-lamp CG-L1 brass hardware control overrides stay on the machine paired with that lamp',
 };
 
 export interface KeyStore {
