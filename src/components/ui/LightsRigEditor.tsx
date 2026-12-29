@@ -7,10 +7,10 @@ import { useRef, useState } from 'react';
 import { Download, FolderOpen, Trash2 } from 'lucide-react';
 import { LIT, Slider } from './index';
 import {
-  ACCENT_TRIGGERS, CAPTURE_CLUB_RIG, LIGHTS_ROLES, RIG_FILE_EXT, RIG_TEMPLATES,
+  ACCENT_TRIGGERS, CAPTURE_CLUB_RIG, DIMMER_CURVES, LIGHTS_ROLES, RIG_FILE_EXT, RIG_TEMPLATES,
   formatSlotList, groupFromTemplate, normalizeRigGroup, normalizeVenueRig,
   parseRigFile, parseSlotList, serializeRigFile,
-  type AccentTrigger, type LightsRole, type RigFixtureGroup, type VenueRig,
+  type AccentTrigger, type DimmerCurve, type LightsRole, type RigFixtureGroup, type VenueRig,
 } from '../../lib/lightsRig';
 import { LIGHTS_ZONES, type LightsZone } from '../../lib/plateZones';
 import { downloadText } from '../../lib/userPresets';
@@ -156,24 +156,64 @@ function GroupRow({
       </div>
 
       {group.role !== 'hold' && (
-        <label className="flex items-center gap-2 text-[11px] text-dim">
-          <span>Wall zone</span>
-          <select
-            value={group.zone ?? 'auto'}
-            onChange={(e) => {
-              const z = e.target.value as LightsZone;
-              setField({ zone: z === 'auto' ? undefined : z });
-            }}
-            data-testid={`${testId}-group-zone-${group.id}`}
-            className={`${field} border border-white/10 bg-white/5 px-2 text-text outline-none`}
-          >
-            {LIGHTS_ZONES.map((z) => (
-              <option key={z} value={z} className="bg-gray-900">
-                {z === 'auto' ? 'Auto (by stage layout)' : z === 'edge' ? 'Edge ring' : z === 'edge-left' ? 'Left edge strip' : z === 'edge-right' ? 'Right edge strip' : z[0].toUpperCase() + z.slice(1)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-[11px] text-dim">
+            <span>Wall zone</span>
+            <select
+              value={group.zone ?? 'auto'}
+              onChange={(e) => {
+                const z = e.target.value as LightsZone;
+                setField({ zone: z === 'auto' ? undefined : z });
+              }}
+              data-testid={`${testId}-group-zone-${group.id}`}
+              className={`${field} border border-white/10 bg-white/5 px-2 text-text outline-none`}
+            >
+              {LIGHTS_ZONES.map((z) => (
+                <option key={z} value={z} className="bg-gray-900">
+                  {z === 'auto' ? 'Auto (by stage layout)' : z === 'edge' ? 'Edge ring' : z === 'edge-left' ? 'Left edge strip' : z === 'edge-right' ? 'Right edge strip' : z[0].toUpperCase() + z.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5 text-[11px] text-dim">
+            <span>Curve</span>
+            <select
+              value={group.dimmerCurve ?? 'linear'}
+              onChange={(e) => {
+                const c = e.target.value as DimmerCurve;
+                setField({ dimmerCurve: c === 'linear' ? undefined : c });
+              }}
+              data-testid={`${testId}-group-curve-${group.id}`}
+              className={`${field} border border-white/10 bg-white/5 px-2 text-text outline-none`}
+            >
+              {DIMMER_CURVES.map((c) => (
+                <option key={c} value={c} className="bg-gray-900">
+                  {c === 'square' ? 'Smooth (x²)' : 'Linear'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5 text-[11px] text-dim">
+            <span>Tint</span>
+            <input
+              type="range"
+              min={-1}
+              max={1}
+              step={0.05}
+              value={group.whiteBalance ?? 0}
+              onChange={(e) => {
+                const wb = Number(e.target.value);
+                setField({ whiteBalance: wb === 0 ? undefined : wb });
+              }}
+              aria-label="Colour temperature white balance"
+              data-testid={`${testId}-group-wb-${group.id}`}
+              className="w-20 accent-accent"
+            />
+            <span className="w-10 font-mono text-[10px]">
+              {(group.whiteBalance ?? 0) === 0 ? '0' : (group.whiteBalance ?? 0) < 0 ? `W${Math.round(Math.abs(group.whiteBalance!) * 100)}` : `C${Math.round(group.whiteBalance! * 100)}`}
+            </span>
+          </label>
+        </div>
       )}
 
       {group.role === 'bar' && (
