@@ -15,11 +15,46 @@
  */
 
 import { createSocket } from 'node:dgram';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build as esbuild } from 'esbuild';
 import { port } from './ports.mjs';
 import {
-  ARTNET_PORT, ORDERS, artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx,
-  hexToRgb, parseInMap, patchFromUniverse,
+  ARTNET_PORT, LOCATE_MS, ORDERS, artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, createLightsOut,
+  decodeArtDmx, decodeArtSync, encodeArtDmx, encodeArtSync, hexToRgb, lightsHost, parseInMap, patchFromUniverse,
 } from '../server/artnet.js';
+import {
+  CAPTURE_REFERENCE_RIG, createLightsEngine, rigFromArtnetConfig, synthesizeFrames,
+} from '../server/lightsEngine.js';
+import {
+  SACN_PORT, decodeSacnDmx, encodeSacnDmx, sacnMulticastAddress, sacnUniverse,
+} from '../server/sacn.js';
+
+// Bundle the browser TS helpers in-memory so `node scripts/lights.mjs` runs without changing package.json.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const bundledTs = await esbuild({
+  stdin: {
+    contents: `
+      export { lightsHost as pageLightsHost } from './src/lib/lightsOut.ts';
+      export { CAPTURE_CLUB_RIG, RIG_TEMPLATES, groupFromTemplate, nextFreeChannel, parseRigFile, serializeRigFile } from './src/lib/lightsRig.ts';
+      export { zonesFromLayers } from './src/lib/plateZones.ts';
+      export { parseMidiMap, serializeMidiMap, targetLabel } from './src/lib/midi.ts';
+      export { touchKey } from './src/lib/midiTouch.ts';
+    `,
+    resolveDir: ROOT,
+    loader: 'ts',
+  },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  write: false,
+  logLevel: 'silent',
+});
+const {
+  pageLightsHost, CAPTURE_CLUB_RIG, RIG_TEMPLATES, groupFromTemplate, nextFreeChannel,
+  parseRigFile, serializeRigFile, zonesFromLayers, parseMidiMap, serializeMidiMap, targetLabel, touchKey,
+} = await import(`data:text/javascript;base64,${Buffer.from(bundledTs.outputFiles[0].text).toString('base64')}`);
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -191,6 +226,355 @@ const check = (name, ok, detail = '') => {
   check('Art-Net in listens on 6454 unless ARTNET_IN_PORT names another, and the port we send to does not move it',
     inPorts.join() === '6454,6454,7001,6454', inPorts.join(', '));
   check('and a word there is ignored rather than read as universe NaN', artnetInUniverse({ ARTNET_IN_UNIVERSE: 'house' }) === null);
+}
+
+// ── 7. Live Stage Lights control (PLAN 63-1) ─────────────────────────
+{
+  const hostCases = ['127.0.0.1', '10.0.0.255', '2.255.255.255', ' 192.168.1.50 ', '', '256.0.0.1', 'not-an-ip', '10.0.0.1:6454'];
+  const parityOk = hostCases.every((h) => lightsHost(h) === pageLightsHost(h));
+  check('lightsHost in server/artnet.js matches src/lib/lightsOut.ts on valid and invalid hosts',
+    parityOk && lightsHost('10.0.0.255') === '10.0.0.255' && lightsHost('256.0.0.1') === null);
+
+  // Mock UDP socket to exercise createLightsOut without touching real ports.
+  const sent = [];
+  let sockErr = null;
+  let pro = true;
+  let plate = { layers: [{ colour: '#ff0000', fill: 1 }], master: 1 };
+  const states = [];
+  const makeUdp = () => {
+    const handlers = new Map();
+    return {
+      on(ev, fn) { handlers.set(ev, fn); if (ev === 'error') sockErr = fn; },
+      bind(cb) { cb?.(); },
+      setBroadcast() {},
+      setMulticastTTL() {},
+      send(buf, p, host, cb) { sent.push({ buf: Buffer.from(buf), port: p, host }); cb?.(); },
+      close() {},
+      _emitErr(e) { handlers.get('error')?.(e); },
+    };
+  };
+  const lo = createLightsOut({ initial: null, proLinks: () => pro, getPlate: () => plate, onState: (m) => states.push(JSON.parse(m)), createUdp: makeUdp });
+  check('createLightsOut starts off with default Rig Ceiling 0.75 when no ARTNET_* env is set',
+    lo.state().on === false && lo.state().ceiling === 0.75 && lo.state().says === 'off');
+
+  lo.configure({ on: true, host: '127.0.0.1', universe: 0, count: 1, start: 1, order: 'rgbw', rate: 40, ceiling: 0.5 });
+  await new Promise((r) => setTimeout(r, 45));
+  const scaled = sent.map((s) => decodeArtDmx(s.buf)).find(Boolean);
+  check('Rig Ceiling 0.5 scales live red output to half brightness (128, 0, 0, 0)',
+    scaled && scaled.data[0] === 128 && scaled.data[1] === 0 && scaled.data[2] === 0 && scaled.data[3] === 0,
+    scaled ? `${scaled.data[0]},${scaled.data[1]},${scaled.data[2]},${scaled.data[3]}` : 'no packet');
+
+  sent.length = 0;
+  lo.locate();
+  check('locate toggles locating state on', lo.state().locating === true);
+  await new Promise((r) => setTimeout(r, 45));
+  const locPkt = sent.map((s) => decodeArtDmx(s.buf)).find(Boolean);
+  check('Locate flashes RGBW fixtures cleanly via the white channel under Rig Ceiling',
+    locPkt && locPkt.data[0] === 0 && locPkt.data[1] === 0 && locPkt.data[2] === 0 && locPkt.data[3] === 128,
+    locPkt ? `${locPkt.data[0]},${locPkt.data[1]},${locPkt.data[2]},${locPkt.data[3]}` : 'no packet');
+
+  sockErr?.({ code: 'EACCES' });
+  check('UDP socket error turns Lights Out off and reports the error code',
+    lo.state().on === false && lo.state().says.includes('EACCES') && lo.state().locating === false,
+    lo.state().says);
+
+  pro = false;
+  sent.length = 0;
+  lo.configure({ on: true });
+  await new Promise((r) => setTimeout(r, 45));
+  check('below Pro, createLightsOut reports pro: false and emits zero UDP packets',
+    lo.state().pro === false && sent.length === 0 && LOCATE_MS > 0, `sent=${sent.length}`);
+  lo.stop();
+}
+
+// ── 8. Multi-fixture slot engine (PLAN 63-2) ─────────────────────────
+{
+  const legacyCfg = { host: '127.0.0.1', universe: 2, count: 4, start: 5, order: 'drgbw', ceiling: 1 };
+  const layers = [{ colour: '#3366ff', fill: 0.9 }, { colour: '#ffaa22', fill: 0.7 }];
+  const oldFrame = buildUniverse(layers, { count: 4, start: 5, order: 'drgbw', master: 0.8 });
+  const newFrames = synthesizeFrames(rigFromArtnetConfig(legacyCfg), { layers, master: 0.8 }, 1 / 30).universes;
+  const newFrame = newFrames.get(2);
+  check('rigFromArtnetConfig matches legacy buildUniverse byte for byte',
+    newFrame && oldFrame.every((v, i) => v === newFrame[i]));
+
+  // All 5 roles, 18 slots including subtractive CMY, stride, fixed, skip, safe-box mover & mirrorPair, hold.
+  const rig = {
+    ceiling: 0.8,
+    energy: 0.9,
+    flashLimit: true,
+    fixtures: [
+      { id: 'wash-cmy', name: 'CMY Wash', role: 'wash', universe: 0, start: 1, count: 1, slots: ['d', 'c', 'm', 'y', 'fixed:200', 'skip'], stride: 6 },
+      { id: 'bar-1', name: 'Bar', role: 'bar', universe: 0, start: 10, count: 1, cells: 3, slots: ['r', 'g', 'b', 'w'], stride: 12 },
+      {
+        id: 'movers', name: 'Movers', role: 'mover', universe: 0, start: 30, count: 2,
+        slots: ['pan', 'panFine', 'tilt', 'tiltFine', 'd', 'r', 'g', 'b', 'w', 'zoom', 'shutter'], stride: 11,
+        shutterOpen: 255, panBounds: [0.3, 0.7], tiltBounds: [0.25, 0.65], mirrorPair: true,
+      },
+      { id: 'blinder', name: 'Blinder', role: 'accent', universe: 0, start: 60, count: 1, slots: ['d'], stride: 1, trigger: 'kick' },
+      { id: 'hazer', name: 'Hazer', role: 'hold', universe: 1, start: 1, count: 1, slots: ['d', 'a', 'uv'], stride: 3, hold: 0.3 },
+    ],
+  };
+  const eng = createLightsEngine();
+  const f1 = eng.step(rig, { layers: [{ colour: '#ff0000', fill: 1 }], master: 1, beat: 1, kick: 1, beatPhase: 0.1 }, 1 / 30);
+  const u0 = f1.get(0);
+  const u1 = f1.get(1);
+  // Pure red in CMY: cyan=255 (subtract R? no: C=1-R=0, M=1-G=255, Y=1-B=255), fixed=200, skip=0.
+  check('CMY wash writes inverted colour slots plus fixed constant and zero skip',
+    u0[0] > 0 && u0[1] === 0 && u0[2] === 255 && u0[3] === 255 && u0[4] === 200 && u0[5] === 0,
+    `d=${u0[0]} cmy=${u0[1]},${u0[2]},${u0[3]} fixed=${u0[4]} skip=${u0[5]}`);
+
+  // Mover 16-bit pan/tilt inside safe bounds [0.3, 0.7] / [0.25, 0.65], and mirrorPair sums to 1.0 around 0.5.
+  const pan0 = ((u0[29] << 8) | u0[30]) / 65535;
+  const tilt0 = ((u0[31] << 8) | u0[32]) / 65535;
+  const pan1 = ((u0[40] << 8) | u0[41]) / 65535;
+  check('16-bit mover stays inside pan/tilt safe bounds and mirrorPair mirrors left/right',
+    pan0 >= 0.299 && pan0 <= 0.701 && tilt0 >= 0.249 && tilt0 <= 0.651 && Math.abs((pan0 + pan1) - 1) < 0.02 && u0[39] === 255,
+    `pan0=${pan0.toFixed(3)} pan1=${pan1.toFixed(3)} tilt0=${tilt0.toFixed(3)}`);
+
+  // Flash Limit ≤ 3 Hz under 20 Hz kick spam over 1.5 seconds.
+  const flashEng = createLightsEngine();
+  let rising = 0;
+  let prevOn = false;
+  for (let i = 0; i < 60; i++) {
+    const kick = i % 2 === 1 ? 1 : 0;
+    const out = flashEng.step(rig, { layers: [{ colour: '#ffffff', fill: 1 }], master: 1, sound: { level: 0.9, kick } }, 0.025).get(0);
+    const on = out[59] > 140;
+    if (on && !prevOn) rising++;
+    prevOn = on;
+  }
+  check('accent role obeys room-wide Flash Limit (≤ 3 Hz) under 20 Hz kick spam',
+    rising >= 1 && rising <= 5, `${rising} flashes over 1.5s`);
+
+  // Hold role survives blackout and ceiling 0 while wash/blinder go black.
+  const blk = eng.step({ ...rig, ceiling: 0 }, { layers: [{ colour: '#ffffff', fill: 1 }], master: 0, blackout: true }, 1 / 30);
+  check('hold role survives blackout and Rig Ceiling 0 while stage fixtures go dark',
+    blk.get(0)[0] === 0 && blk.get(0)[59] === 0 && blk.get(1)[0] === Math.round(0.3 * 255),
+    `wash=${blk.get(0)[0]} hazer=${blk.get(1)[0]}`);
+
+  // Capture 2026 reference rig Ch 1–120 framing.
+  const cap = synthesizeFrames(CAPTURE_REFERENCE_RIG, { layers: [{ colour: '#33aaff', fill: 1 }], master: 1, beat: 0.5 }, 1 / 30).universes.get(0);
+  check('CAPTURE_REFERENCE_RIG populates Ch 1–120 with hazer hold at Ch 119',
+    cap && cap[118] === Math.round(0.3 * 255) && cap[120] === 0 && cap.slice(0, 24).some((v) => v > 0),
+    `ch119=${cap?.[118]} ch121=${cap?.[120]}`);
+}
+
+// ── 9. Venue Rig files, MIDI Rig target & WS role scoping (PLAN 63-3) ─
+{
+  const text = serializeRigFile(CAPTURE_CLUB_RIG);
+  const parsed = parseRigFile(text);
+  check('Venue Rig .chromaglass-rig.json round-trips cleanly with all groups intact',
+    parsed.fixtures.length === CAPTURE_CLUB_RIG.fixtures.length && parsed.name === CAPTURE_CLUB_RIG.name,
+    `${parsed.fixtures.length} groups`);
+
+  let rejected = 0;
+  for (const bad of ['{not json', JSON.stringify({ format: 'wrong', version: 1, rig: {} }), JSON.stringify({ format: 'chromaglass-rig', version: 99, rig: {} }), JSON.stringify({ format: 'chromaglass-rig', version: 1, rig: { fixtures: 'nope' } })]) {
+    try { parseRigFile(bad); } catch { rejected++; }
+  }
+  check('parseRigFile refuses malformed, foreign-format, or future-version rig files', rejected === 4, `${rejected}/4 rejected`);
+
+  const g1 = groupFromTemplate(RIG_TEMPLATES[0], [], 0);
+  const g2 = groupFromTemplate(RIG_TEMPLATES[1], [g1], 0);
+  check('groupFromTemplate auto-packs nextFreeChannel without overlapping channels',
+    g1.start === 1 && g2.start === nextFreeChannel([g1], 0) && g2.start === 1 + g1.count * g1.stride,
+    `g1@${g1.start} g2@${g2.start}`);
+
+  // MIDI target `{ kind: 'rig', param: 'ceiling' | 'energy' }`
+  const rigMap = {
+    format: 'chromaglass-midi',
+    version: 1, name: 'Rig test', bindings: [
+      { id: 'r1', source: { kind: 'cc', channel: 1, number: 20 }, target: { kind: 'rig', param: 'ceiling' }, bank: 1 },
+      { id: 'r2', source: { kind: 'cc', channel: 1, number: 21 }, target: { kind: 'rig', param: 'energy' }, bank: 1 },
+    ],
+  };
+  const backMap = parseMidiMap(serializeMidiMap(rigMap));
+  check('MIDI map round-trips rig ceiling/energy targets with distinct labels and touch keys',
+    backMap.bindings.length === 2
+    && backMap.bindings[0].target.kind === 'rig' && backMap.bindings[0].target.param === 'ceiling'
+    && backMap.bindings[1].target.kind === 'rig' && backMap.bindings[1].target.param === 'energy'
+    && targetLabel({ kind: 'rig', param: 'ceiling' }) !== targetLabel({ kind: 'rig', param: 'energy' })
+    && touchKey({ kind: 'rig', param: 'ceiling' }) === 'rig:ceiling'
+    && touchKey({ kind: 'rig', param: 'energy' }) === 'rig:energy');
+
+  // Real remote-server.js WebSocket check: display config allowed, phone controller scoped to ceiling/energy/locate, spoofed lights-out refused.
+  const wsPort = port(3890);
+  const udpPort = port(6470);
+  const showKey = '12345678';
+  const srv = spawn(process.execPath, ['server/remote-server.js'], {
+    env: {
+      ...process.env,
+      PORT: String(wsPort),
+      REMOTE_DIST: path.join(ROOT, 'public'),
+      SHOW_KEY: showKey,
+      OSC_PORT: '0',
+      DAW_BRIDGE_PORT: '0',
+      ARTNET_PORT: String(udpPort),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  try {
+    let errOut = '';
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`remote-server startup timeout: ${errOut}`)), 8000);
+      const onData = (d) => { const s = String(d); errOut += s; if (s.includes('Show key')) { clearTimeout(t); resolve(); } };
+      srv.stdout.on('data', onData);
+      srv.stderr.on('data', onData);
+      srv.once('exit', (c) => { clearTimeout(t); reject(new Error(`remote-server exited ${c}: ${errOut}`)); });
+    });
+    const info = await fetch(`http://127.0.0.1:${wsPort}/remote-info.json`).then((r) => r.json());
+    const connect = (role, key) => new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${wsPort}/remote-ws`);
+      const msgs = [];
+      ws.addEventListener('message', (e) => { try { msgs.push(JSON.parse(String(e.data))); } catch { /* ignore */ } });
+      ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({ type: 'hello', role, key }));
+        resolve({ ws, msgs });
+      });
+      ws.addEventListener('error', (e) => reject(e));
+    });
+    const waitFor = (msgs, pred, ms = 2000) => new Promise((resolve) => {
+      const start = Date.now();
+      const poll = () => {
+        const hit = msgs.find(pred);
+        if (hit) return resolve(hit);
+        if (Date.now() - start > ms) return resolve(null);
+        setTimeout(poll, 20);
+      };
+      poll();
+    });
+    const display = await connect('display', info.displayKey);
+    const phone = await connect('controller', showKey);
+    try {
+      await waitFor(display.msgs, (m) => m.type === 'lights-out');
+      display.msgs.length = 0; phone.msgs.length = 0;
+
+      // Display sets host + on + ceiling
+      display.ws.send(JSON.stringify({ type: 'lights-out-config', host: '127.0.0.1', port: udpPort, on: true, ceiling: 0.6 }));
+      const afterDisp = await waitFor(phone.msgs, (m) => m.type === 'lights-out' && m.on === true && m.ceiling === 0.6);
+      check('display lights-out-config updates server and broadcasts to phone', Boolean(afterDisp));
+
+      // Phone attempts to hijack host/on/rig while adjusting ceiling/energy — only ceiling/energy apply
+      display.msgs.length = 0; phone.msgs.length = 0;
+      phone.ws.send(JSON.stringify({ type: 'lights-out-config', host: '10.9.9.9', on: false, ceiling: 0.4, energy: 0.85 }));
+      const afterPhone = await waitFor(display.msgs, (m) => m.type === 'lights-out' && m.ceiling === 0.4);
+      check('phone controller may adjust ceiling/energy but cannot change host or toggle on/off',
+        Boolean(afterPhone && afterPhone.host === '127.0.0.1' && afterPhone.on === true && afterPhone.energy === 0.85),
+        afterPhone ? `host=${afterPhone.host} on=${afterPhone.on} ceil=${afterPhone.ceiling} energy=${afterPhone.energy}` : 'no update');
+
+      // Phone per-group locate works, spoofed server lights-out is refused
+      display.msgs.length = 0;
+      phone.ws.send(JSON.stringify({ type: 'lights-out', on: false, host: '9.9.9.9' }));
+      phone.ws.send(JSON.stringify({ type: 'lights-out-locate', groupId: 'wash-pars' }));
+      const afterLoc = await waitFor(display.msgs, (m) => m.type === 'lights-out' && m.locating === true && m.locatingGroupId === 'wash-pars');
+      const spoofed = display.msgs.some((m) => m.type === 'lights-out' && m.host === '9.9.9.9');
+      check('phone per-group Locate works and spoofed lights-out status is refused',
+        Boolean(afterLoc) && !spoofed);
+    } finally {
+      display.ws.close();
+      phone.ws.close();
+    }
+  } finally {
+    srv.kill('SIGTERM');
+  }
+}
+
+// ── 10. Spatial plate zones & edge strip sampling (PLAN 63-4) ────────
+{
+  const N = 16;
+  const makeGrid = (fillFn) => {
+    const r = new Float32Array(N * N);
+    const g = new Float32Array(N * N);
+    const b = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const [rv, gv, bv] = fillFn(x, y, N);
+        const i = y * N + x;
+        r[i] = rv; g[i] = gv; b[i] = bv;
+      }
+    }
+    return { size: N, r, g, b, angle: 0, thinGap: false };
+  };
+
+  // Left half red, right half blue.
+  const split = makeGrid((x) => (x < N / 2 ? [1, 0, 0] : [0, 0, 1]));
+  const z = zonesFromLayers([split]);
+  const [lr, , lb] = z ? hexToRgb(z.left) : [0, 0, 0];
+  const [rr, , rb] = z ? hexToRgb(z.right) : [0, 0, 0];
+  check('zonesFromLayers separates left red from right blue and populates 8 edge sectors',
+    z && lr > 180 && lb < 30 && rb > 180 && rr < 30 && z.edge.length === 8,
+    z ? `L=${z.left} R=${z.right}` : 'null');
+
+  // 90° dish rotation swaps left/right toward top/bottom.
+  const rotated = zonesFromLayers([{ ...split, angle: Math.PI / 2 }]);
+  const [tr] = rotated ? hexToRgb(rotated.top) : [0, 0, 0];
+  const [br] = rotated ? hexToRgb(rotated.bottom) : [0, 0, 0];
+  const [rlr] = rotated ? hexToRgb(rotated.left) : [0, 0, 0];
+  const [rrr] = rotated ? hexToRgb(rotated.right) : [0, 0, 0];
+  check('zonesFromLayers rotates sampled zones by dish turn angle',
+    rotated && (tr > 120 || br > 120) && Math.abs(rlr - rrr) < 60,
+    rotated ? `T=${rotated.top} B=${rotated.bottom} L=${rotated.left} R=${rotated.right}` : 'null');
+
+  // Zero-dye plate falls back cleanly to black '#000000' without NaN.
+  const empty = zonesFromLayers([makeGrid(() => [0, 0, 0])]);
+  check('empty dye plate returns black #000000 across all zones without NaN',
+    Boolean(empty && empty.left === '#000000' && empty.centre === '#000000' && empty.edge.every((c) => c === '#000000')));
+
+  // Spatial routing in lightsEngine: left/right wash pars + flanking auto bars follow spatial zones.
+  const spatialRig = {
+    ceiling: 1, energy: 0.5, flashLimit: true,
+    fixtures: [
+      { id: 'left-par', name: 'Left', role: 'wash', universe: 0, start: 1, count: 1, slots: ['r', 'g', 'b'], stride: 3, zone: 'left' },
+      { id: 'right-par', name: 'Right', role: 'wash', universe: 0, start: 4, count: 1, slots: ['r', 'g', 'b'], stride: 3, zone: 'right' },
+      { id: 'bars', name: 'Bars', role: 'bar', universe: 0, start: 7, count: 2, cells: 2, slots: ['r', 'g', 'b'], stride: 6, zone: 'auto' },
+    ],
+  };
+  const sp = synthesizeFrames(spatialRig, { layers: [{ colour: '#00ff00', fill: 1 }], zones: z, master: 1 }, 1 / 30).universes.get(0);
+  check('lightsEngine routes left/right zone pars and flanking auto pixel bars from plate zones',
+    sp[0] > 180 && sp[2] < 40 && sp[5] > 180 && sp[3] < 40 && sp[6] > sp[8] && sp[14] > sp[12],
+    `L=${sp[0]},${sp[1]},${sp[2]} R=${sp[3]},${sp[4]},${sp[5]} barL=${sp[6]},${sp[8]} barR=${sp[12]},${sp[14]}`);
+}
+
+// ── 11. ArtSync & ANSI E1.31 sACN output (PLAN 63-5) ─────────────────
+{
+  const sync = encodeArtSync();
+  check('encodeArtSync produces a valid 14-byte Art-Net 4 OpSync (0x5200) packet',
+    sync.length === 14 && sync.readUInt16LE(8) === 0x5200 && decodeArtSync(sync) === true && decodeArtSync(encodeArtDmx(0, 1, new Uint8Array(2))) === false);
+
+  check('sacnUniverse clamps 0→1 and sacnMulticastAddress encodes 239.255.hi.lo',
+    sacnUniverse(0) === 1 && sacnUniverse(1) === 1 && sacnUniverse(70000) === 63999
+    && sacnMulticastAddress(1) === '239.255.0.1' && sacnMulticastAddress(258) === '239.255.1.2');
+
+  const dmx = new Uint8Array(512);
+  dmx[0] = 200; dmx[1] = 100; dmx[2] = 50;
+  const pkt = encodeSacnDmx({ universe: 4, sequence: 7, priority: 120, data: dmx, sourceName: 'ChromaGlass Test' });
+  const dec = decodeSacnDmx(pkt);
+  check('ANSI E1.31 sACN packet round-trips Root/Framing/DMP layers and payload',
+    pkt.length === 638 && dec && dec.universe === 4 && dec.sequence === 7 && dec.priority === 120
+    && dec.data[0] === 200 && dec.data[1] === 100 && dec.data[2] === 50 && dec.sourceName === 'ChromaGlass Test',
+    dec ? `u=${dec.universe} seq=${dec.sequence} pri=${dec.priority}` : 'decode failed');
+
+  // createLightsOut ArtSync + sACN unicast/multicast switching over mock UDP.
+  const packets = [];
+  const makeUdp = () => ({
+    on() {}, bind(cb) { cb?.(); }, setBroadcast() {}, setMulticastTTL() {}, close() {},
+    send(buf, p, host, cb) { packets.push({ buf: Buffer.from(buf), port: p, host }); cb?.(); },
+  });
+  const lo = createLightsOut({
+    initial: null, proLinks: () => true, getPlate: () => ({ layers: [{ colour: '#00ff88', fill: 1 }], master: 1 }),
+    createUdp: makeUdp,
+  });
+  lo.configure({ on: true, protocol: 'artnet', artSync: true, host: '127.0.0.1', rate: 40, rig: CAPTURE_CLUB_RIG });
+  await new Promise((r) => setTimeout(r, 45));
+  check('createLightsOut emits ArtSync immediately after multi-fixture ArtDmx frames',
+    packets.some((p) => decodeArtDmx(p.buf) !== null) && packets.some((p) => decodeArtSync(p.buf) === true));
+
+  packets.length = 0;
+  lo.configure({ protocol: 'sacn', sacnMulticast: true, port: SACN_PORT });
+  await new Promise((r) => setTimeout(r, 45));
+  const sacnPkt = packets.find((p) => decodeSacnDmx(p.buf) !== null);
+  check('createLightsOut switches live to sACN E1.31 multicast (universe 0 clamped to 1 → 239.255.0.1:5568)',
+    Boolean(sacnPkt && sacnPkt.port === 5568 && sacnPkt.host === '239.255.0.1'),
+    sacnPkt ? `${sacnPkt.host}:${sacnPkt.port}` : 'no sACN packet');
+  lo.stop();
 }
 
 console.log('');
