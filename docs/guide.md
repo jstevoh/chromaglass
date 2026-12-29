@@ -398,15 +398,24 @@ packets and ignores a desk's.
 The browser cannot open a UDP socket, so the show server does the sending. Configure
 **Stage Lights** live in **Settings → Stage → Wall** (no restart needed) to switch
 between **Art-Net** (with Art-Net 4 **ArtSync** to prevent multi-universe and pixel-bar
-tearing) and **sACN (E1.31)** (unicast or `239.255.hi.lo` multicast on UDP 5568), set the
-target IPv4 host and universe, cap room brightness with **Rig Ceiling**, dial beat/mover
-activity with **Rig Energy**, and flash fixtures with **Locate**. Use the **Venue Rig**
-patch editor there to lay out wash pars, LED pixel bars, moving heads (RGBW or CMY, with
-pan/tilt safe-box bounds and L/R mirroring), Flash-Limit-safe accent blinders, and
-blackout-safe **Hold** channels (such as a hazer), map groups to spatial zones of the
-plate (left, centre, right, top, bottom, or edge strip), and save or load venue patches
-as `.chromaglass-rig.json` independently of looks. **Rig Ceiling** and **Rig Energy**
-can also be driven from the phone remote or bound in MIDI learn.
+tearing, plus automatic **ArtPollReply** discovery as `ChromaGlass`) and **sACN (E1.31)**
+(unicast or `239.255.hi.lo` multicast on UDP 5568), set the target IPv4 host and
+universe, cap room brightness with **Rig Ceiling**, dial beat/mover activity with **Rig
+Energy**, set an optional smooth **Fade** (`Instant`, `0.3s`, `0.8s`, `1.5s`) for
+blackout and ceiling transitions, and flash fixtures with **Locate**. Use the **Venue
+Rig** patch editor there to add generic small-club templates, built-in club fixture
+presets (Chauvet, ADJ, Elation, Robe, Martin, Look Solutions), or import **GDTF**
+(`.gdtf` / `description.xml`) and **Open Fixture Library** (`.json`) files directly;
+tune per-group spatial wall zones, **Smooth (x²)** dimmer curves, and warm/cool **Tint**
+white balance; and save or load venue patches as `.chromaglass-rig.json` independently
+of looks. **Rig Ceiling** and **Rig Energy** can also be driven from the phone remote or
+bound in MIDI learn.
+
+OSC clients (VDMX, vvvv, TouchDesigner, Chataigne) can also discover ChromaGlass's
+`/chromaglass/...` namespace automatically over **OSCQuery 1.0** (`GET /?HOST_INFO`,
+`GET /oscquery`, advertised via Bonjour `_oscjson._tcp`), and expressive MIDI controllers
+(Seaboard, Push 3, LinnStrument, Osmose) can drive held liquid voices per finger via
+**MIDI MPE** (14-bit Pitch Bend, Channel Pressure, and `CC 74` Slide).
 
 You can still seed the server at launch with `ARTNET_*` environment variables, which
 map onto a single wash group until edited live. The Mac app runs a show server: quit the
@@ -927,8 +936,9 @@ src/
 server/
   remote-server.js             # LAN static server + control relay + OSC in + Art-Net / sACN (npm run remote)
   artnet.js                    # Art-Net packet, ArtSync and patch: the plate's colour out to the rig, a desk's faders in
-  lightsEngine.js              # Pure multi-fixture DMX engine: wash, bar, mover (RGBW/CMY), accent (Flash Limit), hold, spatial zones
+  lightsEngine.js              # Pure multi-fixture DMX engine: wash, bar, mover (RGBW/CMY), accent (Flash Limit), hold, spatial zones, fade & calibration
   sacn.js                      # ANSI E1.31-2018 sACN UDP packet encoder and multicast/unicast sender
+  oscquery.js                  # OSCQuery 1.0 HTTP+JSON schema and query resolver (advertised via _oscjson._tcp)
 public/
   manifest.webmanifest         # PWA manifest: installable, standalone window
   sw.js                        # Service worker: light cache, never the relay

@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added — Small-club stage lights over Art-Net & sACN (PLAN 63-1–63-5)
+### Added — Small-club stage lights over Art-Net & sACN (PLAN 63-1–63-6)
 
-- **Stage Lights** in **Settings → Stage → Wall** (and on the phone remote): turn lighting output on and off live without restarting the server, switch between **Art-Net** (with optional Art-Net 4 **ArtSync**) and **sACN (E1.31)** (unicast or RFC multicast `239.255.hi.lo`), set the target IPv4 host and universe, cap room wash brightness with **Rig Ceiling**, dial movement and beat punch with **Rig Energy**, and hit **Locate** to flash fixtures during load-in. **Rig Ceiling** and **Rig Energy** are also MIDI-learnable and available from the phone remote
-- **Venue Rig** patch editor (`Settings → Stage → Wall`, saved separately from looks as `.chromaglass-rig.json`): one-click templates for small-club fixtures (RGB/RGBW/RGBAW-UV wash pars, 6-cell LED pixel bars, 11ch RGBW and 12ch CMY moving heads with pan/tilt safe-box bounds and L/R mirror, 1ch blinders capped by **Flash Limit** at ≤ 3 Hz, and a **Hold** role for hazers or utility channels that survives blackout), plus a one-click **Capture 2026 Club Rig** preset
+- **Stage Lights** in **Settings → Stage → Wall** (and on the phone remote): turn lighting output on and off live without restarting the server, switch between **Art-Net** (with Art-Net 4 **ArtSync** and automatic **ArtPollReply** discovery as `ChromaGlass`) and **sACN (E1.31)** (unicast or RFC multicast `239.255.hi.lo`), set the target IPv4 host and universe, cap room wash brightness with **Rig Ceiling**, dial movement and beat punch with **Rig Energy**, choose an optional smooth **Fade** (`Instant`, `0.3s`, `0.8s`, `1.5s`) for blackout and Rig Ceiling transitions while keeping **Hold** fixtures steady, and hit **Locate** to flash fixtures during load-in. **Rig Ceiling** and **Rig Energy** are also MIDI-learnable and available from the phone remote
+- **Venue Rig** patch editor & fixture library (`Settings → Stage → Wall`, saved separately from looks as `.chromaglass-rig.json`): one-click generic small-club templates, 11 built-in popular club fixture presets (Chauvet, ADJ, Elation, Robe, Martin, Look Solutions), and direct **Import GDTF / OFL** (`.gdtf`, `description.xml`, Open Fixture Library `.json`) with a multi-mode DMX picker; per-group **Dimmer Curve** (`Linear` or smooth `x²`) and warm/cool **Tint** white balance; pan/tilt safe-box bounds and L/R mirror; Flash-Limit-safe blinders (≤ 3 Hz); blackout-safe **Hold** channels (hazers/utilities); and a one-click **Capture 2026 Club Rig** preset
 - **Spatial plate zones**: fixtures can sample left, centre, right, top, bottom, or an 8-point edge strip directly from the plate's existing dye mirror (accounting for dish rotation, with zero extra GPU readback) so stage-left/right pars and flanking pixel bars follow where colour actually sits on the wall
 - Existing `ARTNET_*` launch environment variables remain backwards-compatible and seed the initial default rig
+
+### Added — OSCQuery 1.0 discovery and MIDI MPE input (PLAN 54x-5)
+
+- **OSCQuery 1.0** (`GET /?HOST_INFO`, `GET /oscquery`, and Bonjour `_oscjson._tcp.local`): VDMX, vvvv, TouchDesigner, Chataigne, and Vezer automatically discover ChromaGlass's `/chromaglass/...` settings, actions, gestures, and telemetry outputs over HTTP+JSON
+- **MIDI Polyphonic Expression (MPE)** input: Seaboard, Push 3, LinnStrument, and Osmose players can bend pitch (14-bit Pitch Bend gliding voices smoothly along Melody Walk's line), press harder (Channel Pressure scaling pour intensity), and slide vertically (`CC 74`) independently per held finger across MPE Lower and Upper zones
 
 ### Fixed — A show opens rocking along the picture, not across it (PLAN 57-32f)
 
