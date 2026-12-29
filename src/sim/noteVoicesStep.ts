@@ -11,6 +11,7 @@ import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import type { MelodyDrop, MelodyLine } from '../lib/melodyWalk';
 import type { MidiEvent, MidiTarget } from '../lib/midi';
 import {
+  voiceExpression,
   voiceOff,
   voiceOn,
   voicePour,
@@ -18,6 +19,7 @@ import {
   type VoiceDrop,
   type VoiceTool,
 } from '../lib/noteVoices';
+import { MPE_DEFAULT_BEND_SEMITONES, MPE_SLIDE_CC } from '../lib/mpe';
 import type { VisualizerSettings } from '../types';
 import type { FluidSimulation } from './fluidSimulation';
 
@@ -55,6 +57,19 @@ export function handleNoteVoiceEvent(
 ): void {
   if (e.kind === 'noteoff' || (e.kind === 'noteon' && e.value <= 0)) {
     voiceOff(voices, e.channel, e.number, nowS);
+    return;
+  }
+  if (e.kind === 'pitchbend') {
+    const bendSemitones = ((e.value - 8192) / 8192) * MPE_DEFAULT_BEND_SEMITONES;
+    voiceExpression(voices, e.channel, { bendSemitones }, line);
+    return;
+  }
+  if (e.kind === 'pressure') {
+    voiceExpression(voices, e.channel, { pressure: e.value / 127 }, line);
+    return;
+  }
+  if (e.kind === 'cc' && e.number === MPE_SLIDE_CC) {
+    voiceExpression(voices, e.channel, { slide: e.value / 127 }, line);
     return;
   }
   if (e.kind !== 'noteon') return;

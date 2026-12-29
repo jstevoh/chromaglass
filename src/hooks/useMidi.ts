@@ -9,6 +9,7 @@ import {
   type RigMidiParam, type SoundBinding,
 } from '../lib/midi';
 import { SurfaceWatcher, buildAutoMap } from '../lib/autoMap';
+import { MPE_SLIDE_CC, createMpeTracker } from '../lib/mpe';
 import { useCloudSyncReload } from '../lib/cloudSyncApp';
 import { PIN_RANGE, onStep } from '../lib/deskPins';
 import { PALETTE } from '../constants';
@@ -262,12 +263,52 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   // ── Handling a message ─────────────────────────────────────────
   /** Bank ◀ ▶'s layout step, set below once `setPadLayout` exists. */
   const stepPadLayoutRef = useRef((step: 1 | -1) => { void step; });
+  const mpeRef = useRef(createMpeTracker());
+  const findVoiceBinding = useCallback((channel: number): Extract<MidiTarget, { kind: 'voices' }> | null => {
+    const map = mapRef.current;
+    const bank = bankRef.current;
+    const matchCh = (ch: number) => {
+      const inBank = map.bindings.find((b) => b.target.kind === 'voices' && b.source.kind === 'note' && b.source.channel === ch && b.bank === bank);
+      if (inBank && inBank.target.kind === 'voices') return inBank.target;
+      const base = map.bindings.find((b) => b.target.kind === 'voices' && b.source.kind === 'note' && b.source.channel === ch && b.bank === undefined);
+      return base && base.target.kind === 'voices' ? base.target : null;
+    };
+    const direct = matchCh(channel);
+    if (direct) return direct;
+    // MPE member channels inherit the voice binding from their zone's master channel (0 or 15).
+    const master = mpeRef.current.masterFor(channel);
+    return master !== null ? matchCh(master) : null;
+  }, []);
   const handle = useCallback((e: MidiEvent) => {
-    // Aftertouch reaches no binding: it presses harder on a hold a note-on began (PLAN 30c).
-    if (e.kind === 'pressure') {
-      if (!watchRef.current) hostRef.current.padPressure?.(e.channel, e.number === CHANNEL_PRESSURE ? null : e.number, e.value / 127);
+    const mpe = mpeRef.current;
+    if (e.kind === 'pitchbend') {
+      mpe.pitchBend(e.channel, e.value);
+      if (!watchRef.current) {
+        const vt = findVoiceBinding(e.channel);
+        if (vt) hostRef.current.noteVoice?.(e, vt);
+      }
       return;
     }
+    // Aftertouch reaches no binding: it presses harder on a hold a note-on began (PLAN 30c)
+    // and modulates MPE voice pressure on active voice channels (PLAN 54x-5).
+    if (e.kind === 'pressure') {
+      mpe.pressure(e.channel, e.value);
+      if (!watchRef.current) {
+        hostRef.current.padPressure?.(e.channel, e.number === CHANNEL_PRESSURE ? null : e.number, e.value / 127);
+        const vt = findVoiceBinding(e.channel);
+        if (vt) hostRef.current.noteVoice?.(e, vt);
+      }
+      return;
+    }
+    if (e.kind === 'cc') {
+      const kind = mpe.cc(e.channel, e.number, e.value);
+      if (kind === 'slide' && e.number === MPE_SLIDE_CC && !watchRef.current) {
+        const vt = findVoiceBinding(e.channel);
+        if (vt) hostRef.current.noteVoice?.(e, vt);
+      }
+    }
+    if (e.kind === 'noteon') mpe.noteOn(e.channel, e.number);
+    if (e.kind === 'noteoff') mpe.noteOff(e.channel, e.number);
     /*
       A note-off lets go of its pad's hold ahead of everything else. The
       binding that started the hold may not be the one live now: Shift
@@ -343,6 +384,11 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     // driving two settings at once, which on a stage reads as the app having
     // a mind of its own.
     const live = liveBindings(mapRef.current, src, bankRef.current);
+    // MPE member-channel note-on/note-off routes to the zone master's voice binding when unbound directly (PLAN 54x-5).
+    if (live.length === 0 && (e.kind === 'noteon' || e.kind === 'noteoff') && mpe.isMemberChannel(e.channel)) {
+      const vt = findVoiceBinding(e.channel);
+      if (vt) { h.noteVoice?.(e, vt); return; }
+    }
     for (const b of live) {
       // Annotated, and that is not decoration: without it `t` is `any` here,
       // so nothing in the switch below was checked at all — not the property

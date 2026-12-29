@@ -29,6 +29,7 @@ import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { oscQueryRespond } from './oscquery.js';
 import { startDawBridge } from './dawBridge.js';
 import { artnetConfig, artnetInPort, artnetInUniverse, createLightsOut, decodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -49,7 +50,7 @@ import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistant
 import { createTvPairing, TV_KEY } from './tv-pairing.js';
 import { createTvRemote } from './tv-remote.js';
 import { createGuests, GUEST_FRAME_MAX } from './guests.js';
-import { advertise, instanceLabel } from './bonjour.js';
+import { OSCQUERY_SERVICE_TYPE, advertise, instanceLabel } from './bonjour.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const DIST = resolve(process.env.REMOTE_DIST ?? join(HERE, '..', 'dist'));
@@ -247,6 +248,21 @@ const handle = (req, res) => {
   ) {
     void licenseManager.handleRequest(req, res, url.pathname, isLaptop(req)).then(refreshTier);
     return;
+  }
+  // OSCQuery 1.0 discovery (`GET /?HOST_INFO`, `GET /oscquery`, `GET /oscquery/...`, PLAN 54x-5).
+  if (req.method === 'GET') {
+    const oscq = oscQueryRespond(url, {
+      name: instanceLabel(hostname()),
+      oscIp: lanAddresses()[0] ?? '127.0.0.1',
+      oscPort: oscSocket ? OSC_PORT : 0,
+    });
+    if (oscq) {
+      const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+      if (oscq.status === 204) { res.writeHead(204, headers); res.end(); return; }
+      res.writeHead(oscq.status, { ...headers, 'Content-Type': MIME['.json'] });
+      res.end(JSON.stringify(oscq.body));
+      return;
+    }
   }
   // The display asks for this before opening a socket, so a page served from
   // anywhere else knows not to try. Static hosts answer with index.html.
@@ -1783,8 +1799,12 @@ await Promise.all([tlsReady, dawBridge.ready]);
 // The Bonjour advert, so a TV app finds this show by itself (PLAN 12-tv-2,
 // `bonjour.js`). CHROMAGLASS_BONJOUR=0 keeps it quiet.
 let bonjour = null;
+let oscQueryBonjour = null;
 /** Say goodbye on the network, for the Mac app's quit. */
-export const stopBonjour = () => { bonjour?.stop(); bonjour = null; };
+export const stopBonjour = () => {
+  bonjour?.stop(); bonjour = null;
+  oscQueryBonjour?.stop(); oscQueryBonjour = null;
+};
 /**
  * The same show on IPv6, for the cable. An iPad plugged in by USB-C has its
  * link-local IPv6 address the moment the link is up, while the 169.254 address
@@ -1808,7 +1828,11 @@ const listenIpv6 = () => {
   server6.listen({ port: PORT, host: '::', ipv6Only: true });
 };
 server.listen(PORT, '0.0.0.0', () => {
-  if (process.env.CHROMAGLASS_BONJOUR !== '0') bonjour = advertise({ port: PORT, id: pairing.showId(), name: instanceLabel(hostname()) });
+  if (process.env.CHROMAGLASS_BONJOUR !== '0') {
+    const label = instanceLabel(hostname());
+    bonjour = advertise({ port: PORT, id: pairing.showId(), name: label });
+    oscQueryBonjour = advertise({ port: PORT, id: pairing.showId(), name: label, serviceType: OSCQUERY_SERVICE_TYPE, txt: { path: '/oscquery' } });
+  }
   const hosts = lanAddresses();
   console.log('\n  ChromaGlass show server\n');
   console.log(`  Show key:           ${SHOW_KEY}${process.env.SHOW_KEY ? '' : '  (kept between launches; delete server/.show-key for a new one)'}`);
