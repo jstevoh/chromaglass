@@ -41,6 +41,8 @@ import { REMOTE_TOOLS, padToolPrompt, toolGlyphId, type PadTool } from './remote
 import { RemoteSongs } from './RemoteSongs';
 import { RemoteReady } from './RemoteReady';
 import { AppToast } from './ui/AppToast';
+import { RemoteLightsCard } from './ui/RemoteLightsCard';
+import type { LightsOutState } from '../app/lightsNow';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemotePlateLost, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 import { isClassicLensType, isPrismLensType } from '../lib/lensUi';
@@ -160,10 +162,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
    * (PLAN 54r-6a, 54r-6h).
    */
   const [showTalking, setShowTalking] = useState(false);
+  const [lightsOut, setLightsOut] = useState<LightsOutState | null>(null);
   const { status, send, retry } = useRemoteLink({
     role: 'controller',
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
+      if (message.type === 'lights-out') { setLightsOut(message); return; }
       if (message.type === 'displays') {
         if (message.count === 0) {
           heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
@@ -202,6 +206,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     if (status === 'connected') return;
     heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
     setShowTalking(false);
+    setLightsOut(null);
   }, [status]);
 
   const settings = state?.settings;
@@ -1139,6 +1144,21 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
           {/* Motion: transport, plate actions (Randomise lives here, apart from Blackout), and flow */}
           <div ref={(el) => { sectionRefs.current.motion = el; }} id="remote-sec-motion" data-testid="remote-sec-motion">
+            {lightsOut && (
+              <RemoteLightsCard
+                lights={lightsOut}
+                connected={connected}
+                onCeiling={(v) => {
+                  setLightsOut((o) => (o ? { ...o, ceiling: v } : o));
+                  send({ type: 'lights-out-config', ceiling: v });
+                }}
+                onEnergy={(v) => {
+                  setLightsOut((o) => (o ? { ...o, energy: v } : o));
+                  send({ type: 'lights-out-config', energy: v });
+                }}
+                onLocate={(on) => send({ type: 'lights-out-locate', on })}
+              />
+            )}
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Motion</h2>
             <div className="mb-6 flex gap-3">
               <button

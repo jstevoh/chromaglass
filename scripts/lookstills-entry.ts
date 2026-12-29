@@ -238,6 +238,26 @@ async function encodeWebp(
   throw new Error('unreachable');
 }
 
+/**
+ * The moment to draw a still for looks whose default frame misrepresents them
+ * (PLAN 19ak-105). Every other look keeps its existing 6 s / hardcoded 4.9
+ * gel move so no other card picture changes:
+ *
+ * - `cut-gels`: drawn at its own gel clock (`clocks.cut`, 3.0 moves at 6 s)
+ *   instead of the hardcoded 4.9 shared by every gel look, so its cuts stand
+ *   in a different arrangement from `gel-pool`, which shares the same gel
+ *   settings.
+ * - `spark-field`: drawn with its lumia glass clock at a later second of its
+ *   own show (at `lumiaSpeed` 3), where a violet-blue fold crosses the dark
+ *   frame behind the sparks instead of hugging the top rim. Its plate holds
+ *   no dye, bubbles, beads, chemistry or rotation, so only `lumiaSeconds`
+ *   moves with the show clock.
+ */
+const STILL_MOMENTS: Readonly<Record<string, { lumiaAtSecond?: number; useCutClock?: boolean }>> = {
+  'cut-gels': { useCutClock: true },
+  'spark-field': { lumiaAtSecond: 2181 },
+};
+
 const lookStillsApi = {
   lookIds(): string[] {
     return PRESETS.map((p) => p.id);
@@ -748,9 +768,15 @@ const lookStillsApi = {
       const lx2 = 0.5 - (lx - 0.5) * 0.7 + noise2D(simTime * 0.019, 27.1) * 0.3 * motion;
       const ly2 = 0.5 - (ly - 0.5) * 0.7 + noise2D(29.3, simTime * 0.023) * 0.3 * motion;
 
+      const moment = STILL_MOMENTS[id];
+      const lumiaSeconds = moment?.lumiaAtSecond !== undefined
+        ? moment.lumiaAtSecond * Math.max(0, picSettings.lumiaSpeed ?? 1)
+        : undefined;
+
       const view: PlateView = {
         settings: picSettings,
         time: simTime,
+        ...(lumiaSeconds !== undefined ? { lumiaSeconds } : {}),
         shot,
         macroAmount,
         isDarkBlend: picSettings.blendMode === 'multiply',
@@ -793,7 +819,7 @@ const lookStillsApi = {
       if (post) {
         plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
         if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
-        post.gels(enc, picSettings, 4.9);
+        post.gels(enc, picSettings, moment?.useCutClock ? clocks.cut : 4.9);
         // The slit-scan camera's film is printed end to end off the plate on its first frame (gpu/slitScan.ts), which is a still's whole tunnel.
         post.slitScan(enc, picSettings, 1);
         /*

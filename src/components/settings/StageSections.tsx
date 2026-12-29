@@ -4,6 +4,7 @@ import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
 import { MappingPanel, OutputPanel } from '../OutputPanel';
 import { SwitchPill, Toggle, LIT } from '../ui';
+import { LightsOutRow } from '../ui/LightsOutRow';
 import { readEngineStatus } from '../../lib/readout';
 import { isProLicenseUnlocked } from '../../lib/platform';
 import { isFreeTierGated, isTierGatingEnforced } from '../../lib/tierGates';
@@ -28,7 +29,7 @@ import type { SectionCtx } from './props';
 export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
   const {
     projectorMode, onProjectorMode, projectorName, wall, wakeLock,
-    focusSection, keep, shown, CARD, GRID, TITLE,
+    focusSection, phone, keep, shown, CARD, GRID, TITLE,
   } = c;
   const { output, onOutput, onOutputReset, wallTest, onWallTest } = wall ?? {};
   return (
@@ -73,6 +74,7 @@ export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
         {output && onOutput && onOutputReset && (
           <OutputPanel output={output} onChange={onOutput} onReset={onOutputReset} wakeLock={wakeLock} test={wallTest} onTest={onWallTest} />
         )}
+        <LightsOutRow touch={phone} testId={phone ? 'phone-lights-out' : 'lights-out'} />
       </section>
       )}
     </>

@@ -311,6 +311,12 @@ for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRES
   to strong (0.54%). The middle still goes to a soft brown patch by 18 s (59-47b). Not taken: a
   palm at the middle with the dish left as it was read 2.11x and went soft there after 14 s;
   soap dropped there on the kick, or Kick Bloom back at 0.3, grew a dark green blob.
+
+  Until `plateAreas(presetId, laidFor)` checked `laidFor` before `presetId` (PLAN 59-47b),
+  `FluidSimulation.layLook` called `plateAreas('saffron-lace', 'lace-mandala')` and laid Saffron
+  Lace's dyes while `engine/lay.ts` poured the liquids and `engine/acts.ts` pressed the bass on
+  Lace Mandala's areas, so the mirror's wedge swept off the right-hand lavender wash by ~16 s
+  into empty yellow water with pale lines.
 */
 PRESET_AREAS['lace-mandala'] = [
   { x: 0.21, y: 0.44, r: 0.09, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.28 },
@@ -357,10 +363,15 @@ export function registerBuiltAreas(presetId: string | null | undefined, areas: P
  * Asked by the lay with two (`presetId` the look whose picture is being laid,
  * `laidFor` the look it is laid for): the hand-made areas are laid as pools
  * only when the look names no opening picture. A look that names one opens on
- * that picture as written, and its hand-made areas are then only where its
- * music works. Laid for nobody (`''`), the answer is the picture's own areas
- * as written: Jellyfish Bloom's seed puts its four bells there by number, and
- * a copy with its areas taken away or made over still opens on four bells.
+ * that picture as written (using that named look's own areas before its base
+ * picture's), and its hand-made areas are then only where its music works.
+ * When it names none, a look with areas of its own (or its origin's) lays
+ * those before the base picture's, so a derived look whose dish was re-laid
+ * for a mirror (Lace Mandala over Saffron Lace, PLAN 59-47, 59-47b) does not
+ * lay its house look's dyes under its own liquids and press.
+ * Laid for nobody (`''`), the answer is the picture's own areas as written:
+ * Jellyfish Bloom's seed puts its four bells there by number, and a copy with
+ * its areas taken away or made over still opens on four bells.
  */
 export const plateAreas = (presetId: string | null | undefined, laidFor?: string | null): PlateArea[] | null => {
   if (!presetId) return null;
@@ -369,6 +380,12 @@ export const plateAreas = (presetId: string | null | undefined, laidFor?: string
   const built = BUILT_AREAS.get(look);
   if (built && !(laidFor && named)) return built.length ? built : null;
   if (!laidFor && named) return PRESET_AREAS[named]?.length ? PRESET_AREAS[named] : null;
+  if (laidFor) {
+    // A look laid with an opening picture named by hand (or its own origin)
+    // lays that look's areas before the base picture's (e.g. lace-mandala over saffron-lace).
+    const owner = named ?? lookOrigin(laidFor);
+    if (PRESET_AREAS[owner]?.length) return PRESET_AREAS[owner];
+  }
   if (PRESET_AREAS[presetId]?.length) return PRESET_AREAS[presetId];
   const origin = lookOrigin(presetId);
   return origin && PRESET_AREAS[origin]?.length ? PRESET_AREAS[origin] : null;
