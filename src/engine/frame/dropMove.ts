@@ -46,6 +46,26 @@ export function makeDropMove(refs: DropMoveRefs) {
     events: null,
     coverWeight: 0,
   };
+  let activePatch: PatchBay | null = null;
+  const settings = (li: number, base: VisualizerSettings): VisualizerSettings => {
+    const out = dropMoveRef.current[li]?.out;
+    if (!out || (out.liquidMl === 0 && out.turbulenceScale === 0)) return base;
+    const dst = (scratch[li] ??= {} as VisualizerSettings);
+    Object.assign(dst, base);
+    if (out.liquidMl !== 0) {
+      const ml = Number.isFinite(base.liquidMl) ? base.liquidMl : COVER_FULL_ML;
+      dst.liquidMl = Math.max(ML_MIN, Math.min(ML_MAX, ml + out.liquidMl));
+    }
+    if (out.turbulenceScale !== 0) {
+      dst.turbulenceScale = Math.max(STIR_MIN, Math.min(STIR_MAX, (base.turbulenceScale ?? 0) + out.turbulenceScale));
+    }
+    return dst;
+  };
+  const wrapped = {
+    layer(li: number): VisualizerSettings {
+      return settings(li, activePatch!.layer(li));
+    },
+  };
   return {
     step(count: number, patch: PatchBay, dt: number): void {
       const states = dropMoveRef.current;
@@ -66,19 +86,10 @@ export function makeDropMove(refs: DropMoveRefs) {
         dropMoveStep(st, inp);
       }
     },
-    settings(li: number, base: VisualizerSettings): VisualizerSettings {
-      const out = dropMoveRef.current[li]?.out;
-      if (!out || (out.liquidMl === 0 && out.turbulenceScale === 0)) return base;
-      const dst = (scratch[li] ??= {} as VisualizerSettings);
-      Object.assign(dst, base);
-      if (out.liquidMl !== 0) {
-        const ml = Number.isFinite(base.liquidMl) ? base.liquidMl : COVER_FULL_ML;
-        dst.liquidMl = Math.max(ML_MIN, Math.min(ML_MAX, ml + out.liquidMl));
-      }
-      if (out.turbulenceScale !== 0) {
-        dst.turbulenceScale = Math.max(STIR_MIN, Math.min(STIR_MAX, (base.turbulenceScale ?? 0) + out.turbulenceScale));
-      }
-      return dst;
+    settings,
+    wrap(patch: PatchBay): { layer(li: number): VisualizerSettings } {
+      activePatch = patch;
+      return wrapped;
     },
     hand(li: number): number {
       return dropMoveRef.current[li]?.out.hand ?? 0;

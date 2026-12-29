@@ -542,7 +542,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeDropMove(refs)` (`DropMoveRefs`) holds one `DropMoveState` per plate in `dropMoveRef` and returns
   `step(count, patch, dt)` (called once per active frame before the step loop), `settings(li, base)` (adds
   `liquidMl` and `turbulenceScale` into a reused scratch copy, returning `base` untouched when both are 0),
-  and `hand(li)` (the cover glass lift, summed into `fluid.coverHand` for the step and restored).
+  `wrap(patch)` (a reused `{ layer(li) }` view over `settings`), and `hand(li)` (the cover glass lift,
+  summed into `fluid.coverHand` for the step and restored).
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
   effect run; returns the arrow the frame calls with its own fourteen values (the step count

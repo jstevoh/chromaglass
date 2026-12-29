@@ -243,14 +243,15 @@ export function makeStep(refs: StepRefs) {
         syncMagnetHands();
         // Each plate takes its own fold: a patch aimed at layer 1 changes
         // how layer 1 moves and leaves the others exactly as they were.
+        const stepPatch = dropMove.wrap(patch);
         for (let li = 0; li < fluidsRef.current.length; li++) {
           const fluid = fluidsRef.current[li];
           const hand = dropMove.hand(li);
           const savedHand = fluid.coverHand;
           if (hand !== 0) fluid.coverHand = Math.max(-1, Math.min(1, savedHand + hand));
           try {
-            const layer = li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li);
-            fluid.step(dropMove.settings(li, layer), time, noise2D);
+            const patch = stepPatch;
+            fluidsRef.current[li].step(li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li), time, noise2D);
           } finally {
             if (hand !== 0) fluid.coverHand = savedHand;
           }
