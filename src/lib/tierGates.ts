@@ -261,12 +261,11 @@ export function canUseProFeature(): boolean {
 /**
  * Whether this copy may put the moiré pack's sheets on the stage (PLAN 45a).
  * Everything is open where tiers are not enforced (a self-run copy, the
- * checks, development); where they are, Pro includes every art pack
- * (PLAN 23) and Home buys this one as an add-on, which the licence names
- * in its signed `packs` (PLAN 45a-2). Like every site gate, a nudge.
+ * checks, development); where they are, both Home and Pro include the moiré
+ * pack (owner call, 2026-12-29). Like every site gate, a nudge.
  */
 export function canUseMoirePack(): boolean {
-  return !isTierGatingEnforced() || canUseProFeature() || (canUseHomeFeature() && hasLicensePack('moire'));
+  return !isTierGatingEnforced() || canUseHomeFeature();
 }
 
 /**
