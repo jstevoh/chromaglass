@@ -7,13 +7,14 @@ import {
   parseCartridgeJson,
   type CartridgeControlValue,
   type CartridgeManifest,
+  type CartridgeMixSlot,
   type CgL1Slot,
   type HardwareBinding,
   type HardwareMapConfig,
 } from '../lib/cartridge';
 
 /**
- * Performer's Visual Cartridge shelf + CG-L1 Hardware Mapping store.
+ * Performer's Visual Cartridge shelf + dual Mixer Slots (A/B) + CG-L1 Hardware Mapping store.
  * SSR-safe so `npm run panelkinds` and headless checks render without DOM storage.
  */
 
@@ -25,6 +26,7 @@ export interface CartridgeShelfState {
   activeId: string | null;
   params: Record<string, Record<string, CartridgeControlValue>>;
   presetIndex: Record<string, number>;
+  mixerSlots: { a: CartridgeMixSlot; b: CartridgeMixSlot };
   lastTrigger: { cartridgeId: string; key: string; seq: number } | null;
   error: string | null;
   hardwareMap: HardwareMapConfig;
@@ -39,6 +41,10 @@ function loadInitial(): CartridgeShelfState {
     activeId: BUILTIN_SAMPLE_CARTRIDGE.id,
     params: { [BUILTIN_SAMPLE_CARTRIDGE.id]: buildCartridgeDefaults(BUILTIN_SAMPLE_CARTRIDGE) },
     presetIndex: {},
+    mixerSlots: {
+      a: { enabled: true, cartridgeId: BUILTIN_SAMPLE_CARTRIDGE.id, lookIndex: 0, blend: 'screen', opacity: 1, position: 'over' },
+      b: { enabled: false, cartridgeId: null, lookIndex: 0, blend: 'screen', opacity: 0, position: 'under' },
+    },
     lastTrigger: null,
     error: null,
     hardwareMap: defaultHardwareMap(),
@@ -192,4 +198,23 @@ export function setHardwareSlotOverride(
 
 export function resetHardwareMap(): void {
   commit({ ...snapshot, hardwareMap: defaultHardwareMap() }, false, true);
+}
+
+export function updateCartridgeMixSlot(
+  slot: 'a' | 'b',
+  partial: Partial<CartridgeMixSlot>,
+): void {
+  const cur = snapshot.mixerSlots[slot];
+  const nextOpacity = partial.opacity !== undefined
+    ? Math.max(0, Math.min(1, Number(partial.opacity) || 0))
+    : cur.opacity;
+  const next: CartridgeMixSlot = {
+    ...cur,
+    ...partial,
+    opacity: nextOpacity,
+  };
+  commit({
+    ...snapshot,
+    mixerSlots: { ...snapshot.mixerSlots, [slot]: next },
+  });
 }

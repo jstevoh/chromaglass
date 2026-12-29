@@ -10,10 +10,12 @@
  * and 3-layer software-customizable CG-L1 brass hardware bindings.
  */
 
-export const CARTRIDGE_MAX_PANELS = 8;
+export const CARTRIDGE_MAX_PANELS = 12;
 export const CARTRIDGE_MAX_CONTROLS = 64;
-export const CARTRIDGE_MAX_PRESETS = 24;
-export const CARTRIDGE_MAX_CODE_BYTES = 256 * 1024;
+export const CARTRIDGE_MAX_MODULES = 12;
+export const CARTRIDGE_MAX_LOOKS = 32;
+export const CARTRIDGE_MAX_PRESETS = CARTRIDGE_MAX_LOOKS;
+export const CARTRIDGE_MAX_CODE_BYTES = 512 * 1024;
 
 export type CartridgeRenderer = '2d' | 'shader' | 'wgsl' | 'milk';
 export type CartridgeControlType =
@@ -92,13 +94,37 @@ export interface CartridgeControl {
 export interface CartridgePanel {
   id: string;
   title: string;
+  modules?: string[];
   controls: CartridgeControl[];
 }
 
-export interface CartridgePreset {
+export interface CartridgeModule {
   id: string;
   name: string;
+  renderer: CartridgeRenderer;
+  code: string;
+}
+
+export interface CartridgeLook {
+  id: string;
+  name: string;
+  module?: string;
+  description?: string;
+  accent?: string;
+  palette?: string[];
   values: Record<string, CartridgeControlValue>;
+  hardware?: { 'cg-l1'?: Partial<Record<CgL1Slot, HardwareBinding>> };
+}
+
+export type CartridgePreset = CartridgeLook;
+
+export interface CartridgeMixSlot {
+  enabled: boolean;
+  cartridgeId: string | null;
+  lookIndex: number;
+  blend: 'screen' | 'add' | 'normal' | 'multiply';
+  opacity: number;
+  position: 'over' | 'under';
 }
 
 export interface HardwareBinding {
@@ -121,7 +147,9 @@ export interface CartridgeManifest {
   accent: string;
   palette: string[];
   panels: CartridgePanel[];
+  looks: CartridgeLook[];
   presets: CartridgePreset[];
+  modules?: Record<string, CartridgeModule>;
   hardware: { 'cg-l1'?: Partial<Record<CgL1Slot, HardwareBinding>> };
   made: { id: string; by: string; version: string; about?: string; terms?: string };
   code: string;
@@ -269,6 +297,36 @@ export function buildCartridgeDefaults(cart: CartridgeManifest): Record<string, 
   return out;
 }
 
+export function resolveActiveCartridgeLook(
+  cart: CartridgeManifest | null | undefined,
+  lookIndex = 0,
+): { look: CartridgeLook | null; lookIndex: number; activeModule: string } {
+  const looks = cart?.looks?.length ? cart.looks : (cart?.presets || []);
+  const idx = looks.length ? (lookIndex >= 0 && lookIndex < looks.length ? lookIndex : 0) : -1;
+  const look = idx >= 0 ? looks[idx] : null;
+  const modKeys = cart?.modules ? Object.keys(cart.modules) : [];
+  const activeModule = (look?.module && modKeys.includes(look.module)) ? look.module : (modKeys[0] || '');
+  return { look, lookIndex: idx, activeModule };
+}
+
+export function getVisibleCartridgePanels(
+  cart: CartridgeManifest | null | undefined,
+  activeModule = '',
+): CartridgePanel[] {
+  const panels = cart?.panels || [];
+  if (!activeModule) return panels;
+  const scoped = panels.filter((p) => !p.modules?.length || p.modules.includes(activeModule));
+  return scoped.length ? scoped : panels;
+}
+
+function inferCartridgeRenderer(code: string, hint: unknown): CartridgeRenderer {
+  const rawRenderer = String(hint || '').toLowerCase();
+  if (rawRenderer === 'shader' || rawRenderer === 'glsl' || /#version\s+300\s+es/.test(code)) return 'shader';
+  if (rawRenderer === 'wgsl') return 'wgsl';
+  if (rawRenderer === 'milk' || /\[preset\d+\]/i.test(code)) return 'milk';
+  return '2d';
+}
+
 export function parseCartridgeJson(text: string): { ok: true; cartridge: CartridgeManifest } | { ok: false; error: string } {
   let raw: Record<string, unknown>;
   try {
@@ -282,23 +340,47 @@ export function parseCartridgeJson(text: string): { ok: true; cartridge: Cartrid
   }
 
   const name = String(raw.name || '').trim().slice(0, 64);
-  const code = String(raw.code || '').trim();
   const id = slugifyCartridgeId(String(raw.id || name));
   if (!name) return { ok: false, error: 'Cartridge needs a name.' };
   if (!id || id.length < 2) return { ok: false, error: 'Cartridge needs a valid id.' };
-  if (!code) return { ok: false, error: 'Cartridge code cannot be empty.' };
-  if (new TextEncoder().encode(code).length > CARTRIDGE_MAX_CODE_BYTES) {
-    return { ok: false, error: 'Cartridge code exceeds the 256 KB limit.' };
+
+  const enc = new TextEncoder();
+  const modules: Record<string, CartridgeModule> = {};
+  let totalBytes = 0;
+  if (raw.modules && typeof raw.modules === 'object' && !Array.isArray(raw.modules)) {
+    const entries = Object.entries(raw.modules as Record<string, unknown>);
+    if (entries.length > CARTRIDGE_MAX_MODULES) {
+      return { ok: false, error: `At most ${CARTRIDGE_MAX_MODULES} modules are allowed per Cartridge.` };
+    }
+    for (const [rawModId, rawMod] of entries) {
+      const modId = slugifyCartridgeId(rawModId);
+      if (!modId || modId.length < 2) return { ok: false, error: `Invalid module id "${rawModId}".` };
+      const modObj = typeof rawMod === 'object' && rawMod !== null ? (rawMod as Record<string, unknown>) : null;
+      const modCode = typeof rawMod === 'string' ? rawMod.trim() : String(modObj?.code || '').trim();
+      if (!modCode) return { ok: false, error: `Module "${modId}" code cannot be empty.` };
+      totalBytes += enc.encode(modCode).length;
+      modules[modId] = {
+        id: modId,
+        name: modObj?.name ? String(modObj.name).trim().slice(0, 48) : modId,
+        renderer: inferCartridgeRenderer(modCode, modObj?.renderer || modObj?.format || raw.renderer),
+        code: modCode,
+      };
+    }
   }
 
-  const rawRenderer = String(raw.renderer || raw.format || '').toLowerCase();
-  const renderer: CartridgeRenderer = rawRenderer === 'shader' || rawRenderer === 'glsl' || /#version\s+300\s+es/.test(code)
-    ? 'shader'
-    : rawRenderer === 'wgsl'
-      ? 'wgsl'
-      : rawRenderer === 'milk' || /\[preset\d+\]/i.test(code)
-        ? 'milk'
-        : '2d';
+  const modKeys = Object.keys(modules);
+  let code = String(raw.code || '').trim();
+  let renderer = inferCartridgeRenderer(code, raw.renderer || raw.format);
+  if (modKeys.length > 0 && !code) {
+    code = modules[modKeys[0]].code;
+    renderer = modules[modKeys[0]].renderer;
+  } else if (code) {
+    totalBytes += enc.encode(code).length;
+  }
+  if (!code) return { ok: false, error: 'Cartridge code cannot be empty.' };
+  if (totalBytes > CARTRIDGE_MAX_CODE_BYTES) {
+    return { ok: false, error: `Cartridge code exceeds the ${Math.round(CARTRIDGE_MAX_CODE_BYTES / 1024)} KB limit.` };
+  }
 
   const rawPanels = Array.isArray(raw.panels) ? raw.panels : [];
   if (rawPanels.length > CARTRIDGE_MAX_PANELS) {
@@ -367,29 +449,47 @@ export function parseCartridgeJson(text: string): { ok: true; cartridge: Cartrid
       }
       controls.push(ctrl);
     }
-    panels.push({ id: pid, title, controls });
+    const panelObj: CartridgePanel = { id: pid, title, controls };
+    if (Array.isArray(rp.modules) && rp.modules.length) {
+      const scoped = rp.modules.map((m) => slugifyCartridgeId(String(m))).filter(Boolean);
+      if (scoped.length) panelObj.modules = scoped;
+    }
+    panels.push(panelObj);
   }
 
-  const presets: CartridgePreset[] = [];
-  if (Array.isArray(raw.presets)) {
-    for (const rp of raw.presets.slice(0, CARTRIDGE_MAX_PRESETS)) {
-      const p = rp as Record<string, unknown>;
-      if (!p || typeof p !== 'object' || !String(p.name || '').trim()) continue;
-      const values: Record<string, CartridgeControlValue> = {};
-      if (p.values && typeof p.values === 'object') {
-        for (const panel of panels) {
-          for (const ctrl of panel.controls) {
-            const v = (p.values as Record<string, unknown>)[ctrl.key];
-            if (v !== undefined) values[ctrl.key] = clampCartridgeValue(ctrl, v);
-          }
+  const rawLooks = Array.isArray(raw.looks) && raw.looks.length
+    ? raw.looks
+    : (Array.isArray(raw.presets) ? raw.presets : []);
+
+  const looks: CartridgeLook[] = [];
+  for (const rp of rawLooks.slice(0, CARTRIDGE_MAX_LOOKS)) {
+    const p = rp as Record<string, unknown>;
+    if (!p || typeof p !== 'object' || !String(p.name || '').trim()) continue;
+    const values: Record<string, CartridgeControlValue> = {};
+    if (p.values && typeof p.values === 'object') {
+      for (const panel of panels) {
+        for (const ctrl of panel.controls) {
+          const v = (p.values as Record<string, unknown>)[ctrl.key];
+          if (v !== undefined) values[ctrl.key] = clampCartridgeValue(ctrl, v);
         }
       }
-      presets.push({
-        id: slugifyCartridgeId(String(p.id || p.name)) || `preset-${presets.length + 1}`,
-        name: String(p.name).trim().slice(0, 48),
-        values,
-      });
     }
+    const lookObj: CartridgeLook = {
+      id: slugifyCartridgeId(String(p.id || p.name)) || `look-${looks.length + 1}`,
+      name: String(p.name).trim().slice(0, 48),
+      values,
+    };
+    if (typeof p.description === 'string' && p.description.trim()) lookObj.description = p.description.trim().slice(0, 180);
+    if (typeof p.accent === 'string' && HEX_RE.test(p.accent)) lookObj.accent = p.accent;
+    if (Array.isArray(p.palette) && p.palette.length >= 2) lookObj.palette = p.palette.slice(0, 4).map(String);
+    if (typeof p.module === 'string' && p.module.trim()) {
+      const modId = slugifyCartridgeId(p.module);
+      if (modKeys.length && !modules[modId]) return { ok: false, error: `Look "${lookObj.name}" references unknown module "${modId}".` };
+      lookObj.module = modId;
+    } else if (modKeys.length) {
+      lookObj.module = modKeys[0];
+    }
+    looks.push(lookObj);
   }
 
   const rawHw = (raw.hardware as Record<string, unknown> | undefined)?.['cg-l1'] as Record<string, unknown> | undefined;
@@ -424,7 +524,9 @@ export function parseCartridgeJson(text: string): { ok: true; cartridge: Cartrid
       accent: HEX_RE.test(String(raw.accent || '')) ? String(raw.accent) : '#34d399',
       palette: Array.isArray(raw.palette) && raw.palette.length >= 2 ? raw.palette.slice(0, 4).map(String) : ['#34d399', '#38bdf8', '#f43f5e'],
       panels,
-      presets,
+      looks,
+      presets: looks,
+      ...(modKeys.length ? { modules } : {}),
       hardware: Object.keys(cgL1).length ? { 'cg-l1': cgL1 } : {},
       made: { id: String(madeRaw.id || id).slice(0, 80), by, version: String(madeRaw.version || '1.0').slice(0, 24) },
       code,
@@ -432,12 +534,18 @@ export function parseCartridgeJson(text: string): { ok: true; cartridge: Cartrid
   };
 }
 
+const SAMPLE_LOOKS: CartridgeLook[] = [
+  { id: 'emerald-lab', name: 'Emerald Lab', values: { mode: 'rings', rings: 8, bloom: 0.85, mirror: false } },
+  { id: 'spiral-cathedral', name: 'Spiral Cathedral', values: { mode: 'spiral', rings: 12, bloom: 1.15, mirror: true } },
+  { id: 'velvet-mandala', name: 'Velvet Mandala', values: { mode: 'mandala', rings: 10, bloom: 0.7, mirror: true } },
+];
+
 export const BUILTIN_SAMPLE_CARTRIDGE: CartridgeManifest = {
   schema: 'chromaglass-cartridge',
   version: 2,
   id: 'phosphor-dish',
   name: 'Phosphor Dish',
-  description: 'Reference multi-panel visual cartridge with Gravity Tilt, presets, and CG-L1 brass bindings.',
+  description: 'Reference multi-panel visual cartridge with Gravity Tilt, looks, and CG-L1 brass bindings.',
   author: 'ChromaGlass Lab',
   renderer: 'shader',
   accent: '#34d399',
@@ -465,11 +573,8 @@ export const BUILTIN_SAMPLE_CARTRIDGE: CartridgeManifest = {
       ],
     },
   ],
-  presets: [
-    { id: 'emerald-lab', name: 'Emerald Lab', values: { mode: 'rings', rings: 8, bloom: 0.85, mirror: false } },
-    { id: 'spiral-cathedral', name: 'Spiral Cathedral', values: { mode: 'spiral', rings: 12, bloom: 1.15, mirror: true } },
-    { id: 'velvet-mandala', name: 'Velvet Mandala', values: { mode: 'mandala', rings: 10, bloom: 0.7, mirror: true } },
-  ],
+  looks: SAMPLE_LOOKS,
+  presets: SAMPLE_LOOKS,
   hardware: {
     'cg-l1': {
       'pulse.turn': { control: 'drive', step: 0.08 },

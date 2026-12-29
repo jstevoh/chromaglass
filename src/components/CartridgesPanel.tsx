@@ -8,11 +8,14 @@ import {
   setCartridgeParam,
   setHardwareSlotOverride,
   triggerCartridgeButton,
+  updateCartridgeMixSlot,
   updateHardwareMapOptions,
   updateHardwareMapProfile,
   useCartridgeShelf,
 } from '../app/cartridgeShelf';
 import {
+  getVisibleCartridgePanels,
+  resolveActiveCartridgeLook,
   resolveCgL1Slot,
   SYSTEM_HARDWARE_ACTIONS,
   type CartridgeControl,
@@ -247,16 +250,22 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
   const shelf = useCartridgeShelf();
   const fileRef = useRef<HTMLInputElement>(null);
   const [panelIdx, setPanelIdx] = useState(0);
+  const [showMixer, setShowMixer] = useState(false);
   const [showHw, setShowHw] = useState(false);
   const [hwScope, setHwScope] = useState<'global' | 'target'>('global');
 
   const active = shelf.cartridges.find((c) => c.id === shelf.activeId) ?? shelf.cartridges[0] ?? null;
   const activeParams = active ? (shelf.params[active.id] || {}) : {};
-  const clampedPanelIdx = active && panelIdx < active.panels.length ? panelIdx : 0;
-  const activePanel = active?.panels[clampedPanelIdx] ?? null;
+  const savedLookIdx = active ? (shelf.presetIndex[active.id] ?? 0) : 0;
+  const { look: activeLook, lookIndex: activeLookIdx, activeModule } = resolveActiveCartridgeLook(active, savedLookIdx);
+  const visiblePanels = getVisibleCartridgePanels(active, activeModule);
+  const clampedPanelIdx = visiblePanels.length && panelIdx < visiblePanels.length ? panelIdx : 0;
+  const activePanel = visiblePanels[clampedPanelIdx] ?? null;
+  const looks = active ? (active.looks?.length ? active.looks : active.presets) : [];
+  const moduleCount = active?.modules ? Object.keys(active.modules).length : 1;
 
   const cartControls = active
-    ? active.panels.flatMap((p) => p.controls.map((c) => ({ key: c.key, label: `${p.title}: ${c.label}` })))
+    ? visiblePanels.flatMap((p) => p.controls.map((c) => ({ key: c.key, label: `${p.title}: ${c.label}` })))
     : [];
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -310,9 +319,12 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
         <div className="flex flex-col gap-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[13px] font-medium text-text">{active.name}</div>
+              <div className="text-[13px] font-medium text-text">
+                {active.name}{activeLook ? ` · ${activeLook.name}` : ''}
+              </div>
               <div className="text-[11px] text-dim">
-                by {active.author} · {active.renderer.toUpperCase()} · {active.panels.length} panels
+                by {active.author} · {looks.length} look{looks.length === 1 ? '' : 's'}
+                {moduleCount > 1 ? ` · ${moduleCount} modules` : ` · ${active.renderer.toUpperCase()}`}
               </div>
             </div>
             {!active.builtinSample && (
@@ -326,29 +338,29 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
             )}
           </div>
 
-          {active.presets.length > 0 && (
+          {looks.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {active.presets.map((preset, idx) => (
+              {looks.map((look, idx) => (
                 <button
-                  key={preset.id}
+                  key={look.id}
                   type="button"
-                  aria-pressed={shelf.presetIndex[active.id] === idx}
-                  onClick={() => applyCartridgePreset(active.id, idx)}
+                  aria-pressed={activeLookIdx === idx}
+                  onClick={() => { applyCartridgePreset(active.id, idx); setPanelIdx(0); }}
                   className={`rounded-md px-2 py-1 text-[11px] font-medium ${
-                    shelf.presetIndex[active.id] === idx
+                    activeLookIdx === idx
                       ? LIT
                       : 'bg-white/5 text-white/70 hover:bg-white/10'
                   }`}
                 >
-                  {preset.name}
+                  {look.name}
                 </button>
               ))}
             </div>
           )}
 
-          {active.panels.length > 1 && (
+          {visiblePanels.length > 1 && (
             <div className="flex flex-wrap gap-1.5 border-b border-white/10 pb-2" role="tablist">
-              {active.panels.map((p, idx) => (
+              {visiblePanels.map((p, idx) => (
                 <button
                   key={p.id}
                   type="button"
@@ -382,6 +394,93 @@ export const CartridgesPanel = memo(function CartridgesPanel({ touch = false }: 
           )}
         </div>
       )}
+
+      {/* Dual Mixer Cartridge Slots (Slot A + Slot B: Over Glass / Under Glass Lamp House) */}
+      <div className="rounded-lg border border-white/10 bg-white/[0.02] p-3">
+        <button
+          type="button"
+          aria-expanded={showMixer}
+          onClick={() => setShowMixer((v) => !v)}
+          className="flex w-full items-center justify-between text-left text-[12px] font-medium text-white/85"
+          data-testid="cartridge-mixer-toggle"
+        >
+          <span>Mixer Slots (Cartridge A + B)</span>
+          <span className="text-[11px] text-dim">{showMixer ? 'Hide' : 'Combine'}</span>
+        </button>
+
+        {showMixer && (
+          <div className="mt-3 flex flex-col gap-2.5">
+            {(['a', 'b'] as const).map((slotKey) => {
+              const slot = shelf.mixerSlots[slotKey];
+              const isPaused = !slot.enabled || slot.opacity <= 0.001 || !slot.cartridgeId;
+              return (
+                <div key={slotKey} className="flex flex-col gap-1.5 rounded-md border border-white/10 bg-black/25 p-2">
+                  <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="font-medium text-white/85">
+                      Slot {slotKey.toUpperCase()}{' '}
+                      <span className="text-[10px] text-dim">{isPaused ? '(0% · paused)' : `${slot.position} glass`}</span>
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={slot.enabled}
+                      onClick={() => updateCartridgeMixSlot(slotKey, { enabled: !slot.enabled, opacity: !slot.enabled && slot.opacity === 0 ? 0.75 : slot.opacity })}
+                      className="inline-flex min-h-7 min-w-10 items-center justify-center rounded-full"
+                    >
+                      <SwitchPill on={slot.enabled} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select
+                      aria-label={`Slot ${slotKey.toUpperCase()} Cartridge`}
+                      value={slot.cartridgeId || ''}
+                      onChange={(e) => updateCartridgeMixSlot(slotKey, { cartridgeId: e.target.value || null, lookIndex: 0 })}
+                      className="rounded border border-white/15 bg-black/50 px-1.5 py-1 text-[11px] text-white"
+                    >
+                      <option value="">None</option>
+                      {shelf.cartridges.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`Slot ${slotKey.toUpperCase()} Position`}
+                      value={slot.position}
+                      onChange={(e) => updateCartridgeMixSlot(slotKey, { position: e.target.value as 'over' | 'under' })}
+                      className="rounded border border-white/15 bg-black/50 px-1.5 py-1 text-[11px] text-white"
+                    >
+                      <option value="over">Over Glass</option>
+                      <option value="under">Under Glass (Lamp)</option>
+                    </select>
+                    <select
+                      aria-label={`Slot ${slotKey.toUpperCase()} Blend`}
+                      value={slot.blend}
+                      onChange={(e) => updateCartridgeMixSlot(slotKey, { blend: e.target.value as 'screen' | 'add' | 'normal' | 'multiply' })}
+                      className="rounded border border-white/15 bg-black/50 px-1.5 py-1 text-[11px] text-white"
+                    >
+                      <option value="screen">Screen</option>
+                      <option value="add">Add</option>
+                      <option value="normal">Normal</option>
+                      <option value="multiply">Multiply</option>
+                    </select>
+                  </div>
+                  <Slider
+                    label={`Slot ${slotKey.toUpperCase()} Mix`}
+                    value={slot.opacity}
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    touch={touch}
+                    onChange={(v) => updateCartridgeMixSlot(slotKey, { opacity: v })}
+                  />
+                </div>
+              );
+            })}
+            <p className="text-[10.5px] text-dim">
+              Faded-out slots (0%) pause compute automatically. Under Glass shines a Cartridge through Liquid Light refraction; Mac/Pro supports Liquid + A + B, while Lamp CG-L1 auto-scales under 6 W.
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* CG-L1 Brass Hardware Controls Customizer (3-layer precedence) */}
       <div className="rounded-lg border border-white/10 bg-white/[0.02] p-3">
