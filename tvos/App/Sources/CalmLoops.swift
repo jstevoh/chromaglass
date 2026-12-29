@@ -39,6 +39,10 @@ enum CalmLoops {
         Loop(id: "jellyfish-bloom", title: "Jellyfish Bloom"),
         Loop(id: "velvet-underground", title: "Velvet Underground"),
         Loop(id: "lava-lamp", title: "Lava Lamp"),
+        Loop(id: "cell-bloom", title: "Cell Bloom"),
+        Loop(id: "oil-and-water", title: "Oil & Water"),
+        Loop(id: "soap-film", title: "Soap Film"),
+        Loop(id: "neon-coral-reef", title: "Neon Coral Reef"),
     ]
 
     /// Round and round either way: the remote never meets an end.
@@ -50,6 +54,88 @@ enum CalmLoops {
     /// The kept loop's place, or the first for none or one taken out since it was kept.
     static func index(of id: String?) -> Int {
         all.firstIndex { $0.id == id } ?? 0
+    }
+}
+
+/// High-res stills of the full ChromaGlass look library so Apple TV viewers can explore
+/// more looks without leaving the TV (no prices or checkout links; App Store 3.1.1 safe).
+enum LookGallery {
+    struct Item: Equatable {
+        let id: String
+        let title: String
+        let caption: String
+        var url: URL { URL(string: "https://chromaglass.art/landing/looks/" + id + ".webp")! }
+    }
+
+    static let all: [Item] = [
+        Item(id: "poster-1969", title: "Poster, 1969", caption: "Two opaque dyes on one plate — live & sound-reactive on Mac or ChromaGlass Lamp"),
+        Item(id: "chemical-garden", title: "Chemical Garden", caption: "Crystalline plumes growing across the glass — live on Mac or ChromaGlass Lamp"),
+        Item(id: "ferro-paint", title: "Ferro Paint", caption: "Magnetic ferrofluid ridges pulsing to bass — live on Mac or ChromaGlass Lamp"),
+        Item(id: "magnet-garden", title: "Magnet Garden", caption: "Steered magnetic fields sculpting dark oil — live on Mac or ChromaGlass Lamp"),
+        Item(id: "macro-bead", title: "Macro Bead", caption: "High-magnification tracking camera on a single bead — live on Mac or Lamp"),
+        Item(id: "foam-light", title: "Foam Light", caption: "Refracted soap-bubble rafts catching the projector — live on Mac or Lamp"),
+        Item(id: "polarised-light", title: "Polarised Light", caption: "Crossed-polariser birefringent color shifts — live on Mac or ChromaGlass Lamp"),
+        Item(id: "splodascope", title: "Splodascope", caption: "Overhead-projector kaleidoscopic symmetry — live on Mac or ChromaGlass Lamp"),
+        Item(id: "lace-run", title: "Lace Run", caption: "Delicate oil filaments tearing into bright lace — live on Mac or Lamp"),
+        Item(id: "picture-palette", title: "Picture Palette", caption: "Liquid dyed straight from album artwork — live on Mac or ChromaGlass Lamp"),
+        Item(id: "cell-bloom", title: "Cell Bloom", caption: "Expanding cellular oil pockets — free calm loop + live on Mac or Lamp"),
+        Item(id: "neon-coral-reef", title: "Neon Coral Reef", caption: "Luminous reef ripples on deep black — free calm loop + live on Mac or Lamp"),
+        Item(id: "aurora-borealis", title: "Aurora Borealis", caption: "Slow curtains of projected light — free calm loop + live on Mac or Lamp"),
+        Item(id: "chemical-clock", title: "Chemical Clock", caption: "Self-oscillating reaction waves — free calm loop + live on Mac or Lamp"),
+        Item(id: "jellyfish-bloom", title: "Jellyfish Bloom", caption: "Translucent bells drifting in dark ink — free calm loop + live on Mac or Lamp"),
+        Item(id: "lava-lamp", title: "Lava Lamp", caption: "Warm buoyant oil rising and folding — free calm loop + live on Mac or Lamp"),
+    ]
+
+    static func step(_ i: Int, by: Int) -> Int {
+        let n = all.count
+        return ((i + by) % n + n) % n
+    }
+}
+
+struct LookGalleryView: View {
+    let onClose: () -> Void
+    @State private var at = 0
+
+    var body: some View {
+        let item = LookGallery.all[at]
+        ZStack {
+            Color.black
+            AsyncImage(url: item.url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFit()
+                case .failure:
+                    Text("Could not load look preview. Is this TV on the internet?")
+                        .font(.title3).foregroundStyle(.white.opacity(0.75))
+                default:
+                    ProgressView()
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Spacer()
+                Text(item.title).font(.title2).bold()
+                Text(item.caption).font(.callout).foregroundStyle(.white.opacity(0.85))
+                Text("Look \(at + 1) of \(LookGallery.all.count)  ·  ◀ ▶ browse gallery  ·  Menu to go back")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.65))
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black, radius: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(60)
+            .background(
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+            )
+        }
+        .ignoresSafeArea()
+        .focusable(true)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: at = LookGallery.step(at, by: -1)
+            case .right: at = LookGallery.step(at, by: 1)
+            default: break
+            }
+        }
+        .onExitCommand { onClose() }
     }
 }
 
