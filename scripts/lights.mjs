@@ -16,13 +16,15 @@
 
 import { createSocket } from 'node:dgram';
 import { spawn } from 'node:child_process';
+import { deflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
 import { port } from './ports.mjs';
 import {
-  ARTNET_PORT, LOCATE_MS, ORDERS, artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, createLightsOut,
-  decodeArtDmx, decodeArtSync, encodeArtDmx, encodeArtSync, hexToRgb, lightsHost, parseInMap, patchFromUniverse,
+  ARTNET_POLL_REPLY_SIZE, ARTNET_PORT, LOCATE_MS, ORDERS, artnetConfig, artnetInPort, artnetInUniverse, buildUniverse,
+  createLightsOut, decodeArtDmx, decodeArtPoll, decodeArtPollReply, decodeArtSync, encodeArtDmx, encodeArtPollReply,
+  encodeArtSync, hexToRgb, lightsHost, parseInMap, patchFromUniverse,
 } from '../server/artnet.js';
 import {
   CAPTURE_REFERENCE_RIG, createLightsEngine, rigFromArtnetConfig, synthesizeFrames,
@@ -30,6 +32,8 @@ import {
 import {
   SACN_PORT, decodeSacnDmx, encodeSacnDmx, sacnMulticastAddress, sacnUniverse,
 } from '../server/sacn.js';
+import { oscQueryHostInfo, oscQueryRespond, oscQueryTree } from '../server/oscquery.js';
+import { OSCQUERY_SERVICE_TYPE } from '../server/bonjour.js';
 
 // Bundle the browser TS helpers in-memory so `node scripts/lights.mjs` runs without changing package.json.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,8 +42,13 @@ const bundledTs = await esbuild({
     contents: `
       export { lightsHost as pageLightsHost } from './src/lib/lightsOut.ts';
       export { CAPTURE_CLUB_RIG, RIG_TEMPLATES, groupFromTemplate, nextFreeChannel, parseRigFile, serializeRigFile } from './src/lib/lightsRig.ts';
+      export { CLUB_FIXTURE_PRESETS, parseFixtureBytes, parseGdtfXml, parseOflFixture } from './src/lib/fixtureLibrary.ts';
       export { zonesFromLayers } from './src/lib/plateZones.ts';
-      export { parseMidiMap, serializeMidiMap, targetLabel } from './src/lib/midi.ts';
+      export { PITCH_BEND, parseMidi, parseMidiMap, serializeMidiMap, targetLabel } from './src/lib/midi.ts';
+      export { createMpeTracker } from './src/lib/mpe.ts';
+      export { makeNoteVoices, slotPourAt, voiceExpression } from './src/lib/noteVoices.ts';
+      export { handleNoteVoiceEvent } from './src/sim/noteVoicesStep.ts';
+      export { DEFAULT_MELODY_LINE } from './src/lib/melodyWalk.ts';
       export { touchKey } from './src/lib/midiTouch.ts';
     `,
     resolveDir: ROOT,
@@ -53,7 +62,9 @@ const bundledTs = await esbuild({
 });
 const {
   pageLightsHost, CAPTURE_CLUB_RIG, RIG_TEMPLATES, groupFromTemplate, nextFreeChannel,
-  parseRigFile, serializeRigFile, zonesFromLayers, parseMidiMap, serializeMidiMap, targetLabel, touchKey,
+  parseRigFile, serializeRigFile, CLUB_FIXTURE_PRESETS, parseFixtureBytes, parseGdtfXml, parseOflFixture,
+  zonesFromLayers, PITCH_BEND, parseMidi, parseMidiMap, serializeMidiMap, targetLabel,
+  createMpeTracker, makeNoteVoices, slotPourAt, voiceExpression, handleNoteVoiceEvent, DEFAULT_MELODY_LINE, touchKey,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundledTs.outputFiles[0].text).toString('base64')}`);
 
 const checks = [];
@@ -575,6 +586,182 @@ const check = (name, ok, detail = '') => {
     Boolean(sacnPkt && sacnPkt.port === 5568 && sacnPkt.host === '239.255.0.1'),
     sacnPkt ? `${sacnPkt.host}:${sacnPkt.port}` : 'no sACN packet');
   lo.stop();
+}
+
+// ── 12. ArtPollReply discovery, fade ramp & calibration (PLAN 63-polish)
+{
+  const poll = Buffer.alloc(14);
+  Buffer.from('Art-Net\0', 'ascii').copy(poll, 0);
+  poll.writeUInt16LE(0x2000, 8);
+  poll[11] = 14;
+  check('decodeArtPoll accepts valid OpPoll 0x2000 and rejects non-Art-Net packets',
+    decodeArtPoll(poll) === true && decodeArtPoll(Buffer.from('hello world!!!!')) === false);
+
+  const rep = encodeArtPollReply({ ip: '10.0.0.42', universes: [0, 1] });
+  const dec = decodeArtPollReply(rep);
+  check('encodeArtPollReply builds a 239-byte Art-Net 4 reply advertising ChromaGlass',
+    rep.length === ARTNET_POLL_REPLY_SIZE && Boolean(dec && dec.ip === '10.0.0.42' && dec.shortName === 'ChromaGlass' && dec.numPorts === 2 && dec.style === 1));
+
+  const replies = [];
+  let onMsg = null;
+  const lo = createLightsOut({
+    initial: null, proLinks: () => true, getPlate: () => ({ layers: [{ colour: '#ffffff', fill: 1 }], master: 1 }),
+    createUdp: () => ({
+      on(ev, fn) { if (ev === 'message') onMsg = fn; },
+      bind(cb) { cb?.(); }, setBroadcast() {}, setMulticastTTL() {}, close() {},
+      address: () => ({ address: '192.168.1.10', port: 6454 }),
+      send(buf, p, host, cb) { replies.push({ buf: Buffer.from(buf), port: p, host }); cb?.(); },
+    }),
+  });
+  lo.configure({ on: true, protocol: 'artnet', host: '127.0.0.1', fadeMs: 800 });
+  onMsg?.(poll, { address: '192.168.1.99', port: 6454 });
+  const gotReply = replies.map((r) => ({ ...r, dec: decodeArtPollReply(r.buf) })).find((r) => r.dec);
+  check('createLightsOut replies automatically to incoming ArtPoll packets',
+    Boolean(gotReply && gotReply.host === '192.168.1.99' && gotReply.dec.shortName === 'ChromaGlass' && lo.state().fadeMs === 800));
+  lo.stop();
+
+  const eng = createLightsEngine();
+  const fadeRig = {
+    ceiling: 1, energy: 0.5, flashLimit: true, fadeMs: 1000,
+    fixtures: [
+      { id: 'w1', role: 'wash', universe: 0, start: 1, count: 1, slots: ['r', 'g', 'b'], stride: 3 },
+      { id: 'h1', role: 'hold', universe: 0, start: 10, count: 1, slots: ['d'], stride: 1, hold: 0.3 },
+    ],
+  };
+  const f0 = eng.step(fadeRig, { layers: [{ colour: '#ffffff', fill: 1 }], master: 1 }, 0.05).get(0);
+  let fMid = null;
+  for (let i = 0; i < 10; i++) fMid = eng.step(fadeRig, { layers: [{ colour: '#ffffff', fill: 1 }], master: 0, blackout: true }, 0.05).get(0);
+  let fEnd = null;
+  for (let i = 0; i < 12; i++) fEnd = eng.step(fadeRig, { layers: [{ colour: '#ffffff', fill: 1 }], master: 0, blackout: true }, 0.05).get(0);
+  check('fadeMs ramps blackout smoothly while hold fixtures stay steady',
+    f0[0] === 255 && fMid[0] > 100 && fMid[0] < 160 && fEnd[0] === 0 && fMid[9] === 77 && fEnd[9] === 77,
+    `f0=${f0[0]} fMid=${fMid[0]} fEnd=${fEnd[0]} hold=${fMid[9]}`);
+
+  const calRig = {
+    ceiling: 0.5, energy: 0, flashLimit: true, vivid: false,
+    fixtures: [
+      { id: 'lin', role: 'wash', universe: 0, start: 1, count: 1, slots: ['r', 'g', 'b'], stride: 3, dimmerCurve: 'linear' },
+      { id: 'sq', role: 'wash', universe: 0, start: 4, count: 1, slots: ['r', 'g', 'b'], stride: 3, dimmerCurve: 'square' },
+      { id: 'warm', role: 'wash', universe: 0, start: 7, count: 1, slots: ['r', 'g', 'b'], stride: 3, whiteBalance: -1 },
+      { id: 'cool', role: 'wash', universe: 0, start: 10, count: 1, slots: ['r', 'g', 'b'], stride: 3, whiteBalance: 1 },
+    ],
+  };
+  const cf = createLightsEngine().step(calRig, { layers: [{ colour: '#ffffff', fill: 1 }], master: 1 }, 1 / 30).get(0);
+  check('per-group square dimmer curve and warm/cool white balance shape output cleanly',
+    cf[0] === 128 && cf[3] === 64 && cf[6] > cf[8] && cf[11] > cf[9],
+    `lin=${cf[0]} sq=${cf[3]} warm=${cf[6]},${cf[8]} cool=${cf[9]},${cf[11]}`);
+}
+
+// ── 13. Fixture library: GDTF / OFL & club presets (PLAN 63-6) ───────
+{
+  const makeZip = (filename, contentStr, method = 8) => {
+    const nameBuf = Buffer.from(filename, 'utf8');
+    const raw = Buffer.from(contentStr, 'utf8');
+    const data = method === 8 ? deflateRawSync(raw) : raw;
+    const local = Buffer.alloc(30 + nameBuf.length);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    nameBuf.copy(local, 30);
+    const cd = Buffer.alloc(46 + nameBuf.length);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt16LE(method, 10);
+    cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(raw.length, 24); cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(0, 42); nameBuf.copy(cd, 46);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(local.length + data.length, 16);
+    return new Uint8Array(Buffer.concat([local, data, cd, eocd]));
+  };
+
+  check('CLUB_FIXTURE_PRESETS carries 11 small-club fixture models with valid strides',
+    CLUB_FIXTURE_PRESETS.length >= 10 && CLUB_FIXTURE_PRESETS.every((p) => p.group.stride >= p.group.slots.length * (p.group.cells ?? 1)),
+    `${CLUB_FIXTURE_PRESETS.length} presets`);
+
+  const gdtfXml = `<?xml version="1.0" encoding="UTF-8"?>
+<GDTF DataVersion="1.2">
+  <FixtureType Name="ClubSpot 300" Manufacturer="AcmeStage">
+    <DMXModes>
+      <DMXMode Name="12ch CMY">
+        <DMXChannels>
+          <DMXChannel Offset="1,2"><LogicalChannel><ChannelFunction Attribute="Pan"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="3,4"><LogicalChannel><ChannelFunction Attribute="Tilt"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="5"><LogicalChannel><ChannelFunction Attribute="Dimmer"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="6"><LogicalChannel><ChannelFunction Attribute="Shutter1"><ChannelSet Name="Open" DMXFrom="20/1"/></ChannelFunction></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="7"><LogicalChannel><ChannelFunction Attribute="ColorSub_C"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="8"><LogicalChannel><ChannelFunction Attribute="ColorSub_M"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="9"><LogicalChannel><ChannelFunction Attribute="ColorSub_Y"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="10"><LogicalChannel><ChannelFunction Attribute="Zoom"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="11" Default="128/1"><LogicalChannel><ChannelFunction Attribute="Control1"/></LogicalChannel></DMXChannel>
+          <DMXChannel Offset="12"><LogicalChannel><ChannelFunction Attribute="NoFeature"/></LogicalChannel></DMXChannel>
+        </DMXChannels>
+      </DMXMode>
+      <DMXMode Name="Pixel Bar 24ch">
+        <DMXChannels>
+          ${Array.from({ length: 6 }, (_, i) => `
+            <DMXChannel Offset="${i * 4 + 1}"><LogicalChannel><ChannelFunction Attribute="ColorAdd_R"/></LogicalChannel></DMXChannel>
+            <DMXChannel Offset="${i * 4 + 2}"><LogicalChannel><ChannelFunction Attribute="ColorAdd_G"/></LogicalChannel></DMXChannel>
+            <DMXChannel Offset="${i * 4 + 3}"><LogicalChannel><ChannelFunction Attribute="ColorAdd_B"/></LogicalChannel></DMXChannel>
+            <DMXChannel Offset="${i * 4 + 4}"><LogicalChannel><ChannelFunction Attribute="ColorAdd_W"/></LogicalChannel></DMXChannel>
+          `).join('')}
+        </DMXChannels>
+      </DMXMode>
+    </DMXModes>
+  </FixtureType>
+</GDTF>`;
+
+  const gdtf = parseGdtfXml(gdtfXml);
+  const fromDeflated = await parseFixtureBytes(makeZip('description.xml', gdtfXml, 8), 'ClubSpot300.gdtf');
+  const fromStored = await parseFixtureBytes(makeZip('description.xml', gdtfXml, 0), 'ClubSpot300.gdtf');
+  check('GDTF parser handles compressed/stored .gdtf ZIPs, 16-bit CMY movers, and 6-cell pixel bars',
+    gdtf.modes[0].group.slots.join(',') === 'pan,panFine,tilt,tiltFine,d,shutter,c,m,y,zoom,fixed:128,skip'
+    && gdtf.modes[0].group.shutterOpen === 20
+    && gdtf.modes[1].group.role === 'bar' && gdtf.modes[1].group.cells === 6
+    && fromDeflated.modes.length === 2 && fromStored.modes.length === 2);
+
+  const oflJson = JSON.stringify({
+    name: 'Mini Wash 19', manufacturerKey: 'showtec', categories: ['Moving Head'],
+    availableChannels: {
+      Pan: { fineChannelAliases: ['Pan fine'], capability: { type: 'Pan' } },
+      Tilt: { fineChannelAliases: ['Tilt fine'], capability: { type: 'Tilt' } },
+      Dimmer: { capability: { type: 'Intensity' } },
+      Shutter: { capabilities: [{ dmxRange: [10, 19], type: 'ShutterStrobe', shutterEffect: 'Open' }] },
+      Red: { capability: { type: 'ColorIntensity', color: 'Red' } },
+      Green: { capability: { type: 'ColorIntensity', color: 'Green' } },
+      Blue: { capability: { type: 'ColorIntensity', color: 'Blue' } },
+      White: { capability: { type: 'ColorIntensity', color: 'White' } },
+    },
+    modes: [{ name: '10ch', channels: ['Pan', 'Pan fine', 'Tilt', 'Tilt fine', 'Dimmer', 'Shutter', 'Red', 'Green', 'Blue', 'White'] }],
+  });
+  const ofl = parseOflFixture(oflJson);
+  check('OFL parser maps fineChannelAliases, ShutterStrobe Open byte, and RGBW slots',
+    ofl.source === 'ofl' && ofl.modes[0].group.shutterOpen === 10
+    && ofl.modes[0].group.slots.join(',') === 'pan,panFine,tilt,tiltFine,d,shutter,r,g,b,w');
+}
+
+// ── 14. OSCQuery 1.0 discovery & MIDI MPE input (PLAN 54x-5) ─────────
+{
+  const hi = oscQueryRespond(new URL('http://127.0.0.1:3000/?HOST_INFO'), { name: 'ChromaGlass Club', oscIp: '10.0.0.5', oscPort: 9000 });
+  const root = oscQueryRespond(new URL('http://127.0.0.1:3000/oscquery'));
+  const rangeQ = oscQueryRespond(new URL('http://127.0.0.1:3000/oscquery/chromaglass/tilt?RANGE'));
+  const miss = oscQueryRespond(new URL('http://127.0.0.1:3000/oscquery/chromaglass/nope'));
+  check('OSCQuery serves HOST_INFO, full /chromaglass tree, attribute queries, 404, and _oscjson._tcp',
+    hi?.status === 200 && hi.body.OSC_PORT === 9000 && root?.body.CONTENTS.chromaglass.CONTENTS.setting.CONTENTS.audioImpact.TYPE === 'f'
+    && rangeQ?.body.RANGE[0].MIN === -1 && miss?.status === 404
+    && OSCQUERY_SERVICE_TYPE === '_oscjson._tcp.local' && Boolean(oscQueryHostInfo().EXTENSIONS.VALUE) && Boolean(oscQueryTree().CONTENTS));
+
+  const pb = parseMidi([0xe2, 0x00, 0x40]);
+  const mpe = createMpeTracker();
+  mpe.cc(0, 101, 0); mpe.cc(0, 100, 6); const zRes = mpe.cc(0, 6, 7);
+  const voices = makeNoteVoices();
+  const target = { kind: 'voices', tool: 'pour' };
+  handleNoteVoiceEvent(voices, [], { kind: 'noteon', channel: 2, number: 60, value: 40 }, target, DEFAULT_MELODY_LINE, 1.0);
+  const slot = voices.slots.find((s) => s.active && s.channel === 2);
+  const baseY = slot.y; const basePour = slotPourAt(slot, 1.0);
+  handleNoteVoiceEvent(voices, [], { kind: 'pitchbend', channel: 2, number: PITCH_BEND, value: 12288 }, target, DEFAULT_MELODY_LINE, 1.1);
+  handleNoteVoiceEvent(voices, [], { kind: 'pressure', channel: 2, number: 128, value: 127 }, target, DEFAULT_MELODY_LINE, 1.1);
+  handleNoteVoiceEvent(voices, [], { kind: 'cc', channel: 2, number: 74, value: 127 }, target, DEFAULT_MELODY_LINE, 1.1);
+  check('MIDI MPE decodes 14-bit pitch bend, configures Lower Zone MCM, and modulates live voice position & pour',
+    pb?.kind === 'pitchbend' && pb.value === 8192 && zRes === 'zone' && mpe.isMemberChannel(7) && !mpe.isMemberChannel(8)
+    && slot.y !== baseY && slotPourAt(slot, 1.1) > basePour && voiceExpression(voices, 2, { bendSemitones: 0 }, DEFAULT_MELODY_LINE));
 }
 
 console.log('');
