@@ -85,7 +85,8 @@ musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLA
 showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write, and `unreadWords` says what a backup could not read; `backUpShow` answers `{ text, ok }`, `exportShowKit` has `missed` (PLAN 54n-2, 54n-2e, 54n-2h).
 musicLibrary: shipped music.
 musicTypes: types.
-noteVoices: MIDI notes as voices on the plate (`makeNoteVoices`, `voiceOn`, `voiceOff`, `voicePour`, `noteSource`, `VOICE_DEFAULTS`, PLAN 24.3).
+noteVoices: MIDI notes as voices on the plate (`makeNoteVoices`, `voiceOn`, `voiceOff`, `voicePour`, `voiceExpression`, `noteSource`, `VOICE_DEFAULTS`, PLAN 24.3, 54x-5).
+mpe: MIDI Polyphonic Expression (MPE) zone and per-channel expression tracker (`MPE_SLIDE_CC`, `MPE_DEFAULT_BEND_SEMITONES`, `MpeChannelState`, `MpeZone`, `MpeTracker`, `createMpeTracker`, PLAN 54x-5).
 phrasing: breaths.
 pitchFine: melody and sub-bin fundamental pitch (`finePitch`, `finePitchInto`, `subBinPitch`, `subBinPitchInto`, `MELODY_LOW_HZ`, PLAN 24.3-place, 48f-4, 46j-5).
 plateDrone: plate as band.

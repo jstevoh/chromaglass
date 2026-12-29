@@ -1021,10 +1021,10 @@ export interface MidiEvent {
    * presses every note held on the channel and carries `CHANNEL_PRESSURE`
    * there. It reaches no binding: it changes a hold a note-on started.
    */
-  kind: 'cc' | 'noteon' | 'noteoff' | 'program' | 'pressure';
+  kind: 'cc' | 'noteon' | 'noteoff' | 'program' | 'pressure' | 'pitchbend';
   channel: number;
   number: number;
-  /** 0..127 */
+  /** 0..127 (or 0..16383 for `pitchbend`, centre 8192) */
   value: number;
   /**
    * When the message reached its driver, on the page's `performance.now()`
@@ -1068,11 +1068,14 @@ export function parseMidi(data: Uint8Array | number[]): MidiEvent | null {
   if (status === 0xc0) return { kind: 'program', channel, number, value: 0 };
   if (status === 0xa0) return { kind: 'pressure', channel, number, value };
   if (status === 0xd0) return { kind: 'pressure', channel, number: CHANNEL_PRESSURE, value: number };
+  if (status === 0xe0) return { kind: 'pitchbend', channel, number: PITCH_BEND, value: (value << 7) | number };
   return null;
 }
 
 /** The `number` a channel-pressure event carries: no note has it, so no binding can be learned to it. */
 export const CHANNEL_PRESSURE = 128;
+/** The `number` a 14-bit pitch-bend event carries (MPE / pitch wheel, PLAN 54x-5). */
+export const PITCH_BEND = 129;
 
 export const eventSource = (e: MidiEvent): MidiSource => ({
   kind: e.kind === 'cc' ? 'cc' : e.kind === 'program' ? 'program' : 'note',
