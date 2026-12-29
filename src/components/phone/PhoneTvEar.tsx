@@ -39,6 +39,7 @@ import {
   type TvEarListener,
 } from '../../lib/tvEarListen';
 import type { TvEarReading } from '../../lib/tvEar.mjs';
+import { NIGHT_MAX, nightReadout } from '../../lib/nightLamp';
 import {
   TV_CALIB_DURATION_MS,
   TV_CALIB_QUIET_RATIO,
@@ -113,6 +114,7 @@ export default function PhoneTvEar(): React.ReactElement {
   const [meter, setMeter] = useState<TvEarReading>(EMPTY_LEVEL);
   const platform = getTvNearPlatform();
   const [calib, setCalib] = useState<RoomCalibrationProfile | null>(() => loadRoomCalibration());
+  const [calibSynced, setCalibSynced] = useState(false);
   const [calibState, setCalibState] = useState<{ active: boolean; phase: 'quiet' | 'sweep'; progress: number; remainingSec: number }>({
     active: false,
     phase: 'quiet',
@@ -314,8 +316,37 @@ export default function PhoneTvEar(): React.ReactElement {
     startListening();
   };
 
+  const calibSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCalibSyncFlag = useCallback(() => {
+    if (calibSyncTimerRef.current) {
+      clearTimeout(calibSyncTimerRef.current);
+      calibSyncTimerRef.current = null;
+    }
+    setCalibSynced(false);
+  }, []);
+
+  useEffect(() => () => {
+    if (calibSyncTimerRef.current) {
+      clearTimeout(calibSyncTimerRef.current);
+      calibSyncTimerRef.current = null;
+    }
+  }, []);
+
+  const handleSyncCalibration = () => {
+    if (!calib || snap.phase !== 'linked') return;
+    clientRef.current?.sendCalibration(calib);
+    if (calibSyncTimerRef.current) clearTimeout(calibSyncTimerRef.current);
+    setCalibSynced(true);
+    calibSyncTimerRef.current = setTimeout(() => {
+      calibSyncTimerRef.current = null;
+      setCalibSynced(false);
+    }, 2200);
+  };
+
   const handleStartCalibration = () => {
     if (snap.phase !== 'linked') return;
+    clearCalibSyncFlag();
     if (!listeningRef.current) startListening();
     cancelCalibration();
     const run = calibRunRef.current;
@@ -345,24 +376,28 @@ export default function PhoneTvEar(): React.ReactElement {
   };
 
   const handleResetCalibration = () => {
+    clearCalibSyncFlag();
     cancelCalibration();
     clearRoomCalibration();
     setCalib(null);
   };
 
   const handleLinkTv = (tv: TvNearFound) => {
+    clearCalibSyncFlag();
     stopListening();
     setMicError(null);
     void clientRef.current?.link(tv);
   };
 
   const handleTakeBack = () => {
+    clearCalibSyncFlag();
     stopListening();
     setMicError(null);
     void clientRef.current?.takeBack();
   };
 
   const handleUnlink = () => {
+    clearCalibSyncFlag();
     stopListening();
     setMicError(null);
     void clientRef.current?.unlink();
@@ -560,6 +595,16 @@ export default function PhoneTvEar(): React.ReactElement {
                     {calib && !calibState.active && (
                       <button
                         type="button"
+                        data-testid="tv-ear-calib-sync"
+                        onClick={handleSyncCalibration}
+                        className="min-h-9 rounded-lg border border-amber-300/35 bg-amber-300/10 px-2.5 text-xs font-medium text-amber-100 active:bg-amber-300/20"
+                      >
+                        {calibSynced ? 'Synced ✓' : 'Sync to TV'}
+                      </button>
+                    )}
+                    {calib && !calibState.active && (
+                      <button
+                        type="button"
                         data-testid="tv-ear-calib-reset"
                         onClick={handleResetCalibration}
                         className="min-h-9 rounded-lg border border-white/10 bg-neutral-900 px-2 text-xs text-neutral-400 active:bg-neutral-800"
@@ -689,6 +734,27 @@ export default function PhoneTvEar(): React.ReactElement {
                   className="h-11 w-full accent-neutral-100"
                 />
               </label>
+
+              {shown.night !== undefined && (
+                <label className="flex flex-col gap-2">
+                  <span className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-neutral-500">
+                    <span>Night (warm gel)</span>
+                    <span className="font-mono tabular-nums text-amber-200">
+                      {nightReadout(shown.night)}
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    data-testid="tv-ear-night"
+                    min={0}
+                    max={NIGHT_MAX}
+                    step={0.1}
+                    value={shown.night}
+                    onChange={(e) => clientRef.current?.setNight(Number(e.target.value))}
+                    className="h-11 w-full accent-amber-300"
+                  />
+                </label>
+              )}
             </section>
           </>
         )}

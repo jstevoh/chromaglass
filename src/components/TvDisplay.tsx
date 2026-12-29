@@ -5,6 +5,8 @@ import { showKeyFromUrl, type RemoteMessage, type TvSignal } from '../lib/remote
 import { forgetTvKey, keepTvKey, keptTvKey } from '../lib/tvKey';
 import type { TvLook } from '../lib/tvLooks';
 import { TV_FILMS, tvFilmUrl } from '../lib/tvFilms';
+import { NIGHT_MAX, NIGHT_STEP, nightReadout } from '../lib/nightLamp';
+import { nowPlayingFromSearch, parseTvNowPlaying, type TvNowPlaying } from '../lib/tvNowPlaying';
 import TvRemote from './TvRemote';
 import { at } from '../lib/basePath';
 
@@ -306,9 +308,58 @@ export default function TvDisplay() {
     return () => clearInterval(timer);
   }, [state]);
 
+  // Night Lamp warm gel & grey glass on `/tv` (shares `nightLamp.ts` with the desk & Lamp CG-L1):
+  // pressing N cycles Off -> 0.5 -> 1.0 (2200 K · 33%) -> 1.5 -> 2.0 (1650 K · 11%).
+  const [night, setNight] = useState<number>(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get('night');
+      const raw = q ?? localStorage.getItem('chromaglass:tv-night:v1');
+      const v = raw === null ? 0 : Number(raw);
+      return Number.isFinite(v) ? Math.max(0, Math.min(NIGHT_MAX, v)) : 0;
+    } catch { return 0; }
+  });
+  const [nightNote, setNightNote] = useState<string | null>(null);
+  const [nowPlaying, setNowPlaying] = useState<TvNowPlaying | null>(() => nowPlayingFromSearch(window.location.search));
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || (e.key !== 'n' && e.key !== 'N')) return;
+      setNight((prev) => {
+        const next = prev >= NIGHT_MAX - 0.05 ? 0 : Math.round((prev + 0.5) * 10) / 10;
+        try { localStorage.setItem('chromaglass:tv-night:v1', String(next)); } catch { /* ignore */ }
+        setNightNote(`Night: ${nightReadout(next)}`);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => setNightNote(null), 2600);
+        return next;
+      });
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (!e.data || typeof e.data !== 'object') return;
+      const d = e.data as Record<string, unknown>;
+      if (d.type === 'cg-now-playing') {
+        setNowPlaying(parseTvNowPlaying(d.nowPlaying ?? d));
+      } else if (d.type === 'cg-night' && typeof d.night === 'number' && Number.isFinite(d.night)) {
+        const next = Math.max(0, Math.min(NIGHT_MAX, d.night));
+        setNight(next);
+        try { localStorage.setItem('chromaglass:tv-night:v1', String(next)); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('message', onMessage);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
   const live = state === 'live';
   const films = !live;
   const showEmber = (live && idleEmber) || (films && filmFailed >= TV_FILMS.length);
+  const nightDark = night > 0 ? Math.min(0.84, 1 - NIGHT_STEP ** night) : 0;
+  const nightWarm = night > 0 ? Math.min(0.46, night * 0.22) : 0;
+  const accentColor = nowPlaying?.palette?.[0] || '#f5c162';
   return (
     <div
       className="fixed inset-0 bg-black select-none overflow-hidden"
@@ -359,6 +410,52 @@ export default function TvDisplay() {
           onEnded={() => setFilm((f) => f + 1)}
           onError={() => { setFilmFailed((n) => n + 1); setFilm((f) => f + 1); }}
         />
+      )}
+      <div
+        data-testid="tv-night-gel"
+        data-night={night.toFixed(1)}
+        className="pointer-events-none absolute inset-0 transition-[opacity,background] duration-300"
+        style={{
+          opacity: night > 0 ? 1 : 0,
+          background: night > 0
+            ? `linear-gradient(rgba(180, 75, 10, ${nightWarm.toFixed(3)}), rgba(120, 40, 5, ${nightWarm.toFixed(3)})), rgba(0, 0, 0, ${nightDark.toFixed(3)})`
+            : 'transparent',
+        }}
+      />
+      {nowPlaying && nowPlaying.playing && (
+        <div
+          data-testid="tv-now-playing"
+          className="pointer-events-none absolute left-[4vw] bottom-[10vh] flex max-w-[66vw] items-center gap-4 rounded-2xl bg-black/75 px-5 py-3.5 text-white backdrop-blur-md"
+          style={{ border: `1px solid ${accentColor}55` }}
+        >
+          {nowPlaying.artworkUrl && (
+            <img src={nowPlaying.artworkUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover shadow-lg" />
+          )}
+          <div className="min-w-0">
+            <span
+              className="mb-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest"
+              style={{ background: `${accentColor}26`, color: accentColor, border: `1px solid ${accentColor}55` }}
+            >
+              {nowPlaying.source}
+            </span>
+            <div className="truncate font-semibold leading-tight" style={{ fontSize: 'clamp(18px, 2vw, 30px)' }}>
+              {nowPlaying.title}
+            </div>
+            {(nowPlaying.artist || nowPlaying.album) && (
+              <div className="truncate text-white/75" style={{ fontSize: 'clamp(13px, 1.3vw, 20px)' }}>
+                {[nowPlaying.artist, nowPlaying.album].filter(Boolean).join(' · ')}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {nightNote && (
+        <div
+          data-testid="tv-night-note"
+          className="pointer-events-none absolute top-[4vh] right-[4vw] rounded-full border border-amber-300/35 bg-black/75 px-4 py-1.5 text-sm font-medium text-amber-200 backdrop-blur-md"
+        >
+          {nightNote}
+        </div>
       )}
       {state === 'pairing' && code && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-white text-center px-[6vw]" data-testid="tv-pair">

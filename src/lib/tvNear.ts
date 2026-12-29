@@ -53,11 +53,21 @@ export interface TvNearState {
   looks: string[];
   look: number;
   lamp: TvNearLamp;
+  /** Optional Night warm-gel level (`0..2`) advertised by Lamp / compatible TVs. */
+  night?: number;
   facts: TvNearFacts;
   /** Absent while `locked` is true. */
   songs?: boolean;
   /** True while only one look is open on the TV. */
   locked?: true;
+}
+
+export interface TvNearCalibrationPayload {
+  calibratedAt?: number;
+  noiseFloor: number;
+  inputGain: number;
+  bandEq: { bass: number; mid: number; treble: number };
+  summary?: string;
 }
 
 export type TvNearPhase = 'idle' | 'hello' | 'linked';
@@ -190,6 +200,10 @@ export function isValidFacts(v: unknown): v is TvNearFacts {
   return v === 0 || v === 1 || v === 2;
 }
 
+export function isValidNight(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 2;
+}
+
 /** Parse an 8-hex-digit token into its 4 raw bytes, or null if malformed. */
 export function parseToken(hex: unknown): Uint8Array | null {
   if (typeof hex !== 'string' || !TOKEN_HEX.test(hex)) return null;
@@ -233,9 +247,11 @@ export function parseTvState(raw: unknown): TvNearState | null {
   if (raw.songs !== undefined && typeof raw.songs !== 'boolean') return null;
   if (!locked && typeof raw.songs !== 'boolean') return null;
 
-  return locked
+  const night = isValidNight(raw.night) ? Math.round(raw.night * 20) / 20 : undefined;
+  const base: TvNearState = locked
     ? { looks, look: raw.look, lamp: raw.lamp, facts: raw.facts, locked: true }
     : { looks, look: raw.look, lamp: raw.lamp, facts: raw.facts, songs: raw.songs as boolean };
+  return night !== undefined ? { ...base, night } : base;
 }
 
 /** Validate and normalize a list of TVs received from `found`. */
@@ -422,7 +438,7 @@ export interface TvNearClientOptions {
   clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
 }
 
-type AskKey = 'look' | 'lamp' | 'facts' | 'songs';
+type AskKey = 'look' | 'lamp' | 'night' | 'facts' | 'songs';
 
 /**
  * Stateful protocol controller over any `TvNearPlugin` (native, mock, or Node
@@ -464,10 +480,12 @@ export class TvNearClient {
   private noneTimer: ReturnType<typeof setTimeout> | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lampTimer: ReturnType<typeof setTimeout> | null = null;
+  private nightTimer: ReturnType<typeof setTimeout> | null = null;
   private askTimes: number[] = [];
   private lineTimes: number[] = [];
   private pendingAsks = new Map<AskKey, number | boolean>();
   private pendingLamp: TvNearLamp | null = null;
+  private pendingNight: number | null = null;
   // Numbers each link try so a slow rejection or resolve from an earlier try
   // cannot end or send hello for a newer try to the same TV.
   private attempt = 0;
@@ -704,10 +722,11 @@ export class TvNearClient {
     if (parsed.kind === 'state') {
       this.lastGood = parsed.state;
       // Always snap back to what the TV said, except keep a still-unsent
-      // lamp drag value until its coalesced ask has gone out.
-      this.shown = this.pendingLamp !== null
-        ? { ...parsed.state, lamp: this.pendingLamp }
-        : parsed.state;
+      // lamp or night drag value until its coalesced ask has gone out.
+      let shown = parsed.state;
+      if (this.pendingLamp !== null) shown = { ...shown, lamp: this.pendingLamp };
+      if (this.pendingNight !== null) shown = { ...shown, night: this.pendingNight };
+      this.shown = shown;
       this.emit();
     }
   }
@@ -737,6 +756,7 @@ export class TvNearClient {
     this.clearAskTimers();
     this.pendingAsks.clear();
     this.pendingLamp = null;
+    this.pendingNight = null;
     this.askTimes = [];
     this.lineTimes = [];
     this.token = null;
@@ -819,6 +839,25 @@ export class TvNearClient {
     }, TV_NEAR_LAMP_DEBOUNCE_MS);
   }
 
+  /**
+   * Coalesce optional night-lamp (`0..2`) drags for receivers that advertise
+   * `night` in their state (such as ChromaGlass Lamp CG-L1).
+   */
+  setNight(night: number): void {
+    if (this.phase !== 'linked' || !this.shown || !isValidNight(night)) return;
+    const rounded = Math.round(night * 20) / 20;
+    this.shown = { ...this.shown, night: rounded };
+    this.pendingNight = rounded;
+    this.emit();
+    if (this.nightTimer !== null) this.clearTimer(this.nightTimer);
+    this.nightTimer = this.setTimer(() => {
+      this.nightTimer = null;
+      const value = this.pendingNight;
+      this.pendingNight = null;
+      if (value !== null && this.phase === 'linked') this.queueAsk('night', value);
+    }, TV_NEAR_LAMP_DEBOUNCE_MS);
+  }
+
   private queueAsk(key: AskKey, value: number | boolean): void {
     this.pendingAsks.set(key, value);
     this.flushAsks();
@@ -879,6 +918,27 @@ export class TvNearClient {
     }
   }
 
+  /**
+   * Push the calibrated room noise floor and 3-band speaker EQ to a linked
+   * receiver (e.g. ChromaGlass Lamp CG-L1). Strict v1 TVs ignore unknown keys.
+   */
+  sendCalibration(profile: TvNearCalibrationPayload): void {
+    if (this.phase !== 'linked') return;
+    this.lastSaidAt = this.now();
+    const payload: TvNearCalibrationPayload = {
+      calibratedAt: profile.calibratedAt,
+      noiseFloor: profile.noiseFloor,
+      inputGain: profile.inputGain,
+      bandEq: {
+        bass: profile.bandEq.bass,
+        mid: profile.bandEq.mid,
+        treble: profile.bandEq.treble,
+      },
+      summary: profile.summary,
+    };
+    void this.plugin.say({ line: JSON.stringify({ calibration: payload }) }).catch(() => {});
+  }
+
   async setAwake(on: boolean): Promise<void> {
     if (this.awakeOn === on) return;
     this.awakeOn = on;
@@ -913,6 +973,10 @@ export class TvNearClient {
     if (this.lampTimer !== null) {
       this.clearTimer(this.lampTimer);
       this.lampTimer = null;
+    }
+    if (this.nightTimer !== null) {
+      this.clearTimer(this.nightTimer);
+      this.nightTimer = null;
     }
   }
 
