@@ -67,6 +67,7 @@ import { stream, type Rng } from './rng';
 import { OPEN_RIM } from './turntable';
 import type { Bubble } from './bubbles';
 import type { VelocitySampler } from './bubbleStep';
+import { bubbleColumn as airColumn } from './bubbleVolume';
 
 /** Coarse gas cells across the plate: 6 bubble cells, about 6 mm, each at 192. */
 export const GAS_SIDE = 32;
@@ -217,13 +218,6 @@ export interface BubbleGasLiquid {
   sigma: number;
   beta: number;
   B: number;
-}
-
-/** The volume of a pocket over the gap, cells²: the plate area its air would fill glass to glass (`voidShare` times its disc). */
-function airColumn(r: number, rho: number): number {
-  if (r <= rho) return (2 * Math.PI * r * r * r) / (3 * rho);
-  const f = r - rho;
-  return Math.PI * f * f + 0.5 * Math.PI * Math.PI * rho * f + (2 / 3) * Math.PI * rho * rho;
 }
 
 export class BubbleGas {
@@ -478,7 +472,8 @@ export class BubbleGas {
       }
       past /= 8;
       hold /= 8;
-      const over = (liquid.sigma * (2 / gap + 1 / (b.r * m))) / P0;
+      const R = b.r * m;
+      const over = (liquid.sigma * (R <= 0.5 * gap ? 2 / R : 2 / gap + 1 / R)) / P0;
       const drive = past - over;
       if (drive <= 0 && !b.born) continue;
       const near = Math.min(1, Math.log(1 + REACH / b.r));

@@ -24,6 +24,7 @@ import { FIELD_KERNELS } from './fluid/fields';
 import { SEAL_KERNELS } from './fluid/seal';
 import { AIR_EDGE_WGSL_KERNELS } from './fluid/airEdge';
 import { STIR_KERNELS } from './fluid/stir';
+import { CARRY_CLOSE_KERNELS } from './fluid/carryClose';
 import { OUZO_KERNELS } from './fluid/ouzo';
 import { ALCOHOL_KERNELS } from './fluid/alcohol';
 import { GARDEN_KERNELS } from './fluid/garden';
@@ -80,6 +81,7 @@ export const KERNELS: Record<string, string> = {
   ...AIR_EDGE_WGSL_KERNELS,
   // Turbulence on the thin gap as the closed dish's stir (PLAN 18a-25): see wgsl/fluid/stir.ts.
   ...STIR_KERNELS,
+  ...CARRY_CLOSE_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.
   ...OUZO_KERNELS,
   // Alcohol on the surface: its evaporation and the tension it leaves (PLAN 42n-1): see wgsl/fluid/alcohol.ts.

@@ -43,7 +43,7 @@ export const showHref = (): string => at(SHOW_PATH);
  * Mac app's sign-in. Anything else (`?debug`, a campaign's `utm_` words) is a
  * visit to the webpage.
  */
-export const APP_WORDS = ['remote', 'guest', 'cast', 'key', 'look', 'phone', 'play', 'profile', 'unsubscribe', 'requireSignIn'];
+export const APP_WORDS = ['remote', 'guest', 'cast', 'tvear', 'key', 'look', 'phone', 'play', 'profile', 'unsubscribe', 'requireSignIn'];
 
 /** Does this address show the webpage, the way chromaglass.art itself does? */
 export function isLandingAddress(path: string, search: string): boolean {

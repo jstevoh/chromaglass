@@ -281,8 +281,10 @@ function softWhileMoving(frames) {
   }
   const fades = readFileSync('src/app/useLookFades.ts', 'utf8');
   const send = fades.slice(fades.indexOf('const sendLook ='), fades.indexOf('const goLook ='));
-  const wired = /const target = keepWall\(targetLook\(settingsRef\.current, next\.settings\), settingsRef\.current\);/.test(send)
-    && (send.match(/targetLook\(/g) ?? []).length === 1 && /lookPhase\(target\)/.test(send) && /fadeSettingsTo\(target, fade/.test(send)
+  // The wall is kept last, over a stacked look's own say (`keepStack`, d55ba07d), and the front look is
+  // aimed once: a stacked look's back is aimed too, from the front's target, and lands on the back plate.
+  const wired = /const target = keepWall\(keepStack\(targetLook\(now, next\.settings\), now, [^;]*\), now\);/.test(send)
+    && /const now = settingsRef\.current;/.test(send) && (send.match(/targetLook\(now, next\.settings\)/g) ?? []).length === 1 && /lookPhase\(target\)/.test(send) && /fadeSettingsTo\(target, fade/.test(send)
     && /const twoOnWall = wallHasTwo;/.test(fades);
   const notRoom = WALL_RIG.length === 3 && WALL_RIG.every(k => !RIG_KEYS.has(k));
   check('a plain Go and a song\'s look leave a two-projector wall as it is, every house look (a photograph\'s, which draws no lamp, gives both back at the next Go): the switch, the plates and the lamp ground held as one, nothing else, only while the wall has two, not as the room\'s, and the Go lays the held target (the controls: the switch alone leaves the wall one lamp under a dark-lamp look; a one-projector wall takes the look whole)',

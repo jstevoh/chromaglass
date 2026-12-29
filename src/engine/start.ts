@@ -64,7 +64,7 @@ import type { FlashGuard } from '../lib/flashGuard';
 import type { QualityGovernor } from '../lib/governor';
 import type { CarryReading } from '../lib/carryWatch';
 import { GRID_SIZE } from '../sim/constants';
-import { STAGE_TIMINGS, PREPARE_OFF, SWAP_OFF, RECOVERY_TRIES, ERROR_STORM, recoveryWaitMs, recoveryRemainingMs } from '../sim/stepping';
+import { STAGE_TIMINGS, KERNEL_TIMINGS, PREPARE_OFF, SWAP_OFF, RECOVERY_TRIES, ERROR_STORM, recoveryWaitMs, recoveryRemainingMs } from '../sim/stepping';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { FrameView, LookPhase, PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
@@ -293,6 +293,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         solver = new WebGPUFluid(s.device, grid, GRID_SIZE, {
           float32Filterable: s.gpu.float32Filterable,
           timestamps: s.gpu.timestamps,
+          kernelTimings: KERNEL_TIMINGS,
           skipClear: opts?.skipClear,
           dishMetres: opts?.dishMetres ?? opts?.prewarmFrom?.dishMetres,
         });
@@ -408,7 +409,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     const carryNow: CarryReading = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * CARRY_SUBSTEPS, capGrid: CARRY_GRID, capRate: CARRY_RATE };
     const carryOf = (fluids: readonly FluidSimulation[]): CarryReading | null => {
       let any = false;
-      carryNow.speed = 0; carryNow.capped = 0; carryNow.clamped = 0; carryNow.where = null;
+      carryNow.speed = 0; carryNow.capped = 0; carryNow.clamped = 0; carryNow.where = null; carryNow.edgeRate = 0;
       for (const f of fluids) {
         if (!(f.gpu instanceof WebGPUFluid) || !f.gpu.thinGapLive) continue;
         const h = f.gpu.carryHeard, n = f.gpu.N;
@@ -416,6 +417,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         // The fastest face yet and where, by the share of the plate it crossed (PLAN 47p-7c-2w-d-3).
         if (h.peak && (!carryNow.where || h.peak.courant / n > carryNow.where.courant / carryNow.where.grid)) carryNow.where = { ...h.peak, grid: n };
         carryNow.speed = Math.max(carryNow.speed, h.speed);
+        // And the slowest rate any layer's oil edge holds at (PLAN 53-16r): the governor does not halve the rate under it.
+        carryNow.edgeRate = Math.max(carryNow.edgeRate ?? 0, h.edge);
         carryNow.capped += h.capped;
         carryNow.clamped += h.clamped;
       }
@@ -581,6 +584,10 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
            * decay. It costs a dozen pass boundaries a step, so the total
            * reads a little high — the shares are the point, not the sum.
            */
+          /** Per layer on a thin gap, the substeps its carries last ran and the most this step encoded for them (`reads.ts`, substepsAsked); null off one. */
+          carrySubsteps: fluidsRef.current.map((f) => (f.gpu instanceof WebGPUFluid && f.gpu.thinGapLive ? { asked: f.gpu.substepsAsked, encoded: f.gpu.substepsNow } : null)),
+          /** Per layer, the kernel passes `?stages=kernels` could not time for want of a slot: its shares are whole only at 0 (`gpu/fluid/kernelPass.ts`). */
+          untimedKernels: fluidsRef.current.map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.kernels?.untimed ?? 0 : 0)),
           stageTimings: (on: boolean) => {
             for (const f of fluidsRef.current) {
               if (f.gpu instanceof WebGPUFluid) { f.gpu.profiler.ms.clear(); f.gpu.stageTimings = on; }

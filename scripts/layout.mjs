@@ -572,7 +572,7 @@ try {
       songs: 'songs-panel-box', sequences: 'sequencer-panel-box',
       // Ready for the show (54r-6) is a desk panel of its own, a list of words
       // rather than a settings section, so its body is the list's own box.
-      ready: 'ready' };
+      ready: 'ready', addons: 'addons-panel' }; // Add-ons (61c-2): its own box
     // Why each one failed, so a red run says which of three things it was:
     // the panel never reached the deck, it did and drew no body, or the body
     // is there and has no height.

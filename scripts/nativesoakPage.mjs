@@ -302,18 +302,44 @@ export function verdict(marks, stream) {
   return marks.every(([, ok]) => ok === true || (!stream && ok === null));
 }
 
-// Each look the soak went to, read back off the glass: a row more than 10 s
-// after its Go, and no later than the next Go, must show that look's id.
+/*
+  Each look the soak went to, read back off the glass (54r-1n-p, 54r-1n-v).
+
+  Every reading inside the look's time has to agree: each minute row written
+  more than 10 s after the Go and no later than the next Go, and the end
+  reading (`held` at `heldAt`, taken just before the next Go or when the set
+  ends) when it is also more than 10 s after the Go. One matching row used to
+  be enough, so Oil and Water asked for at 721 s, on the glass at 901 s and
+  replaced by Classic from 961 s was still marked "3 of 3 seen".
+
+  Three kinds of reading are not a loss:
+  - A row within 10 s of the Go may still show the look that is leaving (it is
+    dissolving); ten seconds, no more.
+  - The row written at the exact moment of the next Go (`r.t === until`) may
+    already show the next look (`next.id`), because the page runs `readLook()`,
+    calls `chromaglassGo(next.id, 4)` and writes the minute row in the same
+    pass. A row at `until` showing a third look is still a loss, and a row at
+    `until` showing `next.id` does not count as a reading of `l` (so a look
+    with only that row and no `held` stays not seen).
+  - A reading that could not read the glass (`null` or `undefined`) says
+    nothing either way; a look with no non-null reading at all stays not seen.
+
+  `held` is read before the next Go runs, so it is never exempted at `until`.
+  When any reading in the window shows another look, `lost` carries the
+  earliest such reading (`{ t, plate }`) so `looksMark` can name what stood
+  in the look's place and when that was first read.
+*/
 export function looksSeen(looks, rows) {
   return looks.map((l, i, all) => {
-    const until = all[i + 1]?.t ?? Infinity;
-    // held is the glass read at the end of the look's time, as the next Go is about to be made (54r-1n-p).
-    const atEnd = l.heldAt > l.t + 10 && l.held === l.id;
-    const row = rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id);
-    // The end reading stands in only where no row fell inside the look's time: a
-    // row that read some other look there is not overruled by a later reading.
-    const unread = !rows.some((r) => r.t > l.t + 10 && r.t < until);
-    return { ...l, seen: !l.error && (row || (unread && atEnd)) };
+    const next = all[i + 1];
+    const until = next?.t ?? Infinity;
+    const readings = rows
+      .filter((r) => r.t > l.t + 10 && r.t <= until && r.plate != null && !(r.t === until && next && r.plate === next.id && r.plate !== l.id))
+      .map((r) => ({ t: r.t, plate: r.plate }));
+    if (l.heldAt > l.t + 10 && l.held != null) readings.push({ t: l.heldAt, plate: l.held });
+    readings.sort((a, b) => a.t - b.t);
+    const lost = !l.error ? (readings.find((r) => r.plate !== l.id) ?? null) : null;
+    return { ...l, seen: !l.error && readings.length > 0 && !lost, ...(lost ? { lost } : {}) };
   });
 }
 
@@ -323,13 +349,16 @@ export function looksSeen(looks, rows) {
   in the same pass as the next Go and already shows the next look, so a run
   that changed every look read "0 of 21 seen" (54r-1n-p). The page now reads
   the glass just before each Go, and once when the set ends. A run that asked
-  for no look changes has none to see.
+  for no look changes has none to see. When a look was lost inside its time,
+  the words name the look, what stood in its place and when that was first
+  read (54r-1n-v).
 */
 export function looksMark(looks, rows, minutes, lookMinutes) {
   const name = 'every look the soak went to was on the glass';
   if (lookMinutes === 0) return [name, true, 'no look changes asked (--look-minutes 0)'];
   const seen = looksSeen(looks, rows), unseen = seen.filter((l) => !l.seen);
-  return [name, minutes < 2 * lookMinutes || (seen.length > 0 && unseen.length === 0), `${seen.length - unseen.length} of ${seen.length} seen${unseen.length ? `; not ${unseen[0].id} at ${unseen[0].t} s` : ''}`];
+  const first = unseen[0];
+  return [name, minutes < 2 * lookMinutes || (seen.length > 0 && unseen.length === 0), `${seen.length - unseen.length} of ${seen.length} seen${first ? `; not ${first.id} at ${first.t} s${first.lost ? `: ${first.lost.plate} at ${first.lost.t} s` : ''}` : ''}`];
 }
 
 /*

@@ -29,8 +29,9 @@ import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { oscQueryRespond } from './oscquery.js';
 import { startDawBridge } from './dawBridge.js';
-import { artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
+import { artnetConfig, artnetInPort, artnetInUniverse, createLightsOut, decodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
@@ -49,7 +50,7 @@ import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistant
 import { createTvPairing, TV_KEY } from './tv-pairing.js';
 import { createTvRemote } from './tv-remote.js';
 import { createGuests, GUEST_FRAME_MAX } from './guests.js';
-import { advertise, instanceLabel } from './bonjour.js';
+import { OSCQUERY_SERVICE_TYPE, advertise, instanceLabel } from './bonjour.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const DIST = resolve(process.env.REMOTE_DIST ?? join(HERE, '..', 'dist'));
@@ -205,6 +206,7 @@ let showTier = null;
 // not at the switch's next second: set below, beside the switch's watch.
 let onTierRead = () => {};
 const refreshTier = async () => {
+  const prevTier = showTier;
   try {
     const s = await licenseManager.currentStatus();
     showTier = s.valid ? s.tier : s.enforced ? 'free' : 'pro';
@@ -213,6 +215,7 @@ const refreshTier = async () => {
   // closes OSC and Art-Net: the session is left, not kept on (13.5-link-gate).
   if (link && !proLinks()) setLink(false);
   dawBridge?.onTierChange();
+  if (showTier !== prevTier) lightsOut?.onTierChange();
   onTierRead();
   return showTier;
 };
@@ -245,6 +248,21 @@ const handle = (req, res) => {
   ) {
     void licenseManager.handleRequest(req, res, url.pathname, isLaptop(req)).then(refreshTier);
     return;
+  }
+  // OSCQuery 1.0 discovery (`GET /?HOST_INFO`, `GET /oscquery`, `GET /oscquery/...`, PLAN 54x-5).
+  if (req.method === 'GET') {
+    const oscq = oscQueryRespond(url, {
+      name: instanceLabel(hostname()),
+      oscIp: lanAddresses()[0] ?? '127.0.0.1',
+      oscPort: oscSocket ? OSC_PORT : 0,
+    });
+    if (oscq) {
+      const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+      if (oscq.status === 204) { res.writeHead(204, headers); res.end(); return; }
+      res.writeHead(oscq.status, { ...headers, 'Content-Type': MIME['.json'] });
+      res.end(JSON.stringify(oscq.body));
+      return;
+    }
   }
   // The display asks for this before opening a socket, so a page served from
   // anywhere else knows not to try. Static hosts answer with index.html.
@@ -507,7 +525,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you', 'device-list', 'device-code', 'device-key', 'welcome', 'mode', 'answer', 'feed', 'addon-in', 'addon-out', 'addon-answer', 'addon-feed', 'addon-beat']);
+const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'lights-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you', 'device-list', 'device-code', 'device-key', 'welcome', 'mode', 'answer', 'feed', 'addon-in', 'addon-out', 'addon-answer', 'addon-feed', 'addon-beat']);
 /** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
@@ -1017,6 +1035,7 @@ wss.on('connection', (socket, req) => {
         }
         broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
         sendTo(socket, guests.message());
+        if (socket.readyState === 1) socket.send(lightsOut.message());
       }
       if (role === 'mirror') {
         broadcastTo('display', JSON.stringify({ type: 'request-cast' }));
@@ -1040,8 +1059,9 @@ wss.on('connection', (socket, req) => {
           // Tells the page Link is here to switch on, which a page with no
           // show server behind it never hears, so it never offers the switch.
           socket.send(linkMessage());
-          // And OSC out's state, which offers its switch the same way.
+          // And OSC out's and Stage Lights' states, which offer their switches the same way.
           socket.send(oscOutMessage());
+          socket.send(lightsOut.message());
           const dawState = dawBridge?.state();
           // Locked too: a display joining a Free show heard nothing until the plugin's
           // next hello, so its DAW switch read as off rather than locked (review of #694).
@@ -1266,16 +1286,22 @@ wss.on('connection', (socket, req) => {
       plate = {
         layers: Array.isArray(message.layers) ? message.layers.slice(0, 64) : [],
         master: typeof message.master === 'number' ? message.master : 1,
+        sound: message.sound && typeof message.sound === 'object' ? message.sound : null,
+        bands: Array.isArray(message.bands) ? message.bands.slice(0, 32) : null,
+        bpm: typeof message.bpm === 'number' && Number.isFinite(message.bpm) ? message.bpm : 0,
+        motion: message.motion && typeof message.motion === 'object' ? message.motion : null,
+        zones: message.zones && typeof message.zones === 'object' ? message.zones : null,
       };
       if (oscOut) sendOscOut(encodeBundle(feedMessages(message)));
       deviceFeed.feed(message);
       addons.report(socket, message);
       return;
     }
-    // A beat the plate pressed on, out to gadgets and the VJ app at once: OSC
+    // A beat the plate pressed on, out to lights, gadgets and the VJ app at once: OSC
     // sends 1 now and 0 a twentieth of a second later, a button's press and release.
     if (message.type === 'beat') {
       if (from !== 'display') return;
+      lightsOut.beat();
       deviceFeed.beat();
       addons.beat(socket);
       if (!oscOut) return;
@@ -1290,6 +1316,20 @@ wss.on('connection', (socket, req) => {
     // remote's job.
     if (message.type === 'osc-out-enable') {
       if (from === 'display') setOscOut(message.on === true ? oscOutTarget(message.target) : null);
+      return;
+    }
+    if (message.type === 'lights-out-config') {
+      if (from === 'display') lightsOut.configure(message);
+      else if (from === 'controller') {
+        const live = {};
+        if (message.ceiling !== undefined) live.ceiling = message.ceiling;
+        if (message.energy !== undefined) live.energy = message.energy;
+        if (Object.keys(live).length > 0) lightsOut.configure(live);
+      }
+      return;
+    }
+    if (message.type === 'lights-out-locate') {
+      if (from === 'display' || from === 'controller') lightsOut.locate(message.on, undefined, message.groupId);
       return;
     }
     // Link on or off, from the laptop's own page only: a phone switching the
@@ -1483,30 +1523,19 @@ setOsc(OSC_PORT, OSC_BIND);
 //
 // In: a lighting desk drives settings, the same way OSC does, for a show
 // where the desk is the thing with the running order in it.
-const artnet = artnetConfig();
 const ARTNET_IN = parseInMap(process.env.ARTNET_IN);
 const ARTNET_IN_UNIVERSE = artnetInUniverse();
 const ARTNET_IN_PORT = artnetInPort();
-let artnetStatus = artnet ? `${artnet.host}:${artnet.port} universe ${artnet.universe}` : 'off';
 /** The last thing the display said about the plate, resent at the frame rate. */
 let plate = { layers: [], master: 0 };
-let artSeq = 0;
 
-if (artnet) {
-  const out = createSocket({ type: 'udp4', reuseAddr: true });
-  out.on('error', (err) => { artnetStatus = `off (${err.code ?? err.message})`; try { out.close(); } catch { /* already */ } });
-  // Broadcast needs asking for, and a lighting network is very often reached
-  // that way — 2.255.255.255 and 10.255.255.255 are both conventional here.
-  out.bind(() => { try { out.setBroadcast(true); } catch { /* unicast only, which is fine */ } });
-  const tick = setInterval(() => {
-    // Not Pro, no packets: a rig left dark rather than one held on a last frame.
-    if (!proLinks()) return;
-    const frame = buildUniverse(plate.layers, { ...artnet, master: plate.master });
-    const packet = encodeArtDmx(artnet.universe, (artSeq = (artSeq % 255) + 1), frame);
-    out.send(packet, artnet.port, artnet.host, () => { /* a rig that is not there is not an error */ });
-  }, Math.round(1000 / artnet.rate));
-  tick.unref?.();
-}
+const lightsOut = createLightsOut({
+  initial: artnetConfig(),
+  proLinks,
+  getPlate: () => plate,
+  onState: (msg) => { broadcastTo('display', msg); broadcastTo('controller', msg); },
+  createUdp: () => createSocket({ type: 'udp4', reuseAddr: true }),
+});
 
 if (ARTNET_IN.size > 0) {
   const seen = new Map();
@@ -1521,7 +1550,8 @@ if (ARTNET_IN.size > 0) {
     // Our own output, if we are broadcasting into the same universe we listen
     // on: taking it back in would be a loop that slowly walks every mapped
     // setting to whatever the fixture channel happens to hold.
-    if (!packet || (artnet && packet.universe === artnet.universe)) return;
+    const outUni = lightsOut.activeUniverse();
+    if (!packet || (outUni !== null && packet.universe === outUni)) return;
     // A lighting network carries every universe its desk drives, and each of
     // them would otherwise be read as ours: a dimmer rack's universe on
     // channel 1 walking audioImpact to whatever the house lights are at.
@@ -1785,8 +1815,12 @@ await Promise.all([tlsReady, dawBridge.ready]);
 // The Bonjour advert, so a TV app finds this show by itself (PLAN 12-tv-2,
 // `bonjour.js`). CHROMAGLASS_BONJOUR=0 keeps it quiet.
 let bonjour = null;
+let oscQueryBonjour = null;
 /** Say goodbye on the network, for the Mac app's quit. */
-export const stopBonjour = () => { bonjour?.stop(); bonjour = null; };
+export const stopBonjour = () => {
+  bonjour?.stop(); bonjour = null;
+  oscQueryBonjour?.stop(); oscQueryBonjour = null;
+};
 /**
  * The same show on IPv6, for the cable. An iPad plugged in by USB-C has its
  * link-local IPv6 address the moment the link is up, while the 169.254 address
@@ -1810,13 +1844,17 @@ const listenIpv6 = () => {
   server6.listen({ port: PORT, host: '::', ipv6Only: true });
 };
 server.listen(PORT, '0.0.0.0', () => {
-  if (process.env.CHROMAGLASS_BONJOUR !== '0') bonjour = advertise({ port: PORT, id: pairing.showId(), name: instanceLabel(hostname()) });
+  if (process.env.CHROMAGLASS_BONJOUR !== '0') {
+    const label = instanceLabel(hostname());
+    bonjour = advertise({ port: PORT, id: pairing.showId(), name: label });
+    oscQueryBonjour = advertise({ port: PORT, id: pairing.showId(), name: label, serviceType: OSCQUERY_SERVICE_TYPE, txt: { path: '/oscquery' } });
+  }
   const hosts = lanAddresses();
   console.log('\n  ChromaGlass show server\n');
   console.log(`  Show key:           ${SHOW_KEY}${process.env.SHOW_KEY ? '' : '  (kept between launches; delete server/.show-key for a new one)'}`);
   console.log(`  Laptop (the show):  http://localhost:${PORT}/`);
   if (oscOut) console.log(`  OSC out:            ${oscOutSays}  (/chromaglass/out/colour, /sound, /band, /bpm, /beat; docs/osc.md)`);
-  if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
+  if (lightsOut.config().on) { const a = lightsOut.config(); console.log(`  Art-Net out:        ${lightsOut.status()}  (${a.count} x ${a.order} from channel ${a.start}, ${a.rate} fps)`); }
   if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_IN_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
   if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /wall/blow /wall/drop /wall/press /tilt /dye; every address: docs/osc.md)`);
   if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);

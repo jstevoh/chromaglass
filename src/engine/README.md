@@ -217,7 +217,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   are made in plain Node, wired to the state they were handed.
 - `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
   `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
-  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), the spatial wall zone report (`zonesReport`, 5 stage areas + 8-point edge ring via `zonesFromLayers`, zero extra GPU readback, PLAN 63-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
   the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
@@ -530,6 +530,10 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/shutter.ts`: `shutterFrame(plate, view, velocity, light)`, what the camera's shutter pass needs of this
   frame (the plate's turn, the camera, the mirrors, the flow's texture and scale), or null when there is
   no exposure to draw (PLAN 52-9b).
+- `frame/edgelight.ts`: the lamps round the dish (PLAN 62-4, the law in `lib/edgeLamp.ts`, the light in
+  `gpu/wgsl/plateEdgeLight.ts`). `makeEdgeWalk(edge)` returns the walk the frame calls once with the
+  settings, the sound, the shot and the lists of bubbles and beads; each kick and snare is taken once, by
+  the time it landed. It returns at once while Edge Lamps is 0.
 - `frame/firelight.ts`: the fire under the dish (PLAN 62-2, the law in `lib/fireLamp.ts`, the light in
   `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
   once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming

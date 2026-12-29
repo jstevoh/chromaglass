@@ -11,7 +11,7 @@ import {
   Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
   Smartphone, Undo2, Shuffle, RotateCw, Trash2, Waves, SlidersVertical, Lightbulb,
   Laptop, Save, Video, User, LogIn, Cable, FlaskConical, Sliders, Camera, Download,
-  Crosshair, LayoutGrid, Share2, Moon,
+  Crosshair, LayoutGrid, Share2, Moon, Tv,
 } from 'lucide-react';
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
@@ -56,6 +56,8 @@ import { PhoneInkTitle } from './PhoneInkTitle';
 import { PhoneReady } from './PhoneReady';
 import { PhoneGadgets } from './PhoneGadgets';
 import { GadgetsStopAll } from '../GadgetsList';
+import { PhoneAddons } from './PhoneAddons';
+import { AddonsStopAll } from '../AddonsPanel';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
@@ -72,7 +74,8 @@ import { PanelGuard } from '../PanelGuard';
 import { FeedbackPane } from '../settings/FeedbackPane';
 import { VideoShelf, type VideoShelfProps } from '../VideoShelf';
 import { SongScore, type SongScoreProps } from '../SongScore';
-import { goRemote, isPhoneApp } from '../../lib/appLink';
+import { goRemote, goTvEar, isPhoneApp } from '../../lib/appLink';
+import { canUseTvNear } from '../../lib/tvNear';
 import { canShareClip, shareClip } from '../../lib/shareClip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { buildStageStatus, type StageStatus } from '../desk/stageMode';
@@ -490,6 +493,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const groups = [...new Set(p.looks.map(l => l.group))];
   const deskBrightness = Math.max(0.25, Math.min(1, p.mixer.settings.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
+  const tiltNoSensor = !p.tilt.on && (p.tilt.refused || p.tilt.silent);
 
   return (
     <div
@@ -1319,9 +1323,30 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <div className={`grid gap-1.5 ${p.tilt.supported ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <Tile icon={Hourglass} label="Evolve" on={p.evolving} onPress={() => p.onEvolve(!p.evolving)} testId="phone-evolve" />
             {p.tilt.supported && (
-              <Tile icon={Smartphone} label={p.tilt.on ? 'Tilting' : 'Tilt'} on={p.tilt.on} onPress={p.tilt.onToggle} testId="phone-tilt" />
+              <button
+                type="button"
+                onClick={p.tilt.onToggle}
+                aria-pressed={p.tilt.on}
+                data-testid="phone-tilt"
+                className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 text-[13px] transition-colors active:scale-[0.97] ${
+                  p.tilt.on ? LIT
+                    : tiltNoSensor ? 'border-warn/60 bg-warn/15 text-warn active:bg-warn/25'
+                    : 'border-border bg-elevated text-text-2 active:bg-active'
+                }`}
+              >
+                <Smartphone size={20} />
+                <span className="whitespace-nowrap tabular-nums leading-tight">
+                  {p.tilt.on ? 'Tilting' : tiltNoSensor ? 'No sensor' : 'Tilt'}
+                </span>
+              </button>
             )}
           </div>
+          {p.tilt.silent && !p.tilt.on && (
+            <p className="mt-2 text-[13px] leading-snug text-warn" role="status">No motion sensor answered, so Tilt is off. It needs a phone or a tablet.</p>
+          )}
+          {p.tilt.refused && !p.tilt.on && (
+            <p className="mt-2 text-[13px] leading-snug text-warn" role="status">The phone said no to its motion sensor. Settings → Safari → Motion &amp; Orientation Access turns it back on.</p>
+          )}
           {/* The controller's grid on the glass (PLAN 30c): pads held as long as a finger is on them. */}
           <div className="mt-3">
             <p className="mb-1.5 text-[13px] font-medium text-text">Pads</p>
@@ -1351,8 +1376,6 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             <Slider label="Tilt up/down" value={p.mixer.settings.plateTiltY ?? 0} {...pinSlider('plateTiltY', p.mixer.settings.plateTiltY ?? 0)} step={0.01} onChange={(v) => p.mixer.onSetting({ plateTiltY: v })}
               touch testId="phone-tilt-y" />
           </div>
-          {p.tilt.silent && !p.tilt.on && <p className="mt-2 text-[13px] leading-snug text-warn">No motion sensor answered, so Tilt is off. It needs a phone or a tablet.</p>}
-          {p.tilt.refused && !p.tilt.on && <p className="mt-2 text-[13px] leading-snug text-warn">The phone said no to its motion sensor. Settings → Safari → Motion &amp; Orientation Access turns it back on.</p>}
           <div className="mt-4">
             <Slider label="Evolve Speed" value={p.evolveSpeed} {...pinSlider('automateRate', p.evolveSpeed)} step={0.01} onChange={p.onEvolveSpeed}
               disabled={!p.evolving} touch testId="phone-evolve-speed" />
@@ -1625,6 +1648,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <SectionLabel>Ready for the show</SectionLabel>
           <PhoneReady />
           <PhoneGadgets />
+          <PhoneAddons />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             <Tile
@@ -1670,6 +1694,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                 laptop. Not on the website, whose https page cannot reach a
                 laptop's plain ws:// relay (lib/appLink.ts). */}
             {isPhoneApp() && <Tile icon={Laptop} label="Laptop remote" onPress={() => { close(); goRemote(); }} testId="phone-laptop-remote" />}
+            {canUseTvNear() && <Tile icon={Tv} label="Listen for a TV" onPress={() => { close(); goTvEar(); }} testId="tv-ear-open" />}
           </div>
           <PhoneDawBridge
             audioSource={p.audioSource}
@@ -1706,6 +1731,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             Full layout is the laptop's, for the rest of this visit. The phone's comes back next time.
             {p.onPlayScreen && ' Play is the plain one: the plate, the dyes and three hands.'}
             {isPhoneApp() && ' Laptop remote makes this phone the remote for a show running on the laptop; Play here brings it back.'}
+            {canUseTvNear() && ' Listen for a TV keeps the sound on this phone and sends eight numbers that describe it to ChromaGlass on your TV over Wi-Fi.'}
           </p>
           </PanelGuard>
         </PhoneSheet>
@@ -1825,6 +1851,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
         </button>
       ))}
       <GadgetsStopAll touch />
+      <AddonsStopAll touch />
     </div>
   );
 });

@@ -43,6 +43,8 @@ export type SandboxOptions = {
   seed: number;
   /** The add-on's own dials, by name (61c-2). */
   dials?: Record<string, number>;
+  /** Each declared dial's `[min, max]`, so live updates carry only declared keys held to their ends (61c-2). */
+  dialBounds?: Record<string, readonly [number, number]>;
   /** Milliseconds, for the time limits. */
   now?: () => number;
   /** Milliseconds, for messages a second and strikes: the feed's clock where a night is played faster than it lasts. */
@@ -57,13 +59,15 @@ export type SandboxOptions = {
   The names are looked up at each call (`typeof tick`), so `function tick`, `const tick = () =>` and
   a `tick` put there on the first beat all work.
 */
-const PRELUDE = `(function (post, seed, dials) {
+const PRELUDE = `(function (post, seed, dials, bounds) {
   'use strict';
   const parse = JSON.parse, write = JSON.stringify, assign = Object.assign, imul = Math.imul, G = globalThis;
   // Taken before the script runs, so that reading a failure uses the language as it was, not as the
   // script left it. rapply is called as a plain function, never as a method, so a script that later
   // rewrites Reflect.apply or Function.prototype.call cannot reach the call that truncates the text.
   const rapply = Reflect.apply, slc = String.prototype.slice;
+  const create = Object.create, keys = Object.keys, def = Object.defineProperty, hasOwn = Object.prototype.hasOwnProperty;
+  const isArr = Array.isArray, finite = Number.isFinite, lo = Math.min, hi = Math.max;
   let a = seed >>> 0, n = 0;
   Object.defineProperty(Math, 'random', { configurable: true, writable: true, enumerable: false, value: function random() {
     a = (a + 0x6D2B79F5) | 0;
@@ -80,11 +84,48 @@ const PRELUDE = `(function (post, seed, dials) {
     post(typeof s === 'string' ? s : '');
     return id;
   });
-  put('dials', parse(dials));
+  // Live dial values stay behind private null-prototype maps with non-configurable getters, so a
+  // script cannot freeze, replace or intercept updates while still reading dials.amount directly.
+  const initial = parse(dials), parsedBounds = parse(bounds);
+  const values = create(null), limits = create(null), dialBox = {};
+  const clamp = (k, v) => {
+    if (typeof v !== 'number' || !finite(v)) return undefined;
+    const b = limits[k];
+    return b ? lo(b[1], hi(b[0], v)) : v;
+  };
+  if (isArr(parsedBounds)) {
+    for (let i = 0; i < parsedBounds.length; i++) {
+      const row = parsedBounds[i];
+      if (!isArr(row) || row.length !== 3) continue;
+      const k = row[0], min = row[1], max = row[2];
+      if (typeof k !== 'string' || typeof min !== 'number' || typeof max !== 'number' || !finite(min) || !finite(max) || min > max) continue;
+      limits[k] = [min, max];
+      const v = initial && typeof initial === 'object' && rapply(hasOwn, initial, [k]) ? clamp(k, initial[k]) : undefined;
+      values[k] = v === undefined ? min : v;
+      def(dialBox, k, { configurable: false, enumerable: true, get: () => values[k] });
+    }
+  } else if (initial && typeof initial === 'object') {
+    for (const k of keys(initial)) {
+      const v = initial[k];
+      if (typeof v !== 'number' || !finite(v)) continue;
+      values[k] = v;
+      def(dialBox, k, { configurable: false, enumerable: true, get: () => values[k] });
+    }
+  }
+  put('dials', dialBox);
   return {
     tick: (s) => { if (typeof tick === 'function') tick(parse(s)); },
     beat: (s) => { if (typeof beat === 'function') beat(parse(s)); },
     answer: (s) => { if (typeof answer === 'function') answer(parse(s)); },
+    dials: (s) => {
+      const patch = parse(s);
+      if (!patch || typeof patch !== 'object' || isArr(patch)) return;
+      for (const k of keys(patch)) {
+        if (!(k in values)) continue;
+        const v = clamp(k, patch[k]);
+        if (v !== undefined) values[k] = v;
+      }
+    },
     any: () => typeof tick === 'function' || typeof beat === 'function',
     /*
       What a failure was, read in here where the language is still the language's. An error's name and
@@ -99,12 +140,12 @@ const PRELUDE = `(function (post, seed, dials) {
   };
 })`;
 
-const ENTRIES = ['tick', 'beat', 'answer', 'any'] as const;
+const ENTRIES = ['tick', 'beat', 'answer', 'dials', 'any'] as const;
 type Entry = (typeof ENTRIES)[number];
 
 export type Sandbox = Awaited<ReturnType<typeof createSandbox>>;
 
-export async function createSandbox({ engine, seed, dials = {}, now = () => performance.now(), clock = now }: SandboxOptions) {
+export async function createSandbox({ engine, seed, dials = {}, dialBounds, now = () => performance.now(), clock = now }: SandboxOptions) {
   // A memory of its own, with a ceiling the browser holds: see MEMORY_MAX_PAGES.
   const memory = new WebAssembly.Memory({ initial: MEMORY_START_PAGES, maximum: MEMORY_MAX_PAGES });
   // Emscripten writes to the console as it goes down. A stranger's crash is ours to put in words, not its.
@@ -228,7 +269,14 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
       if (ended || entries) return { out: [], end: ended ?? { reason: 'start', detail: 'it was started already' } };
       if (text.length > SOURCE_CHARS) { end('size'); return { out: [], end: ended }; }
       try {
-        const args = [post, vm.newNumber(seed >>> 0), vm.newString(JSON.stringify(dials))];
+        // Carry bounds as tuples so no untrusted dial key ever passes through a plain object lookup.
+        const boundRows = dialBounds
+          ? Object.entries(dialBounds).flatMap(([k, b]) => (
+            Array.isArray(b) && b.length === 2 && Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[0] <= b[1]
+              ? [[k, b[0], b[1]] as const] : []
+          ))
+          : null;
+        const args = [post, vm.newNumber(seed >>> 0), vm.newString(JSON.stringify(dials)), vm.newString(JSON.stringify(boundRows))];
         const made = vm.unwrapResult(vm.unwrapResult(vm.evalCode(PRELUDE, 'addon-prelude.js')).consume((f) => vm.callFunction(f, vm.undefined, ...args)));
         entries = Object.fromEntries(ENTRIES.map((k) => [k, vm.getProp(made, k)])) as Record<Entry, QuickJSHandle>;
         fault = vm.getProp(made, 'fault');
@@ -250,6 +298,7 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
     tick: (json: string) => call('tick', json),
     beat: (json: string) => call('beat', json),
     answer: (json: string) => call('answer', json),
+    dials: (json: string) => call('dials', json),
     ended: () => ended,
     /** Bytes of memory it has taken, the engine's own included. */
     memory: () => memory.buffer.byteLength,

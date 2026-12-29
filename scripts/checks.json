@@ -290,6 +290,19 @@
       ]
     },
     {
+      "name": "A look's bead mask is built before its show opens",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run openbeads",
+      "why": [
+        "Beads became dyed drops by default (38h-16bq) and the opening still",
+        "waited for the rings' kernel, so every look built the drops' three on",
+        "its first frames. Only `npm run startup`, on a Mac, could say so. This",
+        "drives the app's own bead drawing for every look with no GPU and holds",
+        "what it asks for against what the opening has built ahead, both ways."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -395,12 +408,13 @@
       {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
-      "run": "npm run drumplaces -- --owed=places",
+      "run": "npm run drumplaces",
       "why": [
-        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
-        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "PLAN 57-24: on a look with no areas every drum's hand worked the middle of the",
+        "dish. Each drum's hand played on its own: two drums at least half the radius",
         "apart, a drum in one place hit after hit, every place in the picture, and the",
-        "same from a saved look. The looks that place their hands on purpose stay."
+        "same from a saved look. The looks that place their hands on purpose stay. And a",
+        "hand with no Spot on its row is not moved by one left on its cord (57-24b)."
       ]
     },
     {
@@ -715,7 +729,7 @@
     {
       "name": "A look put back in a soak marks its row",
       "shard": "logic",
-      "run": "npm run soaklooks -- --owed=rows",
+      "run": "npm run soaklooks",
       "why": [
         "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
         "arrived when one came and was then replaced by another. Owed until built: the row is marked with",
@@ -1532,6 +1546,57 @@
       ]
     },
     {
+      "name": "The groove is heard, or nothing is said",
+      "shard": "sound2",
+      "run": "npm run groove -- --owed=five,five-fast,seven,three,four,split,swing,feel,floor,strikes,phrase",
+      "why": [
+        "More kinds of bar and beat than three or four (PLAN 57-90): nineteen",
+        "made songs with known answers through the real ear. A bar of five",
+        "and of seven, each grouped both ways, a shuffle, a jazz ride, a",
+        "twelve-eight blues, six-eight, half-time at two speeds, a two-beat, four on the",
+        "floor, a tresillo, a song with no beat, and rock, funk, a one-drop and",
+        "a waltz for what must not be heard in them. Each answer held for 70 %",
+        "of the song, a wrong one for no more than 5 %, and what a song is not",
+        "said for no more than 2 %: an ear that says nothing passes those and",
+        "one that guesses does not. Three made ears show what the lines are",
+        "worth: one told the truth passes all, one that says nothing fails",
+        "every answer, one that always says the usual four fails in every group",
+        "and is caught on every unusual song. The groups named in --owed are",
+        "the ears not built yet (57-91 to 57-94); a group comes out of the list",
+        "in the pull request that builds it, and the run fails if it is left in.",
+        "About twenty seconds."
+      ]
+    },
+    {
+      "name": "The hands follow the kind of bar and beat",
+      "shard": "sound2",
+      "run": "npm run grooveuses -- --owed=count,press,round,line,wired,swing,pace,level,strikes,hold",
+      "why": [
+        "What the looks do with the groove (PLAN 57-95, 57-96, 57-97): fourteen",
+        "made songs through the real analyser, bar grid, off-beat ear, accent",
+        "and rock hand, the grid told each song's true groove every frame",
+        "(BarGrid.heed), so nothing waits for the ears of 57-91 to 57-94. Each",
+        "song has 1.4 beats cut out after its first kick, so a hand that counts",
+        "from the first sound is wrong. A",
+        "five and a seven, each grouped both ways: counted, the one named, the",
+        "one pressed hardest and the second group's start next, a Swirl once",
+        "round a bar, the phone's line saying in five. A shuffle with its chop",
+        "on the swung and: the off-beat hand there, 0.03 s before to 0.12 after.",
+        "A two-beat rocked every beat, a house kick pressed alike four times a",
+        "bar, a tresillo's strikes the hardest presses, the swing after a drop",
+        "wide for as many backbeats as a rock song's. Never owed: a groove of",
+        "nulls moves no number, told nothing the presses are today's again in",
+        "five seconds, the off-beat hand is still in a silence, the half-time",
+        "lines main already meets, a rock song keeps today's, a shuffle answered on",
+        "its snare stays there, the chop played straight is met, today's round",
+        "hands turn once a bar given a grid that counts five, and the engine",
+        "makes the three calls this plays. The groups named in --owed are not",
+        "built yet; a group comes out of the list in the pull request that",
+        "builds it, and the run fails if it is left in. About fifteen seconds",
+        "today, about forty once the grid heeds."
+      ]
+    },
+    {
       "name": "The looks land on the song's important beats",
       "shard": "sound2",
       "run": "npm run accentlooks",
@@ -1542,7 +1607,7 @@
         "the even one times its beat's weight, the same to the last bit with the",
         "setting at 0; the second hand comes down once for each off-beat, on the",
         "answer, in a place the kick has no hand and a wide picture shows, and it",
-        "pours no dye. About fifteen seconds."
+        "pours no dye and drags nothing. About fifteen seconds."
       ]
     },
     {
@@ -1662,7 +1727,12 @@
         "capped step steps the grid down at once and keeps sixty steps a second;",
         "slow or missing frames give up the rung, not the rate, where half the",
         "rate would cap the carries; a climb into a grid that would cap waits for",
-        "the press's peak to fade; and with nothing heard every move is main's."
+        "the press's peak to fade; and with nothing heard every move is main's.",
+        "And the oil's edge (PLAN 53-16r): its pull is stepped for a sixtieth, so at",
+        "thirty poured oil breaks into mist (the Air, 512²: 6.67% of the plate against",
+        "1.07% at sixty). With an edge heard, missing or slow frames give up the grid",
+        "or the rung and keep sixty, a plate found at thirty is taken back a grid down,",
+        "the last rung holds sixty, and ambient mode is left alone; each with a control."
       ]
     },
     {
@@ -1808,7 +1878,7 @@
     {
       "name": "A bubble goes by the gap where it is",
       "shard": "logic",
-      "run": "npm run bubblegap -- --owed=volume,climb",
+      "run": "npm run bubblegap",
       "why": [
         "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
         "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
@@ -1820,7 +1890,7 @@
     {
       "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
       "shard": "logic",
-      "run": "npm run bubblecrowd -- --owed=length",
+      "run": "npm run bubblecrowd",
       "why": [
         "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
         "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
@@ -2961,6 +3031,23 @@
       ]
     },
     {
+      "name": "The phone's page that listens for a TV",
+      "shard": "browser",
+      "run": "npm run tvear",
+      "why": [
+        "The phone app's page for a TV on the home's Wi-Fi (src/components/phone/PhoneTvEar.tsx,",
+        "src/lib/tvNear.ts, src/lib/tvEarListen.ts), rendered in Chromium at a phone's size and",
+        "pressed by its test ids. The native plugin is stood in for at `window.__tvNear` by one",
+        "that opens real sockets on loopback, and the TV by a small one that writes down every",
+        "line and datagram it gets: nothing links before a tap, the hello, each ask and its",
+        "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
+        "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
+        "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
+        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
+        "three lines in about twenty seconds. No GPU, so `browser`."
+      ]
+    },
+    {
       "name": "The native app's films fail when their pictures flicker",
       "shard": "sound2",
       "run": "npm run appfilmtest",
@@ -4046,7 +4133,7 @@
     {
       "name": "A film on the pool slows its levelling to the lowered tension's rate",
       "shard": "lab14",
-      "run": "npm run filmlevel -- --owed=film,soap",
+      "run": "npm run filmlevel",
       "minutes": 0.5,
       "timeout": 8,
       "why": [
@@ -4390,7 +4477,7 @@
     {
       "name": "Mono's grain is grey",
       "shard": "lab16",
-      "run": "npm run monograin -- --owed=grey",
+      "run": "npm run monograin",
       "minutes": 0.8,
       "timeout": 5,
       "why": [
@@ -4644,6 +4731,21 @@
         "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
         "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
         "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
+      ]
+    },
+    {
+      "name": "The side lamps light the rims and nothing else",
+      "shard": "lab23",
+      "run": "npm run edgelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-4 (lib/edgeLamp.ts, gpu/wgsl/plateEdgeLight.ts), the Edge Light look: level",
+        "water and the level middle of a drop are exactly black, oil shines on the side away from",
+        "a lamp and air on the side facing it, and both change sides with the lamp. A made song:",
+        "the lamps walk faster when it is loud and no thirtieth of a second moves the picture by",
+        "2% of white. A drum is a light once round one rim, and a new rim the next time. At 0 the",
+        "plate is the plate to the byte."
       ]
     },
     {
@@ -6322,7 +6424,7 @@
     {
       "name": "The add-on panel: one file, its dials, and every one off at the start",
       "shard": "browser2",
-      "run": "npm run addonpanel -- --owed=desk,phone,midi,opening,set",
+      "run": "npm run addonpanel -- --owed=midi,set",
       "why": [
         "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
         "file and what is refused in plain words, the panel on the desk and on the phone, a",
@@ -8493,6 +8595,25 @@
       ]
     },
     {
+      "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
+      "shard": "fifth",
+      "run": "npm run dropmoves -- --owed=wiring",
+      "timeout": 20,
+      "why": [
+        "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
+        "one level from the song's shape: a throw gone in a bar, a hold kept until the breakdown or eight",
+        "bars, both scaled by the drop's strength. Flood's liquid arrives and leaves at 6.5 mL a second",
+        "at most and on the cover glass's own model lets no air in and loses nothing off the dish, where",
+        "the same flood pressed out loses 7.7 mL. Then the real solver on a made plate of Lava Pop's",
+        "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
+        "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
+        "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
+        "frame, the picker, the preset) are owed until 57-70's build. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
+        "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
+      ]
+    },
+    {
       "name": "The rock deepens the pool on the low side and moves nothing",
       "shard": "fifth",
       "run": "npm run rockdepth",
@@ -8506,6 +8627,20 @@
         "where the same picture one pixel over is 48 out; the whole changes under 5%; a turned back",
         "dish deepens with the front one. On a Mac shard, since Linux runners have no Vulkan; a cloud",
         "session runs it on Mesa's software Vulkan in about 40 s."
+      ]
+    },
+    {
+      "name": "A fast flow runs down, and does not feed itself",
+      "shard": "fifth",
+      "run": "npm run fastflow",
+      "timeout": 6,
+      "why": [
+        "PLAN 62-2f and 62-2g (scripts/fastflow.mjs): in a loud song Embers' flow went from 4 to",
+        "130 cells a second and stayed, washing its dye out under a comb of the grid, because the",
+        "solve that closes the momentum carry on the dish lagged behind it. Whirls at 300 cells a",
+        "second are under 2 after 150 steps (0.50) with the dye smooth; the old solve, built as the",
+        "control, is still at 84. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 2 minutes."
       ]
     },
     {
@@ -8806,6 +8941,21 @@
         "high from the spread's cut end), the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
+      ]
+    },
+    {
+      "name": "A drop of water held in oil stays put behind a thin wall",
+      "shard": "plate",
+      "run": "npm run wallhold",
+      "timeout": 20,
+      "why": [
+        "PLAN 38h-16cy-6 (scripts/wallhold.mjs, software WebGPU): Classic lost six of its eighteen held drops of water",
+        "in five seconds with nothing pushing. The spread that takes an oil edge's curvature along the edge also heard",
+        "the wall's other edge, which bows the other way, so the pull cancelled on the wall's side and the drop walked",
+        "out through it. Sharp edges give no drift at all. Nine still oil drops on 384 squared each hold a drop of water",
+        "in the middle, or off it with 8 or 6 cells of oil left toward six different sides; after thirty steps each must",
+        "be there with 0.7 of its water, and may have moved 0.1, 0.2 and 0.6 of a cell. With every edge heard alike, as",
+        "it was, every drop of the last two must go further."
       ]
     },
     {
@@ -10470,7 +10620,7 @@
     {
       "name": "A phone's tile and fader reach the plate at their own moment",
       "shard": "browser3",
-      "run": "node scripts/phonepatch.mjs --owed=order",
+      "run": "node scripts/phonepatch.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
@@ -11019,7 +11169,7 @@
     {
       "name": "An undo gives a bubble back with the air it held",
       "shard": "lab53",
-      "run": "npm run bubbleundo -- --owed=stands",
+      "run": "npm run bubbleundo",
       "minutes": 1,
       "timeout": 10,
       "why": [

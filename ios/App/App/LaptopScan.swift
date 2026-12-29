@@ -15,6 +15,7 @@ class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LaptopScanPlugin())
         bridge?.registerPluginInstance(ShowShellPlugin())
+        bridge?.registerPluginInstance(TvNearPlugin())
     }
 
     /**

@@ -253,6 +253,7 @@ const SECTION_OF: Record<string, string> = {
   uvLamp: 'darkfield',
   uvFade: 'darkfield',
   fireLamp: 'darkfield',
+  edgeLamp: 'darkfield',
   fireFlicker: 'darkfield',
   inkWater: 'darkfield',
   foamOptics: 'darkfield',

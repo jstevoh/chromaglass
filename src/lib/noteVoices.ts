@@ -84,6 +84,12 @@ export interface VoiceSlot {
   tool: VoiceTool;
   liquid: string;
   area: number;
+  /** MPE per-voice pitch bend in semitones (PLAN 54x-5; 0 for standard MIDI). */
+  bend: number;
+  /** MPE per-voice channel pressure (0..1; 0 for standard MIDI). */
+  pressure: number;
+  /** MPE per-voice Y-axis slide / CC 74 (0..1; 0.5 neutral). */
+  slide: number;
 }
 
 export interface NoteSourceReading {
@@ -129,6 +135,9 @@ function makeSlot(): VoiceSlot {
     tool: 'dropper',
     liquid: '',
     area: -1,
+    bend: 0,
+    pressure: 0,
+    slide: 0.5,
   };
 }
 
@@ -149,7 +158,7 @@ export function slotPourAt(slot: VoiceSlot, now: number, attackOverride?: number
   if (!slot.active || now < slot.on) return 0;
   const attack = Math.max(0, attackOverride ?? slot.attack);
   const release = Math.max(0, releaseOverride ?? slot.release);
-  const amp = 0.2 + 0.8 * slot.velocity;
+  const amp = 0.2 + 0.8 * Math.max(slot.velocity, slot.pressure);
   if (slot.off < 0) {
     const up = attack > 0 ? clamp01((now - slot.on) / attack) : 1;
     return up * amp;
@@ -255,6 +264,9 @@ export function voiceOn(
   targetSlot.tool = shape.tool ?? 'dropper';
   targetSlot.liquid = shape.liquid ?? '';
   targetSlot.area = shape.area ?? -1;
+  targetSlot.bend = 0;
+  targetSlot.pressure = 0;
+  targetSlot.slide = 0.5;
 
   v.lastVelocity[ch] = vel01;
   v.lastPitch[ch] = clamp01(pitch / 127);
@@ -287,6 +299,43 @@ export function voiceOff(v: NoteVoices, channel: number, pitch: number, now: num
       s.off = now;
     }
   }
+}
+
+/**
+ * Update MPE continuous expression (`bendSemitones`, `pressure`, `slide`) on
+ * every held voice on `channel` (PLAN 54x-5). Glides `(x, y)` smoothly along
+ * Melody Walk's pitch line with pitch bend and offsets `y` with CC 74 slide.
+ */
+export function voiceExpression(
+  v: NoteVoices,
+  channel: number,
+  expr: { bendSemitones?: number; pressure?: number; slide?: number },
+  line: MelodyLine = DEFAULT_MELODY_LINE,
+): boolean {
+  const ch = channel & 15;
+  let touched = false;
+  for (let i = 0; i < v.slots.length; i++) {
+    const s = v.slots[i];
+    if (!s.active || s.channel !== ch || s.off >= 0) continue;
+    if (expr.bendSemitones !== undefined && Number.isFinite(expr.bendSemitones)) {
+      s.bend = Math.max(-96, Math.min(96, expr.bendSemitones));
+    }
+    if (expr.pressure !== undefined && Number.isFinite(expr.pressure)) {
+      s.pressure = clamp01(expr.pressure);
+      s.size = 0.2 + 0.8 * Math.max(s.velocity, s.pressure);
+    }
+    if (expr.slide !== undefined && Number.isFinite(expr.slide)) {
+      s.slide = clamp01(expr.slide);
+    }
+    const bentPitch = Math.max(0, Math.min(127, s.pitch + s.bend));
+    const placed = melodyPlace(bentPitch, line);
+    const slideOffset = (s.slide - 0.5) * 0.36;
+    s.x = placed.x;
+    s.y = clamp01(placed.y + slideOffset);
+    s.along = placed.along;
+    touched = true;
+  }
+  return touched;
 }
 
 /**

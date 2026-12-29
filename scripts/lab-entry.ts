@@ -569,6 +569,16 @@ const api = {
     }
     if (wait) await l.solver['device'].queue.onSubmittedWorkDone();
   },
+  /** A whirl laid into the flow with the next flush, middle at (x, y) and falling off over `width`, in plate units; its edge runs `speed` cells a second, anticlockwise when positive. */
+  whirl(x: number, y: number, width: number, speed: number) {
+    const { velAdd, L } = lab!;
+    for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+      const dx = (i + 0.5) / L - x, dy = (j + 0.5) / L - y;
+      // r·exp(−r²/2w²) is most at r = w, where it is w/√e.
+      const g = speed * Math.sqrt(Math.E) / width * Math.exp(-(dx * dx + dy * dy) / (2 * width * width)), o = (i + j * L) * 4;
+      velAdd[o] -= g * dy; velAdd[o + 1] += g * dx;
+    }
+  },
   addPhase(x: number, y: number, r: number, a: number) { lab!.solver.addPhase(x, y, r, a); },
   /**
    * A colour drop as the app's sim queues it on a thin gap (PLAN 18c-2,
@@ -1143,6 +1153,8 @@ const api = {
       */
       /** The fires under the dish (lib/fireLamp.ts); one burning low when left out. */
       fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
+      /** The lamps round the dish and the drum's torches (lib/edgeLamp.ts); the three at rest when left out. */
+      edges?: { at: ArrayLike<number>; light: ArrayLike<number> };
       gelAngle?: number;
       /** The plate drawn this many times into the frame before the one read back, for a timing that the readback does not swamp (the focus pass's cost, PLAN 51b). */
       repeat?: number;
@@ -1292,7 +1304,7 @@ const api = {
         flowRate: CELL_TRAVEL, cellClock: l.cellClock,
         // The top glass's lean on the pool (Rock Depth, `npm run rockdepth`); level unless asked.
         leanX: cam.leanX, leanY: cam.leanY,
-        rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, fires: cam.fires, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
+        rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, fires: cam.fires, edges: cam.edges, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
         rack: cam.rack,
         kaleidoPhase: 0, layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: cam.bubbles ?? 0 },
         bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) }, dimmerGain: 1,

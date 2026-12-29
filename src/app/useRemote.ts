@@ -31,6 +31,7 @@ import { askEar } from './earNow';
 import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
+import { hearLightsOut } from './lightsNow';
 import { askProjector, toggleWallTest } from './projectorNow';
 import { askDesk, readDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
@@ -231,18 +232,48 @@ export function useRemote({
 
   // Patches from a phone arrive at the rate of a thumb on a slider; apply
   // them in batches so the show isn't re-rendered thirty times a second.
+  // Each gathered key keeps the trusted stamp of the patch that set it, and
+  // each ridden key remembers the latest trusted stamp that moved it, so a
+  // fader and a tile touching one number inside the gathering or Input Delay
+  // always leave the one touched last standing (PLAN 54i-2d-order).
   const pendingPatchRef = useRef<Partial<VisualizerSettings> | null>(null);
+  const pendingStampsRef = useRef(new Map<string, number>());
   const patchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const queuePatch = (partial: Partial<VisualizerSettings>) => {
+  const rideStampsRef = useRef(new Map<string, number>());
+  const withoutOlderThanRide = (clean: Partial<VisualizerSettings>, started: number): Partial<VisualizerSettings> => {
+    const rideStamps = rideStampsRef.current;
+    if (rideStamps.size === 0) return clean;
+    let out: Record<string, unknown> | null = null;
+    for (const k of Object.keys(clean)) {
+      const rideAt = rideStamps.get(k);
+      if (rideAt !== undefined && started < rideAt) {
+        out ??= { ...(clean as Record<string, unknown>) };
+        delete out[k];
+      }
+    }
+    return (out ?? clean) as Partial<VisualizerSettings>;
+  };
+  const queuePatch = (partial: Partial<VisualizerSettings>, at?: number) => {
     const clean = sanitizePatch(partial);
     if (Object.keys(clean).length === 0) return;
-    pendingPatchRef.current = { ...(pendingPatchRef.current ?? {}), ...clean };
+    const started = trustStamp(at, performance.now());
+    const kept = withoutOlderThanRide(clean, started);
+    if (Object.keys(kept).length === 0) return;
+    const pending = (pendingPatchRef.current ??= {});
+    const stamps = pendingStampsRef.current;
+    for (const [k, v] of Object.entries(kept)) {
+      const prev = stamps.get(k);
+      if (prev !== undefined && started < prev) continue;
+      (pending as Record<string, unknown>)[k] = v;
+      stamps.set(k, started);
+    }
     if (patchTimerRef.current) return;
     patchTimerRef.current = setTimeout(() => {
       patchTimerRef.current = null;
       const p = pendingPatchRef.current;
       pendingPatchRef.current = null;
-      if (p) updateSettings(p);
+      pendingStampsRef.current.clear();
+      if (p && Object.keys(p).length > 0) updateSettings(p);
     }, 50);
   };
   // With Input Delay up, a patch that is not a ride (a toggle, a pick, or a
@@ -255,6 +286,51 @@ export function useRemote({
   const heldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const updateSettingsRef = useRef(updateSettings);
   updateSettingsRef.current = updateSettings;
+  // When a fader ride arrives, strip only the keys it holds from waiting
+  // patches whose stamp is no later than the fader's (in both the 50 ms
+  // gathering and the Input Delay ring), leaving each patch's toggles and
+  // other keys to land at its own moment. Comparing through trustStamp keeps
+  // a slow-hop older change from overwriting a newer one (PLAN 54i-2d-order).
+  const stripWaitingPatches = (rides: [string, number][], started: number) => {
+    const pending = pendingPatchRef.current;
+    if (pending) {
+      const stamps = pendingStampsRef.current;
+      for (const [k] of rides) {
+        const stamp = stamps.get(k);
+        if (stamp !== undefined && stamp <= started) {
+          delete (pending as Record<string, unknown>)[k];
+          stamps.delete(k);
+        }
+      }
+    }
+    const line = heldPatchesRef.current;
+    const n = line.ats.length;
+    for (let i = 0; i < line.count; i++) {
+      const idx = (line.head + i) % n;
+      if (line.ats[idx] > started) break;
+      const item = line.items[idx] as Record<string, unknown> | undefined;
+      if (!item) continue;
+      for (const [k] of rides) {
+        if (Object.prototype.hasOwnProperty.call(item, k)) delete item[k];
+      }
+    }
+  };
+  // If a strictly newer patch is already waiting on `key` (because a slow hop
+  // delivered the older fader second), skip writing the older fader value so
+  // it never briefly flashes ahead of the newer patch.
+  const hasNewerWaiting = (key: string, started: number): boolean => {
+    const pendingStamp = pendingStampsRef.current.get(key);
+    if (pendingStamp !== undefined && pendingStamp > started) return true;
+    const line = heldPatchesRef.current;
+    const n = line.ats.length;
+    for (let i = line.count - 1; i >= 0; i--) {
+      const idx = (line.head + i) % n;
+      if (line.ats[idx] <= started) break;
+      const item = line.items[idx];
+      if (item && Object.prototype.hasOwnProperty.call(item, key)) return true;
+    }
+    return false;
+  };
   const drainHeldPatches = useCallback(() => {
     if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
     const line = heldPatchesRef.current;
@@ -262,12 +338,10 @@ export function useRemote({
     const delay = rideDelay(snapshotDepsRef.current?.settings.inputDelay);
     const now = performance.now();
     const due: Partial<VisualizerSettings> = {};
-    let count = 0;
     releaseInputs(line, now, delay, (patch) => {
       Object.assign(due, patch);
-      count++;
     });
-    if (count > 0) updateSettingsRef.current(due);
+    if (Object.keys(due).length > 0) updateSettingsRef.current(due);
     if (line.count > 0 && delay > 0) {
       const wait = Math.ceil(Math.max(0, line.ats[line.head] + delay - performance.now()));
       heldTimerRef.current = setTimeout(drainHeldPatches, wait);
@@ -278,19 +352,21 @@ export function useRemote({
     if (Object.keys(clean).length === 0) return;
     const now = performance.now();
     const started = trustStamp(at, now);
+    const kept = withoutOlderThanRide(clean, started);
+    if (Object.keys(kept).length === 0) return;
     const line = heldPatchesRef.current;
     if (started + delay <= now && line.count === 0) {
-      updateSettingsRef.current(clean);
+      updateSettingsRef.current(kept);
       return;
     }
     const prevHeadAt = line.count > 0 ? line.ats[line.head] : Infinity;
-    if (!holdInput(line, started, clean)) {
+    if (!holdInput(line, started, kept)) {
       const merged: Partial<VisualizerSettings> = {};
       releaseInputs(line, now, 0, (patch) => {
         Object.assign(merged, patch);
       });
-      Object.assign(merged, clean);
-      updateSettingsRef.current(merged);
+      Object.assign(merged, kept);
+      if (Object.keys(merged).length > 0) updateSettingsRef.current(merged);
       if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
       return;
     }
@@ -462,9 +538,18 @@ export function useRemote({
           // only picks the door, the ride's own line reads the newest value.
           const delay = rideDelay(snapshotDepsRef.current?.settings.inputDelay);
           const rides = rideOfPatch(message.settings, delay);
-          if (rides) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }
-          else if (delay > 0) holdPatch(message.settings, handAt(message), delay);
-          else queuePatch(message.settings);
+          const at = handAt(message);
+          if (rides) {
+            const started = trustStamp(at, performance.now());
+            stripWaitingPatches(rides, started);
+            for (const [k, v] of rides) {
+              const prev = rideStampsRef.current.get(k);
+              if (prev === undefined || started > prev) rideStampsRef.current.set(k, started);
+              if (!hasNewerWaiting(k, started)) rideSetting(k as keyof VisualizerSettings, v, started);
+            }
+          }
+          else if (delay > 0) holdPatch(message.settings, at, delay);
+          else queuePatch(message.settings, at);
           break;
         }
         case 'preset':
@@ -888,6 +973,9 @@ export function useRemote({
         case 'osc-out':
           oscOutHearRef.current?.(message);
           break;
+        case 'lights-out':
+          hearLightsOut(message);
+          break;
         case 'daw':
           if (!canUseHomeFeature()) {
             setDawStatus({ on: false, locked: true });
@@ -938,6 +1026,8 @@ export function useRemote({
         case 'request-state':
         case 'link-enable':
         case 'osc-out-enable':
+        case 'lights-out-config':
+        case 'lights-out-locate':
         case 'daw-names':
         case 'daw-follow':
         case 'beat':

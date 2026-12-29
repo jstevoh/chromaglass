@@ -23,6 +23,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'magnets', type: 'vec4f', count: 4, note: 'the magnets under the glass as the lead plate was stepped: x, y (fluid uv), height, strength; strength 0 is none' },
   { name: 'fireAt', type: 'vec4f', count: 5, note: 'the fires under the dish, three flames and two coals (lib/fireLamp.ts): x, y in the frame (0 to 1), reach in short sides' },
   { name: 'fireLight', type: 'vec4f', count: 5, note: "and each one's light, linear rgb, the white lamp being 1" },
+  { name: 'edgeAt', type: 'vec4f', count: 5, note: "the lamps round the dish and the drum's two torches (lib/edgeLamp.ts): x, y in plate widths over the dish, height over it, 1 for a hooded torch" },
+  { name: 'edgeLight', type: 'vec4f', count: 5, note: "and each one's light, linear rgb" },
   { name: 'lamp2', type: 'vec4f' },
   { name: 'markRect', type: 'vec4f', note: 'where it sits: centre xy, half-size xy, all in screen uv' },
   /*
@@ -229,6 +231,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'uvLamp', type: 'f32', note: 'the UV Lamp dial (PLAN 62-1, plateBlackLight.ts): 0 the white lamp alone, 1 one black light and no lamp, past 1 more tubes' },
   { name: 'fireLamp', type: 'f32', note: 'the Firelight dial (PLAN 62-2, plateFireLight.ts): 0 the white lamp, 1 the fires alone, past 1 more fuel (already in fireLight)' },
   { name: 'inkWater', type: 'f32', note: 'the Black Water dial (PLAN 62-2): how much black ink is in the dish where nothing has been poured, 0 none' },
+  { name: 'edgeLamp', type: 'f32', note: 'the Edge Lamps dial (PLAN 62-4, plateEdgeLight.ts): 0 the lamp below, 1 only the lamps at the side, past 1 more light' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);
