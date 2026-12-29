@@ -4,14 +4,18 @@
   sliders, Flash Limit toggle, and Save/Load `.chromaglass-rig.json`.
 */
 import { useRef, useState } from 'react';
-import { Download, FolderOpen, Trash2 } from 'lucide-react';
+import { Download, FileUp, FolderOpen, Trash2 } from 'lucide-react';
 import { LIT, Slider } from './index';
 import {
   ACCENT_TRIGGERS, CAPTURE_CLUB_RIG, LIGHTS_ROLES, RIG_FILE_EXT, RIG_TEMPLATES,
-  formatSlotList, groupFromTemplate, normalizeRigGroup, normalizeVenueRig,
+  formatSlotList, groupFromTemplate, nextFreeChannel, normalizeRigGroup, normalizeVenueRig,
   parseRigFile, parseSlotList, serializeRigFile,
   type AccentTrigger, type LightsRole, type RigFixtureGroup, type VenueRig,
 } from '../../lib/lightsRig';
+import {
+  CLUB_FIXTURE_PRESETS, FIXTURE_FILE_ACCEPT, parseFixtureBytes,
+  type ParsedFixtureMode, type ParsedFixtureProfile,
+} from '../../lib/fixtureLibrary';
 import { LIGHTS_ZONES, type LightsZone } from '../../lib/plateZones';
 import { downloadText } from '../../lib/userPresets';
 import { fileText } from '../../lib/strangerFile';
@@ -331,7 +335,9 @@ export function LightsRigEditor({
   onLocateGroup: (groupId: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const fixtureFileRef = useRef<HTMLInputElement | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [importedProfile, setImportedProfile] = useState<ParsedFixtureProfile | null>(null);
   const current: VenueRig = rig ?? { name: 'Club Rig', ceiling, energy, flashLimit, vivid: true, fixtures: [] };
 
   const commitRig = (next: VenueRig) => {
@@ -342,6 +348,41 @@ export function LightsRigEditor({
   const addTemplate = (tpl: (typeof RIG_TEMPLATES)[number]) => {
     const added = groupFromTemplate(tpl, current.fixtures, defaultUniverse);
     commitRig({ ...current, fixtures: [...current.fixtures, added] });
+  };
+
+  const addGroupBlueprint = (idBase: string, blueprint: Omit<RigFixtureGroup, 'id' | 'start'>) => {
+    const used = new Set(current.fixtures.map((g) => g.id));
+    let id = idBase;
+    let n = 2;
+    while (used.has(id)) { id = `${idBase}-${n++}`; }
+    const start = nextFreeChannel(current.fixtures, defaultUniverse);
+    commitRig({
+      ...current,
+      fixtures: [...current.fixtures, { ...blueprint, id, universe: defaultUniverse, start }],
+    });
+  };
+
+  const addImportedMode = (profile: ParsedFixtureProfile, mode: ParsedFixtureMode) => {
+    const slug = `${profile.name}-${mode.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'fixture';
+    addGroupBlueprint(slug.slice(0, 48), mode.group);
+    setImportedProfile(null);
+  };
+
+  const loadFixtureFile = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const profile = await parseFixtureBytes(bytes, file.name);
+      setFileError(null);
+      if (profile.modes.length === 1) {
+        addImportedMode(profile, profile.modes[0]);
+      } else {
+        setImportedProfile(profile);
+      }
+    } catch (err) {
+      setImportedProfile(null);
+      setFileError(err instanceof Error ? err.message : 'Could not read fixture profile.');
+    }
   };
 
   const updateGroup = (index: number, nextGroup: RigFixtureGroup) => {
@@ -444,6 +485,74 @@ export function LightsRigEditor({
           </button>
         ))}
       </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <select
+          value=""
+          onChange={(e) => {
+            const preset = CLUB_FIXTURE_PRESETS.find((p) => p.id === e.target.value);
+            if (preset) addGroupBlueprint(preset.id, preset.group);
+          }}
+          aria-label="Add club fixture preset"
+          data-testid={`${testId}-club-preset`}
+          className={`${chip} max-w-[230px] border border-white/10 bg-white/5 text-text-2 outline-none`}
+        >
+          <option value="" className="bg-gray-900">+ Club fixture preset…</option>
+          {CLUB_FIXTURE_PRESETS.map((p) => (
+            <option key={p.id} value={p.id} className="bg-gray-900">
+              {p.manufacturer} {p.model} ({p.modeName})
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => fixtureFileRef.current?.click()}
+          data-testid={`${testId}-fixture-import`}
+          title="Import a GDTF (.gdtf / description.xml) or Open Fixture Library (.json) fixture profile"
+          className={`${chip} inline-flex items-center gap-1.5 border border-white/10 bg-white/5 text-text-2 hover:bg-white/10`}
+        >
+          <FileUp size={12} /> Import GDTF / OFL
+        </button>
+        <input
+          ref={fixtureFileRef}
+          type="file"
+          accept={FIXTURE_FILE_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            e.target.value = '';
+            void loadFixtureFile(f);
+          }}
+        />
+      </div>
+
+      {importedProfile && (
+        <div
+          className="flex flex-wrap items-center gap-1.5 rounded-lg border border-accent-border/40 bg-white/[0.04] p-2"
+          data-testid={`${testId}-fixture-modes`}
+        >
+          <span className="text-[11px] text-text">
+            {importedProfile.manufacturer} {importedProfile.name} — pick DMX mode:
+          </span>
+          {importedProfile.modes.map((m) => (
+            <button
+              key={m.name}
+              type="button"
+              onClick={() => addImportedMode(importedProfile, m)}
+              className={`${chip} border border-white/15 bg-white/10 text-text hover:bg-white/15`}
+            >
+              {m.name} ({m.channelCount}ch)
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setImportedProfile(null)}
+            className={`${chip} border border-white/10 bg-transparent text-dim hover:text-text`}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <button
