@@ -134,11 +134,11 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
       >
         {artSrc && (
           <div
-            className="relative shrink-0 overflow-hidden rounded-[7px] bg-[#0d0e12]"
+            className="relative shrink-0 overflow-hidden rounded-[9px] bg-[#0d0e12]"
             style={{
-              width: 'clamp(82px, 10vw, 136px)',
-              height: 'clamp(82px, 10vw, 136px)',
-              boxShadow: `0 18px 46px rgba(0,0,0,0.82), 0 0 42px ${accent}58, inset 0 0 0 1px rgba(255,255,255,0.24)`,
+              width: 'clamp(112px, 13vw, 220px)',
+              height: 'clamp(112px, 13vw, 220px)',
+              boxShadow: `0 20px 52px rgba(0,0,0,0.88), 0 0 42px ${accent}58, inset 0 0 0 1.5px rgba(255,255,255,0.28)`,
             }}
           >
             <img
@@ -155,25 +155,25 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
 
         <div className="min-w-0 flex-1 pb-0.5">
           <div
-            className="mb-1 flex flex-wrap items-center gap-2 font-mono font-medium uppercase tracking-[0.15em] text-white/80"
-            style={{ fontSize: 'clamp(10px, 0.9vw, 13px)', textShadow: '0 1px 6px rgba(0,0,0,0.96)' }}
+            className="mb-1.5 flex flex-wrap items-center gap-2.5 font-mono font-medium uppercase tracking-[0.13em] text-white/90"
+            style={{ fontSize: 'clamp(14px, 1.3vw, 24px)', textShadow: '0 2px 8px rgba(0,0,0,0.98)' }}
           >
             <span
-              className="inline-block h-[7px] w-[7px] shrink-0 rounded-full"
-              style={{ background: accent, boxShadow: `0 0 10px ${accent}` }}
+              className="inline-block h-[10px] w-[10px] shrink-0 rounded-full"
+              style={{ background: accent, boxShadow: `0 0 12px ${accent}` }}
             />
             <span className="font-semibold" style={{ color: '#fde68a' }}>{nowPlaying.source}</span>
-            {pressingLine && <span className="text-white/75">· {pressingLine}</span>}
+            {pressingLine && <span className="text-white/85">· {pressingLine}</span>}
             {activeSpinLabel && (
-              <span data-testid="tv-spin-label" className="text-white/95">· {activeSpinLabel}</span>
+              <span data-testid="tv-spin-label" className="text-white">· {activeSpinLabel}</span>
             )}
           </div>
 
           <div
-            className="truncate font-bold leading-[1.05] tracking-[-0.015em] text-white"
+            className="truncate font-bold leading-[0.98] tracking-[-0.02em] text-white"
             style={{
-              fontSize: 'clamp(22px, 3.2vw, 46px)',
-              textShadow: '0 2px 4px rgba(0,0,0,0.94), 0 4px 24px rgba(0,0,0,0.80)',
+              fontSize: 'clamp(34px, 4.4vw, 82px)',
+              textShadow: '0 3px 6px rgba(0,0,0,0.96), 0 6px 28px rgba(0,0,0,0.88)',
             }}
           >
             {nowPlaying.title}
@@ -181,26 +181,26 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
 
           {(nowPlaying.artist || nowPlaying.album) && (
             <div
-              className="mt-0.5 truncate text-white/90"
+              className="mt-1 truncate text-white/95"
               style={{
-                fontSize: 'clamp(14px, 1.55vw, 22px)',
-                textShadow: '0 2px 4px rgba(0,0,0,0.94), 0 2px 16px rgba(0,0,0,0.80)',
+                fontSize: 'clamp(20px, 2.15vw, 40px)',
+                textShadow: '0 2px 6px rgba(0,0,0,0.96), 0 4px 18px rgba(0,0,0,0.88)',
               }}
             >
               <span>{nowPlaying.artist}</span>
-              {nowPlaying.artist && nowPlaying.album && <span className="opacity-45"> — </span>}
-              {nowPlaying.album && <span className="italic text-white/70">{nowPlaying.album}</span>}
+              {nowPlaying.artist && nowPlaying.album && <span className="opacity-50"> — </span>}
+              {nowPlaying.album && <span className="italic text-white/80">{nowPlaying.album}</span>}
             </div>
           )}
 
           {activeHook && (
             <div
               data-testid="tv-discovery-snippet"
-              className="mt-2.5 max-w-[min(74vw,860px)] pl-3.5 leading-[1.4] text-[#fff9ed]/95"
+              className="mt-3 max-w-[min(78vw,1120px)] pl-4 font-medium leading-[1.32] text-[#fffaf0]"
               style={{
-                borderLeft: `2.5px solid ${accent}`,
-                fontSize: 'clamp(12px, 1.2vw, 17px)',
-                textShadow: '0 1px 4px rgba(0,0,0,0.96), 0 2px 14px rgba(0,0,0,0.86)',
+                borderLeft: `3.5px solid ${accent}`,
+                fontSize: 'clamp(18px, 1.75vw, 32px)',
+                textShadow: '0 2px 6px rgba(0,0,0,0.98), 0 3px 18px rgba(0,0,0,0.92)',
               }}
             >
               {activeHook}
@@ -209,44 +209,65 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
 
           {(nowPlaying.craftCredits.length > 0 || hasDossierDetails) && (
             <div
-              className="mt-2 flex items-center justify-between gap-4 font-mono tracking-[0.04em] text-slate-200/80"
-              style={{ fontSize: 'clamp(10px, 0.88vw, 12.5px)', textShadow: '0 1px 5px rgba(0,0,0,0.96)' }}
+              className="mt-2.5 flex items-center justify-between gap-5 font-mono font-medium tracking-[0.03em] text-slate-100/90"
+              style={{ fontSize: 'clamp(14px, 1.25vw, 22px)', textShadow: '0 2px 6px rgba(0,0,0,0.98)' }}
             >
               <div className="truncate">{nowPlaying.craftCredits.join(' · ')}</div>
               {hasDossierDetails && (
-                <div className="shrink-0 uppercase tracking-[0.12em] text-white/60">I · Full Dossier</div>
+                <div className="shrink-0 rounded-full border border-white/30 bg-[#0a0c12]/60 px-3.5 py-1 uppercase tracking-[0.12em] text-white">
+                  OK · Full Dossier
+                </div>
               )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Click-In / Press-I Full Audiophile Dossier Slide-Over */}
+      {/* Click-In / Press-I Full Audiophile Dossier Slide-Over — 10-Foot Living-Room Reading Scale */}
       {dossierOpen && (
         <div
           data-testid="tv-dossier"
-          className="fixed inset-0 z-20 flex items-stretch justify-end bg-black/55 backdrop-blur-sm"
+          className="fixed inset-0 z-20 flex items-stretch justify-end bg-black/50 backdrop-blur-sm"
           onClick={(e) => { e.stopPropagation(); setDossierOpen(false); }}
         >
           <div
-            className="flex h-full w-[min(92vw,660px)] flex-col gap-5 overflow-y-auto border-l border-white/15 bg-[#0a0c13]/95 px-9 py-[5vh] text-white shadow-2xl"
+            className="flex h-full w-[min(94vw,max(780px,62vw))] flex-col gap-6 overflow-y-auto border-l-2 border-white/20 bg-[#0a0c13]/96 px-12 py-[5vh] text-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-6">
               {artSrc && (
-                <img src={artSrc} alt="" className="h-24 w-24 shrink-0 rounded-lg object-cover shadow-xl" />
+                <img
+                  src={artSrc}
+                  alt=""
+                  className="shrink-0 rounded-[9px] object-cover shadow-2xl"
+                  style={{ width: 'clamp(104px, 9.5vw, 156px)', height: 'clamp(104px, 9.5vw, 156px)' }}
+                />
               )}
               <div className="min-w-0 flex-1">
-                <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-amber-300">
+                <div
+                  className="font-mono uppercase tracking-[0.14em] text-amber-300"
+                  style={{ fontSize: 'clamp(14px, 1.25vw, 22px)' }}
+                >
                   {activeSpinLabel || `SPIN ${spinCount}`}
                   {nowPlaying.snippets.length > 1 ? ` · ${nowPlaying.snippets.length} ANGLES` : ''}
                 </div>
-                <div className="truncate text-2xl font-bold leading-tight">{nowPlaying.title}</div>
-                <div className="truncate text-sm text-white/75">
+                <div
+                  className="truncate font-bold leading-[1.04]"
+                  style={{ fontSize: 'clamp(30px, 3.3vw, 58px)' }}
+                >
+                  {nowPlaying.title}
+                </div>
+                <div
+                  className="truncate text-white/85"
+                  style={{ fontSize: 'clamp(18px, 1.8vw, 32px)' }}
+                >
                   {[nowPlaying.artist, nowPlaying.album].filter(Boolean).join(' — ')}
                 </div>
                 {pressing && (
-                  <div className="mt-1.5 font-mono text-[11px] text-amber-200/85">
+                  <div
+                    className="mt-1.5 font-mono text-amber-200/90"
+                    style={{ fontSize: 'clamp(14px, 1.2vw, 21px)' }}
+                  >
                     {[
                       pressing.year,
                       pressing.country,
@@ -259,13 +280,14 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap gap-3.5">
               {nowPlaying.snippets.length > 1 && (
                 <button
                   type="button"
                   data-testid="tv-dossier-next"
                   onClick={() => setStepOffset((s) => s + 1)}
-                  className="rounded-full border border-amber-300/50 bg-amber-300/15 px-4 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-300/25"
+                  className="rounded-full border-2 border-amber-300/75 bg-amber-300/20 px-6 py-2.5 font-semibold text-amber-200 hover:bg-amber-300/30"
+                  style={{ fontSize: 'clamp(16px, 1.4vw, 24px)' }}
                 >
                   ↻ Fresh Note (R)
                 </button>
@@ -274,7 +296,8 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
                 type="button"
                 data-testid="tv-dossier-close"
                 onClick={() => setDossierOpen(false)}
-                className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+                className="rounded-full border-2 border-white/30 bg-white/10 px-6 py-2.5 font-semibold text-white hover:bg-white/20"
+                style={{ fontSize: 'clamp(16px, 1.4vw, 24px)' }}
               >
                 Close (Esc)
               </button>
@@ -282,21 +305,32 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
 
             {nowPlaying.snippets.length > 0 && (
               <div data-testid="tv-dossier-snippets">
-                <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-white/50">
+                <div
+                  className="mb-2.5 font-mono uppercase tracking-[0.16em] text-white/65"
+                  style={{ fontSize: 'clamp(14px, 1.2vw, 21px)' }}
+                >
                   Rotating Listening Notes
                 </div>
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-3">
                   {nowPlaying.snippets.map((sn, i) => {
                     const active = rotated ? i === rotated.index : i === 0;
                     return (
                       <div
                         key={`${sn.angle}-${i}`}
-                        className={`rounded-r-lg border-l-2 px-3 py-2.5 ${active ? 'border-amber-300 bg-amber-300/10' : 'border-white/25 bg-white/5'}`}
+                        className={`rounded-r-xl border-l-4 px-5 py-4 ${active ? 'border-amber-300 bg-amber-300/15' : 'border-white/30 bg-white/5'}`}
                       >
-                        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber-300">
+                        <div
+                          className="font-mono uppercase tracking-[0.14em] text-amber-300"
+                          style={{ fontSize: 'clamp(13px, 1.15vw, 19px)' }}
+                        >
                           {sn.angle}{active ? ' · SHOWN THIS SPIN' : ''}
                         </div>
-                        <div className="mt-1 text-sm leading-relaxed text-white/95">{sn.text}</div>
+                        <div
+                          className="mt-1.5 leading-[1.38] text-slate-50"
+                          style={{ fontSize: 'clamp(18px, 1.65vw, 28px)' }}
+                        >
+                          {sn.text}
+                        </div>
                       </div>
                     );
                   })}
@@ -306,13 +340,22 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
 
             {(dossier?.artistNote || dossier?.albumStory || dossier?.linerNote || (dossier && dossier.members.length > 0)) && (
               <div>
-                <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-white/50">
+                <div
+                  className="mb-2.5 font-mono uppercase tracking-[0.16em] text-white/65"
+                  style={{ fontSize: 'clamp(14px, 1.2vw, 21px)' }}
+                >
                   The Band &amp; People
                 </div>
-                <div className="rounded-xl border border-white/10 bg-white/5 p-3.5 text-sm leading-relaxed text-white/90">
+                <div
+                  className="rounded-xl border border-white/15 bg-white/5 p-5 leading-[1.42] text-slate-50"
+                  style={{ fontSize: 'clamp(18px, 1.65vw, 28px)' }}
+                >
                   {[dossier?.artistNote, dossier?.albumStory, dossier?.linerNote].filter(Boolean).join(' ')}
                   {dossier && dossier.members.length > 0 && (
-                    <div className="mt-2.5 border-t border-white/10 pt-2 text-xs text-white/80">
+                    <div
+                      className="mt-3.5 border-t border-white/15 pt-3 text-white/90"
+                      style={{ fontSize: 'clamp(16px, 1.45vw, 24px)' }}
+                    >
                       <span className="font-mono uppercase text-amber-300">Lineup: </span>
                       {dossier.members.join(' · ')}
                     </div>
@@ -323,28 +366,47 @@ export default function TvNowPlayingOverlay({ nowPlaying }: Props) {
 
             {dossier && (dossier.recordingNotes || dossier.craftPeople.length > 0 || dossier.gear.length > 0) && (
               <div>
-                <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-white/50">
-                  Recording &amp; Sound Craft
+                <div
+                  className="mb-2.5 font-mono uppercase tracking-[0.16em] text-white/65"
+                  style={{ fontSize: 'clamp(14px, 1.2vw, 21px)' }}
+                >
+                  Recording &amp; Sound Craft (Add-On)
                 </div>
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-3">
                   {dossier.recordingNotes && (
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs leading-relaxed text-white/80">
+                    <div
+                      className="rounded-xl border border-white/15 bg-white/5 p-4 leading-[1.4] text-white/90"
+                      style={{ fontSize: 'clamp(16px, 1.5vw, 25px)' }}
+                    >
                       {dossier.recordingNotes}
                     </div>
                   )}
                   {dossier.craftPeople.map((cp) => (
-                    <div key={cp.name} className="rounded-xl border border-white/10 bg-white/5 p-3">
-                      <div className="text-sm font-semibold text-amber-200">
+                    <div key={cp.name} className="rounded-xl border border-white/15 bg-white/5 p-4">
+                      <div
+                        className="font-semibold text-amber-200"
+                        style={{ fontSize: 'clamp(18px, 1.6vw, 26px)' }}
+                      >
                         {cp.name}{' '}
                         {cp.roles.length > 0 && (
-                          <span className="font-normal text-xs text-white/60">({cp.roles.join(', ')})</span>
+                          <span className="font-normal text-white/70">({cp.roles.join(', ')})</span>
                         )}
                       </div>
-                      {cp.bio && <div className="mt-1 text-xs leading-relaxed text-white/80">{cp.bio}</div>}
+                      {cp.bio && (
+                        <div
+                          className="mt-1.5 leading-[1.4] text-white/90"
+                          style={{ fontSize: 'clamp(16px, 1.45vw, 24px)' }}
+                        >
+                          {cp.bio}
+                        </div>
+                      )}
                     </div>
                   ))}
                   {dossier.gear.length > 0 && (
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-white/75">
+                    <div
+                      className="rounded-xl border border-white/15 bg-white/5 p-4 text-white/85"
+                      style={{ fontSize: 'clamp(16px, 1.4vw, 23px)' }}
+                    >
                       <span className="font-mono uppercase text-amber-300">Gear: </span>{dossier.gear.join(' · ')}
                     </div>
                   )}
