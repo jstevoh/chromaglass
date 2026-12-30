@@ -218,6 +218,20 @@ export class SettingRide {
     return () => { this.heard.delete(heard); };
   };
 
+  /** True once a live plate view (`useWallLook`) reads `fadeOverlay` without React (53-13-4b). */
+  readsFadeOverlay = false;
+  /** Active mid-fade settings laid directly over the plate between Go ticks (53-13-4b). */
+  fadeOverlay: Live | null = null;
+
+  /** Update the non-React Go fade overlay and wake `news` listeners (53-13-4b). */
+  setFadeOverlay(next: Live | null): void {
+    if (this.fadeOverlay === next) return;
+    this.fadeOverlay = next;
+    if (this.heard.size === 0) return;
+    const now = performance.now();
+    for (const tell of this.heard) tell(now, now);
+  }
+
   /** Keep `value` from the plate until its time, drawing what was there before. False when it was not held. */
   private hold(key: string, value: number, started: number): boolean {
     let h = this.held.get(key);

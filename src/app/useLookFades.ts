@@ -178,14 +178,16 @@ export function useLookFades({
     lookTakesLevels();
     flushRide();
     evolveLetsGo();
-    // From where a fader has the plate now, not where React last heard it.
-    const from = ride.lay(settingsRef.current as unknown as Record<string, unknown>, () => true, rideSlot()) as unknown as VisualizerSettings;
+    // From where a fader or an interrupted Go fade has the plate now, not where React last heard it.
+    const liveBase = (ride.fadeOverlay as VisualizerSettings | null) ?? settingsRef.current;
+    const from = ride.lay(liveBase as unknown as Record<string, unknown>, () => true, rideSlot()) as unknown as VisualizerSettings;
     // `swapsRing`: the caller ran the visualizer's handoff, which swaps the
     // ferrofluid ring in one frame at the middle; the amount dips to nothing there (lib/lookFade's ringDip).
     // The handoff never runs shorter than a second, so a fade under a second would dip and come
     // back before the swap and then swap the ring at full strength: it keeps its straight line.
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
     if (seconds <= 0) {
+      ride.setFadeOverlay(null);
       fadeRingTargetRef.current = null;
       clearLookFadeRing();
       setSettings(prev => step(from, to, 1, prev, hold));
@@ -194,6 +196,9 @@ export function useLookFades({
     }
     const started = showNow();
     const ms = seconds * 1000;
+    const bypassReact = ride.readsFadeOverlay;
+    let switchedLayers = from.layerCount === to.layerCount;
+    if (bypassReact) setFading(1);
     lookFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
       // A take pressed since the Go began (the gel's or the lumia's, whose
@@ -203,6 +208,7 @@ export function useLookFades({
       if (t >= 1) {
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
+        ride.setFadeOverlay(null);
         fadeRingTargetRef.current = null;
         clearLookFadeRing();
         setSettings(prev => step(from, to, 1, prev, taken));
@@ -210,8 +216,17 @@ export function useLookFades({
         return;
       }
       if (fadeRingTargetRef.current) updateLookFadeRing(t);
-      setSettings(prev => step(from, to, t, prev, taken));
-      setFading(t);
+      if (bypassReact) {
+        const next = step(from, to, t, settingsRef.current, taken);
+        ride.setFadeOverlay(next as unknown as Record<string, unknown>);
+        if (!switchedLayers && next.layerCount !== settingsRef.current.layerCount) {
+          switchedLayers = true;
+          setSettings(prev => ({ ...prev, layerCount: next.layerCount }));
+        }
+      } else {
+        setSettings(prev => step(from, to, t, prev, taken));
+        setFading(t);
+      }
     }, 33, 'look-fade');
     // lookTakesLevels closes over nothing that changes: the one RowFades and
     // React's own setter, so the callback is still made once.
@@ -519,7 +534,7 @@ export function useLookFades({
     return () => setGoDoor(null);
   }, [lookOfItem, sendLook, goLookNow, goBackPlate, backLookNow, backFollowsFront, cued, fadeSeconds]);
 
-  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
+  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); ride.setFadeOverlay(null); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
