@@ -165,12 +165,8 @@ export function newMadeId(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 56)
     .replace(/-+$/g, '') || 'work';
-  const bytes = new Uint8Array(6);
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
+  // Platform randomness, never the plate's seeded stream: two devices on the same ?seed= must mint different ids.
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
   const suffix = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `${base}-${suffix}`;
 }
