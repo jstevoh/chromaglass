@@ -218,6 +218,24 @@ export class SettingRide {
     return () => { this.heard.delete(heard); };
   };
 
+  /** True once a live plate view (`useWallLook`) reads `fadeOverlay` without React (53-13-4b). */
+  readsFadeOverlay = false;
+  /** Active mid-fade settings laid directly over the plate between Go ticks (53-13-4b). */
+  fadeOverlay: Live | null = null;
+  /** Holds the final faded look across React's commit so worker / Mac helper never flash back a frame. */
+  fadePendingClear = false;
+
+  /** Update the non-React Go fade overlay and wake `news` listeners (53-13-4b). */
+  setFadeOverlay(next: Live | null, clearOnObserve = false): void {
+    this.fadePendingClear = next !== null && clearOnObserve;
+    if (this.fadeOverlay === next) return;
+    this.fadeOverlay = next;
+    this.version++;
+    if (this.heard.size === 0) return;
+    const now = performance.now();
+    for (const tell of this.heard) tell(now, now);
+  }
+
   /** Keep `value` from the plate until its time, drawing what was there before. False when it was not held. */
   private hold(key: string, value: number, started: number): boolean {
     let h = this.held.get(key);
@@ -313,6 +331,21 @@ export class SettingRide {
   }
 
   private over(base: Live, keep: (key: string) => boolean, slot: RideSlot, held: Map<string, Hold> | null): Live {
+    const fade = this.fadeOverlay;
+    if (fade) {
+      if (slot.out && slot.base === base && slot.version === this.version) return slot.out;
+      const out: Live = { ...base };
+      for (const k in fade) if (keep(k)) out[k] = fade[k];
+      for (const [k, v] of this.shadow) {
+        if (!keep(k)) continue;
+        const h = held?.get(k);
+        out[k] = h ? h.late : v;
+      }
+      slot.base = base;
+      slot.version = this.version;
+      slot.out = out;
+      return out;
+    }
     let behind = false;
     for (const [k, v] of this.shadow) {
       const h = held?.get(k);
@@ -373,6 +406,11 @@ export class SettingRide {
    */
   observe(live: Live): void {
     this.live = live;
+    if (this.fadePendingClear) {
+      this.fadeOverlay = null;
+      this.fadePendingClear = false;
+      this.version++;
+    }
     if (this.flushed.size === 0) return;
     for (const [k, sent] of this.flushed) {
       if (live[k] === sent) continue;

@@ -3,6 +3,7 @@ import { RIG_KEYS, lookFadeStep } from '../lib/lookFade';
 import type { VisualizerSettings } from '../types';
 import type { LookPhase } from '../sim/frameTypes';
 import { rideSlot, type SettingRide } from '../lib/ride';
+import { onClearLookFade } from '../lib/lookFadeRing';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { lockHarmony } from '../lib/picturePalette';
@@ -157,8 +158,10 @@ export function useWallLook({
     // cannot ask `lay`, so the page sends it the ride, and sends it when a write is made (50d-5b-1).
     // It is hung on afterwards, not written into the lines above, because the input stamp's check
     // reads those three lines as they stand to hold each view to its own keys and slot.
+    ride.readsFadeOverlay = true;
     return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: laid.cast };
   }, [ride, blackoutGainRef]);
+  useEffect(() => onClearLookFade(() => { if (!ride.fadePendingClear) ride.setFadeOverlay(null); }), [ride]);
   const drafting = draftWanted && wallLook !== null;
   /*
     The wall's engine and a receiver follow `wallLook` for as long as it is
