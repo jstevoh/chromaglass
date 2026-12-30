@@ -7,6 +7,7 @@ import type { TvLook } from '../lib/tvLooks';
 import { TV_FILMS, tvFilmUrl } from '../lib/tvFilms';
 import { NIGHT_MAX, NIGHT_STEP, nightReadout } from '../lib/nightLamp';
 import { nowPlayingFromSearch, parseTvNowPlaying, type TvNowPlaying } from '../lib/tvNowPlaying';
+import TvNowPlayingOverlay from './TvNowPlayingOverlay';
 import TvRemote from './TvRemote';
 import { at } from '../lib/basePath';
 
@@ -359,7 +360,6 @@ export default function TvDisplay() {
   const showEmber = (live && idleEmber) || (films && filmFailed >= TV_FILMS.length);
   const nightDark = night > 0 ? Math.min(0.84, 1 - NIGHT_STEP ** night) : 0;
   const nightWarm = night > 0 ? Math.min(0.46, night * 0.22) : 0;
-  const accentColor = nowPlaying?.palette?.[0] || '#f5c162';
   return (
     <div
       className="fixed inset-0 bg-black select-none overflow-hidden"
@@ -422,33 +422,7 @@ export default function TvDisplay() {
             : 'transparent',
         }}
       />
-      {nowPlaying && nowPlaying.playing && (
-        <div
-          data-testid="tv-now-playing"
-          className="pointer-events-none absolute left-[4vw] bottom-[10vh] flex max-w-[66vw] items-center gap-4 rounded-2xl bg-black/75 px-5 py-3.5 text-white backdrop-blur-md"
-          style={{ border: `1px solid ${accentColor}55` }}
-        >
-          {nowPlaying.artworkUrl && (
-            <img src={nowPlaying.artworkUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover shadow-lg" />
-          )}
-          <div className="min-w-0">
-            <span
-              className="mb-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest"
-              style={{ background: `${accentColor}26`, color: accentColor, border: `1px solid ${accentColor}55` }}
-            >
-              {nowPlaying.source}
-            </span>
-            <div className="truncate font-semibold leading-tight" style={{ fontSize: 'clamp(18px, 2vw, 30px)' }}>
-              {nowPlaying.title}
-            </div>
-            {(nowPlaying.artist || nowPlaying.album) && (
-              <div className="truncate text-white/75" style={{ fontSize: 'clamp(13px, 1.3vw, 20px)' }}>
-                {[nowPlaying.artist, nowPlaying.album].filter(Boolean).join(' · ')}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <TvNowPlayingOverlay nowPlaying={nowPlaying} />
       {nightNote && (
         <div
           data-testid="tv-night-note"
