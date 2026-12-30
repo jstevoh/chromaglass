@@ -19,7 +19,7 @@ controllerSurface: controller faces.
 drift: Evolve wander (never Glass Smear or Granulation, 38u-8, 38u-11).
 lookFade: look change.
 stackedLook: the dish a back plate's own look is seen through, held through a Go of a one-plate look (`keepStack`, `STACK_KEYS`: layers, blend, Two Projectors, Back Depth; `STACK_PAIRING_NOTE`: the looks browser's pairing guidance under Two Projectors; 16a-hold, 2026-12-19, 16a-stacks-c, `npm run backplate`).
-lookFadeRing: live 0..1 ring fill progress for the chip fading in (`setLookFadeRing`, `updateLookFadeRing`, `clearLookFadeRing`, `useLookFadeRing`, 55-11).
+lookFadeRing: live 0..1 ring fill progress for the chip fading in (`setLookFadeRing`, `updateLookFadeRing`, `clearLookFadeRing`, `onClearLookFade`, `useLookFadeRing`, 55-11 / 53-13-4b).
 lookPick: which shipped look a random pick lands on (`pickLook`, `openingPool` (none that draws over its liquid), `liquidOf`, `PACK_SHARE`, `RECENT`, `forgetPicks`; an art pack weighs as one choice, a locked pack nothing, never the liquid just played, 45a-13).
 lookStills: shipped looks and their WebP plate stills (`shippedLooks`, `groupedShippedLooks`, `lookStill`, `LookGroup` including `'Stacked'`, 34b-1, 16a-stacks-c).
 lookThumbs: the picture on a look's chip, a shipped still or a saved look's thumb taken off the plate once (`lookThumb`, `useLookThumb`, `needsThumb`, `rememberThumb`, `forgetThumb`, `thumbFromFrame`, `LOOK_THUMBS_KEY`, `THUMB_PX`, 34b-6).
