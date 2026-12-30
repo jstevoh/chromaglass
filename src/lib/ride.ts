@@ -76,7 +76,7 @@ interface HeldWrite { key: string; value: number; hold: Hold }
  * One reader's last answer from `lay`, so a frame whose base and ride have not
  * changed is handed the same object again rather than a new copy.
  */
-export interface RideSlot { base: Live | null; version: number; out: Live | null }
+export interface RideSlot { base: Live | null; version: number; out: Live | null; desk?: boolean }
 export const rideSlot = (): RideSlot => ({ base: null, version: -1, out: null });
 
 /**
@@ -224,6 +224,19 @@ export class SettingRide {
   fadeOverlay: Live | null = null;
   /** Holds the final faded look across React's commit so worker / Mac helper never flash back a frame. */
   fadePendingClear = false;
+  /** Active per-key timer overlays (deckCross, rowFades) bypassing high-Hz React re-renders (53-13-4c). */
+  private keyOverlay = new Map<string, number>();
+  private keyPendingClear = new Set<string>();
+  /** Active wall-only look overlay during Preview Send-to-wall fades (53-13-4c). */
+  wallOverlay: Live | null = null;
+  wallPendingClear = false;
+  wallKeep: ((key: string) => boolean) | null = null;
+
+  private notifyNow(): void {
+    if (this.heard.size === 0) return;
+    const now = performance.now();
+    for (const tell of this.heard) tell(now, now);
+  }
 
   /** Update the non-React Go fade overlay and wake `news` listeners (53-13-4b). */
   setFadeOverlay(next: Live | null, clearOnObserve = false): void {
@@ -231,9 +244,67 @@ export class SettingRide {
     if (this.fadeOverlay === next) return;
     this.fadeOverlay = next;
     this.version++;
-    if (this.heard.size === 0) return;
-    const now = performance.now();
-    for (const tell of this.heard) tell(now, now);
+    this.notifyNow();
+  }
+
+  /** Update a single key's non-React timer overlay and wake `news` listeners (53-13-4c). */
+  setKeyOverlay(key: string, value: number, clearOnObserve = false): void {
+    if (clearOnObserve) this.keyPendingClear.add(key);
+    else this.keyPendingClear.delete(key);
+    if (this.keyOverlay.get(key) === value) return;
+    this.keyOverlay.set(key, value);
+    this.version++;
+    this.notifyNow();
+  }
+
+  /** Update multiple keys' non-React timer overlays in one version bump (53-13-4c). */
+  setKeyOverlays(patch: Record<string, number>, clearKeys?: Iterable<string>): void {
+    let changed = false;
+    for (const [k, v] of Object.entries(patch)) {
+      this.keyPendingClear.delete(k);
+      if (this.keyOverlay.get(k) !== v) {
+        this.keyOverlay.set(k, v);
+        changed = true;
+      }
+    }
+    if (clearKeys) {
+      for (const k of clearKeys) {
+        if (this.keyOverlay.has(k)) this.keyPendingClear.add(k);
+      }
+    }
+    if (!changed) return;
+    this.version++;
+    this.notifyNow();
+  }
+
+  /** Drop a key's timer overlay immediately (e.g. a hand took over). */
+  clearKeyOverlay(key: string): void {
+    this.keyPendingClear.delete(key);
+    if (!this.keyOverlay.delete(key)) return;
+    this.version++;
+    this.notifyNow();
+  }
+
+  /** Read a key's current live timer overlay value, if any. */
+  readKeyOverlay(key: string): number | undefined {
+    return this.keyOverlay.get(key);
+  }
+
+  /** Update the wall-only non-React fade overlay during Preview Send-to-wall (53-13-4c). */
+  setWallOverlay(next: Live | null, clearOnObserve = false): void {
+    this.wallPendingClear = next !== null && clearOnObserve;
+    if (this.wallOverlay === next) return;
+    this.wallOverlay = next;
+    this.version++;
+    this.notifyNow();
+  }
+
+  /** Drop a committed wall overlay silently once `wallLook` state has rendered. */
+  clearWallOverlaySilently(): void {
+    if (!this.wallPendingClear) return;
+    this.wallOverlay = null;
+    this.wallPendingClear = false;
+    this.version++;
   }
 
   /** Keep `value` from the plate until its time, drawing what was there before. False when it was not held. */
@@ -331,11 +402,31 @@ export class SettingRide {
   }
 
   private over(base: Live, keep: (key: string) => boolean, slot: RideSlot, held: Map<string, Hold> | null): Live {
-    const fade = this.fadeOverlay;
-    if (fade) {
+    const wall = !slot.desk ? this.wallOverlay : null;
+    const fade = wall ? null : this.fadeOverlay;
+    const hasKeys = this.keyOverlay.size > 0;
+    if (wall || fade || hasKeys) {
       if (slot.out && slot.base === base && slot.version === this.version) return slot.out;
+      let behind = !!(wall || fade);
+      if (!behind) {
+        for (const [k, v] of this.keyOverlay) {
+          if (base[k] !== v && keep(k)) { behind = true; break; }
+        }
+        if (!behind) {
+          for (const [k, v] of this.shadow) {
+            const h = held?.get(k);
+            if (base[k] !== (h ? h.late : v) && keep(k)) { behind = true; break; }
+          }
+        }
+        if (!behind) return base;
+      }
       const out: Live = { ...base };
-      for (const k in fade) if (keep(k)) out[k] = fade[k];
+      if (wall) {
+        const wk = this.wallKeep ?? keep;
+        for (const k in wall) if (wk(k)) out[k] = wall[k];
+      }
+      if (fade) for (const k in fade) if (keep(k)) out[k] = fade[k];
+      if (hasKeys) for (const [k, v] of this.keyOverlay) if (keep(k)) out[k] = v;
       for (const [k, v] of this.shadow) {
         if (!keep(k)) continue;
         const h = held?.get(k);
@@ -369,6 +460,8 @@ export class SettingRide {
   read(key: string, live: Live): number | undefined {
     const mine = this.shadow.get(key);
     if (mine !== undefined) return mine;
+    const timerVal = this.keyOverlay.get(key);
+    if (timerVal !== undefined) return timerVal;
     const v = live[key];
     return typeof v === 'number' ? v : undefined;
   }
@@ -405,11 +498,31 @@ export class SettingRide {
    * than against what is pending.
    */
   observe(live: Live): void {
+    const prevLive = this.live;
     this.live = live;
     if (this.fadePendingClear) {
       this.fadeOverlay = null;
       this.fadePendingClear = false;
       this.version++;
+    }
+    if (this.keyPendingClear.size > 0) {
+      for (const k of this.keyPendingClear) {
+        if (live[k] !== undefined) {
+          this.keyOverlay.delete(k);
+          this.keyPendingClear.delete(k);
+          this.version++;
+        }
+      }
+    }
+    if (prevLive && this.keyOverlay.size > 0) {
+      // A React edit to a key outside the overlay (slider drag, preset, remote) drops its timer overlay.
+      for (const [k, v] of this.keyOverlay) {
+        if (live[k] !== prevLive[k] && live[k] !== v) {
+          this.keyOverlay.delete(k);
+          this.keyPendingClear.delete(k);
+          this.version++;
+        }
+      }
     }
     if (this.flushed.size === 0) return;
     for (const [k, sent] of this.flushed) {
@@ -433,6 +546,17 @@ export class SettingRide {
     this.shadow.clear();
     this.flushed.clear();
     this.held.clear();
+    this.keyOverlay.clear();
+    this.keyPendingClear.clear();
     this.version++;
   }
 }
+
+let activeRideRef: SettingRide | null = null;
+/** Register the mounted desk's SettingRide so sibling hooks can overlay timer ticks without prop-drilling App.tsx (53-13-4c). */
+export function registerActiveRide(ride: SettingRide | null): () => void {
+  activeRideRef = ride;
+  return () => { if (activeRideRef === ride) activeRideRef = null; };
+}
+/** Current mounted desk SettingRide, or null outside a live mount. */
+export function activePlateRide(): SettingRide | null { return activeRideRef; }
