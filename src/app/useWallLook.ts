@@ -158,29 +158,10 @@ export function useWallLook({
     // cannot ask `lay`, so the page sends it the ride, and sends it when a write is made (50d-5b-1).
     // It is hung on afterwards, not written into the lines above, because the input stamp's check
     // reads those three lines as they stand to hold each view to its own keys and slot.
-    // A Go fade overlay (53-13-4b) also composes here so intermediate fade ticks reach the engine
-    // and worker without passing through React state.
     ride.readsFadeOverlay = true;
-    const withFade = (
-      view: (base: VisualizerSettings) => VisualizerSettings,
-      wall: boolean,
-    ) => (base: VisualizerSettings) => {
-      const f = ride.fadeOverlay as VisualizerSettings | null;
-      if (!f || (wall && wallLookRef.current !== null)) return view(base);
-      const ov = overridesRef.current;
-      const g = blackoutGainRef.current;
-      let merged = ov ? { ...f, ...ov } : f;
-      if (g < 1) merged = { ...merged, dimmer: (merged.dimmer ?? 1) * g };
-      if ((base.layerCount ?? 1) > (merged.layerCount ?? 1)) merged = { ...merged, layerCount: base.layerCount };
-      return view(merged);
-    };
-    return {
-      desk: Object.assign(withFade(laid.desk, false), { news: ride.news }),
-      wall: Object.assign(withFade(laid.wall, true), { news: ride.news }),
-      cast: withFade(laid.cast, true),
-    };
+    return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: laid.cast };
   }, [ride, blackoutGainRef]);
-  useEffect(() => onClearLookFade(() => ride.setFadeOverlay(null)), [ride]);
+  useEffect(() => onClearLookFade(() => { if (!ride.fadePendingClear) ride.setFadeOverlay(null); }), [ride]);
   const drafting = draftWanted && wallLook !== null;
   /*
     The wall's engine and a receiver follow `wallLook` for as long as it is

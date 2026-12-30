@@ -187,9 +187,11 @@ export function useLookFades({
     // back before the swap and then swap the ring at full strength: it keeps its straight line.
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
     if (seconds <= 0) {
-      ride.setFadeOverlay(null);
       fadeRingTargetRef.current = null;
       clearLookFadeRing();
+      if (ride.readsFadeOverlay) {
+        ride.setFadeOverlay(step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown>, true);
+      }
       setSettings(prev => step(from, to, 1, prev, hold));
       setFading(0);
       return;
@@ -208,9 +210,11 @@ export function useLookFades({
       if (t >= 1) {
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
-        ride.setFadeOverlay(null);
         fadeRingTargetRef.current = null;
         clearLookFadeRing();
+        if (bypassReact) {
+          ride.setFadeOverlay(step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown>, true);
+        }
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;
