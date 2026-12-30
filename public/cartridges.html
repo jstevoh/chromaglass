@@ -1,0 +1,432 @@
+<!doctype html>
+<!--
+  ChromaGlass Cartridge Studio & Developer Platform (public/cartridges.html).
+
+  Why a dedicated static file in public/ (matching public/pro.html):
+  - Opens instantaneously for shader artists, creative coders, and AI vibe-coders
+    with zero sign-in, zero Firebase, and zero impact on main.tsx (`npm run startup`).
+  - Runs the canonical zero-dep v2 schema validator (`./cartridges/schema.mjs`)
+    and a live 60 fps WebGL2 + Canvas2D sandbox (`./cartridges/studio.js`) right
+    in the browser, paired with a simulated Lamp CG-L1 brass hardware deck.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChromaGlass Cartridge Studio: build &amp; test visual instruments</title>
+<meta name="description" content="Write one WebGL2 GLSL or 2D Canvas cartridge manifest and run it across ChromaGlass Web, Mac, TV, iPhone remote, and Lamp CG-L1. Live browser sandbox, schema validator, and Creator Pass.">
+<meta property="og:title" content="ChromaGlass Cartridge Studio">
+<meta property="og:description" content="Zero-install browser sandbox to build, test, and export ChromaGlass v2 visual cartridges for Web, Mac, TV, and Lamp CG-L1.">
+<meta property="og:image" content="https://chromaglass.art/og-card.png">
+<meta property="og:url" content="https://chromaglass.art/cartridges.html">
+<meta name="theme-color" content="#0A0A0B">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0A0A0B; --surface: #111113; --elevated: #18181B;
+    --border: rgba(255,255,255,.09); --border-strong: rgba(255,255,255,.16);
+    --text: #FAFAFA; --text-2: #D4D4D8; --muted: #A1A1AA; --dim: #71717A;
+    --accent: #8B5CF6; --accent-text: #C4B5FD; --accent-bg: rgba(139,92,246,.14); --accent-border: rgba(139,92,246,.45);
+    --brass: #D4AF6A; --brass-bg: rgba(212,175,106,.12); --brass-border: rgba(212,175,106,.38);
+    --ok: #4ADE80; --warn: #FBBF24; --err: #F87171;
+    --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+  @media (min-width: 640px) { .wrap { padding: 0 28px; } }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 0 12px; border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+  .brand img { width: 26px; height: 26px; }
+  .brand small { font: 500 11px/1 var(--mono); color: var(--brass); padding: 3px 7px; border-radius: 999px; border: 1px solid var(--brass-border); background: var(--brass-bg); }
+  .top nav { display: flex; flex-wrap: wrap; gap: 4px; font-size: 14px; }
+  .top nav a { color: var(--text-2); text-decoration: none; min-height: 40px; display: inline-flex; align-items: center; padding: 0 10px; }
+  .top nav a:hover { color: var(--text); }
+
+  .intro { padding: 28px 0 20px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .kicker { font: 500 11.5px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--brass); margin: 0 0 8px; }
+  h1 { font-size: clamp(26px, 4.5vw, 40px); line-height: 1.08; letter-spacing: -.02em; font-weight: 600; margin: 0; }
+  .lede { margin: 8px 0 0; max-width: 44rem; font-size: 15px; color: var(--muted); }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  select, .text-input {
+    background: var(--elevated); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: 8px; min-height: 38px; padding: 0 11px; font: 400 13px/1 var(--sans);
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 38px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--elevated); color: var(--text); font: 500 13px/1 var(--sans);
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,.08); }
+  .btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn.primary:hover { opacity: .9; }
+  .btn.brass { background: var(--brass-bg); color: var(--brass); border-color: var(--brass-border); }
+  .btn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-text); }
+
+  /* Studio Workbench */
+  .studio { display: grid; grid-template-columns: 1fr; gap: 16px; padding-bottom: 40px; }
+  @media (min-width: 1024px) { .studio { grid-template-columns: minmax(0, 1.35fr) minmax(340px, .95fr); align-items: start; } }
+
+  .stage-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .stage-frame {
+    position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: 14px; overflow: hidden;
+    background: #030305; border: 1px solid var(--border-strong);
+  }
+  .stage-frame canvas { display: block; width: 100%; height: 100%; }
+  .stage-frame canvas[hidden] { display: none; }
+  .stage-hud {
+    position: absolute; inset: 10px 12px auto 12px; display: flex; justify-content: space-between;
+    align-items: center; gap: 8px; pointer-events: none;
+  }
+  .pill {
+    font: 500 11px/1 var(--mono); padding: 6px 9px; border-radius: 999px;
+    background: rgba(10,10,11,.78); border: 1px solid var(--border-strong); color: var(--text-2);
+    backdrop-filter: blur(8px);
+  }
+  .pill[data-state="ok"] { color: var(--ok); border-color: rgba(74,222,128,.35); }
+  .pill[data-state="err"] { color: var(--err); border-color: rgba(248,113,113,.45); }
+
+  .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .look-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .look-chip {
+    min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--muted); font: 500 12px/1 var(--sans); cursor: pointer;
+  }
+  .look-chip[aria-pressed="true"] { background: var(--brass-bg); color: var(--brass); border-color: var(--brass-border); }
+
+  /* Simulated Lamp CG-L1 Satin Brass Deck */
+  .lamp-deck {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+    padding: 14px 16px; border-radius: 12px; background: linear-gradient(180deg, #151519, #0E0E11);
+    border: 1px solid var(--brass-border);
+  }
+  .hw-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .hw-tag { font: 500 10px/1 var(--mono); letter-spacing: .09em; color: var(--brass); text-transform: uppercase; }
+  .hw-map { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+  .brass-dial {
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,235,190,.45);
+    background: radial-gradient(circle at 32% 28%, #f1d9a0, #b88c44 65%, #7d5b24);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.45), 0 4px 10px rgba(0,0,0,.55);
+    cursor: pointer; position: relative; transform: rotate(var(--dial-rot, 0deg)); transition: transform .12s ease;
+  }
+  .brass-dial::after {
+    content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%;
+    background: #2b1f0b; top: 7px; left: 50%; transform: translateX(-50%);
+  }
+  .coin-group { display: flex; gap: 4px; }
+  .coin-btn {
+    min-width: 32px; min-height: 36px; border-radius: 8px; border: 1px solid var(--brass-border);
+    background: linear-gradient(180deg, #d7b26d, #9d7737); color: #191308; font: 600 12px/1 var(--mono); cursor: pointer;
+  }
+  .coin-btn:hover { filter: brightness(1.08); }
+
+  /* Editor + Control Rack Column */
+  .side-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .panel-box { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .tablist { display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); background: var(--elevated); }
+  .tablist button {
+    position: relative; flex: none; min-height: 42px; padding: 0 14px; border: 0; background: transparent;
+    color: var(--muted); font: 500 13px/1 var(--sans); cursor: pointer;
+  }
+  .tablist button[aria-selected="true"] { color: var(--text); }
+  .tablist button[aria-selected="true"]::after {
+    content: ""; position: absolute; inset: auto 0 0; border-block-end: 2.5px solid var(--brass);
+  }
+  .tabpanel-inner { padding: 12px; }
+  .code-area {
+    width: 100%; min-height: 310px; resize: vertical; border: 1px solid var(--border); border-radius: 8px;
+    background: #09090B; color: #E4E4E7; font: 400 12.5px/1.55 var(--mono); padding: 12px; tab-size: 2;
+  }
+  .diag {
+    margin-top: 8px; padding: 9px 11px; border-radius: 8px; font: 400 12px/1.45 var(--mono);
+    white-space: pre-wrap; border: 1px solid var(--border);
+  }
+  .diag[data-state="err"] { background: rgba(248,113,113,.1); color: var(--err); border-color: rgba(248,113,113,.35); }
+  .diag[data-state="warn"] { background: rgba(251,191,36,.1); color: var(--warn); border-color: rgba(251,191,36,.35); }
+
+  /* Dynamic Native Control Rack */
+  .rack { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .rack-panel { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 12px; }
+  .rack-panel h3 { margin: 0 0 10px; font: 500 11.5px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--brass); }
+  .ctrl-row { margin-bottom: 10px; }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+  .ctrl-val { font: 400 12px/1 var(--mono); color: var(--muted); }
+
+  /* Modern Web Guidance native range slider styling */
+  input[type="range"] {
+    --slider-track-size: 6px; --slider-thumb-size: 16px;
+    --slider-track-color: rgba(255,255,255,.15); --slider-fill-color: var(--brass);
+    --attr-min: 0; --attr-max: 1; --control-value: 0.5;
+    --slider-progress: calc((var(--control-value) - var(--attr-min)) / max(0.0001, (var(--attr-max) - var(--attr-min))) * 100%);
+    appearance: none; inline-size: 100%; block-size: 28px; margin: 0; background: transparent; cursor: pointer; accent-color: var(--brass);
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    block-size: var(--slider-track-size); border-radius: 999px;
+    background: linear-gradient(to right, var(--slider-fill-color) var(--slider-progress), var(--slider-track-color) var(--slider-progress));
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; inline-size: var(--slider-thumb-size); block-size: var(--slider-thumb-size);
+    margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+    border-radius: 50%; background: var(--text); border: 2px solid var(--brass);
+  }
+  input[type="range"]::-moz-range-track { block-size: var(--slider-track-size); border-radius: 999px; background: var(--slider-track-color); }
+  input[type="range"]::-moz-range-progress { block-size: var(--slider-track-size); border-radius: 999px; background: var(--slider-fill-color); }
+  input[type="range"]::-moz-range-thumb { inline-size: var(--slider-thumb-size); block-size: var(--slider-thumb-size); border-radius: 50%; background: var(--text); border: 2px solid var(--brass); }
+
+  .seg-group { display: flex; flex-wrap: wrap; gap: 5px; }
+  .seg-btn {
+    flex: 1 1 auto; min-height: 30px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--elevated); color: var(--muted); font: 500 12px/1 var(--mono); cursor: pointer;
+  }
+  .seg-btn[aria-pressed="true"] { background: var(--brass-bg); border-color: var(--brass-border); color: var(--brass); }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-2); cursor: pointer; }
+  .trig-btn {
+    width: 100%; min-height: 34px; border-radius: 8px; border: 1px solid var(--accent-border);
+    background: var(--accent-bg); color: var(--accent-text); font: 500 12.5px/1 var(--sans); cursor: pointer;
+  }
+  .trig-btn:active { transform: scale(.99); }
+  .xy-pad {
+    position: relative; height: 96px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: radial-gradient(circle at center, rgba(212,175,106,.12), rgba(255,255,255,.02) 70%);
+    touch-action: none; cursor: crosshair;
+  }
+  .xy-dot {
+    position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--brass);
+    border: 2px solid var(--bg); transform: translate(-50%, -50%); pointer-events: none;
+  }
+
+  /* Copy Button + Live Status Bubble */
+  .copy { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+  .copy .tip { font: 500 12px/1 var(--mono); color: var(--ok); opacity: 0; transition: opacity .15s; }
+  .copy button[data-copied] + .tip, .copy button[data-failed] + .tip { opacity: 1; }
+  .copy button[data-failed] + .tip { color: var(--err); }
+
+  /* Platform Documentation & Tiers */
+  section.block { padding: 48px 0; border-top: 1px solid var(--border); }
+  section.alt { background: var(--surface); }
+  h2 { font-size: clamp(22px, 3.6vw, 30px); line-height: 1.15; letter-spacing: -.015em; font-weight: 600; margin: 0; }
+  .sub { margin: 8px 0 0; max-width: 44rem; color: var(--muted); }
+  .grid { margin-top: 24px; display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 760px) { .grid.three { grid-template-columns: repeat(3, 1fr); } .grid.two { grid-template-columns: 1fr 1fr; } }
+  .card { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); padding: 18px; }
+  section.alt .card { background: var(--elevated); }
+  .card h3 { margin: 0; font-size: 16px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card p, .card ul { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+  .card ul { padding-left: 18px; }
+  .card li { margin: 4px 0; }
+  .tag { font: 500 11px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--muted); }
+  .tag.brass { color: var(--brass); border-color: var(--brass-border); background: var(--brass-bg); }
+  .tag.pro { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-bg); }
+  pre.prompt-box {
+    margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: #09090B; border: 1px solid var(--border);
+    color: var(--text-2); font: 400 12px/1.55 var(--mono); white-space: pre-wrap; max-height: 220px; overflow: auto;
+  }
+  .lan-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .lan-bar .text-input { flex: 1 1 200px; font-family: var(--mono); font-size: 12.5px; }
+  footer { padding: 28px 0 max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 12.5px; color: var(--dim); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" aria-hidden="true">ChromaGlass <small>Cartridge Studio</small></a>
+    <nav aria-label="Site">
+      <a href="/">Home</a>
+      <a href="/show">Play</a>
+      <a href="/pro.html">For pros</a>
+      <a href="#tiers">Tiers &amp; Creator Pass</a>
+    </nav>
+  </header>
+
+  <section class="intro">
+    <div>
+      <p class="kicker">Open Visual Instrument SDK · Schema v2</p>
+      <h1>Build a Cartridge in the browser.</h1>
+      <p class="lede">Write one WebGL2 GLSL shader or 2D Canvas script + JSON manifest. ChromaGlass renders native panels on Web, Mac, TV, iPhone remote, and Lamp CG-L1's brass dials automatically.</p>
+    </div>
+    <div class="toolbar">
+      <label class="sr-only" for="starter-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Starter cartridge</label>
+      <select id="starter-select" aria-label="Starter cartridge"></select>
+      <button type="button" class="btn" id="audio-mode-btn" aria-pressed="false">Audio: Groove 118 BPM</button>
+      <button type="button" class="btn" id="hold-btn" aria-pressed="false">Hold</button>
+      <button type="button" class="btn primary" id="download-btn">Download .cgcart.json</button>
+      <label class="btn" for="import-file">Import<input id="import-file" type="file" accept=".json,.cgcart,.cgcart.json" hidden></label>
+    </div>
+  </section>
+
+  <main class="studio">
+    <!-- Left Column: Live 60 fps Stage + Looks + Simulated Lamp CG-L1 Hardware Deck -->
+    <div class="stage-col">
+      <div class="stage-frame">
+        <canvas id="stage-gl" aria-label="Live WebGL2 Cartridge stage"></canvas>
+        <canvas id="stage-2d" aria-label="Live 2D Canvas Cartridge stage" hidden></canvas>
+        <div class="stage-hud">
+          <span class="pill" id="status-pill" data-state="ok">Valid v2 · Live 60 fps</span>
+          <span class="pill" id="fps-badge">60 fps</span>
+        </div>
+      </div>
+
+      <div class="stage-bar">
+        <div class="look-bar" id="look-bar" role="group" aria-label="Cartridge Looks"></div>
+        <div class="copy">
+          <button type="button" class="btn brass" command="--copy" commandfor="ai-prompt-text">Copy AI Vibe-Code Prompt</button>
+          <span class="tip" role="status"></span>
+        </div>
+      </div>
+
+      <div class="lamp-deck" aria-label="Simulated Lamp CG-L1 Brass Hardware Controls">
+        <div class="hw-slot">
+          <span class="hw-tag">PULSE DIAL</span>
+          <button type="button" class="brass-dial" id="hw-pulse-knob" aria-label="Turn Lamp CG-L1 Pulse dial"></button>
+          <span class="hw-map" id="hw-pulse-label">Phosphor Bloom</span>
+        </div>
+        <div class="hw-slot">
+          <span class="hw-tag">DRIFT DIAL</span>
+          <button type="button" class="brass-dial" id="hw-drift-knob" aria-label="Turn Lamp CG-L1 Drift dial"></button>
+          <span class="hw-map" id="hw-drift-label">Vortex Swirl</span>
+        </div>
+        <div class="hw-slot">
+          <span class="hw-tag">VISUALS 3-WAY COIN</span>
+          <div class="coin-group">
+            <button type="button" class="coin-btn" id="hw-vis-prev" aria-label="Previous Look">◀</button>
+            <button type="button" class="coin-btn" id="hw-vis-down" aria-label="Trigger visuals down">▼</button>
+            <button type="button" class="coin-btn" id="hw-vis-next" aria-label="Next Look">▶</button>
+          </div>
+          <span class="hw-map" id="hw-vis-label">◀ ▶ Looks · ▼ Pulse Flare</span>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="tabpanel-inner">
+          <div class="ctrl-head">
+            <span>Push Live to Lamp CG-L1 on Your Wi-Fi</span>
+            <span class="ctrl-val">POST /api/cartridges</span>
+          </div>
+          <div class="lan-bar">
+            <input type="text" class="text-input" id="lamp-host" value="chromaglass-lamp.local:3840" aria-label="Lamp CG-L1 LAN host">
+            <button type="button" class="btn brass" id="push-lamp-btn">Push to Lamp</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Live Code/Manifest Tabs + Dynamic Native Control Rack -->
+    <div class="side-col">
+      <div class="panel-box">
+        <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Cartridge editor tabs">
+          <button type="button" role="tab" id="tab-controls" data-studio-tab="controls" aria-selected="true" focusgroupstart>Live Controls</button>
+          <button type="button" role="tab" id="tab-code" data-studio-tab="code" aria-selected="false">Shader / 2D Code</button>
+          <button type="button" role="tab" id="tab-manifest" data-studio-tab="manifest" aria-selected="false">Manifest JSON</button>
+          <button type="button" role="tab" id="tab-prompt" data-studio-tab="prompt" aria-selected="false">AI Prompt</button>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="tab-controls" data-studio-panel="controls">
+          <div class="tabpanel-inner">
+            <div class="rack" id="control-rack"></div>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="tab-code" data-studio-panel="code" hidden="until-found">
+          <div class="tabpanel-inner">
+            <textarea id="code-editor" class="code-area" spellcheck="false" aria-label="Cartridge shader or JavaScript code"></textarea>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="tab-manifest" data-studio-panel="manifest" hidden="until-found">
+          <div class="tabpanel-inner">
+            <textarea id="manifest-editor" class="code-area" spellcheck="false" aria-label="Cartridge manifest JSON"></textarea>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="tab-prompt" data-studio-panel="prompt" hidden="until-found">
+          <div class="tabpanel-inner">
+            <p class="sub" style="margin:0;font-size:13px">Paste into Claude, Cursor, or ChatGPT to generate a valid v2 Cartridge in one shot, then drop the JSON into the Manifest/Code tabs or Import it above.</p>
+            <pre class="prompt-box" id="ai-prompt-text"></pre>
+          </div>
+        </div>
+
+        <div class="tabpanel-inner" style="padding-top:0">
+          <div class="diag" id="diag-box" hidden></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<section class="block alt" id="tiers">
+  <div class="wrap">
+    <h2>How Cartridges work across Basic, Home, Pro &amp; Creators</h2>
+    <p class="sub">Zero subscription wall between an artist and their fans — and real incentives for creative coders to build for the living room and the stage.</p>
+    <div class="grid three">
+      <div class="card">
+        <h3>Basic <span class="tag">$0 Forever</span></h3>
+        <ul>
+          <li>Includes 2–3 curated free demo Cartridges out of the box.</li>
+          <li><strong>Buy &amp; run any paid Store Cartridge ($9–$29) forever</strong> with no subscription required.</li>
+          <li>Full access to this browser Cartridge Studio to build and test locally.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Home <span class="tag brass">$49/yr · Free w/ Lamp</span></h3>
+        <ul>
+          <li>Unlimited free Community Gallery Cartridges on TV, Mac, Web, and Lamp CG-L1.</li>
+          <li><strong>Unlimited custom .cgcart sideloading</strong> &amp; 1-click LAN Push to Lamp.</li>
+          <li>Hue, Matter &amp; WLED room-light sync automatically follows every Cartridge's palette.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Pro <span class="tag pro">$199/yr · Free w/ Lamp Pro</span></h3>
+        <ul>
+          <li>MIDI Learn, OSC, Art-Net/sACN DMX &amp; Ableton Link bound to all <strong>64 declared Cartridge controls</strong>.</li>
+          <li>High-bitrate 4K/60 ProRes/WebM recording &amp; multi-pass Ultra mode.</li>
+          <li>Commercial venue, DJ &amp; live touring performance rights.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="grid two" style="margin-top:16px">
+      <div class="card">
+        <h3>Developer Creator Pass <span class="tag brass">Earn Home &amp; Pro Free</span></h3>
+        <ul>
+          <li><strong>Tier 0 — Sandbox (Free for everyone):</strong> Code, test, and export right on this page. No sign-in or payment.</li>
+          <li><strong>Tier 1 — Published Creator (Free Home):</strong> Ship 1 approved free or paid Cartridge to the Community Gallery and unlock <strong>ChromaGlass Home free</strong> for testing on your TV, phone, and Mac.</li>
+          <li><strong>Tier 2 — Verified Store Creator (Free Pro + 70–80% Rev Share):</strong> Hit 25+ paid downloads (or Founding Creator invite) to earn <strong>Pro free</strong> plus 70–80% net creator payout.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Built-In Uniforms &amp; Safety <span class="tag">60 fps · Unbrickable</span></h3>
+        <ul>
+          <li><strong>Always bound:</strong> <code>uRes</code>, <code>uTime</code>, <code>uBass</code>, <code>uMid</code>, <code>uTreble</code>, <code>uLevel</code>, <code>uHit</code>, <code>uCol0/1/2</code>.</li>
+          <li><strong>9 native widgets:</strong> <code>knob</code>, <code>slider</code>, <code>tilt</code>, <code>xy</code>, <code>toggle</code>, <code>button</code>, <code>choice</code>, <code>color</code>, <code>palette</code> → bound automatically as <code>u_&lt;key&gt;</code>.</li>
+          <li><strong>Safe by design:</strong> Isolated sandbox + 10-second watchdog on Lamp CG-L1; never overwrites a user's Input or Music brass controls without opt-in.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer>
+    <span>ChromaGlass Cartridge Studio · Open Schema v2</span>
+    <span><a href="/">Home</a> · <a href="/pro.html">For pros</a> · <a href="/show">Open ChromaGlass</a> · <a href="/terms.html">Terms</a></span>
+  </footer>
+</div>
+
+<script type="module" src="/cartridges/studio.js"></script>
+</body>
+</html>
