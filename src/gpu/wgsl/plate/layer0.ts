@@ -355,7 +355,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   // One line each, as scripts/lampcontrol.mjs finds them (a video in the lamp
   // always has a lamp ground, plateUniforms.ts, so its bend needs no test of it).
   if (videoInLamp() && sharp0 && !isCamera && U.derivedOn > 0.5 && U.dishSpread <= 0.001) { lampBend = lampBendAt(fuv0, c0, s0); }
-  if (U.lampGround > 0.001) { lampBg = mixLamp(vec3f(1.0), uv); }
+  var hasLampBg = false;
+  if (U.lampGround > 0.001) { lampBg = mixLamp(vec3f(1.0), uv); hasLampBg = true; }
   /*
     No substrate grain and no contact shadow (PLAN 38u-2). Until 2026-11-13
     the closeup laid a paper's fibre over the ground (value noise at 230
@@ -409,7 +410,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   } else {
     let sc0 = max(0.0, tex2(vel0, fuv0).a);
     var t0 = through0;
-    if (U.lampGround > 0.001) { t0 = milkTransmission(through0, vel0, fuv0, layerGap0); }
+    if (hasLampBg) { t0 = milkTransmission(through0, vel0, fuv0, layerGap0); }
     let glowT0 = select(more0, dish0.x * select(1.0, fluid0.a / max(film0, 1e-4) * lampGrain0, film0 > 0.004), U.lampGround > 0.001);
     glowFilter = throughScaled(through0, glowT0) * ft0 * milkDirect(sc0, layerGap0);
     outColor = onMilkyGround(filmDyePaint(outColor, ft0, 1.0), vec4f(filmDyePaint(fluid0.rgb, ft0, 0.0), fluid0.a),
