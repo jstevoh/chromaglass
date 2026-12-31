@@ -304,6 +304,10 @@ export class WebGPUPlate {
 
   private layers: LayerTargets[] = [];
   private stagedLayers: { size: number; layers: LayerTargets[] } | null = null;
+  /** Layer-0 packed fluid textures (`dye`, `vel`, `derived`) for solver-driven Cartridge passes (PLAN 34a-10). */
+  get leadFields(): { readonly size: number; readonly dye: GPUTexture; readonly vel: GPUTexture; readonly derived: GPUTexture } | null {
+    return this.layers[0] ?? null;
+  }
   /**
    * Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9).
    * With the textures it was packed from: a solver hands over another texture with no write to count
