@@ -631,6 +631,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`moireRatio`|Moiré Scale|0.5 to 2|1|level|
 |`moireSlide`|Moiré Slide|-0.5 to 0.5|0|level|
 |`moireSpin`|Moiré Spin (rpm)|-30 to 30|0|turns a minute|
+|`oddViscosity`|Odd Viscosity|-1 to 1|0|level|
 |`oilBodies`|Oil Bodies|0 to 1|0|level|
 |`oilTension`|Oil Tension|0 to 1|0|level|
 |`oilThickness`|Oil Thickness|0 to 1|0.5663233347786729|level|
@@ -679,6 +680,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`secondLamp`|Second Lamp|0 to 1|0|level|
 |`shapeImpact`|Shapes Impact|0 to 1|1|level|
 |`sharpness`|Sharpness|0 to 1|0|level|
+|`shearThickening`|Shear Thickening|0 to 1|0|level|
 |`shearThinning`|Shear Thinning|0 to 1|0|level|
 |`sideLight`|Side Light|0 to 1|0|level|
 |`sideLightAngle`|Side Angle|0 to 360|160|degrees|

@@ -105,6 +105,10 @@ export interface GpuStepParams {
   oilThickness?: number;
   /** Shear Thinning, 0..1: the clear liquid thins as it is sheared, by Carreau's law with index 1 − 0.9 × this (lib/rheology.ts; left out or 0, a Newtonian liquid, the plate as it was). PLAN 53-17. */
   shearThinning?: number;
+  /** Shear Thickening, 0..1: Wyart–Cates discontinuous shear thickening (Oobleck jamming) in hsPrep; 0 off (PLAN 34a-15). */
+  shearThickening?: number;
+  /** Odd Viscosity, −1..1: parity-breaking chiral odd/Hall viscosity in hsPrep + divergence-free Darcy–Hall flux in hsGradient; 0 off (PLAN 34a-15). */
+  oddViscosity?: number;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;

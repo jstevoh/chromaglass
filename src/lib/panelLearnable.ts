@@ -116,6 +116,9 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   // Liquid physics lenses (PLAN 34a-11): solver-driven WGSL material optics over fluidVel/fluidField.
   { key: 'physicsLens', label: 'Physics Lens', min: 0, max: 1 },
   { key: 'physicsLensDetail', label: 'Lens Detail', min: 0, max: 1 },
+  // Two-way thin-gap rheology coupling (PLAN 34a-15): Wyart–Cates DST jamming & Darcy–Hall odd viscosity.
+  { key: 'shearThickening', label: 'Shear Thickening', min: 0, max: 1 },
+  { key: 'oddViscosity', label: 'Odd Viscosity', min: -1, max: 1 },
   { key: 'transmission', label: 'Light Through Dye', min: 0, max: 1 },
   { key: 'exposure', label: 'Exposure', min: 0, max: 1 },
   { key: 'filmMix', label: 'Film Mix', min: 0, max: 1 },

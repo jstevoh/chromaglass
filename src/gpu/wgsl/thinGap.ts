@@ -98,6 +98,7 @@ import { halfStored } from './halfStore';
 import { CAP_FACE_FLUX } from './fluid/capFace';
 import { BOTTLE_RIM } from '../fluid/bottle';
 import { POURED_SHEAR_BINDING, POURED_SHEAR_STEP, SHEAR_THIN_BINDING, SHEAR_THIN_STEP } from './thinShear';
+import { ODD_HALL_FACE_STEP, ODD_HALL_GRAD_BINDING, ODD_VISC_STEP, SHEAR_THICK_STEP } from './thinCoupling';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -889,8 +890,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Carreau's law at the wall's shear rate of the last step's flow, taken
     off the clear liquid's share of this drag and eased in. Not taken with
     the dial off (R.b.z = 0), which leaves the line above as it always was.
-  */${SHEAR_THIN_STEP}${POURED_SHEAR_STEP}
-  var ustar = u0 + ((um - u0) * A.b.y + (uf.xy - um)) * (A.a.x / (S.cover * S.cover) * A.a.y) + A.b.zw * kdt;
+  */${SHEAR_THIN_STEP}${POURED_SHEAR_STEP}${SHEAR_THICK_STEP}
+  var ustar = u0 + ((um - u0) * A.b.y + (uf.xy - um)) * (A.a.x / (S.cover * S.cover) * A.a.y) + A.b.zw * kdt;${ODD_VISC_STEP}
   /*
     A hand in the liquid (PLAN 15b, 18a-3): a solid moving through the
     layer, and the liquid it touches moves with it. Brinkman's penalised
@@ -1383,7 +1384,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(7) var<storage, read_write> seen: array<f32>;
 @group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
 @group(0) @binding(9) var<storage, read_write> flow: array<vec4f>;
-@group(0) @binding(10) var<storage, read> wetJump: array<f32>;
+@group(0) @binding(10) var<storage, read> wetJump: array<f32>;${ODD_HALL_GRAD_BINDING}
 ${THIN_FACE_WGSL}
 ${halfStored('hgHalf')}
 const RIM_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
@@ -1433,7 +1434,7 @@ fn faceVel(q: vec2i, ax: i32, n: i32) -> f32 {
   // The oil's own drive across an open rim face, G·J, out of the dish cell (thinFace.ts, hsOilEdge; PLAN 18g-8e).
   var oil = 0.0;
   if ((mp < 0.0) != (mq < 0.0)) { oil = select(-hsOilEdge(mq, mp, kb, kq, n), hsOilEdge(mp, mq, kq, kb, n), mp >= 0.0); }
-  let f = select(star.y, star.x, ax == 0) - S.n * (fc * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n) + jump) + oil);
+  var f = select(star.y, star.x, ax == 0) - S.n * (fc * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n) + jump) + oil);${ODD_HALL_FACE_STEP}
   let h = 0.5 * (hsGap(textureLoad(sq, q, 0).r, A.a.x) + hsGap(textureLoad(sq, b, 0).r, A.a.x));
   let v = f / h;
   return select(0.0, v, abs(v) < 1e30);

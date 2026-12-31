@@ -174,8 +174,8 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   // The water layer under a poured drop (PLAN 47g): each plate's own dish.
   'layerDepth',
   // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a),
-  // and how much that liquid thins where it is sheared (PLAN 53-17).
-  'thinGap', 'gapThickness', 'shearThinning',
+  // shear thinning (PLAN 53-17), and two-way DST jamming + odd viscosity (PLAN 34a-15).
+  'thinGap', 'gapThickness', 'shearThinning', 'shearThickening', 'oddViscosity',
   // The wind over the liquid, its slow gusts and its quick flutter, each for a different part of the sound.
   'wind', 'windFlutter', 'brushwork',
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).

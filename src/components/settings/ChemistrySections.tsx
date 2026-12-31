@@ -138,6 +138,29 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
             settingKey="shearThinning"
           />
         )}
+        {/* Two-way thin-gap solver coupling (PLAN 34a-15): Wyart–Cates DST jamming and parity-breaking odd/Hall viscosity. */}
+        {(settings.thinGap ?? 1) > 0.5 && (
+          <>
+            <Slider
+              label="Shear Thickening"
+              value={settings.shearThickening ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ shearThickening: v })}
+              settingKey="shearThickening"
+            />
+            <Slider
+              label="Odd Viscosity"
+              value={settings.oddViscosity ?? 0}
+              min={-1}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ oddViscosity: v })}
+              settingKey="oddViscosity"
+            />
+          </>
+        )}
         {/* The wind over the liquid in two speeds, each its own dial so each can follow its own part of the sound. */}
         {(settings.thinGap ?? 1) > 0.5 && (
           <>
