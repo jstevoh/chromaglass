@@ -109,6 +109,10 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'mica-tide':          [18, 7, 16, 17],           // dark ocean ultramarine, silver-ice, teal and champagne mica (34a-11)
   'schlieren-cinema':   [22, 15, 7, 17],           // monochrome archival lab glass on Kodak TRI-X 7266 (34a-11)
   'velvet-whip':        [17, 20, 7, 18],           // dark-field ferrofluid with electric amber, magenta and cyan polymer threads (34a-11)
+  'quantum-walkers':    [7, 17, 18, 15],           // icy cyan, champagne gold, deep indigo and specular white for pilot-wave walkers (34a-12)
+  'chiral-edge':        [6, 17, 16, 18],           // emerald jade, molten gold, teal and obsidian for odd-viscosity edge waves (34a-12)
+  'glass-pearls':       [15, 7, 17, 23],           // crystal white, ice blue, amber and lavender for contact-line refracting pearls (34a-12)
+  'star-in-a-jar':      [7, 15, 18, 10],           // electric cyan, ultraviolet white, abyssal indigo and violet for sonoluminescence (34a-12)
   'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
   'edge-light':         [23, 7, 17, 15],           // a trace in the oil, seen only where a rim's light crosses it: lavender, icy blue, amber, and white (62-4)
@@ -256,6 +260,10 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'mica-tide':          ['drop'],
   'schlieren-cinema':   ['drop'],
   'velvet-whip':        ['drop', 'pour'],
+  'quantum-walkers':    ['drop'],
+  'chiral-edge':        ['drop', 'pour'],
+  'glass-pearls':       ['drop'],
+  'star-in-a-jar':      ['drop'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
@@ -380,6 +388,10 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'mica-tide':          ['plankton', 'glycerine', 'water'],
   'schlieren-cinema':   ['syrup', 'water'],
   'velvet-whip':        ['ferrofluid', 'glycerine', 'oil'],
+  'quantum-walkers':    ['oil', 'water'],
+  'chiral-edge':        ['oil', 'glycerine'],
+  'glass-pearls':       ['oil', 'syrup', 'water'],
+  'star-in-a-jar':      ['water', 'glycerine'],
   'glow-ink':           ['water'],
   'embers':             ['syrup', 'oil'],
   // A drop of oil is a new rim; the water between keeps the oils from closing into one.

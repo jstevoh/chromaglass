@@ -260,20 +260,21 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
     description: 'Magnetic ferrofluid dark-field pools laced with taut viscoelastic polymer threads that whip around every bass hit, finished on warm deep-black slide film stock.',
     settings: {
       ...BASE_DARK_PLATE,
-      phaseAmount: 0.48,
-      magnetStrength: 0.55,
-      magnetWalk: 0.35,
-      viscosity: 'thick',
-      dyeBudget: 0.46,
-      advection: 0.56,
-      physicsLens: 0.58,
+      phaseAmount: 0.42,
+      magnetStrength: 0.52,
+      magnetWalk: 0.38,
+      viscosity: 'thin',
+      dyeBudget: 0.58,
+      advection: 0.62,
+      vorticityConfinement: 0.48,
+      physicsLens: 0.78,
       physicsLensType: 2,
-      physicsLensDetail: 0.60,
-      stock: 0.40,
+      physicsLensDetail: 0.68,
+      stock: 0.28,
       stockType: 1, // Slide stock
-      stockGrain: 0.25,
+      stockGrain: 0.22,
       stockWeave: 0.15,
-      stockGate: 0.2,
+      stockGate: 0.18,
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
         { source: 'hits', feature: 'snareHit', setting: 'physicsLens', depth: 0.24 },
@@ -282,9 +283,101 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
   },
 ];
 
-export const PHYSICS_LOOKS: Preset[] = [...PHYSICS_SHOWCASE_LOOKS, ...PHYSICS_BLEND_LOOKS];
+export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
+  // 11. Frontier: Pilot-Wave Quantum Walkers (Couder / Bush)
+  {
+    id: 'quantum-walkers',
+    name: 'Quantum Walkers',
+    description: 'Hydrodynamic pilot-wave quantum analogs: bouncing droplets surf their own decaying Faraday standing-wave interference field, carving glowing cyan-and-gold quantum corrals across deep indigo fluid.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.94,
+      physicsLensType: 6,
+      physicsLensDetail: 0.58,
+      faradayHz: 32,
+      faraday: 0.035,
+      dyeBudget: 0.34,
+      vorticityConfinement: 0.45,
+      advection: 0.52,
+      sceneMappings: [
+        shakeCord(0.14),
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.24 },
+      ],
+    },
+  },
+  // 12. Frontier: Chiral Odd-Viscosity Topological Edge Waves (Avron / Vitelli)
+  {
+    id: 'chiral-edge',
+    name: 'Chiral Edge',
+    description: 'Topological odd-viscosity active fluid: strictly unidirectional emerald-jade and molten-gold surface waves race one-way around every swirling fluid boundary with zero back-scattering.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.92,
+      physicsLensType: 7,
+      physicsLensDetail: 0.60,
+      dyeBudget: 0.38,
+      vorticityConfinement: 0.68,
+      advection: 0.62,
+      oilTension: 0.65,
+      oilBodies: 0.78,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'vorticityConfinement', depth: 0.32 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.22 },
+      ],
+    },
+  },
+  // 13. Frontier: Dynamic Contact-Line Pinning & Plateau-Rayleigh Pearling (De Gennes)
+  {
+    id: 'glass-pearls',
+    name: 'Glass Pearls',
+    description: 'Dynamic contact-line pinning and Plateau–Rayleigh pearling: receding liquid bridges snap into razor-sharp refracting glass pearls with prismatic edge dispersion over dark-mirror glass.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.88,
+      physicsLensType: 8,
+      physicsLensDetail: 0.54,
+      viscosity: 'thick',
+      dyeBudget: 0.44,
+      oilTension: 0.82,
+      oilBodies: 0.90,
+      filmHold: 0.72,
+      advection: 0.48,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.36 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.26 },
+      ],
+    },
+  },
+  // 14. Frontier: Acoustic Cavitation & Sonoluminescence ("Star in a Jar")
+  {
+    id: 'star-in-a-jar',
+    name: 'Star in a Jar',
+    description: 'Acoustic cavitation and sonoluminescence: sub-bass standing waves weave microbubbles into branching Lichtenberg trees that collapse on beat drops in 15,000 K UV-cyan flashes and optical shockwave rings.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.95,
+      physicsLensType: 9,
+      physicsLensDetail: 0.62,
+      dyeBudget: 0.28,
+      buoyancy: 0.42,
+      advection: 0.56,
+      vorticityConfinement: 0.52,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'physicsLensDetail', depth: 0.35 },
+        { source: 'hits', feature: 'snareHit', setting: 'platePressure', depth: 0.32 },
+      ],
+    },
+  },
+];
 
-/** Set the 10 Liquid Physics looks among the house looks, right after Night Sea. */
+export const PHYSICS_LOOKS: Preset[] = [
+  ...PHYSICS_SHOWCASE_LOOKS,
+  ...PHYSICS_BLEND_LOOKS,
+  ...PHYSICS_FRONTIER_LOOKS,
+];
+
+/** Set the 14 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier) among the house looks, right after Night Sea. */
 export function layPhysicsLooks(looks: Preset[]): void {
   const existing = new Set(looks.map((p) => p.id));
   const toAdd = PHYSICS_LOOKS.filter((p) => !existing.has(p.id));

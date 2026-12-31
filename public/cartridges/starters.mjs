@@ -699,6 +699,88 @@ void main() {
   fragColor = vec4(1.0 - exp(-col * 1.35), 1.0);
 }`,
   },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'pilot-wave-walkers',
+    name: 'Pilot-Wave Walkers (Frontier)',
+    description: 'Hydrodynamic quantum analogs coupled to the live fluid velocity field: bouncing droplets ride their own decaying Faraday standing-wave interference caustics.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#38bdf8',
+    palette: ['#38bdf8', '#fbbf24', '#080e1f'],
+    capabilities: {
+      feedback: true,
+      audioTex: true,
+      fluid: true,
+    },
+    panels: [
+      {
+        id: 'faraday',
+        title: 'Faraday Wavefield',
+        controls: [
+          { key: 'memory', type: 'slider', label: 'Wave Memory (Γ/Γ_F)', min: 0.4, max: 2.0, step: 0.05, value: 1.15 },
+          { key: 'freq', type: 'knob', label: 'Wave Number k', min: 20.0, max: 70.0, step: 1.0, value: 44.0 },
+          { key: 'blend', type: 'slider', label: 'Plate Blend', min: 0.0, max: 1.0, step: 0.05, value: 0.22 },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'quantum-corral', name: 'Quantum Corral', values: { memory: 1.25, freq: 46.0, blend: 0.22 } },
+      { id: 'double-slit', name: 'Double Slit', values: { memory: 1.75, freq: 60.0, blend: 0.14 } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'memory', step: 0.1 },
+        'drift.turn': { control: 'freq', step: 2.0 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+      },
+    },
+    made: { id: 'chromaglass.pilot-wave-walkers', by: 'ChromaGlass Lab', version: '2.4' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime, uBass, uHit, uBeatPhase;
+uniform vec3  uCol0, uCol1, uCol2;
+uniform sampler2D uPlateTex;
+uniform sampler2D uFluidVel;
+uniform sampler2D uFluidField;
+uniform sampler2D uPrevFrame;
+
+uniform float u_memory;
+uniform float u_freq;
+uniform float u_blend;
+
+void main() {
+  float aspect = uRes.x / max(uRes.y, 1.0);
+  vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+  vec2 vel = texture(uFluidVel, vUv).xy * 2.0 - 1.0;
+  vec4 plate = texture(uPlateTex, vUv);
+  float waveSum = 0.0;
+  float dropSpec = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float ang = fi * 2.39996 + uTime * (0.28 + 0.05 * sin(fi * 1.7));
+    float rad = (0.12 + 0.25 * fract(fi * 0.371 + 0.13)) * (0.85 + 0.15 * sin(uTime * 0.7 + fi));
+    vec2 w = vec2(cos(ang) * rad * aspect * 0.7, sin(ang) * rad * 0.85) + vel * 0.08;
+    float r = length(p - w) + 1e-4;
+    float env = exp(-r * (4.5 / max(0.3, u_memory))) / (1.0 + r * 6.0);
+    waveSum += cos(r * u_freq - uTime * 6.0 - fi - uBeatPhase * 3.14159) * env;
+    dropSpec += smoothstep(0.022, 0.004, r) * (1.2 + 0.6 * uHit);
+  }
+  float caust = pow(clamp(abs(waveSum) * 1.5, 0.0, 1.4), 1.6);
+  vec3 prev = texture(uPrevFrame, clamp(vUv - vel * 0.008, 0.001, 0.999)).rgb;
+  vec3 col = uCol2 * 0.45 + mix(uCol0, uCol1, clamp(0.5 + 0.5 * waveSum, 0.0, 1.0)) * caust
+    + vec3(1.0, 0.97, 0.9) * dropSpec;
+  vec3 outCol = max(col * 0.75 + prev * 0.52, plate.rgb * u_blend);
+  fragColor = vec4(1.0 - exp(-outCol * 1.25), 1.0);
+}`,
+  },
 ];
 
 // Precompiled safe built-in 2D renderers (avoids new Function on unmodified starter presets)

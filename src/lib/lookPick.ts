@@ -52,7 +52,7 @@ import { VIDEO_BASE } from '../presetsVideo';
  * physically plausible as choosing one from the menu: nothing here mixes them.
  */
 export const PACK_SHARE = 1 / 16;
-export const RECENT = 20;
+export const RECENT = 24;
 
 /**
  * The looks a visit may open on. A first impression is the liquid, so none of
