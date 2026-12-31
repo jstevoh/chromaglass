@@ -5,5 +5,534 @@
     "on Linux and on a Mac, on the same tree. `npm run labhomes -- --agree --write` adds names;",
     "take one out by hand to put the check back beside Linux until it has agreed again."
   ],
-  "checks": {}
+  "checks": {
+    "A bead's outline is round at the screen's resolution": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble over two dyes shows the colors a ray trace says, and a wide one's light falls off to its rim": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble's colour goes with its liquid": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble's film counts a thin thread of dye beside it by its width, not by luck": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble's middle is the plate": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble's outline is round at the screen's resolution": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble's rim wears the liquid touching it, not the next color along": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A bubble's ring is lit by its own dye, by what lies past it and by its neighbours": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A capped carry never makes colour": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A colour's edge stays sharp on the thin gap": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A crowd of bubbles does not shove the liquid when the plate changes grid": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A crowd of drops packs itself, and its films drain and pop one at a time": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A drop of soap sends its front out at a real Marangoni speed": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A drop on a thin layer thins it, raises a rim and spreads as t^(1/4)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A drop opens the same hole in a shallow pool on a fine grid and at the app's step, and the water adds up": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A dye that thickens never lets light back in": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A ferrofluid drop in a crossed coil field grows gear teeth and turns": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A film on the pool slows its levelling to the lowered tension's rate": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A film poured on a turned dish lies level": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A guest's drop lands on the glass where they touched": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A heavy bottle slides down a rocked thin gap at Hele-Shaw's speed (15e-10)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A level's first sweep reads its zero guess, the same bits as zeroing it (H2c-3)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A neighbour's wall lights a bubble's ring where the lamp's rays land, whatever its size": [
+      "52589650492",
+      "52162872631"
+    ],
+    "A pinned grid solves as well as the ladder's": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A pocket's air in the field is its own volume": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A pour of a lower-tension liquid lays a film that carries its colour out, round and gone in seconds": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A pour on a shallow pool adds its own liquid and stands on it": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A pour onto a film spreads by what that surface leaves it": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A poured liquid acts on every step (15e-1)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A projected bubble's light is its meniscus traced": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A small bubble by a drop's edge leaves the liquid beside it alone": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A small bubble is as dark as a real one, not a black dot, with the dials a show opens with": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A small bubble keeps its light with Bubble Glow up, and a big one shows the colors beside it": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A small oil cell between the glasses stays round": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A song's title lands and is rinsed at the dial's ends on the thin gap": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A song's title painted as ink, then swept away": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A step asks for nothing it throws away": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A thin gap takes the lasting current into its own field": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses": [
+      "52589650492",
+      "52389466495"
+    ],
+    "A trace of one liquid in the other is not packed into specks, nor drawn as a hole in the dye": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Air pockets pressed together share one wall": [
+      "52389466495",
+      "52162872631"
+    ],
+    "An oil's dye goes where its oil goes, and what is found in water goes home": [
+      "52589650492",
+      "52389466495"
+    ],
+    "An undo gives a bubble back with the air it held": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Bubble Glow opens the lens for a drop of oil too": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Bubble Glow's own light is in the GPU total": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Closest Viewers shrinks the beat's whole-picture press to the same angle at the nearest seat": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Drops that touch wait for their film to drain, as R squared, then join": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Dyes glow under the black light as measured dyes do": [
+      "52589650492",
+      "52162872631"
+    ],
+    "Faraday waves stand up from the liquid's physics (SwiftShader): at twelve times it the pattern breaks into motion": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Faraday waves stand up from the liquid's physics (SwiftShader): riding the flow, and the plate draws it": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Faraday waves stand up from the liquid's physics (SwiftShader): the dial's top and Rock": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Faraday waves stand up from the liquid's physics (SwiftShader): the threshold, the growth and the wavelength": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Ferro Paint and Magnet Garden lit from the front": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Ferrofluid darkens with its thickness as real ferrofluid does": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Glitter, the lens and the side lamp": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Half precision and subgroups: asked for, compiled in, the picture unchanged": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Heat opens a hole in a film": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Lava Lamp's wax holds together and is heavy while cold": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Licensing and tiers": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Linking devices by account": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Logo keep holds the logo until the next look, which sweeps it away": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Making the views again leaves the liquid the same to the bit": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Mono's grain is grey": [
+      "52589650492",
+      "52389466495"
+    ],
+    "NDI Out's frame read on the GPU is the plate's own pixels": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Night is a gel and a grey glass over the lens": [
+      "52589650492",
+      "52389466495"
+    ],
+    "No line round a bubble's hole": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Nothing on the plate makes light": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Off the thin gap a bubble keeps the plate's total of everything the liquid holds": [
+      "52162872631",
+      "52072723967"
+    ],
+    "Oil keeps clean edges and full drops on the app's 512 grid": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Oil mixed evenly through water does not turn into a dotted grid": [
+      "52589650492",
+      "52389466495"
+    ],
+    "One address": [
+      "52589650492",
+      "52389466495"
+    ],
+    "One args name, one value a step (46r)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Polarised light": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Pour Sweep keeps a pour's colour in the middle": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Satellite bubbles: A's laws, B, the cell and the pocket taking specks, D and E": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Surface height advects conservatively and levels by thin-film lubrication (SwiftShader)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The CPU hands the solver only the rows it wrote": [
+      "52589650492",
+      "52162872631"
+    ],
+    "The GPU pass readout, in the app": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The Logo Reveal holds a logo, then rods drawn through it on a kick carry it off": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The air edge: air in at the rim, the ledger's air, and Saffman-Taylor fingers": [
+      "52589650492",
+      "52134402951"
+    ],
+    "The back foam's lens law": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The back plate's dye shows through a bubble in the front one": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The black-and-white stock prints its published characteristic curve": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The camera's shutter blurs what moved, by as far as it moved": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The carries read each face once a step, and a step asks no more carrying": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The carry's smear on LeVeque's swirl (53-4)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The chemical garden grows fingered walls and keeps its metal: the slow pour, the tear and the pump": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The chemical garden grows fingered walls and keeps its metal: the two control builds that break the sums": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The close-up's bubble is solid, and its thin dark line is there at any size of pixel": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The closeup's bubbles in depth": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The closeup's grain, lacing and cells go out of focus with the dye": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The colour's carry spreads it the same whichever way the flow crosses the grid": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The comet's pull keeps the dish's dye": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The dials held in the plate shader reach their tops, owed": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The dish that boils on the GPU (control)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The draining soap film on the GPU (control)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The dye a bubble leaves on the glass tints its middle by the law of absorption": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The dye beside a drop of oil stays the pool's when a bubble grows by it": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The ferrofluid's grain filter leaves no film": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The lamp's light is traced through the liquid to the wall (SwiftShader)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The liquid by an oil body keeps its own lines across a pocket's hole": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The liquid's motion reads what the liquid does": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The logo poured at a film's start melts into the plate": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The mix's acidity and its oil's packing in real seconds and metres": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The momentum carry laid open empties the stirred dish (control)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The oil beads' domes and the bubbles' caps are in the one surface, in metres": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The oil beads' mask drawn on the GPU": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The oil un-mixes in real seconds": [
+      "52589650492",
+      "52162872631"
+    ],
+    "The old video machines do to a picture what the real ones did": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The ouzo clouds on its measured curve, and Louche's cloud leads": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The plate's spring never presses the glass shut": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The rest of a bubble's air": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The rim of a small bubble shows the dye round it, not a ring of colored confetti": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The side lamps light the rims and nothing else": [
+      "52589650492",
+      "52162872631"
+    ],
+    "The slosh dish on the GPU": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The soap film on the plate": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The soap is kept": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The stream's picture from the Mac app under the Metal plate": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The tank on the GPU (SwiftShader)": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The thin gap's flow has no mode the pressure cannot see": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The video pour's dye and flow on the GPU": [
+      "52589650492",
+      "52389466495"
+    ],
+    "The water's bioluminescence": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Turbulence and the comet stir the dish without emptying it": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Two drops join at the same pace at 120, 60 and 30 steps a second": [
+      "52589650492",
+      "52162872631"
+    ],
+    "Under Light Physical a highlight out of focus is the iris's shape at its full light": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Under Light Physical every camera's defocus is the thin lens's": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Under Light Physical every camera's glare is the lens's own on linear light": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Under Light Physical the Classic camera's colour fringe and fall-off are its glass's": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Under Light Physical the camera's noise is a sensor's, laid in light": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Under the critical share a drop of alcohol and water sits on the oil": [
+      "52589650492",
+      "52389466495"
+    ],
+    "Video feedback is a camera's loop, and a trip does what its dials say": [
+      "52589650492",
+      "52389466495"
+    ],
+    "What the thin gap stores and what it reads back as stored are one number": [
+      "52589650492",
+      "52389466495"
+    ]
+  }
 }
