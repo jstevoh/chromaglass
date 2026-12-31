@@ -255,19 +255,42 @@ export function useLookFades({
   */
   const deckCross = useRef<ShowIntervalHandle | null>(null);
   const deckBack = useRef<ShowIntervalHandle | null>(null);
+  const deckCrossLast = useRef<number | null>(null);
   /** What of a deck Go is still to come: its glide and its back plate's dish (a Back, a later Go). */
-  const stopDeck = () => { stopWait(deckCross); stopWait(deckBack); };
+  const stopDeck = () => {
+    stopWait(deckCross);
+    stopWait(deckBack);
+    if (deckCrossLast.current !== null) {
+      const x = deckCrossLast.current;
+      deckCrossLast.current = null;
+      ride.setKeyOverlay('projCross', x, true);
+      setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+    }
+  };
   const deckGo = (next: ArmedLook, seconds: number) => {
     const s = settingsRef.current;
     const plan = deckPlan(s.projCross, seconds);
     stopWait(frontWait); stopWait(backWait); stopDeck();
     if ((s.projRack ?? 0) > 0.005 && focusDraws(s) && focusDraws({ ...s, ...next.settings })) visualizerRef.current?.deck(seconds, plan.to);
-    const x0 = s.projCross ?? 0.5, started = showNow(), ms = seconds * 1000;
+    const x0 = ride.readKeyOverlay('projCross') ?? s.projCross ?? 0.5, started = showNow(), ms = seconds * 1000;
+    const useOverlay = ride.readsFadeOverlay;
     deckCross.current = showInterval(() => {
-      if (laterWrites.wroteSince('projCross', started)) { stopWait(deckCross); return; }
+      if (laterWrites.wroteSince('projCross', started)) {
+        deckCrossLast.current = null;
+        if (useOverlay) ride.clearKeyOverlay('projCross');
+        stopWait(deckCross);
+        return;
+      }
       const p = Math.min(1, (showNow() - started) / ms);
       const x = crossAt(p, x0, plan.to);
-      setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+      if (useOverlay && p < 1) {
+        deckCrossLast.current = x;
+        ride.setKeyOverlay('projCross', x);
+      } else {
+        deckCrossLast.current = null;
+        if (useOverlay) ride.setKeyOverlay('projCross', x, true);
+        setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+      }
       if (p >= 1) stopWait(deckCross);
     }, 33, 'deck-cross');
     previousLook.current = { id: pinnedPresetId, settings: s };
