@@ -911,6 +911,7 @@ export function Desk(p: DeskProps) {
               <button
                 type="button"
                 onClick={() => { openWallWindow(); }}
+                aria-pressed={p.dots.wall}
                 aria-label={p.dots.wall ? 'Focus Wall window' : 'Open Wall window'}
                 title={p.dots.wall ? 'Wall window is open — click to bring it forward (⌘⏎)' : 'Open Wall / projector window (⌘⏎)'}
                 data-testid="open-wall-window"
