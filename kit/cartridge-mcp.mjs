@@ -18,14 +18,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSchemaHelpers, pushCartridgeToLamp } from './cartridge-dev.mjs';
 
-const SERVER_INFO = { name: 'chromaglass-cartridge', version: '2.2.0' };
+const SERVER_INFO = { name: 'chromaglass-cartridge', version: '2.3.0' };
 const PROTOCOL_VERSION = '2024-11-05';
 
 const CARTRIDGE_SPEC = {
   schema: 'chromaglass-cartridge',
   version: 2,
-  studioVersion: '2.2',
-  renderers: ['shader', '2d', 'milk'],
+  studioVersion: '2.3',
+  renderers: ['shader', 'wgsl', '2d', 'milk'],
   glslUniforms: {
     viewport: ['uRes (vec2)', 'iResolution (vec3)'],
     timing: ['uTime (float)', 'iTime (float)', 'uFrame (float)', 'iFrame (int)', 'uBpm (float)', 'uBeatPhase (float 0..1)', 'uBarPhase (float 0..1)'],
@@ -33,30 +33,34 @@ const CARTRIDGE_SPEC = {
     stage: ['uGain (float)', 'uSpeed (float)', 'uLamp (float)', 'uNight (float)', 'uCol0 (vec3)', 'uCol1 (vec3)', 'uCol2 (vec3)'],
   },
   textures: [
-    { unit: 0, name: 'uPrevFrame', alias: 'iChannel0', format: 'RGBA8', purpose: 'Ping-pong previous frame for phosphor trails & reaction-diffusion' },
-    { unit: 1, name: 'uAudioTex', alias: 'iChannel1', format: '256x2 RGBA8', purpose: 'y=0.25 live FFT magnitude spectrum, y=0.75 time-domain waveform' },
-    { unit: 2, name: 'uNoiseTex', alias: 'iChannel2', format: '256x256 RGBA8 REPEAT', purpose: 'Tileable procedural RGBA noise (R/G fine hash, B/A smooth octaves)' },
-    { unit: 3, name: 'uPlateTex', alias: 'iChannel3', format: 'RGBA8', purpose: 'Live underlying ChromaGlass fluid plate for Post-FX / Optical Lens shaders' },
+    { unit: 0, name: 'uPrevFrame', wgslBinding: 7, alias: 'iChannel0', format: 'RGBA8 / RGBA16F', purpose: 'Ping-pong previous frame for phosphor trails & reaction-diffusion' },
+    { unit: 1, name: 'uAudioTex', wgslBinding: 8, alias: 'iChannel1', format: '256x2 RGBA8', purpose: 'y=0.25 live FFT magnitude spectrum, y=0.75 time-domain waveform' },
+    { unit: 2, name: 'uNoiseTex', wgslBinding: 9, alias: 'iChannel2', format: '256x256 RGBA8 REPEAT', purpose: 'Tileable procedural RGBA noise (R/G fine hash, B/A smooth octaves)' },
+    { unit: 3, name: 'uPlateTex', wgslBinding: 3, alias: 'iChannel3', format: 'RGBA8 / RGBA16F', purpose: 'Live underlying ChromaGlass fluid plate for Post-FX / Optical Lens shaders' },
+    { unit: 4, name: 'uFluidVel', wgslBinding: 4, alias: 'fluidVel', format: 'RGBA8 / RGBA16F', purpose: 'Layer-0 Hele-Shaw fluid velocity (xy), speed (z), thermal buoyancy (w)' },
+    { unit: 5, name: 'uFluidField', wgslBinding: 6, alias: 'fluidField', format: 'RGBA8 / RGBA16F', purpose: 'Layer-0 derived surface normals (xy), meniscus ridge (z), optical height (w)' },
+    { unit: 3, name: 'uFluidDye', wgslBinding: 5, alias: 'fluidDye', format: 'RGBA8', purpose: 'Layer-0 packed liquid pigment RGBA (live solver in WebGPU; plate preview in Studio)' },
   ],
   controlTypes: ['knob', 'slider', 'tilt', 'xy', 'toggle', 'button', 'choice', 'color', 'palette'],
   audioModSources: ['none', 'bass', 'mid', 'treble', 'beat', 'energy', 'onset'],
-  capabilities: ['gpuTier (base|desktop|pro)', 'feedback (bool)', 'audioTex (bool)', 'noiseTex (bool)', 'postFx (bool)'],
+  capabilities: ['gpuTier (base|desktop|pro)', 'feedback (bool)', 'audioTex (bool)', 'noiseTex (bool)', 'postFx (bool)', 'fluid (bool)'],
   hardwareSlotsCgL1: ['pulse.turn', 'drift.turn', 'visuals.left', 'visuals.right', 'visuals.down'],
   limits: { maxPanels: 6, maxControls: 64, maxLooks: 16, maxModules: 8, maxCodeBytes: 262144 },
   shadertoyCompat: 'Paste void mainImage(out vec4 fragColor, in vec2 fragCoord) directly; Studio & runtime auto-wrap with GLSL ES 3.00 header.',
   isfCompat: 'Use import_isf or drop any ISF .fs shader onto Cartridge Studio or kit/cartridge-dev.mjs.',
+  webgpuBridge: 'In ChromaGlass WebGPU (34a-10), WGSL Cartridges bind @group(0) bindings 0..9 with zero-copy access to plateTex, fluidVel, fluidDye, and fluidField.',
   offlineGuarantee: 'Cartridges are plain local .cgcart.json files pushed over LAN (POST http://<lamp>/api/cartridges) with zero cloud dependency.',
 };
 
 const TOOLS = [
   {
     name: 'list_cartridge_spec',
-    description: 'Return the authoritative ChromaGlass v2.2 Cartridge schema, GLSL uniforms, built-in textures (uPrevFrame/uAudioTex/uNoiseTex/uPlateTex), control widgets, audio modulation sources, and CG-L1 hardware slots.',
+    description: 'Return the authoritative ChromaGlass v2.3 Cartridge schema, GLSL/WGSL uniforms, built-in textures (uPrevFrame/uAudioTex/uNoiseTex/uPlateTex/uFluidVel/uFluidField/uFluidDye), control widgets, audio modulation sources, and CG-L1 hardware slots.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'validate_cartridge',
-    description: 'Validate and normalize a ChromaGlass v2.2 Cartridge JSON object or string, returning errors, warnings, inferred capabilities, and bound GLSL uniform names (u_<key>).',
+    description: 'Validate and normalize a ChromaGlass v2.3 Cartridge JSON object or string, returning errors, warnings, inferred capabilities, and bound GLSL uniform names (u_<key>).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -188,14 +192,16 @@ void main(){ gl_FragColor = IMG_NORM_PIXEL(inputImage, isf_FragNormCoord) * (0.5
   const val = await handleRpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'validate_cartridge', arguments: { cartridge: impBody.cartridge } } }, helpers);
   const valBody = JSON.parse(val.result.content[0].text);
 
-  const ok = init?.result?.serverInfo?.version === '2.2.0'
+  const specBody = JSON.parse(spec.result.content[0].text);
+  const ok = init?.result?.serverInfo?.version === SERVER_INFO.version
     && list?.result?.tools?.length === 4
     && !spec.result.isError
+    && Array.isArray(specBody.textures) && specBody.textures.some((t) => t.name === 'uFluidVel')
     && impBody.ok
     && valBody.ok
     && valBody.summary?.uniforms?.includes('u_amt');
 
-  console.log(`ok mcp self-test tools=${list.result.tools.length} isfOk=${impBody.ok} validateOk=${valBody.ok} uniforms=${valBody.summary?.uniforms?.join(',')}`);
+  console.log(`${ok ? 'ok' : 'FAIL'} mcp self-test v${SERVER_INFO.version} tools=${list.result.tools.length} isfOk=${impBody.ok} validateOk=${valBody.ok} uniforms=${valBody.summary?.uniforms?.join(',')}`);
   process.exit(ok ? 0 : 1);
 }
 

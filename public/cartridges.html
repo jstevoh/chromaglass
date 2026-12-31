@@ -295,7 +295,7 @@
 
   <section class="intro">
     <div>
-      <p class="kicker">Open Visual Instrument SDK · Schema v2.2</p>
+      <p class="kicker">Open Visual Instrument SDK · Schema v2.3</p>
       <h1>Build a Cartridge in the browser.</h1>
       <p class="lede">Write a WebGL2 GLSL shader, paste Shadertoy <code>mainImage</code>, or drop any <strong>ISF <code>.fs</code></strong> shader or 2D Canvas script. Modulate any knob with live bass/beat, test Post-FX optical lenses over the fluid plate, or drop an MP3/WAV track directly onto the stage.</p>
     </div>
@@ -324,7 +324,7 @@
           <span class="logo-card-hint">Click text to edit band or venue title · Press Logo Card to resume visuals</span>
         </div>
         <div class="stage-hud">
-          <span class="pill" id="status-pill" data-state="ok">Valid v2.2 · Live 60 fps</span>
+          <span class="pill" id="status-pill" data-state="ok">Valid v2.3 · Live 60 fps</span>
           <span class="pill" id="fps-badge">60 fps</span>
         </div>
       </div>
@@ -412,7 +412,7 @@
 
         <div role="tabpanel" aria-labelledby="tab-prompt" data-studio-panel="prompt" hidden="until-found">
           <div class="tabpanel-inner">
-            <p class="sub" style="margin:0;font-size:13px">Paste into Claude, Cursor, or ChatGPT to generate a valid v2.2 Cartridge in one shot, then drop the JSON (or any ISF <code>.fs</code> file) onto the stage or Import it above.</p>
+            <p class="sub" style="margin:0;font-size:13px">Paste into Claude, Cursor, or ChatGPT to generate a valid v2.3 Cartridge in one shot, then drop the JSON (or any ISF <code>.fs</code> file) onto the stage or Import it above.</p>
             <pre class="prompt-box" id="ai-prompt-text"></pre>
           </div>
         </div>
@@ -466,11 +466,11 @@
         </ul>
       </div>
       <div class="card">
-        <h3>Built-In Uniforms, Textures &amp; Post-FX <span class="tag">v2.2 · 60 fps</span></h3>
+        <h3>Built-In Uniforms, Solver Fields &amp; Post-FX <span class="tag">v2.3 · 60 fps</span></h3>
         <ul>
           <li><strong>Audio, Beat &amp; Per-Knob Modulation:</strong> <code>uRes</code>, <code>uTime</code>, <code>uFrame</code>, <code>uBpm</code>, <code>uBeatPhase</code>, <code>uBarPhase</code>, <code>uOnset</code>, <code>uEnergy</code>, <code>uBass/Mid/Treble/Level/Hit</code>, plus per-control <code>mod: { source, amount }</code>.</li>
-          <li><strong>4 Built-In Textures:</strong> <code>uPrevFrame</code> (ping-pong feedback; <code>iChannel0</code>), <code>uAudioTex</code> (256×2 FFT + waveform; <code>iChannel1</code>), <code>uNoiseTex</code> (256×256 tileable noise; <code>iChannel2</code>), and <code>uPlateTex</code> (live fluid plate for Post-FX optical lenses; <code>iChannel3</code>).</li>
-          <li><strong>Shadertoy + ISF <code>.fs</code> + Local CLI:</strong> Drop ISF <code>.fs</code> shaders or paste <code>mainImage()</code>, bind 9 native widgets → <code>u_&lt;key&gt;</code>, and watch local edits with <code>kit/cartridge-dev.mjs</code>.</li>
+          <li><strong>Live Fluid &amp; Stage Textures:</strong> <code>uPrevFrame</code> (feedback; <code>iChannel0</code>), <code>uAudioTex</code> (256×2 FFT/wave; <code>iChannel1</code>), <code>uNoiseTex</code> (256×256 noise; <code>iChannel2</code>), <code>uPlateTex</code> (fluid plate; <code>iChannel3</code>), plus live solver fields <code>uFluidVel</code>, <code>uFluidField</code>, and <code>uFluidDye</code>.</li>
+          <li><strong>Shadertoy + ISF <code>.fs</code> + Local CLI &amp; MCP:</strong> Drop ISF <code>.fs</code> shaders or paste <code>mainImage()</code>, bind 9 native widgets → <code>u_&lt;key&gt;</code>, and watch local edits with <code>kit/cartridge-dev.mjs</code> or <code>kit/cartridge-mcp.mjs</code>.</li>
         </ul>
       </div>
     </div>
@@ -479,7 +479,7 @@
 
 <div class="wrap">
   <footer>
-    <span>ChromaGlass Cartridge Studio · Open Schema v2.2 · Offline-First LAN</span>
+    <span>ChromaGlass Cartridge Studio · Open Schema v2.3 · Offline-First LAN</span>
     <span><a href="/">Home</a> · <a href="/pro.html">For pros</a> · <a href="/show">Open ChromaGlass</a> · <a href="/terms.html">Terms</a></span>
   </footer>
 </div>
