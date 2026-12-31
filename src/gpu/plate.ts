@@ -304,9 +304,43 @@ export class WebGPUPlate {
 
   private layers: LayerTargets[] = [];
   private stagedLayers: { size: number; layers: LayerTargets[] } | null = null;
-  /** Layer-0 packed fluid textures (`dye`, `vel`, `derived`) for solver-driven Cartridge passes (PLAN 34a-10). */
-  get leadFields(): { readonly size: number; readonly dye: GPUTexture; readonly vel: GPUTexture; readonly derived: GPUTexture } | null {
-    return this.layers[0] ?? null;
+  private readonly leadAux: {
+    size: number;
+    dye: GPUTexture | null;
+    vel: GPUTexture | null;
+    derived: GPUTexture | null;
+    faradayEta: GPUBuffer | null;
+    faradayN: number;
+    surfaceHeight: GPUTexture | null;
+    mix: GPUTexture | null;
+  } = { size: 0, dye: null, vel: null, derived: null, faradayEta: null, faradayN: 0, surfaceHeight: null, mix: null };
+  /** Layer-0 packed fluid textures + auxiliary solver fields for solver-driven Cartridge passes (PLAN 34a-10, 34a-16). */
+  get leadFields(): {
+    readonly size: number;
+    readonly dye: GPUTexture;
+    readonly vel: GPUTexture;
+    readonly derived: GPUTexture;
+    readonly faradayEta: GPUBuffer | null;
+    readonly faradayN: number;
+    readonly surfaceHeight: GPUTexture | null;
+    readonly mix: GPUTexture | null;
+  } | null {
+    const l0 = this.layers[0];
+    if (!l0) return null;
+    this.leadAux.size = l0.size;
+    this.leadAux.dye = l0.dye;
+    this.leadAux.vel = l0.vel;
+    this.leadAux.derived = l0.derived;
+    return this.leadAux as {
+      readonly size: number;
+      readonly dye: GPUTexture;
+      readonly vel: GPUTexture;
+      readonly derived: GPUTexture;
+      readonly faradayEta: GPUBuffer | null;
+      readonly faradayN: number;
+      readonly surfaceHeight: GPUTexture | null;
+      readonly mix: GPUTexture | null;
+    };
   }
   /**
    * Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9).
@@ -958,6 +992,12 @@ export class WebGPUPlate {
         pass.end();
       }
     }
+    // Expose Layer-0 live Faraday, SurfaceHeight, and oil-mix fields read-only to WebGPUCartridgePass (PLAN 34a-16).
+    const f0 = fields[0];
+    this.leadAux.faradayEta = f0?.faraday?.eta ?? null;
+    this.leadAux.faradayN = f0?.faraday?.n ?? 0;
+    this.leadAux.surfaceHeight = f0?.surfaceHeight ?? null;
+    this.leadAux.mix = f0?.mix ?? null;
     // ── Surface ─────────────────────────────────────────────────────
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
     // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
