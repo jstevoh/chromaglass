@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Frontier Liquid Physics engines & 4 new looks (PLAN 34a-12)
+
+- **4 Frontier Liquid Physics engines** in **Settings → Motion → Fluid Physics → Physics Lens**: **Pilot Wave** (Couder–Bush Faraday quantum walkers), **Odd Visc** (Avron–Vitelli unidirectional chiral edge waves), **Pearls** (De Gennes wetting hysteresis & Plateau–Rayleigh refracting glass pearls), and **Sonolum** (acoustic cavitation Lichtenberg trees & 15,000 K Rayleigh–Plesset star-flashes), plus sculpted liquid-bronze relief polish on **Oobleck** and smoothed director crosses on **Nematics**
+- **4 new curated Frontier looks** in `src/presetsPhysics.ts`: **Quantum Walkers**, **Chiral Edge**, **Glass Pearls**, and **Star in a Jar** (14 Physics Looks total), plus the `pilot-wave-walkers` starter cartridge in Cartridge Studio
+
 ### Added — Physics Lens controls & 10 Liquid Physics looks (PLAN 34a-11)
 
-- **Physics Lens** in **Settings → Look / Effects** (`physicsLens`, `physicsLensType`, `physicsLensDetail`, also MIDI-learnable, Desk-pinnable, and reachable from the phone remote): blend any of 6 live solver-driven material worlds (**Mica**, **Schlieren**, **Polymer**, **Oobleck**, **Nematics**, **Opal**) over the real Hele-Shaw fluid plate (0 is off / pixel-identical default)
-- **10 new house looks** in `src/presetsPhysics.ts`: 6 pure showcases (**Mica Silk**, **Schlieren Plume**, **Polymer Whip**, **Oobleck Drop**, **Living Silk**, **Black Opal**) plus 4 blended looks (**Opal Lava**, **Mica Tide**, **Schlieren 16mm**, **Velvet Whip**)
+- **Physics Lens** in **Settings → Motion → Fluid Physics** (`physicsLens`, `physicsLensType`, `physicsLensDetail`, also MIDI-learnable, Desk-pinnable, and reachable from the phone remote): blend any of 10 live solver-driven material worlds over the real Hele-Shaw fluid plate (0 is off / pixel-identical default)
+- **10 house looks** in `src/presetsPhysics.ts`: 6 pure showcases (**Mica Silk**, **Schlieren Plume**, **Polymer Whip**, **Oobleck Drop**, **Living Silk**, **Black Opal**) plus 4 blended looks (**Opal Lava**, **Mica Tide**, **Schlieren 16mm**, **Velvet Whip**)
 
 ### Added — Small-club stage lights over Art-Net & sACN (PLAN 63-1–63-6)
 

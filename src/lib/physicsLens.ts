@@ -13,6 +13,10 @@ export const PHYSICS_LENS_TYPES = [
   'Oobleck',
   'Nematics',
   'Opal',
+  'Pilot Wave',
+  'Odd Visc',
+  'Pearls',
+  'Sonolum',
 ] as const;
 
 export const PHYSICS_LENS_IDS = [
@@ -22,6 +26,10 @@ export const PHYSICS_LENS_IDS = [
   'oobleck-fingers',
   'active-nematics',
   'cholesteric-opal',
+  'pilot-wave',
+  'odd-viscosity',
+  'contact-pearls',
+  'sonoluminescence',
 ] as const;
 
 export const PHYSICS_LENS_HINTS = [
@@ -31,14 +39,18 @@ export const PHYSICS_LENS_HINTS = [
   'Oobleck fingers: smooth when quiet, locking into sculptural ridges on heavy bass transients',
   'Active nematics: self-propelled liquid-crystal defects that crawl and braid even in silence',
   'Cholesteric opal: helical Bragg iridescence snapping across emerald, violet and gold',
+  'Pilot-wave walkers: bouncing droplets surfing their own decaying Faraday standing-wave interference field',
+  'Odd viscosity: strictly unidirectional emerald-and-gold chiral waves gliding around boundaries with zero back-scatter',
+  'Contact-line pearls: wetting hysteresis and Plateau–Rayleigh capillary necking snapping into refracting glass pearls',
+  'Sonoluminescence: sub-bass acoustic cavitation trees collapsing in 15,000 K UV-cyan star-flashes and shockwaves',
 ] as const;
 
 export interface PhysicsLensSettings {
   /** Blend of the active physics lens over the fluid plate: 0 off (no-op), 1 full lens. */
   physicsLens: number;
-  /** Which built-in liquid physics lens runs (index into `PHYSICS_LENS_TYPES`, 0..5). */
+  /** Which built-in liquid physics lens runs (index into `PHYSICS_LENS_TYPES`, 0..9). */
   physicsLensType: number;
-  /** Primary material tuning (0..1): flake scale, knife angle, polymer stretch, lock threshold, defect density, or Bragg pitch. */
+  /** Primary material tuning (0..1): flake scale, knife angle, polymer stretch, lock threshold, defect density, Bragg pitch, wave memory, chirality, hysteresis, or cavitation gain. */
   physicsLensDetail: number;
 }
 

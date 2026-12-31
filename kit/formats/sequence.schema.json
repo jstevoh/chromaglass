@@ -268,7 +268,7 @@
     "phaseSharp":{"type":"number","minimum":0,"maximum":1},
     "physicsLens":{"type":"number","minimum":0,"maximum":1},
     "physicsLensDetail":{"type":"number","minimum":0,"maximum":1},
-    "physicsLensType":{"type":"number","minimum":0,"maximum":5},
+    "physicsLensType":{"type":"number","minimum":0,"maximum":9},
     "plateCurve":{"type":"number","minimum":-1,"maximum":1},
     "platePressure":{"type":"number","minimum":0,"maximum":1},
     "plateRock":{"type":"number","minimum":0,"maximum":3},
