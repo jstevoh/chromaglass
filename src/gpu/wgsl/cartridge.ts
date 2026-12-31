@@ -24,7 +24,7 @@ struct CartridgeUniforms {
   time: f32,
   frame: f32,
   bpm: f32,
-  beatPhase: f32,
+  beatPos: f32,
   barPhase: f32,
   onset: f32,
   energy: f32,

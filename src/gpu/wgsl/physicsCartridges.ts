@@ -53,7 +53,7 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   // Principal strain angle drives platelet tilt relative to directional studio rim lamp
   let theta = 0.5 * atan2(2.0 * sxy, sxx - syy + 1e-5);
-  let lampAng = U.time * 0.12 + U.beatPhase * 0.15;
+  let lampAng = U.time * 0.12 + U.beatPos * 0.15;
   let nrm = normalize(vec3f(cos(theta) * (0.45 + shearMag * 3.0), sin(theta) * (0.45 + shearMag * 3.0), 1.0));
   let lightDir = normalize(vec3f(cos(lampAng) * 0.72, sin(lampAng) * 0.72, 0.68));
   let spec = pow(max(0.0, dot(nrm, lightDir)), 6.0);
