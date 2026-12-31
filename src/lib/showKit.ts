@@ -147,6 +147,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-film-camera': 'a camera\'s device id, random per browser profile',
   'chromaglass-scene-on': 'the room camera asks for its grant again on a new machine',
   'chromaglass.live.upload': 'the last stream\'s numbers on this network',
+  'chromaglass.lightsOut': 'the lighting node address and venue rig patch for this room machine (exported separately as .chromaglass-rig.json, PLAN 63-3)',
   'chromaglass-phone-screen': 'the phone\'s own screen',
   'chromaglass-phone-off': 'the phone\'s own screen',
   'chromaglass-remote-view': 'the phone remote\'s own view',
@@ -160,6 +161,8 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
   'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
+  'chromaglass:tv-ear-calib:v1': 'the phone TV Ear room calibration, measured per room and microphone',
+  'chromaglass:tv-night:v1': 'the TV receiver\'s late-night warm gel level, per living room',
 };
 
 export interface KeyStore {

@@ -132,6 +132,7 @@ export function makeDraw(
   // The film box and its count last copied up: the box is refilled for each frame (`FilmFrame.n`).
   let filmUp: FilmFrame | null = null, filmUpN = 0;
   const readSpecks = () => plate.glint.readSatellites();
+  const splatTiming = (label: string) => gpu.stage?.profiler.renderPass(label);
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
@@ -422,10 +423,9 @@ export function makeDraw(
           moment before the compositor samples the target, which is
           what makes one splat enough.
         */
-        const timePass = (label: string) => gpu.stage?.profiler.renderPass(label);
         for (const f of fluidsRef.current) {
           if (f.gpu instanceof WebGPUFluid) {
-            f.gpu.splatParticles(encoder, timePass);
+            f.gpu.splatParticles(encoder, splatTiming);
           }
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
@@ -436,7 +436,7 @@ export function makeDraw(
           undefined,
           !!cam || !!post || !!out,
           plateFormat,
-          timePass,
+          splatTiming,
         );
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
         plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));

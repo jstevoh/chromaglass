@@ -49,11 +49,56 @@ final class Loops {
         new Loop("jellyfish-bloom", "Jellyfish Bloom"),
         new Loop("velvet-underground", "Velvet Underground"),
         new Loop("lava-lamp", "Lava Lamp"),
+        new Loop("cell-bloom", "Cell Bloom"),
+        new Loop("oil-and-water", "Oil & Water"),
+        new Loop("soap-film", "Soap Film"),
+        new Loop("neon-coral-reef", "Neon Coral Reef"),
+    };
+
+    static final String LOOKBOOK_ORIGIN = "https://chromaglass.art/landing/looks/";
+
+    static final class LookStill {
+        final String id;
+        final String title;
+        final String caption;
+        final String url;
+
+        LookStill(String id, String title, String caption) {
+            this.id = id;
+            this.title = title;
+            this.caption = caption;
+            this.url = LOOKBOOK_ORIGIN + id + ".webp";
+        }
+    }
+
+    static final LookStill[] LOOKBOOK = {
+        new LookStill("poster-1969", "Poster, 1969", "Two opaque dyes on one plate — sound-reactive live on Mac & ChromaGlass Lamp"),
+        new LookStill("chemical-garden", "Chemical Garden", "Crystalline plumes growing across the glass — live on Mac & ChromaGlass Lamp"),
+        new LookStill("ferro-paint", "Ferro Paint", "Magnetic ferrofluid ridges pulsing to bass — live on Mac & ChromaGlass Lamp"),
+        new LookStill("magnet-garden", "Magnet Garden", "Steered magnetic fields sculpting dark oil — live on Mac & ChromaGlass Lamp"),
+        new LookStill("macro-bead", "Macro Bead", "High-magnification tracking camera on a single bead — live on Mac & Lamp"),
+        new LookStill("foam-light", "Foam Light", "Refracted soap-bubble rafts catching the projector — live on Mac & Lamp"),
+        new LookStill("polarised-light", "Polarised Light", "Crossed-polariser birefringent color shifts — live on Mac & ChromaGlass Lamp"),
+        new LookStill("splodascope", "Splodascope", "Overhead-projector kaleidoscopic symmetry — live on Mac & ChromaGlass Lamp"),
+        new LookStill("lace-run", "Lace Run", "Delicate oil filaments tearing into bright lace — live on Mac & Lamp"),
+        new LookStill("picture-palette", "Picture Palette", "Liquid dyed straight from album artwork — live on Mac & ChromaGlass Lamp"),
+        new LookStill("cell-bloom", "Cell Bloom", "Expanding cellular oil pockets — free calm loop + live on Mac & Lamp"),
+        new LookStill("neon-coral-reef", "Neon Coral Reef", "Luminous reef ripples on deep black — free calm loop + live on Mac & Lamp"),
+        new LookStill("aurora-borealis", "Aurora Borealis", "Slow curtains of projected light — free calm loop + live on Mac & Lamp"),
+        new LookStill("chemical-clock", "Chemical Clock", "Self-oscillating reaction waves — free calm loop + live on Mac & Lamp"),
+        new LookStill("jellyfish-bloom", "Jellyfish Bloom", "Translucent bells drifting in dark ink — free calm loop + live on Mac & Lamp"),
+        new LookStill("lava-lamp", "Lava Lamp", "Warm buoyant oil rising and folding — free calm loop + live on Mac & Lamp"),
     };
 
     /** The loop `step` places on from `i`, round and round either way (Left is -1, Right +1). */
     static int step(int i, int step) {
         int n = LOOPS.length;
+        return ((i + step) % n + n) % n;
+    }
+
+    /** The lookbook still `step` places on from `i`, round and round either way. */
+    static int stepLookbook(int i, int step) {
+        int n = LOOKBOOK.length;
         return ((i + step) % n + n) % n;
     }
 
@@ -68,6 +113,11 @@ final class Loops {
     /** The line over the loop: its name, then how to change it and how to leave. */
     static String caption(int i) {
         return LOOPS[i].title + "  ·  calm loop " + (i + 1) + " of " + LOOPS.length
-                + "\n◀ ▶ another loop  ·  Back to look for your Mac";
+                + "\n◀ ▶ another loop  ·  Back to look for your Mac or Lamp";
+    }
+
+    static String lookbookCaption(int i) {
+        return LOOKBOOK[i].title + "  ·  look " + (i + 1) + " of " + LOOKBOOK.length
+                + "\n" + LOOKBOOK[i].caption + "\n◀ ▶ next look  ·  Back to return";
     }
 }

@@ -40,7 +40,8 @@ const params = new URLSearchParams(window.location.search);
 // A TV at home (PLAN 12-tv): `/tv` on the laptop's show server plays the
 // show's picture as video, with no visualizer and no GPU of its own.
 const tv = /^\/tv\/?$/.test(appPath());
-const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('tvear') && !params.has('guest') && !params.has('signInFor') && !tv;
+const lamp = params.has('lamp');
+const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('tvear') && !params.has('guest') && !params.has('signInFor') && !tv && !lamp;
 // The intro `index.html` painted, listened to from here on: a key or a press
 // on it takes it away, and the plate's first frame does (lib/intro.ts).
 installIntro(show);
@@ -51,6 +52,8 @@ if (show) installTitleTips(document);
 // The phone loads only the control surface — no visualizer, no solver.
 const Root = tv
   ? lazy(() => import('./components/TvDisplay'))
+  : lamp
+  ? lazy(() => import('./components/LampStage'))
   : params.has('remote')
   ? lazy(() => import('./components/RemoteControl'))
   // A guest's pad (PLAN 14m-guest): three hands and no desk, so none of the desk is sent.
@@ -159,6 +162,8 @@ const meetsLanding = landingFirst(false);
 if (show && !meetsLanding) {
   askGpuEarly();
   preloadApp();
+} else if (lamp) {
+  askGpuEarly();
 } else if (meetsLanding) {
   /*
     Once the webpage is drawn: its own chunk in and run, and the pictures it

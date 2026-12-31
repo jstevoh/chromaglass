@@ -7,7 +7,7 @@ import { Sheet, LIT, Toggle } from './ui';
 import { Sliders, Download, FolderOpen, Trash2, Radio, Zap, LayoutGrid, Music } from 'lucide-react';
 import { dawInstanceLabel, type DawBridgeStatus } from '../lib/dawBridge';
 import {
-  ACTION_LABELS, LEARNABLE_SETTINGS, sourceLabel, targetLabel,
+  ACTION_LABELS, LEARNABLE_SETTINGS, RIG_MIDI_LABELS, RIG_MIDI_PARAMS, sourceLabel, targetLabel,
   MAPPABLE_SOURCES, MUSIC_SOURCES, MUSIC_SOURCE_LABELS, isMapping, triggerable, soundMappable,
   type MidiAction, type MidiTarget, type MusicSource, type SoundBinding,
 } from '../lib/midi';
@@ -74,6 +74,7 @@ function whyNotMusic(target: MidiTarget): string | null {
   if (target.kind === 'action') return triggerable(target.action) ? null : 'Not on a beat: pressed on every hit it would toggle twice a second';
   if (target.kind === 'voices') return 'Notes as voices is played from a MIDI channel';
   if (target.kind === 'toolAmount') return 'Tool Amount is driven by a MIDI knob or fader';
+  if (target.kind === 'rig') return 'Stage Lights rig faders are driven by a MIDI knob or fader';
   return null;
 }
 
@@ -200,7 +201,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
           </span>
           <button
             aria-pressed={!!isLearning}
-            onClick={() => (isLearning ? midi.cancelLearn() : midi.learn(target, encoder && (target.kind === 'setting' || target.kind === 'toolAmount') ? 'relative' : 'absolute'))}
+            onClick={() => (isLearning ? midi.cancelLearn() : midi.learn(target, encoder && (target.kind === 'setting' || target.kind === 'toolAmount' || target.kind === 'rig') ? 'relative' : 'absolute'))}
             disabled={!canLearn}
             className={`px-2 py-1 pointer-coarse:min-h-11 rounded-md border text-[12px] font-medium disabled:opacity-65 ${isLearning ? `${LIT} animate-pulse` : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
             data-testid={`midi-learn-${key}`}
@@ -428,7 +429,12 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
           ? setItems.map(item => learnButton({ kind: 'setlist', index: item.index }, `#${item.index + 1} · ${item.name}`, `setlist-${item.index}`))
           : <p className="text-[12px] text-dim">No items in the set list.</p>)}
         {tab === 'dyes' && PALETTE.map((c, i) => learnButton({ kind: 'dye', paletteIndex: i }, c.name, `dye-${i}`))}
-        {tab === 'tools' && ACTIVE_AMOUNT_TOOLS.map(t => learnButton({ kind: 'toolAmount', tool: t }, `${AMOUNT_TOOL_LABELS[t]} Amount`, `toolAmount-${t}`))}
+        {tab === 'tools' && (
+          <>
+            {ACTIVE_AMOUNT_TOOLS.map(t => learnButton({ kind: 'toolAmount', tool: t }, `${AMOUNT_TOOL_LABELS[t]} Amount`, `toolAmount-${t}`))}
+            {RIG_MIDI_PARAMS.map(p => learnButton({ kind: 'rig', param: p }, RIG_MIDI_LABELS[p], `rig-${p}`))}
+          </>
+        )}
         {tab === 'voices' && (
           <div>
             {learnButton(
@@ -452,7 +458,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
             <div className="flex items-center gap-2">
               <span className="font-mono text-muted w-28 shrink-0">{b.target.kind === 'voices' ? `Ch ${b.source.channel + 1}` : sourceLabel(b.source)}</span>
               <span className="flex-1 truncate">{targetLabel(b.target, presetName, setItemName)}</span>
-              {(b.target.kind === 'setting' || b.target.kind === 'toolAmount') && b.source.kind === 'cc' && (
+              {(b.target.kind === 'setting' || b.target.kind === 'toolAmount' || b.target.kind === 'rig') && b.source.kind === 'cc' && (
                 <button onClick={() => midi.setBindingMode(b.id, b.mode === 'relative' ? 'absolute' : 'relative')} className="text-[12px] uppercase text-dim hover:text-white" title="Absolute fader or endless encoder">{b.mode === 'relative' ? 'enc' : 'abs'}</button>
               )}
               <button

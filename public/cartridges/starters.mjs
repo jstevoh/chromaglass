@@ -1,0 +1,544 @@
+// Built-in v2 Starter Cartridges, safe 2D renderers, and AI vibe-code prompt.
+export const STARTERS = [
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'phosphor-dish',
+    name: 'Phosphor Dish',
+    description: 'Domain-warped liquid phosphor glass dish with interference rings and bass bloom.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#d4af6a',
+    palette: ['#f59e0b', '#ec4899', '#38bdf8'],
+    panels: [
+      {
+        id: 'optics',
+        title: 'Optics & Glass',
+        controls: [
+          { key: 'bloom', type: 'slider', label: 'Phosphor Bloom', min: 0.2, max: 2.0, step: 0.05, value: 1.15 },
+          { key: 'swirl', type: 'knob', label: 'Vortex Swirl', min: 0.2, max: 3.0, step: 0.05, value: 1.35 },
+          { key: 'rings', type: 'slider', label: 'Dish Rings', min: 2.0, max: 14.0, step: 0.5, value: 7.0 },
+          { key: 'mode', type: 'choice', label: 'Lens Cut', options: ['dish', 'kaleido', 'caustic'], value: 'dish' },
+        ],
+      },
+      {
+        id: 'motion',
+        title: 'Tilt & Color',
+        controls: [
+          { key: 'tilt', type: 'tilt', label: 'Glass Tilt', spring: true, value: { x: 0, y: 0 } },
+          { key: 'tint', type: 'color', label: 'Core Ember', value: '#f5b85c' },
+          { key: 'vignette', type: 'toggle', label: 'OLED Vignette', value: true },
+          { key: 'flare', type: 'button', label: 'Pulse Flare' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'amber-vinyl', name: 'Amber Vinyl', values: { bloom: 1.15, swirl: 1.35, rings: 7.0, mode: 'dish', tint: '#f5b85c' } },
+      { id: 'midnight-prism', name: 'Midnight Prism', values: { bloom: 1.45, swirl: 2.1, rings: 10.5, mode: 'kaleido', tint: '#60a5fa' } },
+      { id: 'crimson-caustic', name: 'Crimson Caustic', values: { bloom: 1.3, swirl: 0.9, rings: 5.5, mode: 'caustic', tint: '#fb7185' } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'bloom', step: 0.08 },
+        'drift.turn': { control: 'swirl', step: 0.1 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'flare' },
+      },
+    },
+    made: { id: 'chromaglass.phosphor-dish', by: 'ChromaGlass Lab', version: '1.0' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uBass, uMid, uTreble, uLevel, uHit;
+uniform float uGain, uSpeed, uLamp, uNight;
+uniform vec3  uCol0, uCol1, uCol2;
+
+uniform float u_bloom;
+uniform float u_swirl;
+uniform float u_rings;
+uniform int   u_mode;
+uniform vec2  u_tilt;
+uniform vec3  u_tint;
+uniform float u_vignette;
+uniform float u_flare;
+
+vec2 rot(vec2 p, float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c) * p;
+}
+
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uRes.x / max(1.0, uRes.y), 1.0);
+  p -= u_tilt * 0.28;
+  float r = length(p);
+  float a = atan(p.y, p.x);
+
+  if (u_mode == 1) {
+    float seg = 3.1415926 / 3.0;
+    a = abs(mod(a, seg) - seg * 0.5);
+    p = vec2(cos(a), sin(a)) * r;
+  }
+
+  float t = uTime * 0.55;
+  vec2 q = rot(p, r * u_swirl * 1.4 - t * 0.5);
+  float w1 = sin(q.x * u_rings + t + sin(q.y * 4.0 - t * 0.7) * (1.2 + uBass * 1.4));
+  float w2 = cos(q.y * u_rings * 0.85 - t * 0.8 + sin(length(q) * 6.0 - t));
+  float field = 0.5 + 0.5 * sin((w1 + w2) * 1.6 + r * 5.0 - uHit * 2.0);
+  if (u_mode == 2) field = pow(abs(sin(w1 * 2.4 - w2 * 2.1)), 2.2);
+
+  vec3 col = mix(uCol0, uCol1, smoothstep(0.15, 0.85, field));
+  col = mix(col, uCol2, smoothstep(0.55, 1.0, w1 * 0.5 + 0.5) * (0.35 + uTreble * 0.45));
+  col = mix(col, u_tint, exp(-r * 3.2) * (0.55 + uBass * 0.45 + u_flare * 0.8));
+
+  float dishMask = smoothstep(0.92, 0.12, r);
+  float rim = exp(-abs(r - (0.34 + uBass * 0.08)) * 24.0) * (0.5 + uHit * 0.9 + u_flare);
+  col = col * (0.35 + field * u_bloom * (0.65 + uLevel * 0.55)) + u_tint * rim;
+  if (u_vignette > 0.5) col *= mix(0.06, 1.0, dishMask);
+
+  // Obsidian breathing floor for OLED contrast
+  col = max(col - vec3(0.03), 0.0);
+  fragColor = vec4(1.0 - exp(-col * 1.35), 1.0);
+}`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'phosphor-trails-fft',
+    name: 'Phosphor Trails · Feedback + FFT',
+    description: 'Ping-pong uPrevFrame phosphor persistence with live uAudioTex oscilloscope + FFT spectrum ring.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#38bdf8',
+    palette: ['#38bdf8', '#f59e0b', '#ec4899'],
+    capabilities: { gpuTier: 'base', feedback: true, audioTex: true, features: ['feedback', 'audioTex'] },
+    panels: [
+      {
+        id: 'feedback',
+        title: 'Feedback & Scope',
+        controls: [
+          { key: 'decay', type: 'slider', label: 'Trail Decay', min: 0.72, max: 0.97, step: 0.01, value: 0.91 },
+          { key: 'zoom', type: 'knob', label: 'Feedback Drift', min: -0.02, max: 0.025, step: 0.001, value: 0.008 },
+          { key: 'scopeGain', type: 'slider', label: 'Scope Gain', min: 0.2, max: 2.0, step: 0.05, value: 1.05 },
+          { key: 'fftRing', type: 'toggle', label: 'FFT Spectrum Ring', value: true },
+          { key: 'pulse', type: 'button', label: 'Inject Ring' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'cyan-scope', name: 'Cyan Oscilloscope', values: { decay: 0.91, zoom: 0.008, scopeGain: 1.05, fftRing: true } },
+      { id: 'amber-warp', name: 'Amber Warp', values: { decay: 0.95, zoom: 0.016, scopeGain: 1.35, fftRing: true } },
+      { id: 'clean-trace', name: 'Clean Trace', values: { decay: 0.78, zoom: -0.005, scopeGain: 0.9, fftRing: false } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'decay', step: 0.02 },
+        'drift.turn': { control: 'zoom', step: 0.003 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'pulse' },
+      },
+    },
+    made: { id: 'chromaglass.phosphor-trails-fft', by: 'ChromaGlass Lab', version: '2.1' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy;
+uniform float uBass, uMid, uTreble, uLevel, uHit;
+uniform vec3  uCol0, uCol1, uCol2;
+uniform sampler2D uPrevFrame; // Ping-pong feedback buffer (also aliased as iChannel0)
+uniform sampler2D uAudioTex;  // 256x2 audio texture: y=0.25 FFT spectrum, y=0.75 waveform
+
+uniform float u_decay;
+uniform float u_zoom;
+uniform float u_scopeGain;
+uniform float u_fftRing;
+uniform float u_pulse;
+
+void main() {
+  vec2 centered = vUv - 0.5;
+  float aspect = uRes.x / max(1.0, uRes.y);
+  vec2 p = centered * vec2(aspect, 1.0);
+
+  // Subtle swirl + zoom into previous frame for analog CRT phosphor trails
+  float ang = u_zoom * 1.8 * (0.4 + uBass * 0.9);
+  mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec2 prevUv = 0.5 + (rot * centered) * (1.0 - u_zoom * (0.6 + uHit * 0.8));
+  vec3 prev = texture(uPrevFrame, clamp(prevUv, 0.002, 0.998)).rgb * u_decay;
+
+  // Row 1 (y=0.75): live time-domain oscilloscope waveform
+  float wave = texture(uAudioTex, vec2(vUv.x, 0.75)).r * 2.0 - 1.0;
+  float scopeY = wave * 0.24 * u_scopeGain;
+  float scopeDist = abs(centered.y - scopeY);
+  float scopeBeam = exp(-scopeDist * 88.0) + 0.35 * exp(-scopeDist * 18.0);
+  vec3 col = prev + mix(uCol0, uCol1, uBeatPhase) * scopeBeam * (0.7 + uLevel * 0.9);
+
+  // Row 0 (y=0.25): polar FFT spectrum ring synced to bar phase
+  if (u_fftRing > 0.5) {
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    float bin = fract(a / 6.2831853 + 0.5 + uBarPhase * 0.25);
+    float spec = texture(uAudioTex, vec2(bin * 0.75, 0.25)).r;
+    float targetR = 0.21 + spec * 0.22 * u_scopeGain + uOnset * 0.05 + u_pulse * 0.08;
+    float ring = exp(-abs(r - targetR) * 52.0);
+    col += mix(uCol1, uCol2, spec) * ring * (0.65 + uEnergy * 0.85);
+  }
+
+  fragColor = vec4(1.0 - exp(-max(col, 0.0) * 1.25), 1.0);
+}`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'solar-prism',
+    name: 'Solar Prism',
+    description: 'Chromatic glass refraction beams with focal lens pad and beat dispersion.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#8b5cf6',
+    palette: ['#8b5cf6', '#f472b6', '#38bdf8'],
+    panels: [
+      {
+        id: 'prism',
+        title: 'Prism Optics',
+        controls: [
+          { key: 'dispersion', type: 'slider', label: 'Dispersion', min: 0.0, max: 1.5, step: 0.02, value: 0.65 },
+          { key: 'facets', type: 'knob', label: 'Facets', min: 3, max: 12, step: 1, value: 6 },
+          { key: 'focus', type: 'xy', label: 'Lens Focus', value: { x: 0, y: 0 } },
+          { key: 'shimmer', type: 'button', label: 'Prism Flash' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'violet-glass', name: 'Violet Glass', values: { dispersion: 0.65, facets: 6 } },
+      { id: 'diamond-split', name: 'Diamond Split', values: { dispersion: 1.25, facets: 10 } },
+      { id: 'warm-quartz', name: 'Warm Quartz', values: { dispersion: 0.4, facets: 4 } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'dispersion', step: 0.06 },
+        'drift.turn': { control: 'facets', step: 1 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'shimmer' },
+      },
+    },
+    made: { id: 'chromaglass.solar-prism', by: 'ChromaGlass Lab', version: '1.0' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uBass, uMid, uTreble, uLevel, uHit;
+uniform vec3  uCol0, uCol1, uCol2;
+
+uniform float u_dispersion;
+uniform float u_facets;
+uniform vec2  u_focus;
+uniform float u_shimmer;
+
+float beam(vec2 p, float shift) {
+  float a = atan(p.y, p.x) + shift;
+  float r = length(p);
+  float rays = cos(a * max(3.0, floor(u_facets)) + uTime * 0.7 - r * 4.5);
+  float core = exp(-r * (2.6 - uBass * 0.9));
+  return smoothstep(0.1, 1.0, rays * 0.5 + 0.5) * core + exp(-abs(r - 0.28 - uMid * 0.12) * 18.0) * 0.45;
+}
+
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uRes.x / max(1.0, uRes.y), 1.0) - u_focus * 0.35;
+  float d = u_dispersion * (0.09 + uBass * 0.08 + uHit * 0.06);
+  float rC = beam(p + vec2(d, 0.0), 0.0);
+  float gC = beam(p, d * 1.4);
+  float bC = beam(p - vec2(d, 0.0), -d * 1.4);
+
+  vec3 col = uCol0 * rC + uCol1 * gC + uCol2 * bC;
+  col *= 0.8 + uLevel * 0.65 + u_shimmer * 0.9;
+  float halo = exp(-length(p) * 5.0) * (0.35 + uHit * 0.6);
+  col += mix(uCol1, vec3(1.0), 0.5) * halo;
+  fragColor = vec4(1.0 - exp(-col * 1.4), 1.0);
+}`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'turrell-aperture',
+    name: 'Turrell Aperture (2D)',
+    description: 'Minimalist architectural skyspace window on obsidian glass with breathing color fields.',
+    author: 'ChromaGlass Lab',
+    renderer: '2d',
+    accent: '#818cf8',
+    palette: ['#6366f1', '#ec4899', '#fb923c'],
+    panels: [
+      {
+        id: 'architecture',
+        title: 'Aperture & Light',
+        controls: [
+          { key: 'aperture', type: 'slider', label: 'Aperture Width', min: 0.25, max: 0.82, step: 0.02, value: 0.54 },
+          { key: 'shape', type: 'choice', label: 'Window Form', options: ['rectangle', 'oculus', 'monolith'], value: 'rectangle' },
+          { key: 'breath', type: 'knob', label: 'Color Breath', min: 0.2, max: 2.0, step: 0.05, value: 1.0 },
+          { key: 'tilt', type: 'tilt', label: 'Sky Shift', spring: false, value: { x: 0, y: 0 } },
+          { key: 'eclipse', type: 'button', label: 'Warm Flash' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'dusk-window', name: 'Dusk Window', values: { shape: 'rectangle', aperture: 0.54, breath: 1.0 } },
+      { id: 'zenith-oculus', name: 'Zenith Oculus', values: { shape: 'oculus', aperture: 0.48, breath: 1.25 } },
+      { id: 'chapel-slit', name: 'Chapel Monolith', values: { shape: 'monolith', aperture: 0.36, breath: 0.85 } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'breath', step: 0.08 },
+        'drift.turn': { control: 'aperture', step: 0.03 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'eclipse' },
+      },
+    },
+    made: { id: 'chromaglass.turrell-aperture', by: 'ChromaGlass Lab', version: '1.0' },
+    code: `// 2D Canvas Cartridge — Architectural Skyspace Aperture
+const aperture = params.aperture ?? 0.54;
+const shape = params.shape || 'rectangle';
+const breath = params.breath ?? 1.0;
+const tiltX = params.tilt?.x || 0;
+const tiltY = params.tilt?.y || 0;
+const flash = triggers.eclipse || 0;
+
+const hueBase = (t * 14 + tiltX * 50) % 360;
+const hueInner = (hueBase + 125 + audio.level * 35 * breath) % 360;
+const hueEdge = (hueBase + 25 + audio.bass * 30 * breath) % 360;
+const lum = 44 + audio.level * 20 * breath + flash * 24;
+
+ctx.fillStyle = '#040406';
+ctx.fillRect(0, 0, w, h);
+
+const cx = w * 0.5, cy = h * 0.5;
+const spill = ctx.createRadialGradient(cx + tiltX * 70, cy + tiltY * 50, 12, cx, cy, Math.max(w, h) * 0.62);
+spill.addColorStop(0, \`hsla(\${hueEdge}, 88%, \${Math.min(72, lum)}%, 0.45)\`);
+spill.addColorStop(0.5, \`hsla(\${hueBase}, 82%, 34%, 0.2)\`);
+spill.addColorStop(1, 'rgba(4,4,6,0)');
+ctx.fillStyle = spill;
+ctx.fillRect(0, 0, w, h);
+
+const aw = shape === 'monolith' ? w * aperture * 0.48 : w * aperture;
+const ah = shape === 'oculus' ? Math.min(w, h) * aperture * 1.15 : (shape === 'monolith' ? h * 0.74 : h * aperture * 1.02);
+
+function trace() {
+  ctx.beginPath();
+  if (shape === 'oculus') ctx.arc(cx, cy, ah * 0.5, 0, Math.PI * 2);
+  else ctx.roundRect(cx - aw * 0.5, cy - ah * 0.5, aw, ah, 8);
+}
+
+ctx.save();
+trace();
+ctx.clip();
+const sky = ctx.createLinearGradient(cx - aw * 0.45 + tiltX * 120, cy - ah * 0.55 + tiltY * 100, cx + aw * 0.45, cy + ah * 0.55);
+sky.addColorStop(0, \`hsl(\${hueInner}, 84%, \${Math.min(80, lum + 12)}%)\`);
+sky.addColorStop(0.55, \`hsl(\${hueBase}, 88%, \${Math.min(74, lum)}%)\`);
+sky.addColorStop(1, \`hsl(\${hueEdge}, 92%, \${Math.min(68, lum - 6)}%)\`);
+ctx.fillStyle = sky;
+ctx.fillRect(0, 0, w, h);
+ctx.restore();
+
+trace();
+ctx.strokeStyle = \`hsla(\${hueInner}, 95%, 88%, 0.48)\`;
+ctx.lineWidth = 2;
+ctx.stroke();`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'swiss-kinetic',
+    name: 'Swiss Kinetic Poster (2D)',
+    description: 'Modernist Swiss typographic grid driven by live BPM, bass impact & Now Playing metadata.',
+    author: 'ChromaGlass Lab',
+    renderer: '2d',
+    accent: '#ef4444',
+    palette: ['#ef4444', '#f8fafc', '#2563eb'],
+    panels: [
+      {
+        id: 'grid',
+        title: 'Swiss Grid & Type',
+        controls: [
+          { key: 'tension', type: 'knob', label: 'Grid Tension', min: 0.2, max: 2.0, step: 0.05, value: 1.1 },
+          { key: 'theme', type: 'choice', label: 'Paper Stock', options: ['obsidian', 'vermilion', 'bauhaus'], value: 'obsidian' },
+          { key: 'columns', type: 'slider', label: 'Columns', min: 4, max: 12, step: 2, value: 8 },
+          { key: 'stamp', type: 'button', label: 'Stamp Shift' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'zurich-dark', name: 'Zurich Dark', values: { theme: 'obsidian', columns: 8, tension: 1.1 } },
+      { id: 'swiss-red', name: 'International Red', values: { theme: 'vermilion', columns: 6, tension: 1.35 } },
+      { id: 'bauhaus-print', name: 'Bauhaus Print', values: { theme: 'bauhaus', columns: 8, tension: 0.9 } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'tension', step: 0.08 },
+        'drift.turn': { control: 'columns', step: 2 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'stamp' },
+      },
+    },
+    made: { id: 'chromaglass.swiss-kinetic', by: 'ChromaGlass Lab', version: '1.0' },
+    code: `// 2D Canvas Cartridge — Swiss Kinetic Typography Poster
+const tension = params.tension ?? 1.1;
+const theme = params.theme || 'obsidian';
+const cols = Math.max(4, Math.round(params.columns ?? 8));
+const stamp = triggers.stamp || 0;
+
+const bg = theme === 'bauhaus' ? '#ede8dc' : (theme === 'vermilion' ? '#170707' : '#07080c');
+const ink = theme === 'bauhaus' ? '#121214' : '#f8fafc';
+const rule = theme === 'bauhaus' ? 'rgba(18,18,20,0.16)' : 'rgba(255,255,255,0.11)';
+const accent = theme === 'vermilion' ? '#ef4444' : state.activePalette[0];
+
+ctx.fillStyle = bg;
+ctx.fillRect(0, 0, w, h);
+
+const pad = Math.round(w * 0.045);
+const gw = w - pad * 2, gh = h - pad * 2;
+const colW = gw / cols;
+
+for (let i = 0; i < cols; i++) {
+  const x = pad + i * colW;
+  const band = i < cols / 3 ? audio.bass : (i < cols * 2 / 3 ? audio.mid : audio.treble);
+  const bh = Math.max(10, gh * (0.1 + (band * 0.58 + Math.abs(Math.sin(t * 1.4 + i)) * 0.14) * tension));
+  ctx.fillStyle = i === 0 || (audio.hit > 0.35 && i % 2 === 0) ? accent : (theme === 'bauhaus' ? 'rgba(18,18,20,0.08)' : 'rgba(255,255,255,0.07)');
+  ctx.fillRect(x + 4, pad + gh - bh, colW - 8, bh);
+}
+
+ctx.strokeStyle = rule;
+ctx.lineWidth = 1;
+for (let i = 0; i <= cols; i++) {
+  ctx.beginPath(); ctx.moveTo(pad + i * colW, pad); ctx.lineTo(pad + i * colW, pad + gh); ctx.stroke();
+}
+
+const r = Math.min(w, h) * (0.14 + audio.bass * 0.09 * tension + stamp * 0.06);
+ctx.fillStyle = accent;
+ctx.beginPath(); ctx.arc(pad + gw * 0.77, pad + gh * 0.34, r, 0, Math.PI * 2); ctx.fill();
+
+ctx.fillStyle = ink;
+ctx.font = '700 ' + Math.round(w * 0.062) + 'px Geist, system-ui, sans-serif';
+ctx.fillText('PINK FLOYD', pad + 10 + (audio.hit * 18 + stamp * 28) * tension, pad + gh * 0.44);
+ctx.fillStyle = accent;
+ctx.font = '700 ' + Math.round(w * 0.038) + 'px Geist, system-ui, sans-serif';
+ctx.fillText('TIME · DARK SIDE OF THE MOON', pad + 12, pad + gh * 0.55);`,
+  },
+];
+
+// Precompiled safe built-in 2D renderers (avoids new Function on unmodified starter presets)
+export const BUILTIN_2D = {
+  'turrell-aperture': (ctx, w, h, t, audio, _state, params, triggers) => {
+    const aperture = params.aperture ?? 0.54;
+    const shape = params.shape || 'rectangle';
+    const breath = params.breath ?? 1.0;
+    const tiltX = params.tilt?.x || 0;
+    const tiltY = params.tilt?.y || 0;
+    const flash = triggers.eclipse || 0;
+    const hueBase = (t * 14 + tiltX * 50) % 360;
+    const hueInner = (hueBase + 125 + audio.level * 35 * breath) % 360;
+    const hueEdge = (hueBase + 25 + audio.bass * 30 * breath) % 360;
+    const lum = 44 + audio.level * 20 * breath + flash * 24;
+    ctx.fillStyle = '#040406';
+    ctx.fillRect(0, 0, w, h);
+    const cx = w * 0.5, cy = h * 0.5;
+    const spill = ctx.createRadialGradient(cx + tiltX * 70, cy + tiltY * 50, 12, cx, cy, Math.max(w, h) * 0.62);
+    spill.addColorStop(0, `hsla(${hueEdge}, 88%, ${Math.min(72, lum)}%, 0.45)`);
+    spill.addColorStop(0.5, `hsla(${hueBase}, 82%, 34%, 0.2)`);
+    spill.addColorStop(1, 'rgba(4,4,6,0)');
+    ctx.fillStyle = spill;
+    ctx.fillRect(0, 0, w, h);
+    const aw = shape === 'monolith' ? w * aperture * 0.48 : w * aperture;
+    const ah = shape === 'oculus' ? Math.min(w, h) * aperture * 1.15 : (shape === 'monolith' ? h * 0.74 : h * aperture * 1.02);
+    const trace = () => {
+      ctx.beginPath();
+      if (shape === 'oculus') ctx.arc(cx, cy, ah * 0.5, 0, Math.PI * 2);
+      else ctx.roundRect(cx - aw * 0.5, cy - ah * 0.5, aw, ah, 8);
+    };
+    ctx.save();
+    trace();
+    ctx.clip();
+    const sky = ctx.createLinearGradient(cx - aw * 0.45 + tiltX * 120, cy - ah * 0.55 + tiltY * 100, cx + aw * 0.45, cy + ah * 0.55);
+    sky.addColorStop(0, `hsl(${hueInner}, 84%, ${Math.min(80, lum + 12)}%)`);
+    sky.addColorStop(0.55, `hsl(${hueBase}, 88%, ${Math.min(74, lum)}%)`);
+    sky.addColorStop(1, `hsl(${hueEdge}, 92%, ${Math.min(68, lum - 6)}%)`);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    trace();
+    ctx.strokeStyle = `hsla(${hueInner}, 95%, 88%, 0.48)`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  },
+  'swiss-kinetic': (ctx, w, h, t, audio, state, params, triggers) => {
+    const tension = params.tension ?? 1.1;
+    const theme = params.theme || 'obsidian';
+    const cols = Math.max(4, Math.round(params.columns ?? 8));
+    const stamp = triggers.stamp || 0;
+    const bg = theme === 'bauhaus' ? '#ede8dc' : (theme === 'vermilion' ? '#170707' : '#07080c');
+    const ink = theme === 'bauhaus' ? '#121214' : '#f8fafc';
+    const rule = theme === 'bauhaus' ? 'rgba(18,18,20,0.16)' : 'rgba(255,255,255,0.11)';
+    const accent = theme === 'vermilion' ? '#ef4444' : state.activePalette[0];
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    const pad = Math.round(w * 0.045);
+    const gw = w - pad * 2, gh = h - pad * 2;
+    const colW = gw / cols;
+    for (let i = 0; i < cols; i++) {
+      const x = pad + i * colW;
+      const band = i < cols / 3 ? audio.bass : (i < cols * 2 / 3 ? audio.mid : audio.treble);
+      const bh = Math.max(10, gh * (0.1 + (band * 0.58 + Math.abs(Math.sin(t * 1.4 + i)) * 0.14) * tension));
+      ctx.fillStyle = i === 0 || (audio.hit > 0.35 && i % 2 === 0) ? accent : (theme === 'bauhaus' ? 'rgba(18,18,20,0.08)' : 'rgba(255,255,255,0.07)');
+      ctx.fillRect(x + 4, pad + gh - bh, colW - 8, bh);
+    }
+    ctx.strokeStyle = rule;
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= cols; i++) {
+      ctx.beginPath(); ctx.moveTo(pad + i * colW, pad); ctx.lineTo(pad + i * colW, pad + gh); ctx.stroke();
+    }
+    const r = Math.min(w, h) * (0.14 + audio.bass * 0.09 * tension + stamp * 0.06);
+    ctx.fillStyle = accent;
+    ctx.beginPath(); ctx.arc(pad + gw * 0.77, pad + gh * 0.34, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${Math.round(w * 0.062)}px Geist, system-ui, sans-serif`;
+    ctx.fillText('PINK FLOYD', pad + 10 + (audio.hit * 18 + stamp * 28) * tension, pad + gh * 0.44);
+    ctx.fillStyle = accent;
+    ctx.font = `700 ${Math.round(w * 0.038)}px Geist, system-ui, sans-serif`;
+    ctx.fillText('TIME · DARK SIDE OF THE MOON', pad + 12, pad + gh * 0.55);
+  },
+};
+
+export const VERT_SRC = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.1 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
+Rules:
+1. Return a single JSON object matching schema "chromaglass-cartridge", version 2.
+2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)) OR "renderer": "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers).
+3. Built-in GLSL uniforms: uRes (vec2), uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
+4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame for phosphor trails/reaction-diffusion; aliased as iChannel0) and uAudioTex (256x2 RGBA: y=0.25 live FFT spectrum, y=0.75 waveform; aliased as iChannel1).
+5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": true/false, "audioTex": true/false }.
+6. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Each control binds to GLSL uniform u_<key> (float, vec2, int, vec3).
+7. Include 3 curated "looks[]" presets and "hardware": { "cg-l1": { "pulse.turn", "drift.turn", "visuals.left", "visuals.right", "visuals.down" } }.
+8. Embrace deep obsidian negative space (35-60% dark canvas), smooth beat envelopes (no harsh >2.5Hz strobe), and <=40 raymarch steps.
+My visual idea: [DESCRIBE YOUR VISUAL INSTRUMENT HERE]`;
+

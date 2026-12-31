@@ -178,8 +178,9 @@ export function useLookFades({
     lookTakesLevels();
     flushRide();
     evolveLetsGo();
-    // From where a fader has the plate now, not where React last heard it.
-    const from = ride.lay(settingsRef.current as unknown as Record<string, unknown>, () => true, rideSlot()) as unknown as VisualizerSettings;
+    // From where a fader or an interrupted Go fade has the plate now, not where React last heard it.
+    const liveBase = (ride.fadeOverlay as VisualizerSettings | null) ?? settingsRef.current;
+    const from = ride.lay(liveBase as unknown as Record<string, unknown>, () => true, rideSlot()) as unknown as VisualizerSettings;
     // `swapsRing`: the caller ran the visualizer's handoff, which swaps the
     // ferrofluid ring in one frame at the middle; the amount dips to nothing there (lib/lookFade's ringDip).
     // The handoff never runs shorter than a second, so a fade under a second would dip and come
@@ -188,12 +189,18 @@ export function useLookFades({
     if (seconds <= 0) {
       fadeRingTargetRef.current = null;
       clearLookFadeRing();
+      if (ride.readsFadeOverlay) {
+        ride.setFadeOverlay(step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown>, true);
+      }
       setSettings(prev => step(from, to, 1, prev, hold));
       setFading(0);
       return;
     }
     const started = showNow();
     const ms = seconds * 1000;
+    const bypassReact = ride.readsFadeOverlay;
+    let switchedLayers = from.layerCount === to.layerCount;
+    if (bypassReact) setFading(1);
     lookFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
       // A take pressed since the Go began (the gel's or the lumia's, whose
@@ -205,13 +212,25 @@ export function useLookFades({
         lookFadeRef.current = null;
         fadeRingTargetRef.current = null;
         clearLookFadeRing();
+        if (bypassReact) {
+          ride.setFadeOverlay(step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown>, true);
+        }
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;
       }
       if (fadeRingTargetRef.current) updateLookFadeRing(t);
-      setSettings(prev => step(from, to, t, prev, taken));
-      setFading(t);
+      if (bypassReact) {
+        const next = step(from, to, t, settingsRef.current, taken);
+        ride.setFadeOverlay(next as unknown as Record<string, unknown>);
+        if (!switchedLayers && next.layerCount !== settingsRef.current.layerCount) {
+          switchedLayers = true;
+          setSettings(prev => ({ ...prev, layerCount: next.layerCount }));
+        }
+      } else {
+        setSettings(prev => step(from, to, t, prev, taken));
+        setFading(t);
+      }
     }, 33, 'look-fade');
     // lookTakesLevels closes over nothing that changes: the one RowFades and
     // React's own setter, so the callback is still made once.
@@ -236,19 +255,42 @@ export function useLookFades({
   */
   const deckCross = useRef<ShowIntervalHandle | null>(null);
   const deckBack = useRef<ShowIntervalHandle | null>(null);
+  const deckCrossLast = useRef<number | null>(null);
   /** What of a deck Go is still to come: its glide and its back plate's dish (a Back, a later Go). */
-  const stopDeck = () => { stopWait(deckCross); stopWait(deckBack); };
+  const stopDeck = () => {
+    stopWait(deckCross);
+    stopWait(deckBack);
+    if (deckCrossLast.current !== null) {
+      const x = deckCrossLast.current;
+      deckCrossLast.current = null;
+      ride.setKeyOverlay('projCross', x, true);
+      setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+    }
+  };
   const deckGo = (next: ArmedLook, seconds: number) => {
     const s = settingsRef.current;
     const plan = deckPlan(s.projCross, seconds);
     stopWait(frontWait); stopWait(backWait); stopDeck();
     if ((s.projRack ?? 0) > 0.005 && focusDraws(s) && focusDraws({ ...s, ...next.settings })) visualizerRef.current?.deck(seconds, plan.to);
-    const x0 = s.projCross ?? 0.5, started = showNow(), ms = seconds * 1000;
+    const x0 = ride.readKeyOverlay('projCross') ?? s.projCross ?? 0.5, started = showNow(), ms = seconds * 1000;
+    const useOverlay = ride.readsFadeOverlay;
     deckCross.current = showInterval(() => {
-      if (laterWrites.wroteSince('projCross', started)) { stopWait(deckCross); return; }
+      if (laterWrites.wroteSince('projCross', started)) {
+        deckCrossLast.current = null;
+        if (useOverlay) ride.clearKeyOverlay('projCross');
+        stopWait(deckCross);
+        return;
+      }
       const p = Math.min(1, (showNow() - started) / ms);
       const x = crossAt(p, x0, plan.to);
-      setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+      if (useOverlay && p < 1) {
+        deckCrossLast.current = x;
+        ride.setKeyOverlay('projCross', x);
+      } else {
+        deckCrossLast.current = null;
+        if (useOverlay) ride.setKeyOverlay('projCross', x, true);
+        setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+      }
       if (p >= 1) stopWait(deckCross);
     }, 33, 'deck-cross');
     previousLook.current = { id: pinnedPresetId, settings: s };
@@ -519,7 +561,7 @@ export function useLookFades({
     return () => setGoDoor(null);
   }, [lookOfItem, sendLook, goLookNow, goBackPlate, backLookNow, backFollowsFront, cued, fadeSeconds]);
 
-  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
+  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); ride.setFadeOverlay(null); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
