@@ -199,6 +199,108 @@ void main() {
   {
     schema: 'chromaglass-cartridge',
     version: 2,
+    id: 'prism-crt-postfx',
+    name: 'Prism CRT Glass · Post-FX Lens',
+    description: 'Post-FX optical lens over ChromaGlass live liquid light (uPlateTex) with chromatic glass, scanlines, and uNoiseTex film grain.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#f59e0b',
+    palette: ['#f59e0b', '#38bdf8', '#ec4899'],
+    capabilities: { gpuTier: 'base', feedback: false, audioTex: true, noiseTex: true, postFx: true, features: ['postFx', 'noiseTex', 'audioTex'] },
+    panels: [
+      {
+        id: 'lens',
+        title: 'Optical Glass & Film',
+        controls: [
+          { key: 'chroma', type: 'slider', label: 'Prism Split', min: 0.0, max: 0.04, step: 0.001, value: 0.011, mod: { source: 'bass', amount: 0.45 } },
+          { key: 'barrel', type: 'knob', label: 'Glass Curve', min: -0.25, max: 0.45, step: 0.01, value: 0.16 },
+          { key: 'grain', type: 'slider', label: 'Film Grain', min: 0.0, max: 0.35, step: 0.01, value: 0.12 },
+          { key: 'scan', type: 'slider', label: 'CRT Phosphor', min: 0.0, max: 1.0, step: 0.02, value: 0.38 },
+          { key: 'kaleido', type: 'toggle', label: '6-Facet Prism', value: false },
+          { key: 'flash', type: 'button', label: 'Halation Burst' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'analog-crt', name: 'Analog CRT', values: { chroma: 0.011, barrel: 0.16, grain: 0.12, scan: 0.38, kaleido: false } },
+      { id: 'prism-kaleido', name: '6-Facet Prism', values: { chroma: 0.022, barrel: 0.08, grain: 0.08, scan: 0.12, kaleido: true } },
+      { id: 'clean-35mm', name: 'Clean 35mm', values: { chroma: 0.004, barrel: 0.05, grain: 0.16, scan: 0.0, kaleido: false } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'chroma', step: 0.002 },
+        'drift.turn': { control: 'barrel', step: 0.03 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'flash' },
+      },
+    },
+    made: { id: 'chromaglass.prism-crt-postfx', by: 'ChromaGlass Lab', version: '2.2' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime, uBeatPhase, uBarPhase, uOnset, uEnergy;
+uniform float uBass, uMid, uTreble, uLevel, uHit;
+uniform sampler2D uPlateTex; // Live ChromaGlass fluid plate (aliased as iChannel3)
+uniform sampler2D uNoiseTex; // Synchronous 256x256 tileable noise (aliased as iChannel2)
+
+uniform float u_chroma;
+uniform float u_barrel;
+uniform float u_grain;
+uniform float u_scan;
+uniform float u_kaleido;
+uniform float u_flash;
+
+void main() {
+  vec2 c = vUv - 0.5;
+  float r2 = dot(c, c);
+  vec2 uv = 0.5 + c * (1.0 + u_barrel * r2);
+
+  if (u_kaleido > 0.5) {
+    vec2 k = uv - 0.5;
+    float a = atan(k.y, k.x);
+    float seg = 3.1415926 / 3.0;
+    a = abs(mod(a, seg) - seg * 0.5);
+    uv = 0.5 + vec2(cos(a), sin(a)) * length(k);
+  }
+
+  // Chromatic glass dispersion sampling live fluid plate
+  vec2 dir = normalize(c + vec2(1e-5)) * (u_chroma + u_flash * 0.02);
+  float r = texture(uPlateTex, clamp(uv + dir, 0.002, 0.998)).r;
+  float g = texture(uPlateTex, clamp(uv, 0.002, 0.998)).g;
+  float b = texture(uPlateTex, clamp(uv - dir, 0.002, 0.998)).b;
+  vec3 col = vec3(r, g, b);
+
+  // Subtle optical halation glow on bright liquid highlights
+  vec3 blur = (
+    texture(uPlateTex, clamp(uv + vec2(0.012, 0.0), 0.002, 0.998)).rgb +
+    texture(uPlateTex, clamp(uv - vec2(0.012, 0.0), 0.002, 0.998)).rgb +
+    texture(uPlateTex, clamp(uv + vec2(0.0, 0.012), 0.002, 0.998)).rgb +
+    texture(uPlateTex, clamp(uv - vec2(0.0, 0.012), 0.002, 0.998)).rgb
+  ) * 0.25;
+  col += max(blur - 0.42, 0.0) * (0.55 + u_flash * 0.9 + uOnset * 0.35);
+
+  // CRT phosphor triad scanlines
+  float scan = 1.0 - u_scan * 0.26 * (0.5 + 0.5 * sin(vUv.y * uRes.y * 1.1));
+  col *= scan;
+
+  // Synchronous tileable uNoiseTex 35mm film grain
+  vec2 noiseUv = vUv * (uRes / 256.0) + fract(vec2(uTime * 1.7, uTime * 2.3));
+  float n = texture(uNoiseTex, noiseUv).g - 0.5;
+  col += n * u_grain * (0.55 + col);
+
+  // Warm optical vignette
+  col *= smoothstep(0.95, 0.28, length(c));
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
     id: 'solar-prism',
     name: 'Solar Prism',
     description: 'Chromatic glass refraction beams with focal lens pad and beat dispersion.',
@@ -530,14 +632,14 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.1 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
+export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.2 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
 Rules:
 1. Return a single JSON object matching schema "chromaglass-cartridge", version 2.
-2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)) OR "renderer": "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers).
+2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)) OR "renderer": "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers). (ISF .fs shaders can also be dropped directly into Cartridge Studio.)
 3. Built-in GLSL uniforms: uRes (vec2), uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
-4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame for phosphor trails/reaction-diffusion; aliased as iChannel0) and uAudioTex (256x2 RGBA: y=0.25 live FFT spectrum, y=0.75 waveform; aliased as iChannel1).
-5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": true/false, "audioTex": true/false }.
-6. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Each control binds to GLSL uniform u_<key> (float, vec2, int, vec3).
+4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame; iChannel0), uAudioTex (256x2 RGBA: y=0.25 live FFT, y=0.75 waveform; iChannel1), uNoiseTex (256x256 tileable RGBA noise; iChannel2), and uPlateTex (live underlying ChromaGlass fluid plate for Post-FX / Optical Lens shaders; iChannel3).
+5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": bool, "audioTex": bool, "noiseTex": bool, "postFx": bool }.
+6. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Any knob/slider can include optional audio modulation: "mod": { "source": "bass"|"mid"|"treble"|"beat"|"energy"|"onset", "amount": -1.0..1.0 }. Each control binds to GLSL uniform u_<key>.
 7. Include 3 curated "looks[]" presets and "hardware": { "cg-l1": { "pulse.turn", "drift.turn", "visuals.left", "visuals.right", "visuals.down" } }.
 8. Embrace deep obsidian negative space (35-60% dark canvas), smooth beat envelopes (no harsh >2.5Hz strobe), and <=40 raymarch steps.
 My visual idea: [DESCRIBE YOUR VISUAL INSTRUMENT HERE]`;
