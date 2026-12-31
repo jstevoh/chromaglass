@@ -75,6 +75,7 @@ The WebGPU engine, TypeScript side: the solver's compute passes and the plate's 
 - `besidePlate.ts`: `besideStep(settings, layer)`, the step's params for the plates beside the solver (soap film, tank, shaker, glow), the chemical garden's dish, `waterGlass` (PLAN 48t, `GardenStepParams`), and clear carrier drying time `dryTime` (PLAN RM-F).
 - `splats.ts`: a frame's pours as GPU records. `Falloff` adds `'plate'`, (1 − d²/r²)², a clamped glass's bowl under a press (PLAN 18a-14). `spokes` writes a lift's spokes' record (falloff 5: count, phase and the seed's two halves in the dye column, the press's radius in the line's end; PLAN 18a-15).
 - `uniforms.ts`: `layOut`, `wgslStruct`, `UniformPack` (`baseOf`, `write1..write4` for zero-alloc f32 writes by pre-resolved word offset, PLAN 46j-3).
+- `cartridgePass.ts`: `WebGPUCartridgePass`, `PlateFluidFields`, `CartridgeFrameInput`, lazy solver-driven WebGPU Cartridge render pass running inside `WebGPUPostChain` before `stock` and `finish` with zero-copy access to `plate.leadFields` (`vel`, `dye`, `derived`), ping-pong `prevFrame`, `audioTex`, and `noiseTex` (PLAN 34a-10).
 
 ## Checks
 

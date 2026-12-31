@@ -88,6 +88,40 @@ import { ringList, ringSegments } from './stepRings';
 import { shutterFrame } from './shutter';
 import { gelsOn } from '../../lib/cutGels';
 import { slitOn } from '../../lib/slitScan';
+import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges } from '../../lib/cartridgeBridge';
+import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
+import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
+
+registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
+
+const CARTRIDGE_FRAME: CartridgeFrameInput = {
+  revision: 0,
+  id: '',
+  wgsl: '',
+  usesFeedback: false,
+  time: 0,
+  frame: 0,
+  bpm: 120,
+  beatPhase: 0,
+  barPhase: 0,
+  onset: 0,
+  energy: 0,
+  bass: 0,
+  mid: 0,
+  treble: 0,
+  level: 0,
+  hit: 0,
+  gain: 1,
+  speed: 1,
+  lamp: 1,
+  night: 0,
+  mix: 1,
+  physical: false,
+  paletteRgb: readLiveCartridgeState().paletteRgb,
+  params: readLiveCartridgeState().params,
+  audioPixels: readLiveCartridgeState().audioPixels,
+  audioRevision: 0,
+};
 
 type SourceKind = Exclude<SurfaceSource, 'wall'>;
 const EMPTY_SOURCES: SourceKind[] = [];
@@ -225,7 +259,8 @@ export function makeDraw(
       const wantLoop = loopOn(view.settings) || signalOn(view.settings) || corded(view.settings, ['feedback', ...SIGNAL_AMOUNTS]);
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
       // So do gels on the glass, laid over the plate inside the chain (gpu/gelPass.ts says why, PLAN 59-20), and the slit-scan camera.
-      const wantPost = view.postForce || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      const wantCartridge = liveCartridgeActive();
+      const wantPost = view.postForce || wantCartridge || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -457,6 +492,35 @@ export function makeDraw(
           post.slitScan(encoder, view.settings, view.seconds);
           post.videoLoop(encoder, view.settings, view.seconds);
           post.videoSignal(encoder, view.settings, view.seconds);
+          if (wantCartridge) {
+            const cs = readLiveCartridgeState();
+            CARTRIDGE_FRAME.revision = cs.revision;
+            CARTRIDGE_FRAME.id = cs.id;
+            CARTRIDGE_FRAME.wgsl = cs.wgsl;
+            CARTRIDGE_FRAME.usesFeedback = cs.usesFeedback;
+            CARTRIDGE_FRAME.time = view.seconds;
+            CARTRIDGE_FRAME.frame = view.fxFrame;
+            CARTRIDGE_FRAME.bpm = 120;
+            CARTRIDGE_FRAME.beatPhase = view.audio.beatPhase;
+            CARTRIDGE_FRAME.barPhase = (view.audio.beatPhase * 0.25) % 1;
+            CARTRIDGE_FRAME.onset = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.energy = view.audio.brightness;
+            CARTRIDGE_FRAME.bass = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.mid = view.audio.brightness;
+            CARTRIDGE_FRAME.treble = view.audio.pitchClass / 12;
+            CARTRIDGE_FRAME.level = Math.max(view.audio.brightness, Math.abs(view.audio.beatSway));
+            CARTRIDGE_FRAME.hit = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.gain = view.settings.sensitivity ?? 1;
+            CARTRIDGE_FRAME.speed = view.settings.rotationSpeed ?? 1;
+            CARTRIDGE_FRAME.lamp = dimmerNow;
+            CARTRIDGE_FRAME.night = view.settings.night ?? 0;
+            CARTRIDGE_FRAME.mix = cs.mix;
+            CARTRIDGE_FRAME.physical = light > 0;
+            CARTRIDGE_FRAME.audioRevision = cs.audioRevision;
+            post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
+          } else {
+            post.cartridge(encoder, null, null);
+          }
           /*
             The stock last, over whatever the effects left.
 

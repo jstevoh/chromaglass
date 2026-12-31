@@ -32,6 +32,7 @@ import { STOCK_TYPES } from '../types';
 import { SlitCamera } from './slitScan';
 import { type SlitSettings, slitOn } from '../lib/slitScan';
 import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
+import { WebGPUCartridgePass, type CartridgeFrameInput, type PlateFluidFields } from './cartridgePass';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
 /**
@@ -159,6 +160,8 @@ export class WebGPUPostChain {
   private loop: VideoLoop | null = null;
   /** Analogue video's passes (videoSignal.ts), while a look has one up. */
   private signal: VideoSignal | null = null;
+  /** Solver-driven WebGPU Cartridge pass (cartridgePass.ts, PLAN 34a-10), allocated lazily only while active. */
+  private cartridgePass: WebGPUCartridgePass | null = null;
   /** The mark, when the show has one; the finish composites it over the frame. */
   private markTexture: GPUTexture | null = null;
   private readonly blankMark: GPUTexture;
@@ -226,7 +229,7 @@ export class WebGPUPostChain {
     for (const t of this.targets) this.disposer.release(t);
     this.targets = [0, 1].map((i) => this.disposer.track(this.device.createTexture({
       label: `post picture ${i}`, size: [width, height], format: PICTURE_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
     })));
     this.size = [width, height];
     this.cur = 0;
@@ -381,6 +384,21 @@ export class WebGPUPostChain {
     if (this.targets.length !== 2) return;
     this.signal ??= new VideoSignal(this.device, PICTURE_FORMAT);
     this.cur = this.signal.draw(encoder, this.targets, this.cur, s, seconds, this.light > 0);
+  }
+
+  /**
+   * Solver-driven WebGPU Cartridge pass (cartridgePass.ts, PLAN 34a-10),
+   * reading the real fluid plate and Layer-0 velocity/dye/derived textures
+   * right before `stock` and `finish`. Allocates nothing while inactive.
+   */
+  cartridge(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: CartridgeFrameInput | null): void {
+    if (!frame) {
+      if (this.cartridgePass) { this.cartridgePass.dispose(); this.cartridgePass = null; }
+      return;
+    }
+    if (this.targets.length !== 2) return;
+    this.cartridgePass ??= new WebGPUCartridgePass(this.device, PICTURE_FORMAT);
+    this.cur = this.cartridgePass.draw(encoder, this.targets, this.cur, fields, frame);
   }
 
   effects(encoder: GPUCommandEncoder, frame: number, seed: number, test: PostTest | null): void {
@@ -565,7 +583,9 @@ export class WebGPUPostChain {
     this.loop = null;
     this.signal?.dispose();
     this.slit?.dispose();
+    this.cartridgePass?.dispose();
     this.signal = null;
+    this.cartridgePass = null;
     this.disposer.dispose();
     this.targets = [];
     this.ring = null;

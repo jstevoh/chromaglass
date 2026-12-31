@@ -186,6 +186,7 @@ showPath: site paths (`SHOW_PATH`, `APP_WORDS`, `isLandingAddress`, and the prof
 unhandled: exhaustive switch.
 hypot: `hypot(x, y)`, a length without `Math.hypot`'s 80 bytes of garbage a call, for frame code (PLAN 46j).
 landingMedia: the webpage's pictures and films, PLAN 34a-2 and 34a-3 (`LANDING_LOOKS` and the type `LandingLook`, the grid's cards; `LANDING_LOOK_SIZE`, `LANDING_LOOK_MAX_BYTES`; `LANDING_HERO`, the hero's silent loop in its wide and tall shapes; `LANDING_MUSIC`, the clip that plays to music and its credit), photographed by `npm run landinglooks` and held by `npm run landinghero`.
+cartridgeBridge: zero-React runtime state for live WebGPU Cartridges (`CARTRIDGE_MAX_PARAMS`, `CARTRIDGE_AUDIO_BINS`, `LiveCartridgeSpec`, `LiveCartridgeCompileStatus`, `LiveCartridgeState`, `RegisteredBuiltInCartridge`, `liveCartridgeActive`, `readLiveCartridgeState`, `loadLiveCartridge`, `setLiveCartridgeParams`, `setLiveCartridgeMix`, `setLiveCartridgeAudio`, `unloadLiveCartridge`, `reportCartridgeCompile`, `registerBuiltInCartridges`, `listBuiltInCartridges`, `loadBuiltInCartridge`; PLAN 34a-10).
 
 ## Checks
 
