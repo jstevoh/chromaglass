@@ -217,6 +217,37 @@
     position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--brass);
     border: 2px solid var(--bg); transform: translate(-50%, -50%); pointer-events: none;
   }
+  .mod-row {
+    display: flex; align-items: center; gap: 6px; margin-top: 2px;
+  }
+  .mod-select {
+    background: var(--elevated); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 6px; min-height: 26px; padding: 0 6px; font: 500 11px/1 var(--mono);
+  }
+  .mod-select[data-active="true"] { color: var(--brass); border-color: var(--brass-border); background: var(--brass-bg); }
+  .mod-depth { flex: 1 1 80px; block-size: 20px !important; }
+  .mod-amt { font: 400 11px/1 var(--mono); color: var(--brass); min-width: 38px; text-align: right; }
+  .logo-card-overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center; background: rgba(7, 7, 10, .86); backdrop-filter: blur(14px);
+    z-index: 4;
+  }
+  .logo-card-overlay[hidden] { display: none; }
+  .logo-card-mark {
+    width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--brass-border);
+    background: var(--brass-bg); display: grid; place-items: center; margin-bottom: 4px;
+  }
+  .logo-card-mark img { width: 26px; height: 26px; }
+  .logo-card-title {
+    margin: 0; font-size: clamp(22px, 3.2vw, 34px); font-weight: 600; letter-spacing: .04em;
+    color: var(--text); outline: none; border-bottom: 1px dashed transparent; padding: 2px 8px;
+  }
+  .logo-card-title:focus, .logo-card-sub:focus { border-bottom-color: var(--brass-border); }
+  .logo-card-sub {
+    margin: 0; font: 400 12.5px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    color: var(--brass); outline: none; border-bottom: 1px dashed transparent; padding: 2px 8px;
+  }
+  .logo-card-hint { font: 400 11px/1 var(--mono); color: var(--dim); margin-top: 6px; }
 
   /* Copy Button + Live Status Bubble */
   .copy { position: relative; display: inline-flex; align-items: center; gap: 8px; }
@@ -264,9 +295,9 @@
 
   <section class="intro">
     <div>
-      <p class="kicker">Open Visual Instrument SDK · Schema v2.1</p>
+      <p class="kicker">Open Visual Instrument SDK · Schema v2.2</p>
       <h1>Build a Cartridge in the browser.</h1>
-      <p class="lede">Write a WebGL2 GLSL shader (or paste Shadertoy <code>mainImage</code>) or 2D Canvas script + JSON manifest. Drop any MP3/WAV track onto the stage to test live feedback, FFT spectrum, and Lamp CG-L1 brass controls.</p>
+      <p class="lede">Write a WebGL2 GLSL shader, paste Shadertoy <code>mainImage</code>, or drop any <strong>ISF <code>.fs</code></strong> shader or 2D Canvas script. Modulate any knob with live bass/beat, test Post-FX optical lenses over the fluid plate, or drop an MP3/WAV track directly onto the stage.</p>
     </div>
     <div class="toolbar">
       <label class="sr-only" for="starter-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Starter cartridge</label>
@@ -274,19 +305,26 @@
       <button type="button" class="btn" id="audio-mode-btn" aria-pressed="false">Audio: Groove 118 BPM</button>
       <label class="btn" for="audio-file-input" title="Drop or select MP3, WAV, FLAC, OGG">Load MP3/WAV<input id="audio-file-input" type="file" accept="audio/*" hidden></label>
       <button type="button" class="btn" id="hold-btn" aria-pressed="false">Hold</button>
+      <button type="button" class="btn" id="logo-card-btn" aria-pressed="false" title="Show band/venue intermission pause card">Logo Card</button>
       <button type="button" class="btn primary" id="download-btn">Download .cgcart.json</button>
-      <label class="btn" for="import-file">Import<input id="import-file" type="file" accept=".json,.cgcart,.cgcart.json" hidden></label>
+      <label class="btn" for="import-file" title="Import .cgcart.json or ISF .fs shader">Import JSON / ISF<input id="import-file" type="file" accept=".json,.cgcart,.cgcart.json,.fs,.glsl,.frag" hidden></label>
     </div>
   </section>
 
   <main class="studio">
     <!-- Left Column: Live 60 fps Stage + Looks + Simulated Lamp CG-L1 Hardware Deck -->
     <div class="stage-col">
-      <div class="stage-frame" id="stage-frame" title="Drop an MP3/WAV track or .cgcart.json file here">
+      <div class="stage-frame" id="stage-frame" title="Drop an MP3/WAV track, ISF .fs shader, or .cgcart.json file here">
         <canvas id="stage-gl" aria-label="Live WebGL2 Cartridge stage"></canvas>
         <canvas id="stage-2d" aria-label="Live 2D Canvas Cartridge stage" hidden></canvas>
+        <div class="logo-card-overlay" id="logo-card-overlay" hidden aria-label="Intermission Logo and Pause Card">
+          <div class="logo-card-mark"><img src="/favicon.svg" alt="" aria-hidden="true"></div>
+          <p class="logo-card-title" id="logo-card-title" contenteditable="true" spellcheck="false">CHROMAGLASS LIVE</p>
+          <p class="logo-card-sub" id="logo-card-sub" contenteditable="true" spellcheck="false">INTERMISSION · SET BREAK</p>
+          <span class="logo-card-hint">Click text to edit band or venue title · Press Logo Card to resume visuals</span>
+        </div>
         <div class="stage-hud">
-          <span class="pill" id="status-pill" data-state="ok">Valid v2.1 · Live 60 fps</span>
+          <span class="pill" id="status-pill" data-state="ok">Valid v2.2 · Live 60 fps</span>
           <span class="pill" id="fps-badge">60 fps</span>
         </div>
       </div>
@@ -333,7 +371,7 @@
       <div class="panel-box">
         <div class="tabpanel-inner">
           <div class="ctrl-head">
-            <span>Push Live to Lamp CG-L1 on Your Wi-Fi</span>
+            <span>Push Live to Lamp CG-L1 on Your Wi-Fi (100% Offline LAN)</span>
             <span class="ctrl-val">POST /api/cartridges</span>
           </div>
           <div class="lan-bar">
@@ -374,7 +412,7 @@
 
         <div role="tabpanel" aria-labelledby="tab-prompt" data-studio-panel="prompt" hidden="until-found">
           <div class="tabpanel-inner">
-            <p class="sub" style="margin:0;font-size:13px">Paste into Claude, Cursor, or ChatGPT to generate a valid v2 Cartridge in one shot, then drop the JSON into the Manifest/Code tabs or Import it above.</p>
+            <p class="sub" style="margin:0;font-size:13px">Paste into Claude, Cursor, or ChatGPT to generate a valid v2.2 Cartridge in one shot, then drop the JSON (or any ISF <code>.fs</code> file) onto the stage or Import it above.</p>
             <pre class="prompt-box" id="ai-prompt-text"></pre>
           </div>
         </div>
@@ -390,21 +428,21 @@
 <section class="block alt" id="tiers">
   <div class="wrap">
     <h2>How Cartridges work across Basic, Home, Pro &amp; Creators</h2>
-    <p class="sub">Zero subscription wall between an artist and their fans — and real incentives for creative coders to build for the living room and the stage.</p>
+    <p class="sub">Offline-first local files that never brick, zero subscription wall between an artist and their listeners, and an on-platform ChromaGlass Gallery &amp; Store built for living rooms and stages.</p>
     <div class="grid three">
       <div class="card">
         <h3>Basic <span class="tag">$0 Forever</span></h3>
         <ul>
           <li>Includes 2–3 curated free demo Cartridges out of the box.</li>
-          <li><strong>Buy &amp; run any paid Store Cartridge ($9–$29) forever</strong> with no subscription required.</li>
-          <li>Full access to this browser Cartridge Studio to build and test locally.</li>
+          <li><strong>Buy &amp; run any paid ChromaGlass Store Cartridge ($9–$29) forever</strong> with no subscription required.</li>
+          <li>Full access to this browser Cartridge Studio to build, import ISF, and export locally.</li>
         </ul>
       </div>
       <div class="card">
         <h3>Home <span class="tag brass">$49/yr · Free w/ Lamp</span></h3>
         <ul>
           <li>Unlimited free Community Gallery Cartridges on TV, Mac, Web, and Lamp CG-L1.</li>
-          <li><strong>Unlimited custom .cgcart sideloading</strong> &amp; 1-click LAN Push to Lamp.</li>
+          <li><strong>Unlimited offline <code>.cgcart.json</code> sideloading</strong> &amp; 1-click local LAN Push to Lamp (works with zero cloud dependency).</li>
           <li>Hue, Matter &amp; WLED room-light sync automatically follows every Cartridge's palette.</li>
         </ul>
       </div>
@@ -420,19 +458,19 @@
 
     <div class="grid two" style="margin-top:16px">
       <div class="card">
-        <h3>Developer Creator Pass <span class="tag brass">Earn Home &amp; Pro Free</span></h3>
+        <h3>On-Platform Developer Creator Pass <span class="tag brass">Earn Home &amp; Pro Free</span></h3>
         <ul>
-          <li><strong>Tier 0 — Sandbox (Free for everyone):</strong> Code, test, and export right on this page. No sign-in or payment.</li>
-          <li><strong>Tier 1 — Published Creator (Free Home):</strong> Ship 1 approved free or paid Cartridge to the Community Gallery and unlock <strong>ChromaGlass Home free</strong> for testing on your TV, phone, and Mac.</li>
-          <li><strong>Tier 2 — Verified Store Creator (Free Pro + 70–80% Rev Share):</strong> Hit 25+ paid downloads (or Founding Creator invite) to earn <strong>Pro free</strong> plus 70–80% net creator payout.</li>
+          <li><strong>Tier 0 — Sandbox (Free for everyone):</strong> Code, import ISF <code>.fs</code> shaders, test with your own tracks, and export <code>.cgcart.json</code> right here with no sign-in.</li>
+          <li><strong>Tier 1 — Published Creator (Free Home):</strong> Publish 1 approved free or paid Cartridge in the ChromaGlass Community Gallery and unlock <strong>ChromaGlass Home free</strong> for testing on your TV, phone, and Mac.</li>
+          <li><strong>Tier 2 — Verified Store Creator (Free Pro + 70–80% Rev Share):</strong> Reach 25+ paid downloads in the built-in ChromaGlass Store (or Founding Creator invite) to unlock <strong>Pro free</strong> plus 70–80% net on-platform creator payout.</li>
         </ul>
       </div>
       <div class="card">
-        <h3>Built-In Uniforms, Textures &amp; Safety <span class="tag">v2.1 · 60 fps</span></h3>
+        <h3>Built-In Uniforms, Textures &amp; Post-FX <span class="tag">v2.2 · 60 fps</span></h3>
         <ul>
-          <li><strong>Audio &amp; Beat Uniforms:</strong> <code>uRes</code>, <code>uTime</code>, <code>uFrame</code>, <code>uBpm</code>, <code>uBeatPhase</code>, <code>uBarPhase</code>, <code>uOnset</code>, <code>uEnergy</code>, <code>uBass/Mid/Treble/Level/Hit</code>, <code>uCol0/1/2</code>.</li>
-          <li><strong>Built-In Textures &amp; Shadertoy:</strong> <code>uPrevFrame</code> (ping-pong feedback; <code>iChannel0</code>), <code>uAudioTex</code> (256×2 FFT + waveform; <code>iChannel1</code>), plus direct <code>mainImage(out vec4, in vec2)</code> pasting.</li>
-          <li><strong>9 native widgets &amp; GPU tiers:</strong> <code>knob</code>, <code>slider</code>, <code>tilt</code>, <code>xy</code>, <code>toggle</code>, <code>button</code>, <code>choice</code>, <code>color</code>, <code>palette</code> → <code>u_&lt;key&gt;</code>, plus <code>capabilities.gpuTier</code> (<code>base</code> / <code>desktop</code> / <code>pro</code>).</li>
+          <li><strong>Audio, Beat &amp; Per-Knob Modulation:</strong> <code>uRes</code>, <code>uTime</code>, <code>uFrame</code>, <code>uBpm</code>, <code>uBeatPhase</code>, <code>uBarPhase</code>, <code>uOnset</code>, <code>uEnergy</code>, <code>uBass/Mid/Treble/Level/Hit</code>, plus per-control <code>mod: { source, amount }</code>.</li>
+          <li><strong>4 Built-In Textures:</strong> <code>uPrevFrame</code> (ping-pong feedback; <code>iChannel0</code>), <code>uAudioTex</code> (256×2 FFT + waveform; <code>iChannel1</code>), <code>uNoiseTex</code> (256×256 tileable noise; <code>iChannel2</code>), and <code>uPlateTex</code> (live fluid plate for Post-FX optical lenses; <code>iChannel3</code>).</li>
+          <li><strong>Shadertoy + ISF <code>.fs</code> + Local CLI:</strong> Drop ISF <code>.fs</code> shaders or paste <code>mainImage()</code>, bind 9 native widgets → <code>u_&lt;key&gt;</code>, and watch local edits with <code>kit/cartridge-dev.mjs</code>.</li>
         </ul>
       </div>
     </div>
@@ -441,7 +479,7 @@
 
 <div class="wrap">
   <footer>
-    <span>ChromaGlass Cartridge Studio · Open Schema v2</span>
+    <span>ChromaGlass Cartridge Studio · Open Schema v2.2 · Offline-First LAN</span>
     <span><a href="/">Home</a> · <a href="/pro.html">For pros</a> · <a href="/show">Open ChromaGlass</a> · <a href="/terms.html">Terms</a></span>
   </footer>
 </div>

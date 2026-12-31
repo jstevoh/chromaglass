@@ -7,9 +7,12 @@ import {
   defaultValueForControl,
   uniformNameFor,
   inferRenderer,
+  MOD_SOURCES,
+  slugifyCartridgeId,
 } from './schema.mjs';
 
 import { STARTERS, BUILTIN_2D, VERT_SRC, AI_VIBE_PROMPT } from './starters.mjs';
+import { isIsfSource, parseIsfToCartridge } from './isf.mjs';
 
 function hexToRgb(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
@@ -41,6 +44,8 @@ const audioTimeEl = $('audio-time');
 const audioLoopBtn = $('audio-loop-btn');
 const audioClearBtn = $('audio-clear-btn');
 const holdBtn = $('hold-btn');
+const logoCardBtn = $('logo-card-btn');
+const logoCardOverlay = $('logo-card-overlay');
 const lampHostInput = $('lamp-host');
 const pushLampBtn = $('push-lamp-btn');
 const downloadBtn = $('download-btn');
@@ -54,6 +59,35 @@ const hwDriftKnob = $('hw-drift-knob');
 
 if (aiPromptPre) aiPromptPre.textContent = AI_VIBE_PROMPT;
 
+// Lightweight simulated ChromaGlass liquid-light plate for Post-FX / Optical Lens cartridges (uPlateTex)
+const PLATE_FRAG_SRC = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform vec2 uRes;
+uniform float uTime, uBass, uMid, uHit;
+uniform vec3 uCol0, uCol1, uCol2;
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uRes.x / max(1.0, uRes.y), 1.0);
+  float t = uTime * 0.45;
+  vec2 q = p;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i + 1);
+    q += 0.24 / fi * vec2(
+      sin(q.y * fi * 3.1 + t * 1.15 + uBass * 1.2),
+      cos(q.x * fi * 2.9 - t * 0.95 + uMid * 1.1)
+    );
+  }
+  float blobA = smoothstep(-0.35, 0.85, sin(q.x * 4.2 + t) * cos(q.y * 3.7 - t * 0.7));
+  float blobB = smoothstep(-0.2, 0.9, cos(length(q) * 5.2 - t * 1.4 - uHit * 0.9));
+  float rim = exp(-abs(length(p) - 0.34 - uBass * 0.08) * 10.0) * (0.4 + uHit * 0.5);
+  vec3 col = mix(vec3(0.02, 0.02, 0.03), uCol0, blobA * 0.9);
+  col = mix(col, uCol1, blobB * 0.78);
+  col += uCol2 * rim;
+  col *= smoothstep(1.05, 0.12, length(p));
+  fragColor = vec4(1.0 - exp(-col * 1.45), 1.0);
+}`;
+
 // Studio State
 const AUDIO_BINS = 256;
 const studio = {
@@ -61,9 +95,11 @@ const studio = {
   rawCartridge: null,
   controls: [],
   values: {},
+  mods: {},
   triggers: {},
   activeLookIndex: 0,
   hold: false,
+  logoCard: false,
   time: 0,
   frameCount: 0,
   audioMode: 'groove', // 'groove' | 'mic' | 'file'
@@ -80,14 +116,21 @@ const studio = {
   beatClock: 0,
   gl: null,
   program: null,
+  plateProgram: null,
   vao: null,
   audioTex: null,
+  noiseTex: null,
   fbos: [null, null],
   fboTex: [null, null],
   fboIdx: 0,
   fboW: 0,
   fboH: 0,
+  plateFbo: null,
+  plateTex: null,
+  plateW: 0,
+  plateH: 0,
   usesFeedback: false,
+  usesPlate: false,
   uniforms: new Map(),
   fn2d: null,
   compileError: '',
@@ -123,6 +166,82 @@ function createFeedbackPair(gl, w, h) {
   studio.fboIdx = 0;
 }
 
+function createPlateFbo(gl, w, h) {
+  if (studio.plateFbo) gl.deleteFramebuffer(studio.plateFbo);
+  if (studio.plateTex) gl.deleteTexture(studio.plateTex);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  studio.plateTex = tex;
+  studio.plateFbo = fbo;
+  studio.plateW = w;
+  studio.plateH = h;
+}
+
+function createNoiseTexture(gl) {
+  const N = 256;
+  const raw = new Uint8Array(N * N);
+  let seed = 0x9e3779b9;
+  for (let i = 0; i < N * N; i++) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    raw[i] = (seed >>> 24) & 255;
+  }
+  const px = new Uint8Array(N * N * 4);
+  const at = (x, y) => raw[((y & 255) << 8) | (x & 255)];
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const idx = (y * N + x) * 4;
+      const r = at(x, y);
+      const g = at(x + 37, y + 17);
+      const smooth = (
+        at(x - 1, y - 1) + at(x, y - 1) * 2 + at(x + 1, y - 1)
+        + at(x - 1, y) * 2 + r * 4 + at(x + 1, y) * 2
+        + at(x - 1, y + 1) + at(x, y + 1) * 2 + at(x + 1, y + 1)
+      ) >> 4;
+      const coarse = (at(x >> 1, y >> 1) + at((x >> 1) + 1, y >> 1) + at(x >> 1, (y >> 1) + 1) + at((x >> 1) + 1, (y >> 1) + 1)) >> 2;
+      px[idx] = r;
+      px[idx + 1] = g;
+      px[idx + 2] = smooth;
+      px[idx + 3] = coarse;
+    }
+  }
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return tex;
+}
+
+function compileInternalProgram(gl, fragSrc) {
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, VERT_SRC);
+  gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, fragSrc);
+  gl.compileShader(fs);
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.bindAttribLocation(prog, 0, 'aPos');
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  return gl.getProgramParameter(prog, gl.LINK_STATUS) ? prog : null;
+}
+
 function clearFeedbackBuffers() {
   const gl = studio.gl;
   if (!gl || !studio.fbos[0]) return;
@@ -156,6 +275,8 @@ function initWebGL() {
   studio.gl = gl;
   studio.vao = vao;
   studio.audioTex = audioTex;
+  studio.noiseTex = createNoiseTexture(gl);
+  studio.plateProgram = compileInternalProgram(gl, PLATE_FRAG_SRC);
   return gl;
 }
 
@@ -176,7 +297,7 @@ function prepareFragmentSource(rawCode) {
       'uniform float uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy;',
       'uniform float uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight;',
       'uniform vec3 uCol0, uCol1, uCol2;',
-      'uniform sampler2D uPrevFrame, uAudioTex, iChannel0, iChannel1;',
+      'uniform sampler2D uPrevFrame, uAudioTex, uNoiseTex, uPlateTex, iChannel0, iChannel1, iChannel2, iChannel3;',
     ];
     const src = `${header.join('\n')}\n${withoutTag}\nvoid main(){ mainImage(_cgFragColor, vUv * uRes); }\n`;
     return { src, lineOffset: header.length - strippedLines };
@@ -227,6 +348,9 @@ function compileShader(code) {
   studio.usesFeedback = Boolean(
     gl.getUniformLocation(prog, 'uPrevFrame') || gl.getUniformLocation(prog, 'iChannel0')
   );
+  studio.usesPlate = Boolean(
+    gl.getUniformLocation(prog, 'uPlateTex') || gl.getUniformLocation(prog, 'iChannel3')
+  );
   studio.frameCount = 0;
   clearFeedbackBuffers();
   return { ok: true, error: '' };
@@ -257,8 +381,10 @@ function compile2D(cart) {
 
 function setStatus(ok, message, warnings = []) {
   const caps = studio.cartridge?.capabilities;
-  const tag = caps?.feedback ? 'v2.1 Feedback' : 'v2.1';
-  statusPill.textContent = ok ? `Valid ${tag} · Live 60 fps` : 'Compile / Schema Error';
+  const tags = ['v2.2'];
+  if (caps?.postFx) tags.push('Post-FX');
+  if (caps?.feedback) tags.push('Feedback');
+  statusPill.textContent = ok ? `Valid ${tags.join(' · ')} · Live 60 fps` : 'Compile / Schema Error';
   statusPill.dataset.state = ok ? 'ok' : 'err';
   if (!ok) {
     diagBox.hidden = false;
@@ -357,6 +483,31 @@ function syncRangeCss(input) {
   input.style.setProperty('--control-value', input.value);
 }
 
+function syncManifestEditor() {
+  if (!studio.cartridge) return;
+  const manifestOnly = { ...studio.cartridge };
+  delete manifestOnly.code;
+  delete manifestOnly.presets;
+  delete manifestOnly.updatedAt;
+  delete manifestOnly.format;
+  manifestEditor.value = JSON.stringify(manifestOnly, null, 2);
+}
+
+function getModSignal(source) {
+  if (!source || source === 'none') return 0;
+  if (source === 'beat') return studio.audio.hit || 0;
+  return Number(studio.audio[source]) || 0;
+}
+
+function effectiveNumericValue(ctrl) {
+  const base = Number(studio.values[ctrl.key]) || 0;
+  const mod = studio.mods[ctrl.key];
+  if (!mod || !mod.source || mod.source === 'none' || !mod.amount) return base;
+  const sig = getModSignal(mod.source);
+  const span = (ctrl.max ?? 1) - (ctrl.min ?? 0);
+  return clampControlValue(ctrl, base + sig * mod.amount * span);
+}
+
 function renderRack() {
   rackEl.innerHTML = '';
   const panels = studio.cartridge?.panels || [];
@@ -404,7 +555,63 @@ function renderRack() {
           input.setAttribute('aria-valuetext', readout.textContent);
           syncRangeCss(input);
         });
-        row.append(top, input);
+
+        // Per-control audio-band modulation (v2.2)
+        const curMod = studio.mods[ctrl.key] || { source: 'none', amount: 0 };
+        const modRow = document.createElement('div');
+        modRow.className = 'mod-row';
+        const modSel = document.createElement('select');
+        modSel.className = 'mod-select';
+        modSel.setAttribute('aria-label', `${ctrl.label} audio modulation source`);
+        for (const src of MOD_SOURCES) {
+          const o = document.createElement('option');
+          o.value = src;
+          o.textContent = src === 'none' ? 'Mod: Off' : `Mod: ${src[0].toUpperCase()}${src.slice(1)}`;
+          modSel.append(o);
+        }
+        modSel.value = curMod.source || 'none';
+        modSel.dataset.active = String(modSel.value !== 'none');
+
+        const modAmt = document.createElement('input');
+        modAmt.type = 'range';
+        modAmt.className = 'mod-depth';
+        modAmt.min = '-1';
+        modAmt.max = '1';
+        modAmt.step = '0.05';
+        modAmt.value = String(curMod.source !== 'none' ? (curMod.amount || 0.35) : 0.35);
+        modAmt.setAttribute('aria-label', `${ctrl.label} modulation depth`);
+        modAmt.hidden = modSel.value === 'none';
+        syncRangeCss(modAmt);
+
+        const modPct = document.createElement('span');
+        modPct.className = 'mod-amt';
+        const fmtPct = (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`;
+        modPct.textContent = modSel.value === 'none' ? '' : fmtPct(Number(modAmt.value));
+        modPct.hidden = modSel.value === 'none';
+
+        const commitMod = () => {
+          const src = modSel.value;
+          const amt = Math.round(Number(modAmt.value) * 100) / 100;
+          const active = src !== 'none' && Math.abs(amt) > 0.001;
+          modSel.dataset.active = String(src !== 'none');
+          modAmt.hidden = src === 'none';
+          modPct.hidden = src === 'none';
+          modPct.textContent = src === 'none' ? '' : fmtPct(amt);
+          syncRangeCss(modAmt);
+          if (active) {
+            studio.mods[ctrl.key] = { source: src, amount: amt };
+            ctrl.mod = { source: src, amount: amt };
+          } else {
+            delete studio.mods[ctrl.key];
+            delete ctrl.mod;
+          }
+          syncManifestEditor();
+        };
+        modSel.addEventListener('change', commitMod);
+        modAmt.addEventListener('input', commitMod);
+
+        modRow.append(modSel, modAmt, modPct);
+        row.append(top, input, modRow);
       } else if (ctrl.type === 'choice') {
         const lbl = document.createElement('div');
         lbl.className = 'ctrl-head';
@@ -517,20 +724,19 @@ function loadCartridge(raw, syncEditors = true) {
   studio.cartridge = cart;
   studio.controls = listControls(cart);
   studio.values = {};
+  studio.mods = {};
   studio.triggers = {};
   for (const c of studio.controls) {
     studio.values[c.key] = defaultValueForControl(c);
+    if (c.mod && c.mod.source && c.mod.source !== 'none') {
+      studio.mods[c.key] = { source: c.mod.source, amount: Number(c.mod.amount) || 0 };
+    }
     if (c.type === 'button') studio.triggers[c.key] = 0;
   }
   studio.activeLookIndex = 0;
   if (syncEditors) {
     codeEditor.value = cart.code;
-    const manifestOnly = { ...cart };
-    delete manifestOnly.code;
-    delete manifestOnly.presets;
-    delete manifestOnly.updatedAt;
-    delete manifestOnly.format;
-    manifestEditor.value = JSON.stringify(manifestOnly, null, 2);
+    syncManifestEditor();
   }
 
   const renderer = inferRenderer(cart.code, cart.renderer);
@@ -718,7 +924,35 @@ audioLoopBtn?.addEventListener('click', () => {
 
 audioClearBtn?.addEventListener('click', () => switchToGroove());
 
-// Drag-and-drop MP3/WAV audio OR .cgcart.json directly onto the stage
+function importCartridgeText(text, filename = 'imported.cgcart.json') {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) throw new Error('Imported file is empty.');
+  if (isIsfSource(trimmed)) {
+    const cart = parseIsfToCartridge(trimmed, filename);
+    loadCartridge(cart, true);
+    return;
+  }
+  if (/\.(fs|glsl|frag)$/i.test(filename) || /\bvoid\s+mainImage\s*\(|^\s*#version\s+300\s+es\b/m.test(trimmed)) {
+    const baseName = String(filename).replace(/\.(fs|glsl|frag)$/i, '') || 'Imported Shader';
+    const id = slugifyCartridgeId(baseName) || 'imported-shader';
+    loadCartridge({
+      schema: 'chromaglass-cartridge',
+      version: 2,
+      id,
+      name: baseName.slice(0, 48),
+      description: `Imported GLSL shader (${filename}).`,
+      author: 'Imported Shader',
+      renderer: 'shader',
+      panels: [],
+      looks: [],
+      code: trimmed,
+    }, true);
+    return;
+  }
+  loadCartridge(JSON.parse(trimmed), true);
+}
+
+// Drag-and-drop MP3/WAV audio, ISF .fs shader, OR .cgcart.json directly onto the stage
 if (stageFrame) {
   stageFrame.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -732,11 +966,11 @@ if (stageFrame) {
     if (!file) return;
     if (file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(file.name)) {
       await loadAudioFile(file);
-    } else if (/\.json$|\.cgcart/i.test(file.name)) {
+    } else if (/\.(json|cgcart|fs|glsl|frag)$/i.test(file.name)) {
       try {
-        loadCartridge(JSON.parse(await file.text()), true);
+        importCartridgeText(await file.text(), file.name);
       } catch (err) {
-        setStatus(false, `Could not read cartridge file: ${err.message}`);
+        setStatus(false, `Could not read cartridge/shader file: ${err.message}`);
       }
     }
   });
@@ -746,6 +980,13 @@ holdBtn.addEventListener('click', () => {
   studio.hold = !studio.hold;
   holdBtn.setAttribute('aria-pressed', String(studio.hold));
   holdBtn.textContent = studio.hold ? 'Paused (Hold)' : 'Hold';
+});
+
+logoCardBtn?.addEventListener('click', () => {
+  studio.logoCard = !studio.logoCard;
+  logoCardBtn.setAttribute('aria-pressed', String(studio.logoCard));
+  logoCardBtn.textContent = studio.logoCard ? 'Resume Visuals' : 'Logo Card';
+  if (logoCardOverlay) logoCardOverlay.hidden = !studio.logoCard;
 });
 
 // Interactive CG-L1 satin-brass hardware simulator
@@ -769,7 +1010,7 @@ $('hw-vis-prev').addEventListener('click', () => stepHardwareSlot('visuals.left'
 $('hw-vis-down').addEventListener('click', () => stepHardwareSlot('visuals.down'));
 $('hw-vis-next').addEventListener('click', () => stepHardwareSlot('visuals.right'));
 
-// Download / Import .cgcart.json
+// Download / Import .cgcart.json or ISF .fs
 downloadBtn.addEventListener('click', () => {
   if (!studio.cartridge) return;
   const blob = new Blob([JSON.stringify(studio.cartridge, null, 2)], { type: 'application/json' });
@@ -784,10 +1025,9 @@ importInput.addEventListener('change', async () => {
   const file = importInput.files?.[0];
   if (!file) return;
   try {
-    const json = JSON.parse(await file.text());
-    loadCartridge(json, true);
+    importCartridgeText(await file.text(), file.name);
   } catch (err) {
-    setStatus(false, `Could not read cartridge file: ${err.message}`);
+    setStatus(false, `Could not read cartridge/shader file: ${err.message}`);
   }
   importInput.value = '';
 });
@@ -984,6 +1224,27 @@ function resizeCanvases() {
   if (studio.gl && studio.usesFeedback && (studio.fboW !== w || studio.fboH !== h)) {
     createFeedbackPair(studio.gl, w, h);
   }
+  if (studio.gl && studio.usesPlate && (studio.plateW !== w || studio.plateH !== h)) {
+    createPlateFbo(studio.gl, w, h);
+  }
+}
+
+function renderSimulatedPlate(gl, pal) {
+  if (!studio.plateProgram || !studio.plateFbo) return;
+  const p = studio.plateProgram;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, studio.plateFbo);
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  gl.useProgram(p);
+  gl.bindVertexArray(studio.vao);
+  gl.uniform2f(gl.getUniformLocation(p, 'uRes'), glCanvas.width, glCanvas.height);
+  gl.uniform1f(gl.getUniformLocation(p, 'uTime'), studio.time);
+  gl.uniform1f(gl.getUniformLocation(p, 'uBass'), studio.audio.bass);
+  gl.uniform1f(gl.getUniformLocation(p, 'uMid'), studio.audio.mid);
+  gl.uniform1f(gl.getUniformLocation(p, 'uHit'), studio.audio.hit);
+  gl.uniform3fv(gl.getUniformLocation(p, 'uCol0'), hexToRgb(pal[0]));
+  gl.uniform3fv(gl.getUniformLocation(p, 'uCol1'), hexToRgb(pal[1]));
+  gl.uniform3fv(gl.getUniformLocation(p, 'uCol2'), hexToRgb(pal[2]));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
 function frame(now) {
@@ -1009,6 +1270,7 @@ function frame(now) {
     if (cart.renderer === 'shader' && studio.gl && studio.program) {
       const gl = studio.gl;
       uploadAudioTexture(gl);
+      if (studio.usesPlate) renderSimulatedPlate(gl, pal);
 
       const useFbo = studio.usesFeedback && studio.fbos[0] && studio.fbos[1];
       const readIdx = studio.fboIdx;
@@ -1029,6 +1291,18 @@ function frame(now) {
       gl.bindTexture(gl.TEXTURE_2D, studio.audioTex);
       gl.uniform1i(getUniform('uAudioTex'), 1);
       gl.uniform1i(getUniform('iChannel1'), 1);
+      if (studio.noiseTex) {
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, studio.noiseTex);
+        gl.uniform1i(getUniform('uNoiseTex'), 2);
+        gl.uniform1i(getUniform('iChannel2'), 2);
+      }
+      if (studio.usesPlate && studio.plateTex) {
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, studio.plateTex);
+        gl.uniform1i(getUniform('uPlateTex'), 3);
+        gl.uniform1i(getUniform('iChannel3'), 3);
+      }
 
       gl.uniform2f(getUniform('uRes'), glCanvas.width, glCanvas.height);
       gl.uniform3f(getUniform('iResolution'), glCanvas.width, glCanvas.height, 1.0);
@@ -1058,7 +1332,7 @@ function frame(now) {
         const loc = getUniform(uniformNameFor(ctrl.key));
         if (!loc) continue;
         const v = studio.values[ctrl.key];
-        if (ctrl.type === 'knob' || ctrl.type === 'slider') gl.uniform1f(loc, Number(v) || 0);
+        if (ctrl.type === 'knob' || ctrl.type === 'slider') gl.uniform1f(loc, effectiveNumericValue(ctrl));
         else if (ctrl.type === 'toggle') gl.uniform1f(loc, v ? 1.0 : 0.0);
         else if (ctrl.type === 'button') gl.uniform1f(loc, studio.triggers[ctrl.key] || 0);
         else if (ctrl.type === 'choice') gl.uniform1i(loc, Math.max(0, ctrl.options.indexOf(v)));
@@ -1076,11 +1350,17 @@ function frame(now) {
       }
     } else if (cart.renderer === '2d' && studio.fn2d) {
       const ctx = c2dCanvas.getContext('2d');
+      const liveParams = { ...studio.values };
+      for (const ctrl of studio.controls) {
+        if (ctrl.type === 'knob' || ctrl.type === 'slider') {
+          liveParams[ctrl.key] = effectiveNumericValue(ctrl);
+        }
+      }
       try {
         studio.fn2d(
           ctx, c2dCanvas.width, c2dCanvas.height, studio.time, studio.audio,
           { gain: 1, speed: 1, lamp: 1, night: 0, hold: studio.hold, activePalette: pal, fft: studio.fftData, wave: studio.waveData },
-          studio.values, studio.triggers,
+          liveParams, studio.triggers,
         );
       } catch (err) {
         studio.compileError = `Runtime 2D error: ${err.message}`;

@@ -22,6 +22,7 @@ export const MAX_CODE_BYTES = 512 * 1024;
 
 export const RENDERERS = Object.freeze(['2d', 'shader', 'wgsl', 'milk']);
 export const GPU_TIERS = Object.freeze(['base', 'desktop', 'pro']);
+export const MOD_SOURCES = Object.freeze(['none', 'bass', 'mid', 'treble', 'beat', 'energy', 'onset']);
 export const CONTROL_TYPES = Object.freeze([
   'knob',
   'slider',
@@ -253,6 +254,13 @@ function normalizeControl(raw) {
     const step = Number(raw.step);
     if (Number.isFinite(step) && step > 0) base.step = step;
     if (typeof raw.unit === 'string' && raw.unit.trim()) base.unit = raw.unit.trim().slice(0, 12);
+    if (raw.mod && typeof raw.mod === 'object') {
+      const src = String(raw.mod.source || 'none').toLowerCase().trim();
+      const amt = clampNumber(Number(raw.mod.amount) || 0, -1, 1);
+      if (MOD_SOURCES.includes(src) && src !== 'none' && Math.abs(amt) > 0.001) {
+        base.mod = { source: src, amount: Math.round(amt * 100) / 100 };
+      }
+    }
     base.value = defaultValueForControl({ ...base, value: raw.value ?? raw.default });
   } else if (type === 'tilt') {
     base.spring = raw.spring !== false;
@@ -607,6 +615,8 @@ export function validateCartridge(input, { checkJsSyntax = true } = {}) {
     gpuTier,
     feedback: Boolean(capRaw?.feedback || /\buPrevFrame\b|\biChannel0\b/.test(code)),
     audioTex: Boolean(capRaw?.audioTex || /\buAudioTex\b|\biChannel1\b/.test(code)),
+    noiseTex: Boolean(capRaw?.noiseTex || /\buNoiseTex\b|\biChannel2\b/.test(code)),
+    postFx: Boolean(capRaw?.postFx || /\buPlateTex\b|\biChannel3\b/.test(code)),
     ...(Array.isArray(capRaw?.features) && capRaw.features.length
       ? { features: capRaw.features.slice(0, 12).map((f) => String(f).trim().slice(0, 32)).filter(Boolean) }
       : {}),
