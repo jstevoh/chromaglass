@@ -19,7 +19,7 @@ import { CarryClose, type CarryRun } from './carryClose';
 import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weightPressure, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
-import { shearPower, shearScale } from '../../lib/rheology';
+import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheology';
 
 /**
  * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
@@ -421,7 +421,12 @@ export class FluidCover extends FluidReads {
     const grams = Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G;
     const hand = Math.max(-1, Math.min(1, p.coverHand ?? 0));
     const sigma = Math.max(0, Math.min(1, p.oilTension ?? 0)) * this.oilSigma;
-    this.shearLaw = this.arg('thin shear', [shearPower(p.shearThinning ?? 0), shearScale(this.dishMetres, disp, GAP_METRES)]);
+    this.shearLaw = this.arg('thin shear', [
+      shearPower(p.shearThinning ?? 0),
+      shearScale(this.dishMetres, disp, GAP_METRES),
+      jamGain(p.shearThickening ?? 0),
+      oddViscCoeff(p.oddViscosity ?? 0),
+    ]);
     return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]);
   }
 
@@ -447,6 +452,8 @@ export class FluidCover extends FluidReads {
     if (name === 'hsPrep') {
       const hasPad = this.pouredShearLive && this.pouredShear && this.hsShearPoured;
       resources.push(this.hsShear!, this.shearLaw!, hasPad ? this.pouredShear!.read : this.blank('rgba'), hasPad ? this.hsShearPoured! : this.blankShear());
+    } else if (name === 'hsGradient') {
+      resources.push(this.shearLaw ?? this.arg('thin shear', [0, 0, 0, 0]));
     }
     super.hsRun(pass, name, args, resources, count);
   }

@@ -15,7 +15,7 @@ import { glowStep, type GlowStepParams } from './glow';
 import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
-type DryStepParams = { dryTime?: number; pourSweep?: number };
+type DryStepParams = { dryTime?: number; pourSweep?: number; shearThickening?: number; oddViscosity?: number };
 type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
 type BesideStepResult = ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
@@ -31,8 +31,14 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
   // Pour Sweep (PLAN 59-20f): the share of the colour a pour's film carries. Passed on only when the look
   // turned it down, so every other look's step is the object it always was; absent reads as 1 in the solver.
   const sweep = Number.isFinite(s.pourSweep) && (s.pourSweep as number) < 1 ? (s.pourSweep as number) : undefined;
+  // Two-way thin-gap coupling (PLAN 34a-15): Wyart–Cates DST jamming and parity-breaking odd/Hall viscosity.
+  // Absent when 0 so every existing look passes the exact same step object; read here because fluidSimulation.ts is at its size ceiling.
+  const thick = Number.isFinite(s.shearThickening) && (s.shearThickening as number) > 0 ? Math.min(1, s.shearThickening as number) : undefined;
+  const odd = Number.isFinite(s.oddViscosity) && Math.abs(s.oddViscosity as number) > 1e-5 ? Math.max(-1, Math.min(1, s.oddViscosity as number)) : undefined;
   if (out) {
     out.pourSweep = sweep;
+    out.shearThickening = thick;
+    out.oddViscosity = odd;
     if (layer > 0) {
       out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmElastic = undefined; out.soapFilmThin = undefined;
     } else {
@@ -47,6 +53,6 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
     out.dryTime = dry;
     return out as BesideStepResult;
   }
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}) };
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined && thick === undefined && odd === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}), ...(thick !== undefined ? { shearThickening: thick } : {}), ...(odd !== undefined ? { oddViscosity: odd } : {}) };
 }

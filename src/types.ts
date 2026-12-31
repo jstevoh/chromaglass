@@ -379,6 +379,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   thinGap: number;
   gapThickness: number;
   shearThinning: number;
+  /** Wyart–Cates discontinuous shear thickening (Oobleck jamming, 0..1, default 0; PLAN 34a-15). */
+  shearThickening: number;
+  /** Parity-breaking chiral odd/Hall viscosity (−1..1, default 0; PLAN 34a-15). */
+  oddViscosity: number;
   /*
     Wind over the plate (sim/windField.ts). `wind` is the gusts: slow streaks of
     air, seconds long, that drag the open liquid along and lean anything the
@@ -1282,6 +1286,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   windFlutter: 0,
   brushwork: 0,             // nobody painting: every look but Windblown
   shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
+  shearThickening: 0,       // off: no Wyart–Cates DST jamming (PLAN 34a-15)
+  oddViscosity: 0,          // off: achiral Newtonian pressure flux (PLAN 34a-15)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
   plateSpring: 0.35,        // a press takes about a second to lift

@@ -333,6 +333,8 @@ export const CONTROL_HELP: Record<string, string> = {
   thinGap: 'Treats the plate as a thin gap between two glasses, so a push coasts and viscosity matters.',
   gapThickness: 'How thick the liquid is in the thin gap, from water to glycerine. Sets how long a push lasts.',
   shearThinning: 'How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil.',
+  shearThickening: 'Locks the liquid solid under fast shear, like cornstarch Oobleck. Calm drift stays runny; brisk presses jam and deflect flow.',
+  oddViscosity: 'Twists pressure-driven flow without extra drag: positive spirals counter-clockwise, negative clockwise. 0 is achiral.',
   wind: 'Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it.',
   windFlutter: 'The wind\'s quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it.',
   brushwork: 'How often a fresh stroke of the look\'s own colors is painted over the plate, so the paint keeps its marks and never muddies.',
