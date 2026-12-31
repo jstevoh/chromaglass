@@ -23,6 +23,7 @@ import { finishBassDrop } from './presetsBass';
 import { layAccents } from './presetsAccent';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
+import { layAnalogOptics } from './presetsOptics';
 import { layDrumPlaces } from './presetsDrumPlaces';
 import { layStackedLooks } from './presetsStacked';
 import { layLightOnGlass, layKindLooks } from './presetsKinds';
@@ -99,6 +100,7 @@ export function layLooks(presets: Preset[]): void {
   finishNightLooks(presets);
   layAccents(presets);
   layOwnerLooks(presets);
+  layAnalogOptics(presets);
   layLightLooks(presets);
   // Drum hands placed apart on looks with no areas (presetsDrumPlaces.ts, PLAN 57-24), before copies inherit them.
   layDrumPlaces(presets);
