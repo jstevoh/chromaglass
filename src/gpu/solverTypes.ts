@@ -109,6 +109,10 @@ export interface GpuStepParams {
   shearThickening?: number;
   /** Odd Viscosity, −1..1: parity-breaking chiral odd/Hall viscosity in hsPrep + divergence-free Darcy–Hall flux in hsGradient; 0 off (PLAN 34a-15). */
   oddViscosity?: number;
+  /** Oil Partition, 0..1: hydrophobic oil/water dye barrier + conservative TVD marbling sharpening; 0 off (PLAN 34a-17). */
+  oilPartition?: number;
+  /** Stick-Slip, 0..1: Coulomb/Stribeck static-vs-kinetic glass adhesion on cover & hand motion; 0 off (PLAN 34a-17). */
+  stickSlip?: number;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;

@@ -159,6 +159,24 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
               onChange={(v: number) => onUpdate({ oddViscosity: v })}
               settingKey="oddViscosity"
             />
+            <Slider
+              label="Oil Partition"
+              value={settings.oilPartition ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ oilPartition: v })}
+              settingKey="oilPartition"
+            />
+            <Slider
+              label="Stick-Slip"
+              value={settings.stickSlip ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ stickSlip: v })}
+              settingKey="stickSlip"
+            />
           </>
         )}
         {/* The wind over the liquid in two speeds, each its own dial so each can follow its own part of the sound. */}

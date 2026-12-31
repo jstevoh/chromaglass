@@ -379,6 +379,61 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       ],
     },
   },
+  // 15. Milestone 4: Razor-Sharp Marbling & Strict Oil/Water Dye Partitioning
+  {
+    id: 'ebru-marble',
+    name: 'Ebru Marble',
+    description: 'Traditional combed Ebru and Suminagashi marbling on backlit glass: hydrophobic oil/water dye partitioning and conservative TVD band sharpening keep fine pigment striations razor-crisp without muddy bleed.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      lampGround: 1,
+      oilTension: 0.86,
+      oilBodies: 0.92,
+      filmHold: 0.72,
+      crispEdges: 1,
+      meniscus: 0.52,
+      viscosity: 'thick',
+      oilPartition: 0.92,
+      stickSlip: 0.24,
+      dyeBudget: 0.68,
+      diffusionRate: 0.00001,
+      advection: 0.54,
+      vorticityConfinement: 0.42,
+      plateRock: 0.28,
+      boundaryContrast: 0.46,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.28 },
+      ],
+    },
+  },
+  // 16. Milestone 4: Hand-on-Glass Stick-Slip Kinematics
+  {
+    id: 'glass-slip',
+    name: 'Glass Slip',
+    description: 'Tactile hand-on-glass stick-slip rheology: static contact-line adhesion pins the liquid to the cover glass on gentle swells, then snaps suddenly into silky kinetic ribbons across shear ridges on beats.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.58,
+      physicsLensType: 0,
+      physicsLensDetail: 0.60,
+      oilTension: 0.76,
+      oilBodies: 0.82,
+      filmHold: 0.62,
+      viscosity: 'thick',
+      oilPartition: 0.68,
+      stickSlip: 0.86,
+      plateRock: 0.42,
+      glassSmear: 0.32,
+      dyeBudget: 0.48,
+      advection: 0.58,
+      vorticityConfinement: 0.52,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.40 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.28 },
+      ],
+    },
+  },
 ];
 
 export const PHYSICS_LOOKS: Preset[] = [
@@ -387,7 +442,7 @@ export const PHYSICS_LOOKS: Preset[] = [
   ...PHYSICS_FRONTIER_LOOKS,
 ];
 
-/** Set the 14 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier) among the house looks, right after Night Sea. */
+/** Set the 16 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 Marbling/Stick-Slip) among the house looks, right after Night Sea. */
 export function layPhysicsLooks(looks: Preset[]): void {
   const existing = new Set(looks.map((p) => p.id));
   const toAdd = PHYSICS_LOOKS.filter((p) => !existing.has(p.id));

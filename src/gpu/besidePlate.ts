@@ -15,7 +15,7 @@ import { glowStep, type GlowStepParams } from './glow';
 import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
-type DryStepParams = { dryTime?: number; pourSweep?: number; shearThickening?: number; oddViscosity?: number };
+type DryStepParams = { dryTime?: number; pourSweep?: number; shearThickening?: number; oddViscosity?: number; oilPartition?: number; stickSlip?: number };
 type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
 type BesideStepResult = ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
@@ -35,10 +35,15 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
   // Absent when 0 so every existing look passes the exact same step object; read here because fluidSimulation.ts is at its size ceiling.
   const thick = Number.isFinite(s.shearThickening) && (s.shearThickening as number) > 0 ? Math.min(1, s.shearThickening as number) : undefined;
   const odd = Number.isFinite(s.oddViscosity) && Math.abs(s.oddViscosity as number) > 1e-5 ? Math.max(-1, Math.min(1, s.oddViscosity as number)) : undefined;
+  // Marbling partitioning & hand-on-glass stick-slip kinematics (PLAN 34a-17); absent when 0 so default step objects stay identical.
+  const part = Number.isFinite(s.oilPartition) && (s.oilPartition as number) > 0 ? Math.min(1, s.oilPartition as number) : undefined;
+  const slip = Number.isFinite(s.stickSlip) && (s.stickSlip as number) > 0 ? Math.min(1, s.stickSlip as number) : undefined;
   if (out) {
     out.pourSweep = sweep;
     out.shearThickening = thick;
     out.oddViscosity = odd;
+    out.oilPartition = part;
+    out.stickSlip = slip;
     if (layer > 0) {
       out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmElastic = undefined; out.soapFilmThin = undefined;
     } else {
@@ -53,6 +58,6 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
     out.dryTime = dry;
     return out as BesideStepResult;
   }
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined && thick === undefined && odd === undefined) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}), ...(thick !== undefined ? { shearThickening: thick } : {}), ...(odd !== undefined ? { oddViscosity: odd } : {}) };
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined && thick === undefined && odd === undefined && part === undefined && slip === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}), ...(thick !== undefined ? { shearThickening: thick } : {}), ...(odd !== undefined ? { oddViscosity: odd } : {}), ...(part !== undefined ? { oilPartition: part } : {}), ...(slip !== undefined ? { stickSlip: slip } : {}) };
 }

@@ -2198,6 +2198,14 @@
   "learnable": true,
   "help": "Oil and water each keep their own colour, and an oil body's colour travels with it. Needs Oil Tension."
  },
+ "oilPartition": {
+  "label": "Oil Partition",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Blocks dye from crossing oil/water rims and sharpens combed marbling bands without ringing. 0 is standard mixing."
+ },
  "oilTension": {
   "label": "Oil Tension",
   "min": 0,
@@ -2978,6 +2986,14 @@
   "section": "master",
   "learnable": true,
   "help": "Darkens the desk and phone around the plate so the screen does not light your face."
+ },
+ "stickSlip": {
+  "label": "Stick-Slip",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Adds static glass-on-liquid adhesion: slow drags hold fast then snap free into kinetic slip. 0 is smooth glide."
  },
  "stock": {
   "label": "Film Stock",
