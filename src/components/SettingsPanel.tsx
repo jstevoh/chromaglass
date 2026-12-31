@@ -14,7 +14,6 @@ import { TierLockBadge, openTierLock, type TierLockFeatureId } from './TierLock'
 import { MasterSection, MixerSection } from './settings/PlaySections';
 import { AudioInputSection } from './settings/SoundSection';
 import { LookSection, ShowSection, CameraSection, StockSection, LampSection, MacroSection } from './settings/LookSections';
-import { PhysicsLensSection } from './settings/PhysicsLensSection';
 import { KaleidoscopeSection, TiltSection, SpinSection, PhysicsSection, AutomationSection } from './settings/MotionSections';
 import { RoomSection, FilmSection } from './settings/RoomFilmSections';
 import { MoireSection } from './settings/MoireSection';
@@ -72,7 +71,6 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   videoloop: VideoLoopSection,
   signal: VideoSignalSection,
   stock: StockSection,
-  physicslens: PhysicsLensSection,
   kaleidoscope: KaleidoscopeSection,
   lamp: LampSection,
   cutgels: CutGelsSection,
@@ -308,7 +306,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       <VideoSignalSection c={c} />
       <VideoLoopSection c={c} />
       <StockSection c={c} />
-      <PhysicsLensSection c={c} />
       <KaleidoscopeSection c={c} />
       <LampSection c={c} />
       <CutGelsSection c={c} />
