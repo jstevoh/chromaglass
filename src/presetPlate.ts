@@ -115,6 +115,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'star-in-a-jar':      [7, 15, 18, 10],           // electric cyan, ultraviolet white, abyssal indigo and violet for sonoluminescence (34a-12)
   'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
   'glass-slip':         [16, 17, 23, 18],          // teal, champagne gold, lavender and ultramarine for stick-slip glass ribbons (34a-17)
+  'magnetic-lattice':   [17, 7, 18, 16],           // molten gold, electric cyan, abyssal indigo and teal for magneto-acoustic superlattice (34a-18)
   'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
   'edge-light':         [23, 7, 17, 15],           // a trace in the oil, seen only where a rim's light crosses it: lavender, icy blue, amber, and white (62-4)
@@ -268,6 +269,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'star-in-a-jar':      ['drop'],
   'ebru-marble':        ['drop', 'pour'],
   'glass-slip':         ['drop', 'pour'],
+  'magnetic-lattice':   ['pour', 'drop'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
@@ -398,6 +400,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'star-in-a-jar':      ['water', 'glycerine'],
   'ebru-marble':        ['oil', 'water', 'oil', 'glycerine'],
   'glass-slip':         ['oil', 'syrup', 'water'],
+  'magnetic-lattice':   ['ferrofluid', 'oil', 'water'],
   'glow-ink':           ['water'],
   'embers':             ['syrup', 'oil'],
   // A drop of oil is a new rim; the water between keeps the oils from closing into one.

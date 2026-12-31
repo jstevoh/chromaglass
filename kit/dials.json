@@ -1,4 +1,5 @@
 {
+ "activeNematic": {"words":"Active Nematic","min":0,"max":1,"default":0,"unit":"level"},
  "advection": {"words":"Advection","min":0,"max":2,"default":0.45,"unit":"level"},
  "airVelocity": {"words":"Updraft","min":0,"max":1,"default":0,"unit":"level"},
  "alcoholBurst": {"words":"Alcohol Bursts","min":0,"max":2,"default":0,"unit":"level"},

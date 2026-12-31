@@ -19,6 +19,7 @@
    "type": "object",
    "additionalProperties": false,
    "properties": {
+    "activeNematic":{"type":"number","minimum":0,"maximum":1},
     "advection":{"type":"number","minimum":0,"maximum":2},
     "airVelocity":{"type":"number","minimum":0,"maximum":1},
     "alcoholBurst":{"type":"number","minimum":0,"maximum":2},

@@ -177,6 +177,15 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
               onChange={(v: number) => onUpdate({ stickSlip: v })}
               settingKey="stickSlip"
             />
+            <Slider
+              label="Active Nematic"
+              value={settings.activeNematic ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ activeNematic: v })}
+              settingKey="activeNematic"
+            />
           </>
         )}
         {/* The wind over the liquid in two speeds, each its own dial so each can follow its own part of the sound. */}

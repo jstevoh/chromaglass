@@ -21,6 +21,8 @@ import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weigh
 import { carrierDensity } from '../../lib/liquidProps';
 import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheology';
 import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
+import { NematicPlate } from '../nematicPlate';
+import { activeNematicStrength } from '../../lib/nematic';
 
 /**
  * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
@@ -455,6 +457,15 @@ export class FluidCover extends FluidReads {
   protected override stepBeside(enc: GPUCommandEncoder, p: GpuStepParams): void {
     this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
     super.stepBeside(enc, p);
+    const nem = activeNematicStrength(p.activeNematic ?? 0);
+    if (nem <= 0.001) {
+      if (this.nematicPlate) { this.nematicPlate.dispose(); this.nematicPlate = null; }
+      return;
+    }
+    if (!this.nematicPlate) this.nematicPlate = new NematicPlate(this.device);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    const oilTex = this.mix && this.mixLive ? this.mix.read : null;
+    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem, travel);
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {

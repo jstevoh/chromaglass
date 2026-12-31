@@ -1,8 +1,8 @@
 /**
- * WebGPU Cartridge fragment shader preamble and solver-field bindings (PLAN 34a-10, 34a-16).
+ * WebGPU Cartridge fragment shader preamble and solver-field bindings (PLAN 34a-10, 34a-16, 34a-18).
  *
  * Every Cartridge running inside ChromaGlass's live WebGPU render graph shares this
- * fixed 13-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
+ * fixed 14-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
  *   - `plateTex`         (@binding 3): the lit ChromaGlass liquid plate (Beer–Lambert, caustics, bubbles, ferrofluid)
  *   - `fluidVel`         (@binding 4): Layer-0 packed Hele-Shaw velocity `xy` + speed/heat `zw`
  *   - `fluidDye`         (@binding 5): Layer-0 packed liquid pigment RGBA
@@ -13,6 +13,7 @@
  *   - `faradayEta`       (@binding 10): live `FaradayPlate.eta` standing-wave height buffer (`n×n` f32, metres; 1 element = off)
  *   - `surfaceHeightTex` (@binding 11): live `SurfaceHeight` oil-layer thickness (`r32float`, metres; 1×1 = off)
  *   - `mixTex`           (@binding 12): live oil/water phase fraction (`mix.r` = oil share; 1×1 = off)
+ *   - `nematicQTex`      (@binding 13): live 2D Beris–Edwards Q-tensor `(Q_xx, Q_xy, S, qCharge)` (`rgba32float`; 1×1 = off)
  */
 
 /** Number of f32 scalars in `CartridgeUniforms` (384 bytes, 16-byte aligned). */
@@ -61,6 +62,7 @@ struct CartridgeUniforms {
 @group(0) @binding(10) var<storage, read> faradayEta: array<f32>;
 @group(0) @binding(11) var surfaceHeightTex: texture_2d<f32>;
 @group(0) @binding(12) var mixTex: texture_2d<f32>;
+@group(0) @binding(13) var nematicQTex: texture_2d<f32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,
@@ -133,6 +135,22 @@ fn sampleOilPhase(uv: vec2f) -> f32 {
   let b = textureLoad(mixTex, vec2i(p1.x, p0.y), 0).x;
   let c = textureLoad(mixTex, vec2i(p0.x, p1.y), 0).x;
   let d = textureLoad(mixTex, p1, 0).x;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Live 2D Beris–Edwards Q-tensor (Q_xx, Q_xy, S, qCharge) bilinearly loaded from rgba32float nematicQTex.
+// Returns vec4f(0.0) when Active Nematic is off (1x1 blank bound).
+fn sampleNematicQ(uv: vec2f) -> vec4f {
+  let dims = textureDimensions(nematicQTex);
+  if (dims.x <= 1u || dims.y <= 1u) { return vec4f(0.0); }
+  let q = clamp(uv, vec2f(0.0), vec2f(0.9999)) * vec2f(f32(dims.x - 1u), f32(dims.y - 1u));
+  let p0 = vec2i(floor(q));
+  let p1 = min(p0 + vec2i(1), vec2i(dims) - vec2i(1));
+  let f = fract(q);
+  let a = textureLoad(nematicQTex, p0, 0);
+  let b = textureLoad(nematicQTex, vec2i(p1.x, p0.y), 0);
+  let c = textureLoad(nematicQTex, vec2i(p0.x, p1.y), 0);
+  let d = textureLoad(nematicQTex, p1, 0);
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 `;

@@ -138,16 +138,19 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       ],
     },
   },
-  // 5. Active Nematics (self-propelled living liquid crystal)
+  // 5. Active Nematics (self-propelled living liquid crystal, GPU Beris–Edwards Q-tensor)
   {
     id: 'living-silk',
     name: 'Living Silk',
-    description: 'Crossed-polarizer active nematic liquid crystal: velvety dark four-brush extinction crosses and gliding +1/2 comet defects braid, annihilate and re-ignite continuously even during quiet drones.',
+    description: 'Solver-coupled 2D Beris–Edwards active nematic liquid crystal: velvety dark four-brush extinction crosses and live ±1/2 topological defects dock to oil menisci, annihilate and re-ignite continuously.',
     settings: {
       ...BASE_DARK_PLATE,
       physicsLens: 0.92,
       physicsLensType: 4,
       physicsLensDetail: 0.56,
+      activeNematic: 0.78,
+      oilTension: 0.58,
+      oilBodies: 0.65,
       dyeBudget: 0.38,
       advection: 0.5,
       vorticityConfinement: 0.42,
@@ -434,6 +437,41 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       ],
     },
   },
+  // 17. Discovery: Magneto-Acoustic Ferrofluid × Dual-Tone Faraday Superlattice
+  {
+    id: 'magnetic-lattice',
+    name: 'Magnetic Lattice',
+    description: 'Magneto-acoustic ferrofluid × Faraday superlattice: dual-frequency Faraday quasi-crystal waves interlock with a Rosensweig ferrofluid labyrinth, locking standing-wave caustics into luminous magnetic crystals.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      phaseAmount: 0.68,
+      phaseScale: 0.42,
+      phaseSharp: 0.54,
+      phaseDisplace: 0.45,
+      magnetStrength: 0.72,
+      magnetWalk: 0.28,
+      ferroLabyrinth: 0.48,
+      faradayHz: 32,
+      faraday: 0.036,
+      faradayHz2: 48,
+      faraday2: 0.020,
+      oilTension: 0.48,
+      oilBodies: 0.55,
+      oilPartition: 0.55,
+      physicsLens: 0.54,
+      physicsLensType: 6,
+      physicsLensDetail: 0.34,
+      transmission: 0.38,
+      dyeBudget: 0.42,
+      advection: 0.52,
+      vorticityConfinement: 0.46,
+      sceneMappings: [
+        shakeCord(0.18),
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.36 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.24 },
+      ],
+    },
+  },
 ];
 
 export const PHYSICS_LOOKS: Preset[] = [
@@ -442,7 +480,7 @@ export const PHYSICS_LOOKS: Preset[] = [
   ...PHYSICS_FRONTIER_LOOKS,
 ];
 
-/** Set the 16 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 Marbling/Stick-Slip) among the house looks, right after Night Sea. */
+/** Set the 17 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 + 1 Discovery Superlattice) among the house looks, right after Night Sea. */
 export function layPhysicsLooks(looks: Preset[]): void {
   const existing = new Set(looks.map((p) => p.id));
   const toAdd = PHYSICS_LOOKS.filter((p) => !existing.has(p.id));

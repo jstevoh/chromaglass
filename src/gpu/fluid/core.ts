@@ -16,6 +16,7 @@ import type { TankPlate } from '../tankPlate';
 import type { FaradayPlate } from '../faraday';
 import { SurfaceHeight } from '../surfaceHeight';
 import type { GlowPlate } from '../glow';
+import type { NematicPlate } from '../nematicPlate';
 import { RimRead } from '../rimRead';
 import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
@@ -170,6 +171,8 @@ export class FluidCore {
   protected surfaceHeight: SurfaceHeight | null = null;
   /** The water's glow (PLAN 48c, gpu/glow.ts), made while Glow is up. */
   protected glowPlate: GlowPlate | null = null;
+  /** Lazy 2D Q-tensor active nematics pass (PLAN 34a-18, gpu/nematicPlate.ts), made only while Active Nematic is up. */
+  protected nematicPlate: NematicPlate | null = null;
   /** Plankton pours laid before GlowPlate is created, drained onto it on its first step (PLAN 48c-1). */
   protected pendingPlankton: { x: number; y: number; r: number; take: number; plankton: number; push: boolean }[] = [];
   /** The plate's boiling vapour fraction (.r) and float32 temperature (.g, °C above T_AMBIENT) field (`rg32float`, PLAN §36e-2), per-cell nucleation superheat, and uniform buffer. */
@@ -1250,6 +1253,7 @@ export class FluidCore {
     this.speciesSnap = null;
     this.pendingPlankton.length = 0;
     this.glowPlate?.reset();
+    this.nematicPlate?.reset();
     this.oilPoured = 0;
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;

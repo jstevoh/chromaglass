@@ -249,7 +249,7 @@ fn cartridge(uv: vec2f) -> vec4f {
   {
     id: 'active-nematics',
     name: 'Active Nematic Liquid Crystal',
-    description: 'Crossed-polarizer Schlieren microscopy with velvety black 4-brush extinction crosses, electric birefringent domains, and gliding topological defects driven by fluid shear.',
+    description: 'Solver-coupled 2D Beris–Edwards Q-tensor Schlieren microscopy: velvety black 4-brush extinction crosses, electric Michel–Lévy birefringent domains, and live ±1/2 topological defects docked to oil menisci.',
     usesFeedback: false,
     defaultParams: [1.1, 2.6, 0.15, 0.0],
     palette: ['#3b82f6', '#f59e0b', '#ef4444'],
@@ -261,13 +261,27 @@ fn cartridge(uv: vec2f) -> vec4f {
   let field = textureSample(fluidField, samp, uv);
   let t = U.time;
 
-  // 100% smooth analytical 3-octave nematic Q-tensor director (zero pixel hash noise)
-  let w = p * 3.2 - vel * 1.35 + field.xy * 0.55;
-  let a1 = sin(w.x * 1.3 + cos(w.y * 1.4 - t * 0.22)) + 0.5 * cos((w.x - w.y) * 2.1 + t * 0.18);
-  let a2 = cos(w.y * 1.5 - sin(w.x * 1.2 + t * 0.19)) + 0.5 * sin((w.x + w.y) * 2.0 - t * 0.15);
-  let qx = a1 * 0.65 + vel.x * 2.4 + field.x * 1.8;
-  let qy = a2 * 0.65 + vel.y * 2.4 + field.y * 1.8;
-  let order = clamp(length(vec2f(qx, qy)) * max(0.3, param(0u)), 0.0, 1.45);
+  var qx: f32 = 0.0;
+  var qy: f32 = 0.0;
+  var order: f32 = 0.0;
+  var qCharge: f32 = 0.0;
+
+  if ((u32(U.flags) & 32u) != 0u) {
+    // Live GPU 2D Beris–Edwards Q-tensor solver (nematicPlate.ts): (Q_xx, Q_xy, S, winding ±1/2)
+    let qData = sampleNematicQ(uv);
+    qx = qData.x + vel.x * 0.18 + field.x * 0.12;
+    qy = qData.y + vel.y * 0.18 + field.y * 0.12;
+    order = clamp(max(qData.z, length(vec2f(qx, qy))) * 1.95 * max(0.35, param(0u)), 0.0, 1.45);
+    qCharge = qData.w;
+  } else {
+    // Analytical fallback when Active Nematic solver dial is 0
+    let w = p * 3.2 - vel * 1.35 + field.xy * 0.55;
+    let a1 = sin(w.x * 1.3 + cos(w.y * 1.4 - t * 0.22)) + 0.5 * cos((w.x - w.y) * 2.1 + t * 0.18);
+    let a2 = cos(w.y * 1.5 - sin(w.x * 1.2 + t * 0.19)) + 0.5 * sin((w.x + w.y) * 2.0 - t * 0.15);
+    qx = a1 * 0.65 + vel.x * 2.4 + field.x * 1.8;
+    qy = a2 * 0.65 + vel.y * 2.4 + field.y * 1.8;
+    order = clamp(length(vec2f(qx, qy)) * max(0.3, param(0u)), 0.0, 1.45);
+  }
   let theta = 0.5 * atan2(qy, qx);
 
   // Crossed-polarizer transmittance: sin²(2θ - φ) produces velvety 4-brush Schlieren crosses
@@ -275,17 +289,24 @@ fn cartridge(uv: vec2f) -> vec4f {
   let brushes = sin(2.0 * theta - polAngle);
   let extinct = brushes * brushes;
 
-  // Smooth Michel-Lévy birefringent interference spectrum
-  let retard = (order * 1.65 + field.w * 2.2 + U.mid * 0.42) * max(0.7, param(1u));
+  // Smooth Michel–Lévy birefringent interference spectrum
+  let oilPhase = sampleOilPhase(uv);
+  let retard = (order * 1.65 + field.w * 2.2 + oilPhase * 0.55 + U.mid * 0.42) * max(0.7, param(1u));
   let biref = vec3f(
     0.5 + 0.5 * cos(retard),
     0.5 + 0.5 * cos(retard - 2.094),
     0.5 + 0.5 * cos(retard - 4.188)
   );
   let tintedBiref = mix(biref, mix(U.col0.rgb, U.col1.rgb, clamp(order * 0.7, 0.0, 1.0)), 0.28);
-  let defectCore = exp(-order * 6.5) * (0.48 + 0.52 * U.hit);
-  let col = tintedBiref * extinct * (0.28 + 0.88 * smoothstep(0.05, 1.05, order))
-    + U.col1.rgb * defectCore * 0.65;
+
+  // Highlight motile +1/2 comet defects in warm amber-gold and -1/2 trefoils in cool electric cobalt
+  let plusCore = smoothstep(0.18, 0.52, qCharge);
+  let minusCore = smoothstep(0.18, 0.52, -qCharge);
+  let defectCore = exp(-order * 5.8) * (0.45 + 0.50 * U.hit);
+  let defectGlow = U.col1.rgb * (defectCore * 0.55 + plusCore * (0.95 + 0.55 * U.hit))
+    + U.col0.rgb * (minusCore * (0.80 + 0.35 * U.hit));
+
+  let col = tintedBiref * extinct * (0.28 + 0.90 * smoothstep(0.05, 1.05, order)) + defectGlow;
   let plateCol = textureSample(plateTex, samp, uv).rgb;
   let outCol = col + plateCol * clamp(param(2u), 0.0, 0.35);
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
