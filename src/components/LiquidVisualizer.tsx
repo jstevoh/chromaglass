@@ -523,12 +523,23 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     */
   }, [noise2D, glEpoch]);
 
+  const plateFrameRef = useRef<HTMLDivElement>(null);
+  const [inFullscreen, setInFullscreen] = useState(false);
+  useEffect(() => {
+    const syncFs = () => setInFullscreen(document.fullscreenElement === plateFrameRef.current && plateFrameRef.current !== null);
+    document.addEventListener('fullscreenchange', syncFs);
+    return () => document.removeEventListener('fullscreenchange', syncFs);
+  }, []);
+
   // The new element goes to the same worker (PLAN 54r-4g): not through the mount above, which would close it, and its
   // liquid with it, to open another.
   useLayoutEffect(() => { if (canvasKey) workerPlate?.renew(canvasRef.current); }, [canvasKey, workerPlate]);
 
+  const framed = !!frame && !inFullscreen;
+
   return (
     <div
+      ref={plateFrameRef}
       // No transition on the box.
       //
       // It used to glide over 300ms when the plate became a preview, and the
@@ -551,11 +562,11 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
       // hole it was measured into: it covers the preview and nothing else, and
       // stays under the sheets (z-50) and the palette (z-80). Unframed it is
       // the whole window with no desk above it, so it stays where it was.
-      className={`fixed bg-black overflow-hidden ${frame ? 'z-20 rounded-xl border border-white/10' : 'inset-0 w-full h-full'}`}
+      className={`fixed bg-black overflow-hidden ${framed ? 'z-20 rounded-xl border border-white/10' : 'inset-0 w-full h-full'}`}
       // Hidden, the wall's engine still draws at its own size: `visibility`
       // rather than `display: none`, which would measure the box as nothing
       // and resize the canvas to it (PLAN.md 8b).
-      style={{ ...(frame ? { top: frame.top, left: frame.left, width: frame.width, height: frame.height } : {}), ...(hidden ? { visibility: 'hidden', pointerEvents: 'none' } : {}) }}
+      style={{ ...(framed && frame ? { top: frame.top, left: frame.left, width: frame.width, height: frame.height } : {}), ...(hidden ? { visibility: 'hidden', pointerEvents: 'none' } : {}) }}
       data-testid={draft ? 'plate-frame-draft' : 'plate-frame'}
       data-hidden={hidden ? 'true' : undefined}
     >
