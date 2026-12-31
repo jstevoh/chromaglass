@@ -109,6 +109,96 @@ void main() {
   {
     schema: 'chromaglass-cartridge',
     version: 2,
+    id: 'phosphor-trails-fft',
+    name: 'Phosphor Trails · Feedback + FFT',
+    description: 'Ping-pong uPrevFrame phosphor persistence with live uAudioTex oscilloscope + FFT spectrum ring.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#38bdf8',
+    palette: ['#38bdf8', '#f59e0b', '#ec4899'],
+    capabilities: { gpuTier: 'base', feedback: true, audioTex: true, features: ['feedback', 'audioTex'] },
+    panels: [
+      {
+        id: 'feedback',
+        title: 'Feedback & Scope',
+        controls: [
+          { key: 'decay', type: 'slider', label: 'Trail Decay', min: 0.72, max: 0.97, step: 0.01, value: 0.91 },
+          { key: 'zoom', type: 'knob', label: 'Feedback Drift', min: -0.02, max: 0.025, step: 0.001, value: 0.008 },
+          { key: 'scopeGain', type: 'slider', label: 'Scope Gain', min: 0.2, max: 2.0, step: 0.05, value: 1.05 },
+          { key: 'fftRing', type: 'toggle', label: 'FFT Spectrum Ring', value: true },
+          { key: 'pulse', type: 'button', label: 'Inject Ring' },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'cyan-scope', name: 'Cyan Oscilloscope', values: { decay: 0.91, zoom: 0.008, scopeGain: 1.05, fftRing: true } },
+      { id: 'amber-warp', name: 'Amber Warp', values: { decay: 0.95, zoom: 0.016, scopeGain: 1.35, fftRing: true } },
+      { id: 'clean-trace', name: 'Clean Trace', values: { decay: 0.78, zoom: -0.005, scopeGain: 0.9, fftRing: false } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'decay', step: 0.02 },
+        'drift.turn': { control: 'zoom', step: 0.003 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+        'visuals.down': { control: 'pulse' },
+      },
+    },
+    made: { id: 'chromaglass.phosphor-trails-fft', by: 'ChromaGlass Lab', version: '2.1' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy;
+uniform float uBass, uMid, uTreble, uLevel, uHit;
+uniform vec3  uCol0, uCol1, uCol2;
+uniform sampler2D uPrevFrame; // Ping-pong feedback buffer (also aliased as iChannel0)
+uniform sampler2D uAudioTex;  // 256x2 audio texture: y=0.25 FFT spectrum, y=0.75 waveform
+
+uniform float u_decay;
+uniform float u_zoom;
+uniform float u_scopeGain;
+uniform float u_fftRing;
+uniform float u_pulse;
+
+void main() {
+  vec2 centered = vUv - 0.5;
+  float aspect = uRes.x / max(1.0, uRes.y);
+  vec2 p = centered * vec2(aspect, 1.0);
+
+  // Subtle swirl + zoom into previous frame for analog CRT phosphor trails
+  float ang = u_zoom * 1.8 * (0.4 + uBass * 0.9);
+  mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec2 prevUv = 0.5 + (rot * centered) * (1.0 - u_zoom * (0.6 + uHit * 0.8));
+  vec3 prev = texture(uPrevFrame, clamp(prevUv, 0.002, 0.998)).rgb * u_decay;
+
+  // Row 1 (y=0.75): live time-domain oscilloscope waveform
+  float wave = texture(uAudioTex, vec2(vUv.x, 0.75)).r * 2.0 - 1.0;
+  float scopeY = wave * 0.24 * u_scopeGain;
+  float scopeDist = abs(centered.y - scopeY);
+  float scopeBeam = exp(-scopeDist * 88.0) + 0.35 * exp(-scopeDist * 18.0);
+  vec3 col = prev + mix(uCol0, uCol1, uBeatPhase) * scopeBeam * (0.7 + uLevel * 0.9);
+
+  // Row 0 (y=0.25): polar FFT spectrum ring synced to bar phase
+  if (u_fftRing > 0.5) {
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    float bin = fract(a / 6.2831853 + 0.5 + uBarPhase * 0.25);
+    float spec = texture(uAudioTex, vec2(bin * 0.75, 0.25)).r;
+    float targetR = 0.21 + spec * 0.22 * u_scopeGain + uOnset * 0.05 + u_pulse * 0.08;
+    float ring = exp(-abs(r - targetR) * 52.0);
+    col += mix(uCol1, uCol2, spec) * ring * (0.65 + uEnergy * 0.85);
+  }
+
+  fragColor = vec4(1.0 - exp(-max(col, 0.0) * 1.25), 1.0);
+}`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
     id: 'solar-prism',
     name: 'Solar Prism',
     description: 'Chromatic glass refraction beams with focal lens pad and beat dispersion.',
@@ -440,13 +530,15 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-export const AI_VIBE_PROMPT = `Build a ChromaGlass v2 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
+export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.1 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
 Rules:
 1. Return a single JSON object matching schema "chromaglass-cartridge", version 2.
-2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es") OR "renderer": "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers).
-3. Built-in GLSL uniforms: uRes (vec2), uTime, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
-4. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Each control binds to GLSL uniform u_<key> (float, vec2, int, vec3).
-5. Include 3 curated "looks[]" presets and "hardware": { "cg-l1": { "pulse.turn", "drift.turn", "visuals.left", "visuals.right", "visuals.down" } }.
-6. Embrace deep obsidian negative space (35-60% dark canvas), smooth beat envelopes (no harsh >2.5Hz strobe), and <=40 raymarch steps.
+2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)) OR "renderer": "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers).
+3. Built-in GLSL uniforms: uRes (vec2), uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
+4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame for phosphor trails/reaction-diffusion; aliased as iChannel0) and uAudioTex (256x2 RGBA: y=0.25 live FFT spectrum, y=0.75 waveform; aliased as iChannel1).
+5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": true/false, "audioTex": true/false }.
+6. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Each control binds to GLSL uniform u_<key> (float, vec2, int, vec3).
+7. Include 3 curated "looks[]" presets and "hardware": { "cg-l1": { "pulse.turn", "drift.turn", "visuals.left", "visuals.right", "visuals.down" } }.
+8. Embrace deep obsidian negative space (35-60% dark canvas), smooth beat envelopes (no harsh >2.5Hz strobe), and <=40 raymarch steps.
 My visual idea: [DESCRIBE YOUR VISUAL INSTRUMENT HERE]`;
 

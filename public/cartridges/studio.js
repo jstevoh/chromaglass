@@ -20,6 +20,7 @@ function hexToRgb(hex) {
 
 // DOM refs
 const $ = (id) => document.getElementById(id);
+const stageFrame = $('stage-frame');
 const glCanvas = $('stage-gl');
 const c2dCanvas = $('stage-2d');
 const starterSelect = $('starter-select');
@@ -31,6 +32,14 @@ const statusPill = $('status-pill');
 const diagBox = $('diag-box');
 const fpsBadge = $('fps-badge');
 const audioModeBtn = $('audio-mode-btn');
+const audioFileInput = $('audio-file-input');
+const audioDeck = $('audio-deck');
+const audioPlayBtn = $('audio-play-btn');
+const audioTrackName = $('audio-track-name');
+const audioSeek = $('audio-seek');
+const audioTimeEl = $('audio-time');
+const audioLoopBtn = $('audio-loop-btn');
+const audioClearBtn = $('audio-clear-btn');
 const holdBtn = $('hold-btn');
 const lampHostInput = $('lamp-host');
 const pushLampBtn = $('push-lamp-btn');
@@ -46,6 +55,7 @@ const hwDriftKnob = $('hw-drift-knob');
 if (aiPromptPre) aiPromptPre.textContent = AI_VIBE_PROMPT;
 
 // Studio State
+const AUDIO_BINS = 256;
 const studio = {
   cartridge: null,
   rawCartridge: null,
@@ -55,14 +65,29 @@ const studio = {
   activeLookIndex: 0,
   hold: false,
   time: 0,
-  audioMode: 'groove', // 'groove' | 'mic'
+  frameCount: 0,
+  audioMode: 'groove', // 'groove' | 'mic' | 'file'
+  audioCtx: null,
   micStream: null,
+  audioEl: null,
+  audioUrl: '',
+  audioSrcNode: null,
   analyser: null,
-  fftData: null,
-  audio: { bass: 0, mid: 0, treble: 0, level: 0, hit: 0 },
+  fftData: new Uint8Array(AUDIO_BINS),
+  waveData: new Uint8Array(AUDIO_BINS),
+  audioTexPixels: new Uint8Array(AUDIO_BINS * 2 * 4),
+  audio: { bass: 0, mid: 0, treble: 0, level: 0, hit: 0, bpm: 118, beatPhase: 0, barPhase: 0, onset: 0, energy: 0 },
+  beatClock: 0,
   gl: null,
   program: null,
   vao: null,
+  audioTex: null,
+  fbos: [null, null],
+  fboTex: [null, null],
+  fboIdx: 0,
+  fboW: 0,
+  fboH: 0,
+  usesFeedback: false,
   uniforms: new Map(),
   fn2d: null,
   compileError: '',
@@ -72,6 +97,42 @@ const studio = {
   fpsFrames: 0,
   fpsTick: performance.now(),
 };
+
+function createFeedbackPair(gl, w, h) {
+  for (let i = 0; i < 2; i++) {
+    if (studio.fbos[i]) gl.deleteFramebuffer(studio.fbos[i]);
+    if (studio.fboTex[i]) gl.deleteTexture(studio.fboTex[i]);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    studio.fboTex[i] = tex;
+    studio.fbos[i] = fbo;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  studio.fboW = w;
+  studio.fboH = h;
+  studio.fboIdx = 0;
+}
+
+function clearFeedbackBuffers() {
+  const gl = studio.gl;
+  if (!gl || !studio.fbos[0]) return;
+  for (let i = 0; i < 2; i++) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, studio.fbos[i]);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
 
 function initWebGL() {
   const gl = glCanvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
@@ -83,26 +144,70 @@ function initWebGL() {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  const audioTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, audioTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, AUDIO_BINS, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, studio.audioTexPixels);
+
   studio.gl = gl;
   studio.vao = vao;
+  studio.audioTex = audioTex;
   return gl;
+}
+
+function prepareFragmentSource(rawCode) {
+  const withoutTag = String(rawCode || '').replace(/^\s*\/\/\s*@shader\b[^\n]*\n?/, '');
+  const strippedLines = String(rawCode || '').split('\n').length - withoutTag.split('\n').length;
+  // Auto-wrap Shadertoy-style mainImage(out vec4, in vec2) snippets
+  if (/\bvoid\s+mainImage\s*\(/.test(withoutTag) && !/^\s*#version\s+300\s+es\b/m.test(withoutTag)) {
+    const header = [
+      '#version 300 es',
+      'precision highp float;',
+      'in vec2 vUv;',
+      'out vec4 _cgFragColor;',
+      'uniform vec3 iResolution;',
+      'uniform float iTime;',
+      'uniform int iFrame;',
+      'uniform vec2 uRes;',
+      'uniform float uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy;',
+      'uniform float uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight;',
+      'uniform vec3 uCol0, uCol1, uCol2;',
+      'uniform sampler2D uPrevFrame, uAudioTex, iChannel0, iChannel1;',
+    ];
+    const src = `${header.join('\n')}\n${withoutTag}\nvoid main(){ mainImage(_cgFragColor, vUv * uRes); }\n`;
+    return { src, lineOffset: header.length - strippedLines };
+  }
+  return { src: withoutTag, lineOffset: -strippedLines };
+}
+
+function formatShaderLog(log, lineOffset) {
+  return String(log || 'Fragment shader compilation failed.')
+    .trim()
+    .replace(/ERROR:\s*(\d+):(\d+):/g, (_, col, ln) => {
+      const userLine = Math.max(1, Number(ln) - lineOffset);
+      return `Line ${userLine} (col ${col}):`;
+    });
 }
 
 function compileShader(code) {
   const gl = studio.gl || initWebGL();
   if (!gl) return { ok: false, error: 'WebGL2 unavailable in this browser context.' };
-  const cleaned = String(code || '').replace(/^\s*\/\/\s*@shader\b[^\n]*\n?/, '');
+  const { src, lineOffset } = prepareFragmentSource(code);
   const vs = gl.createShader(gl.VERTEX_SHADER);
   gl.shaderSource(vs, VERT_SRC);
   gl.compileShader(vs);
   const fs = gl.createShader(gl.FRAGMENT_SHADER);
-  gl.shaderSource(fs, cleaned);
+  gl.shaderSource(fs, src);
   gl.compileShader(fs);
   if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(fs) || 'Fragment shader compilation failed.';
+    const log = formatShaderLog(gl.getShaderInfoLog(fs), lineOffset);
     gl.deleteShader(vs);
     gl.deleteShader(fs);
-    return { ok: false, error: log.trim() };
+    return { ok: false, error: log };
   }
   const prog = gl.createProgram();
   gl.attachShader(prog, vs);
@@ -119,6 +224,11 @@ function compileShader(code) {
   if (studio.program) gl.deleteProgram(studio.program);
   studio.program = prog;
   studio.uniforms.clear();
+  studio.usesFeedback = Boolean(
+    gl.getUniformLocation(prog, 'uPrevFrame') || gl.getUniformLocation(prog, 'iChannel0')
+  );
+  studio.frameCount = 0;
+  clearFeedbackBuffers();
   return { ok: true, error: '' };
 }
 
@@ -146,7 +256,9 @@ function compile2D(cart) {
 }
 
 function setStatus(ok, message, warnings = []) {
-  statusPill.textContent = ok ? 'Valid v2 · Live 60 fps' : 'Compile / Schema Error';
+  const caps = studio.cartridge?.capabilities;
+  const tag = caps?.feedback ? 'v2.1 Feedback' : 'v2.1';
+  statusPill.textContent = ok ? `Valid ${tag} · Live 60 fps` : 'Compile / Schema Error';
   statusPill.dataset.state = ok ? 'ok' : 'err';
   if (!ok) {
     diagBox.hidden = false;
@@ -472,34 +584,163 @@ starterSelect.addEventListener('change', () => {
   loadCartridge(structuredClone(STARTERS[idx]), true);
 });
 
+function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function ensureAudioContext() {
+  if (!studio.audioCtx) studio.audioCtx = new AudioContext();
+  if (studio.audioCtx.state === 'suspended') studio.audioCtx.resume().catch(() => {});
+  return studio.audioCtx;
+}
+
+function stopMic() {
+  studio.micStream?.getTracks().forEach((tr) => tr.stop());
+  studio.micStream = null;
+}
+
+function switchToGroove() {
+  stopMic();
+  if (studio.audioEl) studio.audioEl.pause();
+  studio.analyser = null;
+  studio.audioMode = 'groove';
+  audioModeBtn.textContent = 'Audio: Groove 118 BPM';
+  audioModeBtn.setAttribute('aria-pressed', 'false');
+  if (audioDeck) audioDeck.hidden = true;
+}
+
+async function loadAudioFile(file) {
+  if (!file) return;
+  stopMic();
+  const ac = ensureAudioContext();
+  if (!studio.audioEl) {
+    const el = new Audio();
+    el.crossOrigin = 'anonymous';
+    el.loop = true;
+    const src = ac.createMediaElementSource(el);
+    const an = ac.createAnalyser();
+    an.fftSize = AUDIO_BINS * 2;
+    an.smoothingTimeConstant = 0.72;
+    src.connect(an);
+    an.connect(ac.destination);
+    studio.audioEl = el;
+    studio.audioSrcNode = src;
+    studio.analyser = an;
+    el.addEventListener('play', () => {
+      audioPlayBtn.textContent = 'Pause';
+      audioPlayBtn.setAttribute('aria-pressed', 'true');
+    });
+    el.addEventListener('pause', () => {
+      audioPlayBtn.textContent = 'Play';
+      audioPlayBtn.setAttribute('aria-pressed', 'false');
+    });
+    el.addEventListener('loadedmetadata', () => {
+      audioSeek.max = String(el.duration || 100);
+      audioTimeEl.textContent = `${fmtTime(el.currentTime)} / ${fmtTime(el.duration)}`;
+    });
+  } else if (!studio.analyser) {
+    const an = ac.createAnalyser();
+    an.fftSize = AUDIO_BINS * 2;
+    an.smoothingTimeConstant = 0.72;
+    studio.audioSrcNode.disconnect();
+    studio.audioSrcNode.connect(an);
+    an.connect(ac.destination);
+    studio.analyser = an;
+  }
+  if (studio.audioUrl) URL.revokeObjectURL(studio.audioUrl);
+  studio.audioUrl = URL.createObjectURL(file);
+  studio.audioEl.src = studio.audioUrl;
+  studio.audioMode = 'file';
+  audioTrackName.textContent = file.name;
+  audioDeck.hidden = false;
+  audioModeBtn.textContent = 'Audio: Track File';
+  audioModeBtn.setAttribute('aria-pressed', 'true');
+  try {
+    await studio.audioEl.play();
+  } catch {
+    setStatus(true, '', ['Audio file loaded — click Play in the track bar to start playback.']);
+  }
+}
+
 // Audio source toggle (Groove synthetic beat vs Live Mic)
 audioModeBtn.addEventListener('click', async () => {
   if (studio.audioMode === 'mic') {
-    studio.micStream?.getTracks().forEach((tr) => tr.stop());
-    studio.micStream = null;
-    studio.analyser = null;
-    studio.audioMode = 'groove';
-    audioModeBtn.textContent = 'Audio: Groove 118 BPM';
-    audioModeBtn.setAttribute('aria-pressed', 'false');
+    switchToGroove();
     return;
   }
+  if (studio.audioEl) studio.audioEl.pause();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const ac = new AudioContext();
+    const ac = ensureAudioContext();
     const src = ac.createMediaStreamSource(stream);
     const an = ac.createAnalyser();
-    an.fftSize = 256;
+    an.fftSize = AUDIO_BINS * 2;
+    an.smoothingTimeConstant = 0.72;
     src.connect(an);
     studio.micStream = stream;
     studio.analyser = an;
-    studio.fftData = new Uint8Array(an.frequencyBinCount);
     studio.audioMode = 'mic';
+    if (audioDeck) audioDeck.hidden = true;
     audioModeBtn.textContent = 'Audio: Live Mic';
     audioModeBtn.setAttribute('aria-pressed', 'true');
   } catch {
     setStatus(true, '', ['Microphone permission declined — staying on 118 BPM synthetic groove.']);
   }
 });
+
+audioFileInput?.addEventListener('change', () => {
+  const file = audioFileInput.files?.[0];
+  if (file) loadAudioFile(file);
+  audioFileInput.value = '';
+});
+
+audioPlayBtn?.addEventListener('click', () => {
+  if (!studio.audioEl) return;
+  ensureAudioContext();
+  if (studio.audioEl.paused) studio.audioEl.play().catch(() => {});
+  else studio.audioEl.pause();
+});
+
+audioSeek?.addEventListener('input', () => {
+  if (!studio.audioEl) return;
+  studio.audioEl.currentTime = Number(audioSeek.value) || 0;
+  syncRangeCss(audioSeek);
+});
+
+audioLoopBtn?.addEventListener('click', () => {
+  if (!studio.audioEl) return;
+  studio.audioEl.loop = !studio.audioEl.loop;
+  audioLoopBtn.setAttribute('aria-pressed', String(studio.audioEl.loop));
+});
+
+audioClearBtn?.addEventListener('click', () => switchToGroove());
+
+// Drag-and-drop MP3/WAV audio OR .cgcart.json directly onto the stage
+if (stageFrame) {
+  stageFrame.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    stageFrame.classList.add('drag-over');
+  });
+  stageFrame.addEventListener('dragleave', () => stageFrame.classList.remove('drag-over'));
+  stageFrame.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    stageFrame.classList.remove('drag-over');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(file.name)) {
+      await loadAudioFile(file);
+    } else if (/\.json$|\.cgcart/i.test(file.name)) {
+      try {
+        loadCartridge(JSON.parse(await file.text()), true);
+      } catch (err) {
+        setStatus(false, `Could not read cartridge file: ${err.message}`);
+      }
+    }
+  });
+}
 
 holdBtn.addEventListener('click', () => {
   studio.hold = !studio.hold;
@@ -647,25 +888,60 @@ if (!('CommandEvent' in window)) {
   });
 }
 
+function uploadAudioTexture(gl) {
+  if (!gl || !studio.audioTex) return;
+  const px = studio.audioTexPixels;
+  const fft = studio.fftData;
+  const wave = studio.waveData;
+  for (let i = 0; i < AUDIO_BINS; i++) {
+    const f = fft[i] || 0;
+    const o0 = i * 4;
+    px[o0] = f; px[o0 + 1] = f; px[o0 + 2] = f; px[o0 + 3] = 255;
+    const w = wave[i] ?? 128;
+    const o1 = (AUDIO_BINS + i) * 4;
+    px[o1] = w; px[o1 + 1] = w; px[o1 + 2] = w; px[o1 + 3] = 255;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, studio.audioTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, AUDIO_BINS, 2, gl.RGBA, gl.UNSIGNED_BYTE, px);
+}
+
 // 60 fps render loop
-function sampleAudio(nowSec) {
-  if (studio.audioMode === 'mic' && studio.analyser && studio.fftData) {
+function sampleAudio(nowSec, dt) {
+  const bpm = 118;
+  studio.audio.bpm = bpm;
+  if ((studio.audioMode === 'mic' || studio.audioMode === 'file') && studio.analyser) {
     studio.analyser.getByteFrequencyData(studio.fftData);
+    studio.analyser.getByteTimeDomainData(studio.waveData);
     const avg = (a, b) => {
       let s = 0;
       for (let i = a; i < b; i++) s += studio.fftData[i];
       return s / Math.max(1, (b - a) * 255);
     };
-    const bass = avg(0, 10), mid = avg(10, 42), treble = avg(42, 110);
-    studio.audio.hit = Math.max(0, Math.min(1, (bass - studio.audio.bass) * 4.5 + studio.audio.hit * 0.84));
+    const bass = avg(0, 14), mid = avg(14, 72), treble = avg(72, 200);
+    const delta = Math.max(0, bass - studio.audio.bass);
+    const onset = Math.min(1, delta * 5.2 + studio.audio.onset * Math.pow(0.03, dt));
+    studio.audio.onset = onset;
+    studio.audio.hit = Math.max(0, Math.min(1, delta * 4.5 + studio.audio.hit * 0.84));
     studio.audio.bass = studio.audio.bass * 0.7 + bass * 0.3;
     studio.audio.mid = studio.audio.mid * 0.75 + mid * 0.25;
     studio.audio.treble = studio.audio.treble * 0.75 + treble * 0.25;
     studio.audio.level = (studio.audio.bass * 0.45 + studio.audio.mid * 0.35 + studio.audio.treble * 0.2);
+    studio.audio.energy = studio.audio.energy * 0.92 + studio.audio.level * 0.08;
+    studio.beatClock += (dt * bpm) / 60;
+    studio.audio.beatPhase = studio.beatClock % 1;
+    studio.audio.barPhase = (studio.beatClock / 4) % 1;
+    if (studio.audioMode === 'file' && studio.audioEl && Number.isFinite(studio.audioEl.duration)) {
+      if (document.activeElement !== audioSeek) {
+        audioSeek.value = String(studio.audioEl.currentTime || 0);
+        syncRangeCss(audioSeek);
+      }
+      audioTimeEl.textContent = `${fmtTime(studio.audioEl.currentTime)} / ${fmtTime(studio.audioEl.duration)}`;
+    }
     return;
   }
-  // Musical 118 BPM synthetic groove
-  const beat = (nowSec * 118) / 60;
+  // Musical 118 BPM synthetic groove + live synthetic FFT & waveform
+  const beat = (nowSec * bpm) / 60;
   const frac = beat - Math.floor(beat);
   const kick = Math.exp(-frac * 6.5);
   const snare = Math.exp(-(((beat + 0.5) % 1) * 8.0)) * (Math.floor(beat) % 2 === 1 ? 0.9 : 0.3);
@@ -674,7 +950,25 @@ function sampleAudio(nowSec) {
   studio.audio.mid = 0.22 + snare * 0.6 + 0.14 * Math.sin(nowSec * 1.1);
   studio.audio.treble = hat;
   studio.audio.hit = kick;
+  studio.audio.onset = Math.pow(kick, 1.5);
   studio.audio.level = 0.25 + kick * 0.48 + snare * 0.22;
+  studio.audio.energy = studio.audio.energy * 0.94 + studio.audio.level * 0.06;
+  studio.audio.beatPhase = frac;
+  studio.audio.barPhase = (beat / 4) % 1;
+
+  for (let i = 0; i < AUDIO_BINS; i++) {
+    const u = i / AUDIO_BINS;
+    const subPeak = Math.exp(-Math.pow((u - 0.04) / 0.055, 2)) * studio.audio.bass;
+    const midPeak = Math.exp(-Math.pow((u - 0.24) / 0.14, 2)) * studio.audio.mid;
+    const hiPeak = Math.exp(-Math.pow((u - 0.62) / 0.22, 2)) * studio.audio.treble;
+    const harmonic = 0.12 * (0.5 + 0.5 * Math.sin(u * 28.0 - nowSec * 5.0));
+    studio.fftData[i] = Math.max(0, Math.min(255, Math.round((subPeak + midPeak + hiPeak + harmonic) * 235)));
+    const ph = u * Math.PI * 2;
+    const w = Math.sin(ph * 2 + nowSec * 9.0) * (0.28 + kick * 0.48)
+      + Math.sin(ph * 7 - nowSec * 15.0) * (0.14 + snare * 0.26)
+      + Math.sin(ph * 19 + nowSec * 24.0) * (0.06 + hat * 0.14);
+    studio.waveData[i] = Math.max(0, Math.min(255, Math.round((0.5 + w * 0.45) * 255)));
+  }
 }
 
 function resizeCanvases() {
@@ -687,12 +981,18 @@ function resizeCanvases() {
     glCanvas.width = w; glCanvas.height = h;
     c2dCanvas.width = w; c2dCanvas.height = h;
   }
+  if (studio.gl && studio.usesFeedback && (studio.fboW !== w || studio.fboH !== h)) {
+    createFeedbackPair(studio.gl, w, h);
+  }
 }
 
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - studio.lastFrame) / 1000));
   studio.lastFrame = now;
-  if (!studio.hold) studio.time += dt;
+  if (!studio.hold) {
+    studio.time += dt;
+    studio.frameCount += 1;
+  }
 
   // Decay momentary triggers
   for (const k of Object.keys(studio.triggers)) {
@@ -700,7 +1000,7 @@ function frame(now) {
     else studio.triggers[k] = 0;
   }
 
-  sampleAudio(now / 1000);
+  sampleAudio(now / 1000, dt);
   resizeCanvases();
 
   const cart = studio.cartridge;
@@ -708,12 +1008,39 @@ function frame(now) {
     const pal = cart.palette || ['#f59e0b', '#ec4899', '#38bdf8'];
     if (cart.renderer === 'shader' && studio.gl && studio.program) {
       const gl = studio.gl;
+      uploadAudioTexture(gl);
+
+      const useFbo = studio.usesFeedback && studio.fbos[0] && studio.fbos[1];
+      const readIdx = studio.fboIdx;
+      const writeIdx = 1 - readIdx;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, useFbo ? studio.fbos[writeIdx] : null);
       gl.viewport(0, 0, glCanvas.width, glCanvas.height);
       gl.useProgram(studio.program);
       gl.bindVertexArray(studio.vao);
 
+      if (useFbo) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, studio.fboTex[readIdx]);
+        gl.uniform1i(getUniform('uPrevFrame'), 0);
+        gl.uniform1i(getUniform('iChannel0'), 0);
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, studio.audioTex);
+      gl.uniform1i(getUniform('uAudioTex'), 1);
+      gl.uniform1i(getUniform('iChannel1'), 1);
+
       gl.uniform2f(getUniform('uRes'), glCanvas.width, glCanvas.height);
+      gl.uniform3f(getUniform('iResolution'), glCanvas.width, glCanvas.height, 1.0);
       gl.uniform1f(getUniform('uTime'), studio.time);
+      gl.uniform1f(getUniform('iTime'), studio.time);
+      gl.uniform1f(getUniform('uFrame'), studio.frameCount);
+      gl.uniform1i(getUniform('iFrame'), studio.frameCount);
+      gl.uniform1f(getUniform('uBpm'), studio.audio.bpm);
+      gl.uniform1f(getUniform('uBeatPhase'), studio.audio.beatPhase);
+      gl.uniform1f(getUniform('uBarPhase'), studio.audio.barPhase);
+      gl.uniform1f(getUniform('uOnset'), studio.audio.onset);
+      gl.uniform1f(getUniform('uEnergy'), studio.audio.energy);
       gl.uniform1f(getUniform('uBass'), studio.audio.bass);
       gl.uniform1f(getUniform('uMid'), studio.audio.mid);
       gl.uniform1f(getUniform('uTreble'), studio.audio.treble);
@@ -739,12 +1066,20 @@ function frame(now) {
         else if (ctrl.type === 'tilt' || ctrl.type === 'xy') gl.uniform2f(loc, v?.x || 0, v?.y || 0);
       }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      if (useFbo) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, studio.fbos[writeIdx]);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+        gl.blitFramebuffer(0, 0, glCanvas.width, glCanvas.height, 0, 0, glCanvas.width, glCanvas.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        studio.fboIdx = writeIdx;
+      }
     } else if (cart.renderer === '2d' && studio.fn2d) {
       const ctx = c2dCanvas.getContext('2d');
       try {
         studio.fn2d(
           ctx, c2dCanvas.width, c2dCanvas.height, studio.time, studio.audio,
-          { gain: 1, speed: 1, lamp: 1, night: 0, hold: studio.hold, activePalette: pal },
+          { gain: 1, speed: 1, lamp: 1, night: 0, hold: studio.hold, activePalette: pal, fft: studio.fftData, wave: studio.waveData },
           studio.values, studio.triggers,
         );
       } catch (err) {

@@ -98,6 +98,15 @@
   }
   .pill[data-state="ok"] { color: var(--ok); border-color: rgba(74,222,128,.35); }
   .pill[data-state="err"] { color: var(--err); border-color: rgba(248,113,113,.45); }
+  .stage-frame.drag-over { outline: 2px dashed var(--brass); outline-offset: -4px; }
+  .audio-deck {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px;
+    border-radius: 10px; border: 1px solid var(--brass-border); background: var(--surface);
+  }
+  .audio-deck[hidden] { display: none; }
+  .audio-track-name { font: 500 12px/1 var(--mono); color: var(--brass); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audio-seek { flex: 1 1 130px; min-width: 90px; }
+  .audio-time { font: 400 11.5px/1 var(--mono); color: var(--muted); white-space: nowrap; }
 
   .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .look-bar { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -255,14 +264,15 @@
 
   <section class="intro">
     <div>
-      <p class="kicker">Open Visual Instrument SDK · Schema v2</p>
+      <p class="kicker">Open Visual Instrument SDK · Schema v2.1</p>
       <h1>Build a Cartridge in the browser.</h1>
-      <p class="lede">Write one WebGL2 GLSL shader or 2D Canvas script + JSON manifest. ChromaGlass renders native panels on Web, Mac, TV, iPhone remote, and Lamp CG-L1's brass dials automatically.</p>
+      <p class="lede">Write a WebGL2 GLSL shader (or paste Shadertoy <code>mainImage</code>) or 2D Canvas script + JSON manifest. Drop any MP3/WAV track onto the stage to test live feedback, FFT spectrum, and Lamp CG-L1 brass controls.</p>
     </div>
     <div class="toolbar">
       <label class="sr-only" for="starter-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Starter cartridge</label>
       <select id="starter-select" aria-label="Starter cartridge"></select>
       <button type="button" class="btn" id="audio-mode-btn" aria-pressed="false">Audio: Groove 118 BPM</button>
+      <label class="btn" for="audio-file-input" title="Drop or select MP3, WAV, FLAC, OGG">Load MP3/WAV<input id="audio-file-input" type="file" accept="audio/*" hidden></label>
       <button type="button" class="btn" id="hold-btn" aria-pressed="false">Hold</button>
       <button type="button" class="btn primary" id="download-btn">Download .cgcart.json</button>
       <label class="btn" for="import-file">Import<input id="import-file" type="file" accept=".json,.cgcart,.cgcart.json" hidden></label>
@@ -272,13 +282,22 @@
   <main class="studio">
     <!-- Left Column: Live 60 fps Stage + Looks + Simulated Lamp CG-L1 Hardware Deck -->
     <div class="stage-col">
-      <div class="stage-frame">
+      <div class="stage-frame" id="stage-frame" title="Drop an MP3/WAV track or .cgcart.json file here">
         <canvas id="stage-gl" aria-label="Live WebGL2 Cartridge stage"></canvas>
         <canvas id="stage-2d" aria-label="Live 2D Canvas Cartridge stage" hidden></canvas>
         <div class="stage-hud">
-          <span class="pill" id="status-pill" data-state="ok">Valid v2 · Live 60 fps</span>
+          <span class="pill" id="status-pill" data-state="ok">Valid v2.1 · Live 60 fps</span>
           <span class="pill" id="fps-badge">60 fps</span>
         </div>
+      </div>
+
+      <div class="audio-deck" id="audio-deck" hidden aria-label="Audio file test player">
+        <button type="button" class="btn brass" id="audio-play-btn" aria-pressed="false">Play</button>
+        <span class="audio-track-name" id="audio-track-name">No track</span>
+        <input type="range" class="audio-seek" id="audio-seek" min="0" max="100" step="0.1" value="0" aria-label="Seek audio position">
+        <span class="audio-time" id="audio-time">0:00 / 0:00</span>
+        <button type="button" class="btn" id="audio-loop-btn" aria-pressed="true">Loop</button>
+        <button type="button" class="btn" id="audio-clear-btn">Groove</button>
       </div>
 
       <div class="stage-bar">
@@ -409,11 +428,11 @@
         </ul>
       </div>
       <div class="card">
-        <h3>Built-In Uniforms &amp; Safety <span class="tag">60 fps · Unbrickable</span></h3>
+        <h3>Built-In Uniforms, Textures &amp; Safety <span class="tag">v2.1 · 60 fps</span></h3>
         <ul>
-          <li><strong>Always bound:</strong> <code>uRes</code>, <code>uTime</code>, <code>uBass</code>, <code>uMid</code>, <code>uTreble</code>, <code>uLevel</code>, <code>uHit</code>, <code>uCol0/1/2</code>.</li>
-          <li><strong>9 native widgets:</strong> <code>knob</code>, <code>slider</code>, <code>tilt</code>, <code>xy</code>, <code>toggle</code>, <code>button</code>, <code>choice</code>, <code>color</code>, <code>palette</code> → bound automatically as <code>u_&lt;key&gt;</code>.</li>
-          <li><strong>Safe by design:</strong> Isolated sandbox + 10-second watchdog on Lamp CG-L1; never overwrites a user's Input or Music brass controls without opt-in.</li>
+          <li><strong>Audio &amp; Beat Uniforms:</strong> <code>uRes</code>, <code>uTime</code>, <code>uFrame</code>, <code>uBpm</code>, <code>uBeatPhase</code>, <code>uBarPhase</code>, <code>uOnset</code>, <code>uEnergy</code>, <code>uBass/Mid/Treble/Level/Hit</code>, <code>uCol0/1/2</code>.</li>
+          <li><strong>Built-In Textures &amp; Shadertoy:</strong> <code>uPrevFrame</code> (ping-pong feedback; <code>iChannel0</code>), <code>uAudioTex</code> (256×2 FFT + waveform; <code>iChannel1</code>), plus direct <code>mainImage(out vec4, in vec2)</code> pasting.</li>
+          <li><strong>9 native widgets &amp; GPU tiers:</strong> <code>knob</code>, <code>slider</code>, <code>tilt</code>, <code>xy</code>, <code>toggle</code>, <code>button</code>, <code>choice</code>, <code>color</code>, <code>palette</code> → <code>u_&lt;key&gt;</code>, plus <code>capabilities.gpuTier</code> (<code>base</code> / <code>desktop</code> / <code>pro</code>).</li>
         </ul>
       </div>
     </div>

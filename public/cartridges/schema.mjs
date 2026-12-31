@@ -21,6 +21,7 @@ export const MAX_PRESETS = MAX_LOOKS;
 export const MAX_CODE_BYTES = 512 * 1024;
 
 export const RENDERERS = Object.freeze(['2d', 'shader', 'wgsl', 'milk']);
+export const GPU_TIERS = Object.freeze(['base', 'desktop', 'pro']);
 export const CONTROL_TYPES = Object.freeze([
   'knob',
   'slider',
@@ -80,7 +81,7 @@ export function inferRenderer(code = '', hint = '') {
   const text = String(code || '');
   if (/^\s*\/\/\s*@milk\b/i.test(text) || /^\s*\[preset\d+\]/im.test(text)) return 'milk';
   if (/^\s*\/\/\s*@wgsl\b/i.test(text) || /@fragment\s+fn\b/.test(text)) return 'wgsl';
-  if (/^\s*\/\/\s*@shader\b/i.test(text) || /^\s*#version\s+300\s+es\b/m.test(text)) return 'shader';
+  if (/^\s*\/\/\s*@shader\b/i.test(text) || /^\s*#version\s+300\s+es\b/m.test(text) || /\bvoid\s+mainImage\s*\(/.test(text)) return 'shader';
   return '2d';
 }
 
@@ -327,8 +328,8 @@ function validateRenderCode(label, renderer, code, checkJsSyntax, errors) {
     errors.push(`${label} code cannot be empty.`);
     return;
   }
-  if (renderer === 'shader' && !/#version\s+300\s+es\b/.test(code)) {
-    errors.push(`${label} GLSL shader must declare "#version 300 es".`);
+  if (renderer === 'shader' && !/#version\s+300\s+es\b/.test(code) && !/\bvoid\s+mainImage\s*\(/.test(code)) {
+    errors.push(`${label} GLSL shader must declare "#version 300 es" or a Shadertoy "void mainImage(...)".`);
   }
   if (renderer === 'milk' && !/\[preset\d+\]/i.test(code) && !/^\s*\/\/\s*@milk\b/i.test(code)) {
     errors.push(`${label} MilkDrop preset must include a [preset00] block or "// @milk" header.`);
@@ -598,6 +599,19 @@ export function validateCartridge(input, { checkJsSyntax = true } = {}) {
     ? input.palette.slice(0, 4).map((c) => String(c))
     : ['#f59e0b', '#38bdf8', '#f43f5e'];
 
+  const capRaw = input.capabilities && typeof input.capabilities === 'object' ? input.capabilities : null;
+  const gpuTier = capRaw && GPU_TIERS.includes(String(capRaw.gpuTier || '').toLowerCase())
+    ? String(capRaw.gpuTier).toLowerCase()
+    : 'base';
+  const capabilities = {
+    gpuTier,
+    feedback: Boolean(capRaw?.feedback || /\buPrevFrame\b|\biChannel0\b/.test(code)),
+    audioTex: Boolean(capRaw?.audioTex || /\buAudioTex\b|\biChannel1\b/.test(code)),
+    ...(Array.isArray(capRaw?.features) && capRaw.features.length
+      ? { features: capRaw.features.slice(0, 12).map((f) => String(f).trim().slice(0, 32)).filter(Boolean) }
+      : {}),
+  };
+
   const cartridge = {
     schema: CARTRIDGE_SCHEMA,
     version: CARTRIDGE_VERSION,
@@ -609,6 +623,7 @@ export function validateCartridge(input, { checkJsSyntax = true } = {}) {
     format: renderer, // backward compatibility with v1 consumers
     accent: typeof input.accent === 'string' && HEX_RE.test(input.accent) ? input.accent : '#fbbf24',
     palette,
+    capabilities,
     panels,
     looks,
     presets: looks, // backwards-compatible mirror of `looks`
