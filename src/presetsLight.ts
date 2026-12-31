@@ -83,6 +83,8 @@ const RESTS_ON_LIGHT: readonly string[] = [
   'crowd-plate',
   'clock-glass',
   'splodascope',
+  'bead-mandala',
+  'broken-signal',
   'foam-cells',
   'opal-lava',
 ];

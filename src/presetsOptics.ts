@@ -42,8 +42,9 @@ const ANALOG_OPTICS: Readonly<Record<string, AnalogOpticsOverlay>> = {
       dyeBudget: 0.42,
     },
     cords: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.25 },
+      { source: 'hits', feature: 'snareHit', setting: 'fingering', depth: 0.25 },
       { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.14 },
-      { source: 'bands', feature: 'tonalHigh', setting: 'boundaryContrast', depth: 0.16 },
     ],
   },
   splodascope: {
@@ -57,8 +58,9 @@ const ANALOG_OPTICS: Readonly<Record<string, AnalogOpticsOverlay>> = {
       edgeRelief: 0.18,
     },
     cords: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
+      { source: 'bands', feature: 'hats', setting: 'vorticityConfinement', depth: 0.16 },
       { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.13 },
-      { source: 'bands', feature: 'hats', setting: 'vorticityConfinement', depth: 0.14 },
     ],
   },
   'foam-cells': {
@@ -72,8 +74,9 @@ const ANALOG_OPTICS: Readonly<Record<string, AnalogOpticsOverlay>> = {
       edgeRelief: 0.2,
     },
     cords: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
+      { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
       { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.12 },
-      { source: 'bands', feature: 'tonalHigh', setting: 'boundaryContrast', depth: 0.15 },
     ],
   },
   'opal-lava': {
@@ -87,8 +90,9 @@ const ANALOG_OPTICS: Readonly<Record<string, AnalogOpticsOverlay>> = {
       edgeRelief: 0.18,
     },
     cords: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.32 },
+      { source: 'hits', feature: 'snareHit', setting: 'physicsLens', depth: 0.22 },
       { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.14 },
-      { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.16 },
     ],
   },
 };
@@ -98,13 +102,14 @@ export function layAnalogOptics(looks: Preset[]): void {
   for (const look of looks) {
     const spec = ANALOG_OPTICS[look.id];
     if (!spec) continue;
-    const prev = look.settings.sceneMappings ?? [];
-    const seen = new Set(prev.map((m) => `${m.source}:${m.feature}:${m.setting}`));
-    const extra = spec.cords.filter((m) => !seen.has(`${m.source}:${m.feature}:${m.setting}`));
+    // Keep any non-plate-patch helper cords (area cords, stir/slide/shake cords) while replacing the 2-3 fast plate patches cleanly.
+    const keep = (look.settings.sceneMappings ?? []).filter(
+      (m) => m.setting === 'turbulenceScale' || m.setting === 'glassSmear' || m.setting === 'faraday' || m.setting.startsWith('area'),
+    );
     look.settings = {
       ...look.settings,
       ...spec.patch,
-      sceneMappings: [...prev, ...extra],
+      sceneMappings: [...keep, ...spec.cords],
     };
   }
 }
