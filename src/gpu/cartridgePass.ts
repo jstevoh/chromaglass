@@ -195,7 +195,7 @@ export class WebGPUCartridgePass {
     const info = await mod.getCompilationInfo();
     const errs = info.messages.filter((m) => m.type === 'error');
     if (errs.length > 0) {
-      await this.device.popErrorScope();
+      await this.device.popErrorScope().catch(() => null);
       const msg = errs.map((e) => `Line ${e.lineNum}:${e.linePos} ${e.message}`).join('\n');
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
@@ -210,12 +210,12 @@ export class WebGPUCartridgePass {
         primitive: { topology: 'triangle-list' },
       });
     } catch (err) {
-      await this.device.popErrorScope();
+      await this.device.popErrorScope().catch(() => null);
       const msg = err instanceof Error ? err.message : String(err);
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
-    const scopeErr = await this.device.popErrorScope();
+    const scopeErr = await this.device.popErrorScope().catch(() => null);
     if (scopeErr || !pipe) {
       const msg = scopeErr?.message || 'Cartridge pipeline validation failed.';
       reportCartridgeCompile(revision, id, false, msg);
