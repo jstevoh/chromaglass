@@ -223,8 +223,7 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
             curvature is the layer's, in l_c: the Laplacian of the four
             samples the slope was taken from.
           */
-          let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
-                       + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
+          let lapView = (pE + pW + pN + pS - 4.0 * view.phase) / (cell * cell);
           let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
           let gRing = vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
           ferroFlatG += gDome + gRing;
