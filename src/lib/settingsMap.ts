@@ -203,7 +203,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // Rate, Heat Decay): the heat they set is the heat Heat Spread spreads and
   // Buoyancy lifts, which were already here.
   { id: 'physics', name: 'Fluid Physics', category: 'motion',
-    terms: 'viscosity diffusion vorticity fingering advection damping friction heat slide temperature buoyancy convection evaporation physics lens mica rheoscopic kalliroscope schlieren polymer elastic turbulence oobleck shear thickening nematics active cholesteric opal iridescence cartridge' },
+    terms: 'viscosity diffusion vorticity fingering advection damping friction heat slide temperature buoyancy convection evaporation physics lens mica rheoscopic kalliroscope schlieren polymer elastic turbulence oobleck shear thickening nematics active cholesteric opal iridescence cartridge pilot wave quantum walkers odd viscosity chiral edge contact line pearls plateau rayleigh sonoluminescence cavitation star in a jar' },
   // The bottles themselves: design one, load one from a file, save them.
   { id: 'liquids', name: 'Liquids', category: 'pour',
     terms: 'liquid liquids bottle bottles shelf custom design make create own import upload load export save file json ferrofluid magnetic oil water soap polarity weight' },

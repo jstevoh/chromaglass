@@ -709,7 +709,7 @@ export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
             <Sparkles size={12} /> Physics Lens
           </h4>
           <Info>
-            Six additional liquid-physics material worlds driven directly by the live fluid solver&apos;s velocity, shear, normals and optical height. Blend lightly over any house look (0.35–0.60) or drive to 1.0 as a full material showcase. At 0, nothing runs and every existing look is untouched.
+            Ten solver-driven liquid-physics material worlds (6 proven + 4 frontier) reading the live fluid solver&apos;s velocity, shear, normals and optical height. Blend lightly over any house look (0.35–0.60) or drive to 1.0 as a full showcase. At 0, nothing runs and every existing look is untouched.
           </Info>
           <Slider
             label="Physics Lens"
@@ -727,7 +727,7 @@ export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
                 <span className="text-[12px] text-text-2" data-disabled-reason="">needs Physics Lens above 0</span>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Physics Lens Material">
+            <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Physics Lens Material">
               {PHYSICS_LENS_TYPES.map((name, i) => {
                 const activeType = Math.max(0, Math.min(PHYSICS_LENS_TYPES.length - 1, Math.round(settings.physicsLensType ?? 0)));
                 const lensOff = settingDisabledReason('physicsLensDetail', settings) !== false;
