@@ -23,6 +23,7 @@ import { finishBassDrop } from './presetsBass';
 import { layAccents } from './presetsAccent';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
+import { layAnalogOptics } from './presetsOptics';
 import { layDrumPlaces } from './presetsDrumPlaces';
 import { layStackedLooks } from './presetsStacked';
 import { layLightOnGlass, layKindLooks } from './presetsKinds';
@@ -99,7 +100,6 @@ export function layLooks(presets: Preset[]): void {
   finishNightLooks(presets);
   layAccents(presets);
   layOwnerLooks(presets);
-  layLightLooks(presets);
   // Drum hands placed apart on looks with no areas (presetsDrumPlaces.ts, PLAN 57-24), before copies inherit them.
   layDrumPlaces(presets);
   layStackedLooks(presets);
@@ -107,6 +107,9 @@ export function layLooks(presets: Preset[]): void {
   finishKindLooks(presets);
   layVideoLooks(presets);
   laySlitLooks(presets);
+  // Analog clock-glass optics & Physical Light laid after derived copies so copies keep their own Light and Focus (PLAN 52-2a, 34a-14).
+  layAnalogOptics(presets);
+  layLightLooks(presets);
   // Every look's opening set down a little differently each time (presetsOpening.ts, PLAN 59-55), over them all.
   layOpenings(presets);
   // Lava Pop's flatter dish and gentler hands (presetsCrowd.ts, PLAN 38h-16al), after every look made from it.
