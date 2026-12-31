@@ -315,7 +315,7 @@ fn cartridge(uv: vec2f) -> vec4f {
   let obsidian = vec3f(0.014, 0.016, 0.028);
   let fire = obsidian + opal * (0.14 + 0.95 * activity) + mix(U.col0.rgb, U.col2.rgb, 0.5) * shearRidge * (0.45 + 0.35 * U.hit);
 
-  // Backlit-aware blend: on bright lampGround plates (Opal Lava), glaze oil contours without white washout
+  // Backlit-aware blend: on bright backlit plates (Opal Lava), glaze oil contours without white washout
   let plateLuma = dot(plateCol, vec3f(0.299, 0.587, 0.114));
   let backlitGlaze = mix(fire, plateCol * (0.28 + opal * 0.95) + opal * shearRidge * 0.55, smoothstep(0.48, 0.85, plateLuma) * 0.72);
   let rawCol = backlitGlaze + plateCol * clamp(param(2u), 0.0, 0.28) * (1.0 - smoothstep(0.55, 0.9, plateLuma));
