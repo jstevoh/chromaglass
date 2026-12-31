@@ -1,0 +1,260 @@
+<!doctype html>
+<!--
+  ChromaGlass Interactive Phase-Diagram Explorer (public/explorer.html, PLAN 34a-19).
+
+  Dedicated zero-dependency static lab beside public/cartridges.html:
+  - Opens instantaneously with zero impact on main.tsx startup.
+  - Sweeps four dimensionless 2D fluid-physics phase spaces:
+    (Ca, ν_o/ν_e), (Ca, Wi/DST), (Bo_m, Γ/Γ_c), and (ζ, σ/σ_0).
+  - Exports deterministic SI + dimensionless JSON, ChromaGlass Look JSON,
+    and one-click live WebGPU launch URLs into ChromaGlass.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChromaGlass Phase-Diagram Explorer: sweep liquid physics regimes</title>
+<meta name="description" content="Interactive dimensionless phase-diagram explorer for ChromaGlass thin-gap liquid physics: chiral odd viscosity, Wyart–Cates shear thickening, magneto-acoustic ferrofluid superlattices, and Beris–Edwards active nematics.">
+<meta property="og:title" content="ChromaGlass Phase-Diagram Explorer">
+<meta property="og:description" content="Sweep (Ca, ν_o/ν_e), (Ca, Wi/DST), (Bo_m, Γ), and (ζ, σ) phase spaces, export SI/Look JSON, and launch any point directly in live WebGPU ChromaGlass.">
+<meta property="og:image" content="https://chromaglass.art/og-card.png">
+<meta property="og:url" content="https://chromaglass.art/explorer.html">
+<meta name="theme-color" content="#0A0A0B">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0A0A0B; --surface: #111113; --elevated: #18181B;
+    --border: rgba(255,255,255,.09); --border-strong: rgba(255,255,255,.16);
+    --text: #FAFAFA; --text-2: #D4D4D8; --muted: #A1A1AA; --dim: #71717A;
+    --accent: #8B5CF6; --accent-text: #C4B5FD; --accent-bg: rgba(139,92,246,.16); --accent-border: rgba(139,92,246,.52);
+    --brass: #D4AF6A; --brass-bg: rgba(212,175,106,.12); --brass-border: rgba(212,175,106,.38);
+    --ok: #4ADE80; --cyan: #38BDF8;
+    --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14.5px/1.55 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
+  @media (min-width: 640px) { .wrap { padding: 0 28px; } }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 0 12px; border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+  .brand img { width: 26px; height: 26px; }
+  .brand small { font: 500 11px/1 var(--mono); color: var(--brass); padding: 3px 7px; border-radius: 999px; border: 1px solid var(--brass-border); background: var(--brass-bg); }
+  .top nav { display: flex; flex-wrap: wrap; gap: 4px; font-size: 13.5px; }
+  .top nav a { color: var(--text-2); text-decoration: none; min-height: 36px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 7px; }
+  .top nav a:hover { color: var(--text); background: rgba(255,255,255,.06); }
+
+  .intro { padding: 22px 0 16px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
+  .kicker { font: 500 11px/1.3 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--brass); margin: 0 0 6px; }
+  h1 { font-size: clamp(24px, 3.8vw, 36px); line-height: 1.08; letter-spacing: -.02em; font-weight: 600; margin: 0; }
+  .lede { margin: 6px 0 0; max-width: 46rem; font-size: 14px; color: var(--muted); }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .field-inline { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--mono); color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; min-height: 36px; }
+  .field-inline input, .field-inline select { background: transparent; color: var(--text); border: 0; font: 500 12.5px/1 var(--mono); padding: 4px 2px; min-width: 52px; }
+  .field-inline select option { background: var(--elevated); color: var(--text); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-strong);
+    background: var(--elevated); color: var(--text); font: 500 13px/1 var(--sans);
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,.09); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.brass { background: var(--brass-bg); color: var(--brass); border-color: var(--brass-border); }
+  .btn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-text); }
+
+  .sweep-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .sweep-tab {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+    padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-2); cursor: pointer; text-align: left;
+  }
+  .sweep-tab:hover { border-color: var(--border-strong); background: var(--elevated); }
+  .sweep-tab[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent-border); color: var(--text); }
+  .tab-sym { font: 500 11.5px/1.2 var(--mono); color: var(--brass); }
+  .sweep-tab[aria-selected="true"] .tab-sym { color: var(--accent-text); }
+  .tab-name { font: 600 13.5px/1.25 var(--sans); }
+
+  .workspace { display: grid; grid-template-columns: 1fr; gap: 16px; padding-bottom: 36px; }
+  @media (min-width: 1020px) { .workspace { grid-template-columns: minmax(0, 1.32fr) minmax(360px, .88fr); align-items: start; } }
+
+  .card { border: 1px solid var(--border); border-radius: 13px; background: var(--surface); padding: 14px; }
+  .sweep-desc { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+
+  /* Phase-Space Matrix */
+  .matrix-shell { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+  .y-axis-col { display: grid; grid-template-columns: 18px 26px; gap: 4px; align-items: stretch; padding: 2px 0; }
+  .axis-title-y { writing-mode: vertical-rl; transform: rotate(180deg); font: 500 11px/1 var(--mono); color: var(--brass); letter-spacing: .04em; white-space: nowrap; align-self: center; justify-self: center; }
+  .axis-ticks-y { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; height: 100%; font: 400 10.5px/1 var(--mono); color: var(--dim); }
+  .phase-grid { display: grid; gap: 5px; }
+  .phase-cell {
+    position: relative; aspect-ratio: 4 / 3; padding: 0; border-radius: 7px; overflow: hidden;
+    border: 1.5px solid rgba(255,255,255,.1); background: #050507; cursor: pointer;
+    transition: transform .1s ease, border-color .1s ease, box-shadow .1s ease;
+  }
+  .phase-cell:hover { transform: scale(1.03); border-color: rgba(255,255,255,.45); z-index: 2; }
+  .phase-cell[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--accent), 0 6px 16px rgba(0,0,0,.55); z-index: 3; }
+  .phase-cell canvas { display: block; width: 100%; height: 100%; }
+  .cell-tag {
+    position: absolute; left: 4px; bottom: 3px; padding: 1px 5px; border-radius: 4px;
+    background: rgba(10,10,11,.74); color: rgba(250,250,250,.88); font: 500 9px/1.3 var(--mono);
+    pointer-events: none; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .x-axis-row { margin: 7px 0 0 44px; display: flex; flex-direction: column; gap: 4px; }
+  .axis-ticks-x { display: flex; justify-content: space-between; font: 400 10.5px/1 var(--mono); color: var(--dim); }
+  .axis-title-x { text-align: center; font: 500 11px/1.2 var(--mono); color: var(--brass); letter-spacing: .04em; }
+
+  /* Inspector Column */
+  .inspector { display: flex; flex-direction: column; gap: 12px; }
+  .preview-box { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-strong); background: #040406; }
+  .preview-box canvas { display: block; width: 100%; height: 100%; }
+  .preview-hud { position: absolute; inset: 8px 10px auto 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .badge { font: 500 11px/1 var(--mono); padding: 5px 8px; border-radius: 999px; background: rgba(10,10,11,.8); border: 1px solid var(--brass-border); color: var(--brass); backdrop-filter: blur(8px); }
+  .regime-title { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+  .coord-readout { font: 400 12px/1.3 var(--mono); color: var(--muted); margin-top: 2px; }
+
+  .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; border-radius: 9px; background: var(--elevated); border: 1px solid var(--border); }
+  .slider-row { display: flex; flex-direction: column; gap: 5px; }
+  .slider-row label { font: 500 11.5px/1 var(--mono); color: var(--text-2); }
+  .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  .tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mini-card { border: 1px solid var(--border); border-radius: 9px; background: #0C0C0E; padding: 9px 10px; }
+  .mini-card h3 { margin: 0 0 6px; font: 600 11px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
+  table.kv { width: 100%; border-collapse: collapse; font: 400 12px/1.45 var(--mono); }
+  table.kv th { text-align: left; font-weight: 400; color: var(--muted); padding: 2px 6px 2px 0; }
+  table.kv td { text-align: right; color: var(--text); padding: 2px 0; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions .btn.primary { flex: 1 1 180px; }
+  pre.patch { margin: 0; padding: 9px 11px; border-radius: 9px; background: #09090B; border: 1px solid var(--border); font: 400 11.5px/1.45 var(--mono); color: var(--text-2); overflow-x: auto; max-height: 155px; }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; padding: 9px 13px; border-radius: 9px;
+    background: var(--elevated); border: 1px solid var(--accent-border); color: var(--text);
+    font: 500 12.5px/1.2 var(--mono); opacity: 0; transform: translateY(8px);
+    transition: opacity .15s ease, transform .15s ease; pointer-events: none; z-index: 40;
+  }
+  .toast[data-visible="true"] { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./">
+      <img src="/favicon.svg" alt="" width="26" height="26">
+      <span>ChromaGlass</span>
+      <small>PHASE EXPLORER</small>
+    </a>
+    <nav aria-label="Explorer navigation">
+      <a href="./show">Open Live Plate</a>
+      <a href="./cartridges.html">Cartridge Studio</a>
+      <a href="./guide.html">Guide</a>
+    </nav>
+  </header>
+
+  <section class="intro">
+    <div>
+      <p class="kicker">Dimensionless Liquid-Physics Sweeps · 2 mm Hele-Shaw Cell</p>
+      <h1>Phase-Diagram Explorer</h1>
+      <p class="lede">Explore chiral odd viscosity, Wyart–Cates shear jamming, magneto-acoustic ferrofluid superlattices, and Beris–Edwards active nematics. Click any cell to inspect dimensionless &amp; SI parameters, export JSON, or launch directly in live WebGPU ChromaGlass.</p>
+    </div>
+    <div class="toolbar">
+      <label class="field-inline">
+        Grid
+        <select id="grid-size" aria-label="Grid resolution">
+          <option value="5">5×5</option>
+          <option value="6" selected>6×6</option>
+          <option value="7">7×7</option>
+        </select>
+      </label>
+      <label class="field-inline">
+        Seed
+        <input id="seed-input" type="number" min="1" max="9999" value="42" aria-label="Deterministic seed">
+      </label>
+      <button id="seed-rand" type="button" class="btn brass">New seed</button>
+    </div>
+  </section>
+
+  <div id="sweep-tabs" class="sweep-tabs" role="tablist" aria-label="Dimensionless phase diagrams"></div>
+
+  <main class="workspace">
+    <section class="card" aria-label="2D phase diagram matrix">
+      <p id="sweep-desc" class="sweep-desc"></p>
+      <div class="matrix-shell">
+        <div class="y-axis-col">
+          <span id="axis-y-label" class="axis-title-y"></span>
+          <div id="axis-y-ticks" class="axis-ticks-y"></div>
+        </div>
+        <div id="phase-grid" class="phase-grid" role="grid" aria-label="Phase diagram cells"></div>
+      </div>
+      <div class="x-axis-row" style="margin-left:56px;">
+        <div id="axis-x-ticks" class="axis-ticks-x"></div>
+        <div id="axis-x-label" class="axis-title-x"></div>
+      </div>
+    </section>
+
+    <aside class="card inspector" aria-label="Selected phase cell inspector">
+      <div class="preview-box">
+        <canvas id="preview-canvas" width="320" height="200"></canvas>
+        <div class="preview-hud">
+          <span id="regime-badge" class="badge">chiral-edge</span>
+          <button id="toggle-play" type="button" class="btn" aria-pressed="true" style="min-height:28px;padding:0 10px;font-size:12px;">Pause</button>
+        </div>
+      </div>
+
+      <div>
+        <h2 id="regime-title" class="regime-title">CCW Chiral Edge Wave</h2>
+        <div id="coord-readout" class="coord-readout"></div>
+      </div>
+
+      <div class="sliders">
+        <div class="slider-row">
+          <label id="slider-u-label" for="slider-u">X axis</label>
+          <input id="slider-u" type="range" min="0" max="1" step="0.01" value="0.5">
+        </div>
+        <div class="slider-row">
+          <label id="slider-v-label" for="slider-v">Y axis</label>
+          <input id="slider-v" type="range" min="0" max="1" step="0.01" value="0.5">
+        </div>
+      </div>
+
+      <div class="tables-grid">
+        <div class="mini-card">
+          <h3>Dimensionless</h3>
+          <table class="kv"><tbody id="dim-table"></tbody></table>
+        </div>
+        <div class="mini-card">
+          <h3>SI Parameters</h3>
+          <table class="kv"><tbody id="si-table"></tbody></table>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a id="btn-open-cg" class="btn primary" href="./show" target="_blank" rel="noopener">Open in ChromaGlass ↗</a>
+        <button id="btn-export-si" type="button" class="btn brass">Export SI JSON</button>
+        <button id="btn-export-look" type="button" class="btn">Export Look JSON</button>
+        <button id="btn-copy-url" type="button" class="btn">Copy link</button>
+      </div>
+
+      <pre id="settings-code" class="patch" aria-label="ChromaGlass settings patch"></pre>
+    </aside>
+  </main>
+</div>
+
+<div id="status-toast" class="toast" role="status" aria-live="polite" data-visible="false"></div>
+<script type="module" src="./explorer/app.js"></script>
+</body>
+</html>
