@@ -292,6 +292,9 @@ export const CONTROL_HELP: Record<string, string> = {
   stockGrainSize: 'How coarse each grain is. Needs Film Stock and Grain above 0.',
   stockWeave: 'The picture wandering a little in the projector\'s gate, as old film does. Needs Film Stock above 0.',
   stockGate: 'The dark soft edge of the film gate around the frame. Needs Film Stock above 0.',
+  // Physics Lens (PLAN 34a-11)
+  physicsLens: 'How strongly the solver-driven liquid physics material lens blends over the fluid plate (0 is off).',
+  physicsLensDetail: 'Material scale, pitch, stretch, or lock threshold of the active Physics Lens. Needs Physics Lens above 0.',
 
   // Automation, pacing
   pacing: 'How much a running sequence plays each stage as a scene: a swell, a rest, and the light going down between.',

@@ -22,6 +22,7 @@ holds the three longest:
 | `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Spot (Across/Down when no area is picked, 57-24), Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
+| `PhysicsLensSection.tsx` | `physicslens`: `PhysicsLensSection`, the 6 solver-driven liquid physics material lenses (`physicsLens`, `physicsLensType`, `physicsLensDetail`; PLAN 34a-11) |
 | `TextureSection.tsx` | `texture`: `TextureSection`, the dye up close: turbulence, grain, particles, lacing, air (PLAN 35c-8) |
 | `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, the black light (UV Lamp, Dye Fade, PLAN 62-1), the fire and the black water (Firelight, Flicker, Black Water, 62-2), the lamps at the side (Edge Lamps, 62-4), dark field, foam optics and the polarisers (PLAN 35c-8) |
 | `SpecialSection.tsx` | `special`, in Chemistry: `SpecialSection`, soap film, glow, glitter and the tank (PLAN 35c-8) |

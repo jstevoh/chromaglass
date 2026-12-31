@@ -316,6 +316,7 @@ const SECTION_OF: Record<string, string> = {
   gelSpeed: 'lamp', lampWarmth: 'lamp', transmission: 'lamp', exposure: 'lamp', thicknessOptics: 'lamp', spectralOptics: 'lamp',
   moireSlide: 'moire', moireRatio: 'moire', moireDensity: 'moire', moireGap: 'moire', moireCurl: 'moire',
   stock: 'stock', stockGrain: 'stock', stockGrainSize: 'stock', stockWeave: 'stock', stockGate: 'stock',
+  physicsLens: 'physicslens', physicsLensDetail: 'physicslens',
   filmMix: 'film', filmKey: 'film',
   macroHold: 'macro', macroAimX: 'macro', macroAimY: 'macro', macroCells: 'macro', macroCellScale: 'macro', macroLacing: 'macro', macroDepth: 'macro', macroRelief: 'macro', dropLight: 'macro', macroFine: 'macro', macroEdge: 'macro',
   platePressure: 'squish', plateCurve: 'squish', glassGrooves: 'squish', depthDrag: 'squish', plateSpring: 'squish', rainDrip: 'squish',

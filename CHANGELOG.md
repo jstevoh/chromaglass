@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Physics Lens controls & 10 Liquid Physics looks (PLAN 34a-11)
+
+- **Physics Lens** in **Settings → Look / Effects** (`physicsLens`, `physicsLensType`, `physicsLensDetail`, also MIDI-learnable, Desk-pinnable, and reachable from the phone remote): blend any of 6 live solver-driven material worlds (**Mica**, **Schlieren**, **Polymer**, **Oobleck**, **Nematics**, **Opal**) over the real Hele-Shaw fluid plate (0 is off / pixel-identical default)
+- **10 new house looks** in `src/presetsPhysics.ts`: 6 pure showcases (**Mica Silk**, **Schlieren Plume**, **Polymer Whip**, **Oobleck Drop**, **Living Silk**, **Black Opal**) plus 4 blended looks (**Opal Lava**, **Mica Tide**, **Schlieren 16mm**, **Velvet Whip**)
+
 ### Added — Small-club stage lights over Art-Net & sACN (PLAN 63-1–63-6)
 
 - **Stage Lights** in **Settings → Stage → Wall** (and on the phone remote): turn lighting output on and off live without restarting the server, switch between **Art-Net** (with Art-Net 4 **ArtSync** and automatic **ArtPollReply** discovery as `ChromaGlass`) and **sACN (E1.31)** (unicast or RFC multicast `239.255.hi.lo`), set the target IPv4 host and universe, cap room wash brightness with **Rig Ceiling**, dial movement and beat punch with **Rig Energy**, choose an optional smooth **Fade** (`Instant`, `0.3s`, `0.8s`, `1.5s`) for blackout and Rig Ceiling transitions while keeping **Hold** fixtures steady, and hit **Locate** to flash fixtures during load-in. **Rig Ceiling** and **Rig Energy** are also MIDI-learnable and available from the phone remote

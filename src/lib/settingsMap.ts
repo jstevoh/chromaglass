@@ -243,6 +243,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     terms: 'slit scan slitscan camera tunnel star gate stargate 2001 trumbull whitney streaks corridor strip photo finish time film' },
   { id: 'stock', name: 'Film Stock', category: 'effects',
     terms: 'film stock 16mm super 8 slide reversal negative faded grain gate weave projector curve toe shoulder period sixties' },
+  { id: 'physicslens', name: 'Physics Lens', category: 'effects',
+    terms: 'physics lens mica rheoscopic kalliroscope schlieren polymer elastic turbulence oobleck shear thickening nematics active cholesteric opal iridescence cartridge' },
 
   /*
     The wall: where the picture goes and what shape it is when it gets there.

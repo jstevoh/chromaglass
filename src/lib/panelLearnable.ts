@@ -113,6 +113,9 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   { key: 'stockGrainSize', label: 'Grain Size', min: 1, max: 16, curve: 2, wanderSpan: 5 },
   { key: 'stockWeave', label: 'Gate Weave', min: 0, max: 12, curve: 2, wanderSpan: 3 },
   { key: 'stockGate', label: 'Gate Edge', min: 0, max: 1 },
+  // Liquid physics lenses (PLAN 34a-11): solver-driven WGSL material optics over fluidVel/fluidField.
+  { key: 'physicsLens', label: 'Physics Lens', min: 0, max: 1 },
+  { key: 'physicsLensDetail', label: 'Lens Detail', min: 0, max: 1 },
   { key: 'transmission', label: 'Light Through Dye', min: 0, max: 1 },
   { key: 'exposure', label: 'Exposure', min: 0, max: 1 },
   { key: 'filmMix', label: 'Film Mix', min: 0, max: 1 },

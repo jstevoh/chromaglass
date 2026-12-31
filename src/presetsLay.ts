@@ -6,6 +6,7 @@ import { layCutLooks, laySlitLooks } from './presetsCut';
 import { layPaceLooks } from './presetsPace';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
+import { layPhysicsLooks } from './presetsPhysics';
 import { layNightLooks, finishNightLooks } from './presetsNight';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
@@ -73,6 +74,7 @@ import { layCrowd } from './presetsCrowd';
 */
 export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
+  layPhysicsLooks(presets);
   layNightLooks(presets);
   laySpiralGalaxy(presets);
   layOuzoLooks(presets);

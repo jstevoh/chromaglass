@@ -88,11 +88,25 @@ import { ringList, ringSegments } from './stepRings';
 import { shutterFrame } from './shutter';
 import { gelsOn } from '../../lib/cutGels';
 import { slitOn } from '../../lib/slitScan';
-import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges } from '../../lib/cartridgeBridge';
+import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges, CARTRIDGE_MAX_PARAMS } from '../../lib/cartridgeBridge';
+import { physicsLensOn } from '../../lib/physicsLens';
 import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
 
 registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
+
+const LENS_PARAMS_SCRATCH = new Float32Array(CARTRIDGE_MAX_PARAMS);
+const LENS_PALETTE_SCRATCH = new Float32Array(9);
+
+function writeHexPalette(hexes: readonly [string, string, string], out: Float32Array): void {
+  for (let i = 0; i < 3; i++) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hexes[i]);
+    const n = m ? parseInt(m[1], 16) : 0xf59e0b;
+    out[i * 3] = ((n >> 16) & 255) / 255;
+    out[i * 3 + 1] = ((n >> 8) & 255) / 255;
+    out[i * 3 + 2] = (n & 255) / 255;
+  }
+}
 
 const CARTRIDGE_FRAME: CartridgeFrameInput = {
   revision: 0,
@@ -259,7 +273,9 @@ export function makeDraw(
       const wantLoop = loopOn(view.settings) || signalOn(view.settings) || corded(view.settings, ['feedback', ...SIGNAL_AMOUNTS]);
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
       // So do gels on the glass, laid over the plate inside the chain (gpu/gelPass.ts says why, PLAN 59-20), and the slit-scan camera.
-      const wantCartridge = liveCartridgeActive();
+      const wantLiveCartridge = liveCartridgeActive();
+      const wantPhysicsLens = !wantLiveCartridge && physicsLensOn(view.settings);
+      const wantCartridge = wantLiveCartridge || wantPhysicsLens;
       const wantPost = view.postForce || wantCartridge || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
@@ -494,10 +510,34 @@ export function makeDraw(
           post.videoSignal(encoder, view.settings, view.seconds);
           if (wantCartridge) {
             const cs = readLiveCartridgeState();
-            CARTRIDGE_FRAME.revision = cs.revision;
-            CARTRIDGE_FRAME.id = cs.id;
-            CARTRIDGE_FRAME.wgsl = cs.wgsl;
-            CARTRIDGE_FRAME.usesFeedback = cs.usesFeedback;
+            if (wantLiveCartridge) {
+              CARTRIDGE_FRAME.revision = cs.revision;
+              CARTRIDGE_FRAME.id = cs.id;
+              CARTRIDGE_FRAME.wgsl = cs.wgsl;
+              CARTRIDGE_FRAME.usesFeedback = cs.usesFeedback;
+              CARTRIDGE_FRAME.mix = cs.mix;
+              CARTRIDGE_FRAME.paletteRgb = cs.paletteRgb;
+              CARTRIDGE_FRAME.params = cs.params;
+            } else {
+              const kind = Math.max(0, Math.min(BUILTIN_PHYSICS_CARTRIDGES.length - 1, Math.round(view.settings.physicsLensType ?? 0)));
+              const builtIn = BUILTIN_PHYSICS_CARTRIDGES[kind];
+              const detail = Math.max(0, Math.min(1, view.settings.physicsLensDetail ?? 0.5));
+              const scale0 = 0.45 + detail * 1.1;
+              const scale1 = 0.65 + detail * 0.7;
+              LENS_PARAMS_SCRATCH.fill(0);
+              for (let i = 0; i < builtIn.defaultParams.length; i++) {
+                const base = builtIn.defaultParams[i];
+                LENS_PARAMS_SCRATCH[i] = i === 0 ? base * scale0 : (i === 1 ? base * scale1 : base);
+              }
+              writeHexPalette(builtIn.palette, LENS_PALETTE_SCRATCH);
+              CARTRIDGE_FRAME.revision = 100000 + kind;
+              CARTRIDGE_FRAME.id = builtIn.id;
+              CARTRIDGE_FRAME.wgsl = builtIn.wgsl;
+              CARTRIDGE_FRAME.usesFeedback = builtIn.usesFeedback;
+              CARTRIDGE_FRAME.mix = Math.max(0, Math.min(1, view.settings.physicsLens ?? 0));
+              CARTRIDGE_FRAME.paletteRgb = LENS_PALETTE_SCRATCH;
+              CARTRIDGE_FRAME.params = LENS_PARAMS_SCRATCH;
+            }
             CARTRIDGE_FRAME.time = view.seconds;
             CARTRIDGE_FRAME.frame = view.fxFrame;
             CARTRIDGE_FRAME.bpm = 120;
@@ -514,7 +554,6 @@ export function makeDraw(
             CARTRIDGE_FRAME.speed = view.settings.rotationSpeed ?? 1;
             CARTRIDGE_FRAME.lamp = dimmerNow;
             CARTRIDGE_FRAME.night = view.settings.night ?? 0;
-            CARTRIDGE_FRAME.mix = cs.mix;
             CARTRIDGE_FRAME.physical = light > 0;
             CARTRIDGE_FRAME.audioRevision = cs.audioRevision;
             post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
