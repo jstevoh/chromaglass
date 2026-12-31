@@ -99,6 +99,16 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
+  'mica-silk':          [18, 7, 17, 15],           // deep indigo, icy blue, champagne amber and clear pewter highlights for rheoscopic mica (34a-11)
+  'schlieren-plume':    [17, 7, 22, 16],           // warm amber, icy cyan, midnight and teal plumes for refractive Schlieren (34a-11)
+  'polymer-whip':       [7, 17, 10, 20],           // icy blue, amber, purple and magenta viscoelastic filaments (34a-11)
+  'oobleck-drop':       [17, 12, 18, 1],           // molten bronze, sienna, deep indigo and ember orange for shear-thickening ridges (34a-11)
+  'living-silk':        [9, 17, 3, 23],            // cobalt, amber, crimson and lavender birefringent nematic domains (34a-11)
+  'black-opal':         [16, 10, 17, 6],           // teal, violet, gold and emerald black-opal fire (34a-11)
+  'opal-lava':          [10, 3, 17, 16, 21],       // clock-glass warm/cool oil cells dusted with cholesteric opal iridescence (34a-11)
+  'mica-tide':          [18, 7, 16, 17],           // dark ocean ultramarine, silver-ice, teal and champagne mica (34a-11)
+  'schlieren-cinema':   [22, 15, 7, 17],           // monochrome archival lab glass on Kodak TRI-X 7266 (34a-11)
+  'velvet-whip':        [17, 20, 7, 18],           // dark-field ferrofluid with electric amber, magenta and cyan polymer threads (34a-11)
   'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
   'edge-light':         [23, 7, 17, 15],           // a trace in the oil, seen only where a rim's light crosses it: lavender, icy blue, amber, and white (62-4)
@@ -236,6 +246,16 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'embers':             ['drop'],
   'edge-light':         ['drop'],
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
+  'mica-silk':          ['drop', 'pour'],
+  'schlieren-plume':    ['drop'],
+  'polymer-whip':       ['pour', 'drop'],
+  'oobleck-drop':       ['drop', 'pour'],
+  'living-silk':        ['drop'],
+  'black-opal':         ['drop', 'pour'],
+  'opal-lava':          ['drop'],
+  'mica-tide':          ['drop'],
+  'schlieren-cinema':   ['drop'],
+  'velvet-whip':        ['drop', 'pour'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
@@ -350,6 +370,16 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'foam-light':         ['oil', 'water'],
   // Sea water with drifting plankton patches, thinned by clear water drops (PLAN 48c-1, 48c-2).
   'night-sea':          ['plankton', 'water', 'water'],
+  'mica-silk':          ['glycerine', 'water'],
+  'schlieren-plume':    ['syrup', 'water'],
+  'polymer-whip':       ['glycerine', 'oil'],
+  'oobleck-drop':       ['syrup', 'oil'],
+  'living-silk':        ['oil', 'glycerine'],
+  'black-opal':         ['oil', 'water'],
+  'opal-lava':          ['oil', 'water', 'oil', 'syrup'],
+  'mica-tide':          ['plankton', 'glycerine', 'water'],
+  'schlieren-cinema':   ['syrup', 'water'],
+  'velvet-whip':        ['ferrofluid', 'glycerine', 'oil'],
   'glow-ink':           ['water'],
   'embers':             ['syrup', 'oil'],
   // A drop of oil is a new rim; the water between keeps the oils from closing into one.

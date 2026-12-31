@@ -68,6 +68,16 @@ export const DRUM_PLACE_LOOKS: ReadonlySet<string> = new Set([
   'ferro-paint',
   'mushy-mushy',
   'soapy-mess',
+  'mica-silk',
+  'schlieren-plume',
+  'polymer-whip',
+  'oobleck-drop',
+  'living-silk',
+  'black-opal',
+  'opal-lava',
+  'mica-tide',
+  'schlieren-cinema',
+  'velvet-whip',
 ]);
 
 /** Set `at` on each eligible drum hand of the listed looks with no areas. */
