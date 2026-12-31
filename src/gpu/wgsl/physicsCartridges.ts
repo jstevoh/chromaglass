@@ -377,24 +377,26 @@ fn cartridge(uv: vec2f) -> vec4f {
   let corralWall = smoothstep(0.03, 0.35, length(wallGrad) + abs(field.z) * 1.6);
 
   // Coupled wave field: live Faraday η when Shaker is active, smoothly backed by solver height/vorticity when quiet
-  let liveEta = eC * 2.8 + length(etaGrad) * 4.0;
-  let waveSig = liveEta * drive + field.w * 0.55 + (oilH - 0.35) * 0.45;
-  let caust = pow(clamp((abs(etaLap) * 16.0 + length(etaGrad) * 5.2 + abs(field.z) * 1.1) * drive, 0.0, 1.8), 1.35);
+  let etaScaled = tanh(eC * 90.0);
+  let etaSlope = length(etaGrad) * 140.0;
+  let etaCurv = abs(etaLap) * 260.0;
+  let waveSig = etaScaled * drive + field.w * 0.85 + (oilH - 0.35) * 0.55;
+  let caust = pow(clamp((etaCurv + etaSlope * 1.4 + abs(field.z) * 1.8 + length(vel) * 0.9) * drive, 0.0, 2.2), 1.25);
 
   // Local antinode peaks (eC > neighbors & strong concave curvature) form refractive bouncing walker droplets
-  let peakRaw = max(0.0, -etaLap) * 18.0 * smoothstep(0.04, 0.45, eC * drive + length(vel) * 0.6);
-  let walkerCore = smoothstep(0.42, 1.25, peakRaw + pow(max(0.0, oilH * (1.0 - corralWall)), 2.0) * 0.55);
-  let walkerHalo = smoothstep(0.14, 0.65, peakRaw) * (1.0 - walkerCore * 0.7);
+  let peakRaw = max(0.0, -etaLap) * 280.0 * smoothstep(0.02, 0.35, abs(etaScaled) * drive + length(vel) * 0.8 + oilPhase * 0.45);
+  let walkerCore = smoothstep(0.35, 1.15, peakRaw + pow(max(0.0, oilH * (1.0 - corralWall * 0.6)), 1.6) * 0.85);
+  let walkerHalo = smoothstep(0.10, 0.58, peakRaw + corralWall * 0.45) * (1.0 - walkerCore * 0.65);
 
   // Memory trail advected along live solver velocity + phase-wave drift
-  let advUv = clamp(uv - (vel * 0.011 + etaGrad * 0.008), vec2f(0.001), vec2f(0.999));
+  let advUv = clamp(uv - (vel * 0.011 + etaGrad * 0.12), vec2f(0.001), vec2f(0.999));
   let prev = textureSample(prevFrame, samp, advUv).rgb;
 
-  let deep = U.col2.rgb * (0.45 + 0.45 * oilPhase) + dye * 0.14;
+  let deep = U.col2.rgb * (0.45 + 0.45 * oilPhase) + dye * 0.22;
   let waveTint = mix(U.col0.rgb, U.col1.rgb, clamp(0.5 + 0.5 * tanh(waveSig * 1.6), 0.0, 1.0));
-  let corralCaustic = U.col1.rgb * corralWall * (0.38 + 0.85 * caust + 0.35 * U.hit);
-  let walkers = vec3f(1.0, 0.97, 0.90) * walkerCore * (1.45 + 0.55 * U.hit) + U.col1.rgb * walkerHalo * 0.85;
-  let fresh = deep + waveTint * (caust * 0.82 + abs(eC) * 1.4) + corralCaustic + walkers;
+  let corralCaustic = U.col1.rgb * corralWall * (0.52 + 1.05 * caust + 0.42 * U.hit);
+  let walkers = vec3f(1.0, 0.97, 0.90) * walkerCore * (1.65 + 0.55 * U.hit) + U.col1.rgb * walkerHalo * 1.05;
+  let fresh = deep + waveTint * (caust * 0.95 + abs(etaScaled) * 0.72) + corralCaustic + walkers;
   let rawCol = max(fresh * 0.74 + prev * (memDecay * 0.56), plateCol * clamp(param(2u), 0.0, 0.45));
   let outCol = rawCol / (vec3f(1.0) + rawCol * 0.24);
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
