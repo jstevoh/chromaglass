@@ -132,6 +132,7 @@ export function makeDraw(
   // The film box and its count last copied up: the box is refilled for each frame (`FilmFrame.n`).
   let filmUp: FilmFrame | null = null, filmUpN = 0;
   const readSpecks = () => plate.glint.readSatellites();
+  const splatTiming = (label: string) => gpu.stage?.profiler.renderPass(label);
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
@@ -424,7 +425,7 @@ export function makeDraw(
         */
         for (const f of fluidsRef.current) {
           if (f.gpu instanceof WebGPUFluid) {
-            f.gpu.splatParticles(encoder, (label) => gpu.stage?.profiler.renderPass(label));
+            f.gpu.splatParticles(encoder, splatTiming);
           }
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
