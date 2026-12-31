@@ -177,55 +177,68 @@ fn cartridge(uv: vec2f) -> vec4f {
   {
     id: 'oobleck-fingers',
     name: 'Shear-Thickening Faraday Relief',
-    description: 'Non-Newtonian dark-mercury & bronze fluid locking into beat-driven acoustic ridges and sculptural relief columns under dramatic rim lighting.',
+    description: 'Solver-coupled Wyart–Cates shear-thickening & Faraday standing relief: real rate-of-strain jamming fractures high-shear lobes into sculptural bronze & chrome canyons over obsidian liquid.',
     usesFeedback: true,
     defaultParams: [1.2, 0.75, 0.18, 0.0],
     palette: ['#f59e0b', '#e2e8f0', '#1c120c'],
     wgsl: /* wgsl */ `
-fn oobleckHeight(uv: vec2f, vel: vec2f, field: vec4f, drive: f32) -> f32 {
-  let p = (uv - 0.5) * vec2f(U.res.x / max(U.res.y, 1.0), 1.0);
-  let r = length(p);
-  let jam = smoothstep(0.04, 0.52, length(vel) * 2.4 + abs(field.z) * 1.6 + U.bass * 0.55 + U.hit * 0.65);
-  let k = 20.0 + 9.0 * drive;
-  let faraday = 0.5 + 0.5 * sin(r * k - U.time * 4.2 + field.w * 7.5)
-    * cos(p.x * k * 0.72 + vel.y * 4.5) * cos(p.y * k * 0.72 - vel.x * 4.5);
-  let crest = pow(clamp(faraday, 0.0, 1.0), 1.9);
-  let fingers = smoothstep(0.16, 0.88, crest * (0.42 + 0.92 * jam) + abs(field.z) * 0.72);
-  return clamp((fingers * 0.86 + field.w * 0.28) * drive, 0.0, 1.25);
+fn oobleckSolverHeight(uv: vec2f, stepUv: vec2f, drive: f32) -> f32 {
+  let u0 = clamp(uv, vec2f(0.002), vec2f(0.998));
+  let vC = textureSample(fluidVel, samp, u0).xy;
+  let vR = textureSample(fluidVel, samp, clamp(u0 + vec2f(stepUv.x, 0.0), vec2f(0.002), vec2f(0.998))).xy;
+  let vL = textureSample(fluidVel, samp, clamp(u0 - vec2f(stepUv.x, 0.0), vec2f(0.002), vec2f(0.998))).xy;
+  let vU = textureSample(fluidVel, samp, clamp(u0 + vec2f(0.0, stepUv.y), vec2f(0.002), vec2f(0.998))).xy;
+  let vD = textureSample(fluidVel, samp, clamp(u0 - vec2f(0.0, stepUv.y), vec2f(0.002), vec2f(0.998))).xy;
+  let field = textureSample(fluidField, samp, u0);
+
+  // Real rate-of-strain invariant γ̇ from live Hele-Shaw velocity Jacobian -> Wyart–Cates jamming f = r⁶/(1+r⁶)
+  let dvdx = (vR - vL) * 0.5;
+  let dvdy = (vU - vD) * 0.5;
+  let sxx = dvdx.x;
+  let syy = dvdy.y;
+  let sxy = 0.5 * (dvdx.y + dvdy.x);
+  let shearRate = sqrt(max(0.0, (sxx - syy) * (sxx - syy) + 4.0 * sxy * sxy)) + abs(dvdx.y - dvdy.x) * 0.45;
+  let r = (shearRate * 6.5 + length(vC) * 1.85 + U.hit * 0.42) * drive;
+  let r2 = r * r;
+  let fJam = (r2 * r2 * r2) / (1.0 + r2 * r2 * r2);
+
+  // Live FaradayPlate standing-wave relief (mm) + real oil thickness / meniscus elevation
+  let eta = sampleFaradayEta(u0);
+  let oilH = sampleSurfaceH(u0);
+  let faradayCrest = clamp(abs(eta) * 2.8 + max(0.0, eta) * 2.2, 0.0, 1.35);
+  let ridge = clamp(fJam * (0.68 + 0.65 * faradayCrest) + abs(field.z) * 0.58 + oilH * 0.32 + field.w * 0.24, 0.0, 1.35);
+  return ridge * clamp(drive, 0.4, 1.6);
 }
 
 fn cartridge(uv: vec2f) -> vec4f {
   let px = vec2f(1.0) / max(U.res, vec2f(64.0));
-  let stepUv = px * 2.4;
+  let stepUv = px * 2.5;
   let field = textureSample(fluidField, samp, uv);
   let vel = textureSample(fluidVel, samp, uv).xy;
   let prevH = textureSample(prevFrame, samp, clamp(uv - vel * 0.004, vec2f(0.001), vec2f(0.999))).a;
 
-  let drive = max(0.3, param(0u));
-  let targetH = oobleckHeight(uv, vel, field, drive);
-  let h = mix(prevH * 0.80, targetH, 0.42 + U.hit * 0.35);
+  let drive = max(0.35, param(0u));
+  let targetH = oobleckSolverHeight(uv, stepUv, drive);
+  let h = mix(prevH * 0.78, targetH, 0.46 + U.hit * 0.32);
 
-  // Finite-difference surface normal of the jammed Faraday relief heightfield
-  let fR = textureSample(fluidField, samp, clamp(uv + vec2f(stepUv.x, 0.0), vec2f(0.001), vec2f(0.999)));
-  let vR = textureSample(fluidVel, samp, clamp(uv + vec2f(stepUv.x, 0.0), vec2f(0.001), vec2f(0.999))).xy;
-  let fU = textureSample(fluidField, samp, clamp(uv + vec2f(0.0, stepUv.y), vec2f(0.001), vec2f(0.999)));
-  let vU = textureSample(fluidVel, samp, clamp(uv + vec2f(0.0, stepUv.y), vec2f(0.001), vec2f(0.999))).xy;
-  let hR = oobleckHeight(uv + vec2f(stepUv.x, 0.0), vR, fR, drive);
-  let hU = oobleckHeight(uv + vec2f(0.0, stepUv.y), vU, fU, drive);
+  // Finite-difference surface normal of the jammed solver-coupled Faraday/strain heightfield
+  let hR = oobleckSolverHeight(uv + vec2f(stepUv.x, 0.0), stepUv, drive);
+  let hU = oobleckSolverHeight(uv + vec2f(0.0, stepUv.y), stepUv, drive);
+  let nrm = normalize(vec3f((h - hR) * 22.0 + field.x * 2.8, (h - hU) * 22.0 + field.y * 2.8, 0.36));
 
-  let nrm = normalize(vec3f((h - hR) * 20.0 + field.x * 2.6, (h - hU) * 20.0 + field.y * 2.6, 0.38));
   let keyDir = normalize(vec3f(0.56, 0.64, 0.52));
   let rimDir = normalize(vec3f(-0.74, -0.46, 0.48));
   let diff = max(0.0, dot(nrm, keyDir));
-  let specKey = pow(max(0.0, dot(nrm, keyDir)), 28.0);
+  let specKey = pow(max(0.0, dot(nrm, keyDir)), 30.0);
   let specRim = pow(max(0.0, dot(nrm, rimDir)), 10.0);
   let fresnel = pow(max(0.0, 1.0 - max(0.0, nrm.z)), 2.8);
 
-  // True obsidian-gunmetal valleys so molten bronze rims & chrome glints pop in 3D chiaroscuro
-  let obsidianValley = vec3f(0.024, 0.020, 0.026) + U.col2.rgb * 0.05;
-  let sculptedBody = obsidianValley * (0.45 + h * 1.6) + U.col0.rgb * (pow(diff, 2.0) * h * 0.48);
-  let bronzeRim = mix(vec3f(0.88, 0.48, 0.14), U.col0.rgb, 0.55) * (specRim * 1.35 + fresnel * (0.18 + h * 0.92));
-  let chromeGlint = vec3f(1.0, 0.97, 0.92) * (specKey * 2.2 + pow(fresnel, 3.0) * 0.42);
+  // Fracture canyon highlights where curvature spikes across jammed shear bands
+  let canyon = smoothstep(0.18, 0.78, abs(hR - h) * 14.0 + abs(hU - h) * 14.0);
+  let obsidianValley = vec3f(0.020, 0.017, 0.024) + U.col2.rgb * 0.05;
+  let sculptedBody = obsidianValley * (0.42 + h * 1.55) + U.col0.rgb * (pow(diff, 2.0) * h * 0.52);
+  let bronzeRim = mix(vec3f(0.90, 0.48, 0.14), U.col0.rgb, 0.55) * (specRim * 1.4 + fresnel * (0.18 + h * 0.96) + canyon * 0.35);
+  let chromeGlint = vec3f(1.0, 0.97, 0.92) * (specKey * 2.35 + pow(fresnel, 3.0) * 0.44);
   let plateCol = textureSample(plateTex, samp, uv).rgb;
   let rawCol = sculptedBody + bronzeRim + chromeGlint + plateCol * clamp(param(2u), 0.0, 0.28);
   let outCol = rawCol / (vec3f(1.0) + rawCol * 0.22);
@@ -328,67 +341,62 @@ fn cartridge(uv: vec2f) -> vec4f {
   {
     id: 'pilot-wave',
     name: 'Pilot-Wave Quantum Walkers',
-    description: 'Hydrodynamic quantum analogs (Couder–Bush): bouncing droplets surf their own decaying Faraday standing-wave interference field, carving glowing Bessel quantum corrals and caustics.',
+    description: 'Solver-coupled Couder–Bush hydrodynamic quantum corrals: live FaradayPlate standing waves (η) bend across deformable oil–water emulsion boundaries, focusing wave caustics and refractive walker crests.',
     usesFeedback: true,
     defaultParams: [1.15, 0.84, 0.22, 0.0],
     palette: ['#38bdf8', '#fbbf24', '#080e1f'],
     wgsl: /* wgsl */ `
 fn cartridge(uv: vec2f) -> vec4f {
-  let aspect = U.res.x / max(U.res.y, 1.0);
-  let p = (uv - 0.5) * vec2f(aspect, 1.0);
+  let px = vec2f(1.0) / max(U.res, vec2f(64.0));
+  let s = px * 3.0;
   let vel = textureSample(fluidVel, samp, uv).xy;
   let field = textureSample(fluidField, samp, uv);
+  let dye = textureSample(fluidDye, samp, uv).rgb;
   let plateCol = textureSample(plateTex, samp, uv).rgb;
 
-  // Faraday memory parameter Γ/Γ_F controls wave decay reach & interference sharpness
   let drive = clamp(param(0u), 0.35, 2.2);
   let memDecay = clamp(param(1u), 0.55, 0.94);
-  let waveK = 42.0 + 18.0 * drive;
-  let t = U.time;
 
-  var waveSum = 0.0;
-  var waveGrad = vec2f(0.0);
-  var dropGlow = 0.0;
-  var dropSpec = 0.0;
+  // Live FaradayPlate standing-wave height η(x,y) + real gradient & Laplacian wave caustics
+  let eC = sampleFaradayEta(uv);
+  let eR = sampleFaradayEta(uv + vec2f(s.x, 0.0));
+  let eL = sampleFaradayEta(uv - vec2f(s.x, 0.0));
+  let eU = sampleFaradayEta(uv + vec2f(0.0, s.y));
+  let eD = sampleFaradayEta(uv - vec2f(0.0, s.y));
+  let etaGrad = vec2f(eR - eL, eU - eD) * 0.5;
+  let etaLap = (eR + eL + eU + eD) - 4.0 * eC;
 
-  // 12 coupled bouncing walker droplets orbiting & deflecting with the live fluid flow
-  for (var i = 0u; i < 12u; i = i + 1u) {
-    let fi = f32(i);
-    let ang0 = fi * 2.399963 + t * (0.26 + 0.05 * sin(fi * 1.7));
-    let rad = (0.12 + 0.26 * fract(fi * 0.371 + 0.13)) * (0.85 + 0.18 * sin(t * 0.65 + fi * 1.3));
-    let basePos = vec2f(cos(ang0) * rad * aspect * 0.72, sin(ang0) * rad * 0.88);
-    let wUv = clamp(basePos / vec2f(aspect, 1.0) + 0.5, vec2f(0.02), vec2f(0.98));
-    let wVel = textureSample(fluidVel, samp, wUv).xy;
-    let walker = basePos + wVel * 0.12 + vec2f(sin(t * 1.4 + fi * 2.1), cos(t * 1.1 + fi * 1.9)) * 0.025;
+  // Live oil-water emulsion boundary (SurfaceHeight + mix.r) acts as the deformable quantum corral wall
+  let oilPhase = sampleOilPhase(uv);
+  let oilH = sampleSurfaceH(uv) * 500.0;
+  let oilR = sampleOilPhase(uv + vec2f(s.x, 0.0));
+  let oilL = sampleOilPhase(uv - vec2f(s.x, 0.0));
+  let oilU = sampleOilPhase(uv + vec2f(0.0, s.y));
+  let oilD = sampleOilPhase(uv - vec2f(0.0, s.y));
+  let wallGrad = vec2f(oilR - oilL, oilU - oilD) * 0.5 + field.xy * 0.65;
+  let corralWall = smoothstep(0.03, 0.35, length(wallGrad) + abs(field.z) * 1.6);
 
-    let d = p - walker;
-    let r = length(d) + 1e-4;
-    let env = exp(-r * (4.8 / drive)) / (1.0 + r * 6.5);
-    let phase = r * waveK - t * 6.2 - fi * 1.15 - U.beatPos * 3.14159;
-    let w = cos(phase) * env;
-    waveSum += w;
-    waveGrad += (d / r) * (-sin(phase) * waveK * env);
+  // Coupled wave field: live Faraday η when Shaker is active, smoothly backed by solver height/vorticity when quiet
+  let liveEta = eC * 2.8 + length(etaGrad) * 4.0;
+  let waveSig = liveEta * drive + field.w * 0.55 + (oilH - 0.35) * 0.45;
+  let caust = pow(clamp((abs(etaLap) * 16.0 + length(etaGrad) * 5.2 + abs(field.z) * 1.1) * drive, 0.0, 1.8), 1.35);
 
-    // Bouncing refractive droplet bead (specular pearl + bounce halo on beat)
-    let dropR = 0.015 + 0.005 * U.hit;
-    let core = smoothstep(dropR * 1.35, dropR * 0.2, r);
-    let rim = smoothstep(dropR * 2.6, dropR * 0.7, r) * (1.0 - core);
-    dropGlow += rim * (0.65 + 0.55 * U.bass);
-    dropSpec += core * (1.35 + 0.6 * U.hit);
-  }
+  // Local antinode peaks (eC > neighbors & strong concave curvature) form refractive bouncing walker droplets
+  let peakRaw = max(0.0, -etaLap) * 18.0 * smoothstep(0.04, 0.45, eC * drive + length(vel) * 0.6);
+  let walkerCore = smoothstep(0.42, 1.25, peakRaw + pow(max(0.0, oilH * (1.0 - corralWall)), 2.0) * 0.55);
+  let walkerHalo = smoothstep(0.14, 0.65, peakRaw) * (1.0 - walkerCore * 0.7);
 
-  let hWave = waveSum * 0.55 + field.w * 0.45;
-  let caust = pow(clamp(abs(waveSum) * 1.45 + length(waveGrad) * 0.014, 0.0, 1.4), 1.65);
-  let rings = smoothstep(0.18, 0.92, abs(sin(hWave * 5.2 + U.beatPos * 1.57)));
-
-  let advUv = clamp(uv - vel * 0.009, vec2f(0.001), vec2f(0.999));
+  // Memory trail advected along live solver velocity + phase-wave drift
+  let advUv = clamp(uv - (vel * 0.011 + etaGrad * 0.008), vec2f(0.001), vec2f(0.999));
   let prev = textureSample(prevFrame, samp, advUv).rgb;
 
-  let deep = U.col2.rgb * (0.45 + 0.55 * smoothstep(0.0, 0.8, length(vel) + abs(field.z)));
-  let interference = mix(U.col0.rgb, U.col1.rgb, clamp(0.5 + 0.5 * waveSum, 0.0, 1.0)) * (caust * 0.78 + rings * 0.26);
-  let walkers = vec3f(1.0, 0.97, 0.90) * dropSpec + U.col1.rgb * dropGlow * 0.95;
-  let fresh = deep + interference + walkers;
-  let outCol = max(fresh * 0.74 + prev * (memDecay * 0.58), plateCol * clamp(param(2u), 0.0, 0.55));
+  let deep = U.col2.rgb * (0.45 + 0.45 * oilPhase) + dye * 0.14;
+  let waveTint = mix(U.col0.rgb, U.col1.rgb, clamp(0.5 + 0.5 * tanh(waveSig * 1.6), 0.0, 1.0));
+  let corralCaustic = U.col1.rgb * corralWall * (0.38 + 0.85 * caust + 0.35 * U.hit);
+  let walkers = vec3f(1.0, 0.97, 0.90) * walkerCore * (1.45 + 0.55 * U.hit) + U.col1.rgb * walkerHalo * 0.85;
+  let fresh = deep + waveTint * (caust * 0.82 + abs(eC) * 1.4) + corralCaustic + walkers;
+  let rawCol = max(fresh * 0.74 + prev * (memDecay * 0.56), plateCol * clamp(param(2u), 0.0, 0.45));
+  let outCol = rawCol / (vec3f(1.0) + rawCol * 0.24);
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
 }
 `,
@@ -466,90 +474,65 @@ fn cartridge(uv: vec2f) -> vec4f {
   {
     id: 'contact-pearls',
     name: 'Contact-Line Pinning & Pearling',
-    description: 'Dynamic wetting hysteresis (De Gennes): advancing fronts surge while pinned receding tails stretch into thin capillary bridges and snap via Plateau–Rayleigh instability into refracting glass pearls.',
+    description: 'Solver-coupled De Gennes wetting hysteresis & Plateau–Rayleigh pearling: live SurfaceHeight oil domes and receding capillary bridges refract prismatically with zero procedural Voronoi noise.',
     usesFeedback: true,
     defaultParams: [1.1, 0.82, 0.28, 0.0],
     palette: ['#f8fafc', '#38bdf8', '#f59e0b'],
     wgsl: /* wgsl */ `
-fn pearlHash2(p: vec2f) -> vec2f {
-  let k = vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3)));
-  return fract(sin(k) * 43758.5453);
-}
-
 fn cartridge(uv: vec2f) -> vec4f {
-  let aspect = U.res.x / max(U.res.y, 1.0);
-  let p = (uv - 0.5) * vec2f(aspect, 1.0);
+  let px = vec2f(1.0) / max(U.res, vec2f(64.0));
+  let s = px * 2.5;
   let vel = textureSample(fluidVel, samp, uv).xy;
   let field = textureSample(fluidField, samp, uv);
   let dye = textureSample(fluidDye, samp, uv).rgb;
   let plateCol = textureSample(plateTex, samp, uv).rgb;
-
   let hyster = clamp(param(0u), 0.35, 2.2);
-  let t = U.time;
 
-  // Bounded fluid warp keeps droplets plump, organic & photographic across both fast core & calm rim
-  let scale = 4.8 + 1.8 * hyster;
-  let velBound = vel / (1.0 + length(vel) * 2.8);
-  let fieldBound = field.xy / (1.0 + length(field.xy) * 2.5);
-  let flowWarp = -velBound * 0.22 + fieldBound * 0.08 + vec2f(sin(p.y * 2.8 + t * 0.22), cos(p.x * 2.5 - t * 0.19)) * 0.05;
-  let gp = (p + flowWarp) * scale;
-  let cellId = floor(gp);
-  let cellF = fract(gp);
+  // Live SurfaceHeight oil-layer dome thickness h(x,y) (metres -> mm-scale) + mix.r phase fraction
+  let hC = max(sampleSurfaceH(uv) * 500.0, field.w * 0.85);
+  let hR = max(sampleSurfaceH(uv + vec2f(s.x, 0.0)) * 500.0, textureSample(fluidField, samp, clamp(uv + vec2f(s.x, 0.0), vec2f(0.001), vec2f(0.999))).w * 0.85);
+  let hL = max(sampleSurfaceH(uv - vec2f(s.x, 0.0)) * 500.0, textureSample(fluidField, samp, clamp(uv - vec2f(s.x, 0.0), vec2f(0.001), vec2f(0.999))).w * 0.85);
+  let hU = max(sampleSurfaceH(uv + vec2f(0.0, s.y)) * 500.0, textureSample(fluidField, samp, clamp(uv + vec2f(0.0, s.y), vec2f(0.001), vec2f(0.999))).w * 0.85);
+  let hD = max(sampleSurfaceH(uv - vec2f(0.0, s.y)) * 500.0, textureSample(fluidField, samp, clamp(uv - vec2f(0.0, s.y), vec2f(0.001), vec2f(0.999))).w * 0.85);
 
-  var bestDist = 10.0;
-  var bestOffset = vec2f(0.0);
-  var bestSeed = vec2f(0.5);
+  let oilPhase = sampleOilPhase(uv);
+  let gradH = vec2f(hR - hL, hU - hD) * 0.5;
+  let lapH = (hR + hL + hU + hD) - 4.0 * hC;
 
-  for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {
-    for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {
-      let nb = vec2f(f32(dx), f32(dy));
-      let h = pearlHash2(cellId + nb);
-      let wobble = vec2f(sin(t * (0.55 + h.x * 0.8) + h.y * 6.28), cos(t * (0.45 + h.y * 0.7) + h.x * 6.28)) * 0.12;
-      let center = nb + 0.24 + 0.52 * h + wobble;
-      let diff = cellF - center;
-      let d = length(diff);
-      if (d < bestDist) {
-        bestDist = d;
-        bestOffset = diff;
-        bestSeed = h;
-      }
-    }
-  }
+  // Advancing vs. receding contact-line kinematics: dot(u, -∇h) > 0 advancing front, < 0 pinned receding bridge
+  let contactDot = dot(vel, -gradH);
+  let recedingPin = smoothstep(0.0, 0.14, -contactDot * 4.5 + max(0.0, lapH) * 2.5);
+  let inside = smoothstep(0.06, 0.34, max(hC, oilPhase * 0.92));
+  let slopeVec = gradH * (7.5 * hyster) + field.xy * (1.35 * hyster);
+  let slopeLen = min(0.95, length(slopeVec));
+  let domeZ = sqrt(max(0.06, 1.0 - slopeLen * slopeLen));
+  let domeNrm = normalize(vec3f(-slopeVec, domeZ));
 
-  // Droplet radius swells along thick fluid menisci into jewel-like glass pearls
-  let fluidBody = clamp(field.w * 1.1 + length(dye) * 0.75 + length(velBound) * 0.85, 0.0, 1.0);
-  let pearlRad = mix(0.24, 0.44, bestSeed.x) * (0.68 + 0.42 * fluidBody + 0.08 * U.hit);
-  let rNorm = bestDist / max(pearlRad, 0.05);
-  let inside = smoothstep(1.03, 0.85, rNorm);
-  let domeZ = sqrt(max(0.02, 1.0 - min(0.98, rNorm * rNorm)));
+  // Wetting hysteresis trail left behind receding oil contact lines
+  let prevA = textureSample(prevFrame, samp, clamp(uv - vel * 0.006, vec2f(0.001), vec2f(0.999))).a;
+  let wetTrail = clamp(max(inside, prevA * clamp(param(1u), 0.55, 0.88) * 0.90), 0.0, 1.0);
 
-  // Smooth analytical spherical glass-bead dome normal (zero pixel grain!)
-  let domeNrm = normalize(vec3f((bestOffset / max(pearlRad, 0.05)) * inside + fieldBound * 0.22, mix(1.0, domeZ, inside)));
-  let prevA = textureSample(prevFrame, samp, clamp(uv - velBound * 0.006, vec2f(0.001), vec2f(0.999))).a;
-  let wetTrail = clamp(max(inside, prevA * clamp(param(1u), 0.55, 0.88) * 0.88), 0.0, 1.0);
-
-  // Chromatic RGB prism refraction through each curved glass droplet
-  let disp = domeNrm.xy * (0.048 * inside * hyster);
+  // Chromatic RGB prism refraction through each real SurfaceHeight capillary dome
+  let disp = domeNrm.xy * (0.044 * inside * hyster);
   let refrR = textureSample(plateTex, samp, clamp(uv - disp * 1.26, vec2f(0.001), vec2f(0.999))).r;
   let refrG = textureSample(plateTex, samp, clamp(uv - disp * 1.00, vec2f(0.001), vec2f(0.999))).g;
   let refrB = textureSample(plateTex, samp, clamp(uv - disp * 0.76, vec2f(0.001), vec2f(0.999))).b;
   let refracted = vec3f(refrR, refrG, refrB);
 
-  // Studio key glint + luminous turquoise/amber internal caustic crescent on the far rim of each pearl
   let keyDir = normalize(vec3f(-0.46, 0.58, 0.67));
   let rimDir = normalize(vec3f(0.56, -0.56, 0.61));
-  let specKey = pow(max(0.0, dot(domeNrm, keyDir)), 40.0) * inside;
+  let specKey = pow(max(0.0, dot(domeNrm, keyDir)), 42.0) * inside;
   let specSub = pow(max(0.0, dot(domeNrm, keyDir)), 8.0) * inside;
-  let caustic = pow(max(0.0, dot(domeNrm, rimDir)), 4.0) * smoothstep(0.28, 0.96, rNorm) * inside;
+  let caustic = pow(max(0.0, dot(domeNrm, rimDir)), 4.0) * smoothstep(0.10, 0.78, slopeLen) * inside;
   let fresnel = pow(max(0.0, 1.0 - max(0.0, domeNrm.z)), 2.2) * inside;
-  let rimOutline = smoothstep(0.74, 0.96, rNorm) * inside;
+  let meniscusRim = smoothstep(0.14, 0.68, abs(field.z) * 1.8 + slopeLen * 0.9) * inside;
 
-  // Glossy dark wet-glass cover plate between pearls + luminous refracting glass beads
-  let glassSheet = vec3f(0.016, 0.022, 0.036) + plateCol * (0.34 + 0.16 * wetTrail) + dye * (0.14 + 0.14 * wetTrail);
-  let tint = mix(vec3f(0.22, 0.78, 1.0), vec3f(1.0, 0.72, 0.24), bestSeed.y);
-  let pearlFill = refracted * (0.95 + 0.85 * domeZ) + dye * (0.45 * domeZ)
-    + tint * (0.18 + specSub * 0.55 + caustic * 1.45 + fresnel * 0.85);
-  let glint = vec3f(1.0, 0.99, 0.97) * (specKey * 2.8 + rimOutline * 0.34);
+  // Glossy dark wet-glass cover plate between pearls + luminous refracting capillary beads
+  let glassSheet = vec3f(0.014, 0.020, 0.034) + plateCol * (0.34 + 0.16 * wetTrail) + dye * (0.14 + 0.14 * wetTrail);
+  let tint = mix(U.col1.rgb, U.col2.rgb, clamp(recedingPin * 0.85 + 0.15 * oilPhase, 0.0, 1.0));
+  let pearlFill = refracted * (0.94 + 0.82 * domeZ) + dye * (0.42 * domeZ)
+    + tint * (0.16 + specSub * 0.58 + caustic * 1.55 + fresnel * 0.90);
+  let glint = vec3f(1.0, 0.99, 0.97) * (specKey * 2.9 + meniscusRim * (0.36 + 0.25 * recedingPin));
 
   let composed = mix(glassSheet, pearlFill, inside) + glint;
   let outCol = composed / (vec3f(1.0) + composed * 0.22);
@@ -560,77 +543,68 @@ fn cartridge(uv: vec2f) -> vec4f {
   {
     id: 'sonoluminescence',
     name: 'Sonoluminescence & Cavitation',
-    description: 'Star-in-a-Jar acoustic cavitation: sub-bass pressure waves self-assemble microbubbles into branching Bjerknes Lichtenberg trees that collapse on beat drops in 15,000 K UV-cyan flashes and shockwave rings.',
+    description: 'Solver-coupled acoustic cavitation: live Faraday cavity standing waves and Hele-Shaw vortex low-pressure cores weave Bjerknes microbubble trees that collapse in 15,000 K UV-cyan flashes and shockwaves.',
     usesFeedback: true,
     defaultParams: [1.2, 0.86, 0.16, 0.0],
     palette: ['#e0f2fe', '#38bdf8', '#020617'],
     wgsl: /* wgsl */ `
-fn bjerknesRidge(p: vec2f, vel: vec2f, t: f32) -> f32 {
-  let q1 = p * 4.4 - vel * 1.6 + vec2f(sin(p.y * 3.8 + t * 0.35), cos(p.x * 3.4 - t * 0.30)) * 0.42;
-  let q2 = q1 * 1.95 + vec2f(cos(q1.y * 2.4 - t * 0.45), sin(q1.x * 2.2 + t * 0.38)) * 0.48;
-  let r1 = 1.0 - abs(sin(q1.x + cos(q1.y * 1.3)));
-  let r2 = 1.0 - abs(cos(q2.y - sin(q2.x * 1.2)));
-  return pow(clamp(r1 * 0.56 + r2 * 0.44, 0.0, 1.0), 6.0);
-}
-
 fn cartridge(uv: vec2f) -> vec4f {
-  let aspect = U.res.x / max(U.res.y, 1.0);
-  let p = (uv - 0.5) * vec2f(aspect, 1.0);
-  let vel = textureSample(fluidVel, samp, uv).xy;
+  let px = vec2f(1.0) / max(U.res, vec2f(64.0));
+  let s = px * 2.8;
+  let vC = textureSample(fluidVel, samp, uv).xy;
+  let vR = textureSample(fluidVel, samp, clamp(uv + vec2f(s.x, 0.0), vec2f(0.001), vec2f(0.999))).xy;
+  let vL = textureSample(fluidVel, samp, clamp(uv - vec2f(s.x, 0.0), vec2f(0.001), vec2f(0.999))).xy;
+  let vU = textureSample(fluidVel, samp, clamp(uv + vec2f(0.0, s.y), vec2f(0.001), vec2f(0.999))).xy;
+  let vD = textureSample(fluidVel, samp, clamp(uv - vec2f(0.0, s.y), vec2f(0.001), vec2f(0.999))).xy;
   let field = textureSample(fluidField, samp, uv);
   let plateCol = textureSample(plateTex, samp, uv).rgb;
 
-  // Live acoustic FFT pressure standing wave coupled to sub-bass & mid spectrum
-  let rad = length(p);
+  // Live acoustic cavity standing wave from FaradayPlate.eta + live FFT sub-bass/mid drive
+  let eC = sampleFaradayEta(uv);
+  let eR = sampleFaradayEta(uv + vec2f(s.x, 0.0));
+  let eL = sampleFaradayEta(uv - vec2f(s.x, 0.0));
+  let eU = sampleFaradayEta(uv + vec2f(0.0, s.y));
+  let eD = sampleFaradayEta(uv - vec2f(0.0, s.y));
+  let etaGrad = vec2f(eR - eL, eU - eD) * 0.5;
+  let etaLap = (eR + eL + eU + eD) - 4.0 * eC;
+
+  let rad = length((uv - 0.5) * vec2f(U.res.x / max(U.res.y, 1.0), 1.0));
   let fftLow = textureSample(audioTex, samp, vec2f(clamp(rad * 0.45, 0.02, 0.35), 0.25)).r;
   let fftMid = textureSample(audioTex, samp, vec2f(clamp(0.35 + rad * 0.4, 0.25, 0.85), 0.25)).r;
   let gain = clamp(param(0u), 0.35, 2.0);
-  let t = U.time;
 
-  // Smooth analytical Bjerknes Lichtenberg dendritic bubble filaments (zero pixel noise)
-  let radialPull = p / max(rad, 0.06);
-  let treeA = bjerknesRidge(p + field.xy * 0.14, vel, t);
-  let treeB = bjerknesRidge(p * 1.65 - radialPull * 0.08, vel * 1.2, t * 1.25);
-  let acousticNodeMask = smoothstep(0.95, 0.12, rad);
-  let tree = (treeA * 0.85 + treeB * 0.65) * (0.45 + 0.95 * fftLow + length(vel) * 1.4) * acousticNodeMask;
+  // Real hydrodynamic vorticity ω = ∇×u and compression -∇·u locate physical low-pressure cavitation cores
+  let vort = (vR.y - vL.y) - (vU.x - vD.x);
+  let conv = -((vR.x - vL.x) + (vU.y - vD.y));
+  let shearStr = abs(vort) * 3.8 + max(0.0, conv) * 4.2 + length(etaGrad) * 6.5;
 
-  // Acoustic standing pressure rings inside the resonant glass flask
-  let standing = pow(0.5 + 0.5 * cos(rad * (26.0 + 10.0 * gain) - t * 2.4 + field.w * 4.0), 4.0) * acousticNodeMask * (0.14 + 0.28 * fftMid);
+  // Bjerknes microbubble filament tree traces real vorticity/pressure ridges converging toward acoustic antinodes
+  let ridgeA = smoothstep(0.10, 0.72, shearStr * gain);
+  let ridgeB = pow(clamp(abs(etaLap) * 14.0 + abs(field.z) * 2.2, 0.0, 1.4), 1.8);
+  let tree = (ridgeA * 0.78 + ridgeB * 0.68) * (0.45 + 0.90 * fftLow + length(vC) * 1.4);
 
-  // Rayleigh-Plesset violent radial collapse -> picosecond 15,000 K UV-cyan-white star flashes
-  var starCore = 0.0;
-  var starHalo = 0.0;
-  var shockRings = 0.0;
-  let collapseDrive = clamp((0.42 + U.bass * 0.68 + U.hit * 0.85 + fftLow * 0.45) * gain, 0.25, 1.85);
-  for (var i = 0u; i < 6u; i = i + 1u) {
-    let fi = f32(i);
-    let ang = fi * 1.0472 + t * (0.20 + 0.04 * fi);
-    let dist = 0.08 + 0.24 * fract(fi * 0.417 + 0.11);
-    let node = vec2f(cos(ang) * dist * aspect * 0.72, sin(ang) * dist * 0.82) + vel * 0.07;
-    let d = length(p - node) + 1e-4;
+  // Acoustic standing pressure rings directly from real Faraday cavity nodes
+  let standing = pow(clamp(abs(eC) * 2.4 + abs(field.w) * 0.4, 0.0, 1.2), 2.0) * (0.28 + 0.42 * fftMid);
 
-    let nodePhase = fract(U.beatPos + fi * 0.1667);
-    let flashEnv = (0.22 + 0.95 * exp(-nodePhase * 7.5)) * collapseDrive;
-    starCore += exp(-d * 56.0) * 2.6 * flashEnv;
-    starHalo += exp(-d * 13.0) * 0.55 * flashEnv;
+  // Rayleigh–Plesset cavitation collapse at real vorticity/acoustic pressure minima -> 15,000 K UV-cyan flash
+  let collapseDrive = clamp((0.40 + U.bass * 0.68 + U.hit * 0.90 + fftLow * 0.45) * gain, 0.25, 1.9);
+  let corePot = clamp((abs(vort) * 3.2 + max(0.0, -eC) * 2.8 + max(0.0, conv) * 2.6) * gain, 0.0, 2.0);
+  let starCore = pow(smoothstep(0.52, 1.45, corePot), 2.6) * 2.8 * collapseDrive;
+  let starHalo = pow(smoothstep(0.22, 1.15, corePot), 1.5) * 0.85 * collapseDrive;
+  let shockRing = pow(clamp(abs(etaLap) * 18.0 * smoothstep(0.08, 0.55, abs(eC) + length(vC)), 0.0, 1.5), 1.8) * collapseDrive;
 
-    let shockR = 0.02 + nodePhase * 0.44;
-    let ring = exp(-pow((d - shockR) * 52.0, 2.0)) * pow(1.0 - nodePhase, 1.2) * collapseDrive;
-    shockRings += ring;
-  }
+  // Expanding shockwave advection in ping-pong feedback
+  let prev = textureSample(prevFrame, samp, clamp(uv - vC * 0.008 - etaGrad * 0.012, vec2f(0.001), vec2f(0.999))).rgb;
+  let decay = clamp(param(1u), 0.45, 0.84);
 
-  let prev = textureSample(prevFrame, samp, clamp(uv - vel * 0.006, vec2f(0.001), vec2f(0.999))).rgb;
-  let decay = clamp(param(1u), 0.45, 0.82);
-
-  // True darkroom midnight-indigo acoustic chamber (never blows out to bright bottle dye)
-  let abyss = vec3f(0.005, 0.012, 0.032) * (1.0 + 0.5 * fftMid) + vec3f(0.01, 0.03, 0.08) * standing;
+  let abyss = vec3f(0.005, 0.012, 0.032) * (1.0 + 0.5 * fftMid) + vec3f(0.01, 0.035, 0.09) * standing;
   let cyanIce = mix(vec3f(0.18, 0.76, 1.0), U.col1.rgb, 0.35);
   let uvViolet = vec3f(0.52, 0.34, 1.0);
-  let filaments = cyanIce * (tree * 1.35 + shockRings * 0.72) + uvViolet * (treeB * 0.55 + shockRings * 0.62);
-  let starLight = cyanIce * starHalo * 1.15 + vec3f(0.96, 0.99, 1.0) * starCore * 1.45;
+  let filaments = cyanIce * (tree * 1.32 + shockRing * 0.75) + uvViolet * (ridgeB * 0.62 + shockRing * 0.58);
+  let starLight = cyanIce * starHalo * 1.2 + vec3f(0.96, 0.99, 1.0) * starCore * 1.5;
 
   let fresh = abyss + filaments + starLight;
-  let rawCol = fresh * 0.78 + prev * (decay * 0.36) + plateCol * clamp(param(2u), 0.0, 0.14);
+  let rawCol = fresh * 0.78 + prev * (decay * 0.38) + plateCol * clamp(param(2u), 0.0, 0.14);
   let outCol = rawCol / (vec3f(1.0) + rawCol * 0.32);
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
 }

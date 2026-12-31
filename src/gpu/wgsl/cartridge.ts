@@ -1,15 +1,18 @@
 /**
- * WebGPU Cartridge fragment shader preamble and solver-field bindings (PLAN 34a-10).
+ * WebGPU Cartridge fragment shader preamble and solver-field bindings (PLAN 34a-10, 34a-16).
  *
  * Every Cartridge running inside ChromaGlass's live WebGPU render graph shares this
- * fixed 10-binding `@group(0)` layout so user shaders receive zero-copy access to:
- *   - `plateTex`   (@binding 3): the lit ChromaGlass liquid plate (Beer–Lambert, caustics, bubbles, ferrofluid)
- *   - `fluidVel`   (@binding 4): Layer-0 packed Hele-Shaw velocity `xy` + speed/heat `zw`
- *   - `fluidDye`   (@binding 5): Layer-0 packed liquid pigment RGBA
- *   - `fluidField` (@binding 6): Layer-0 derived surface normals `xy`, meniscus edge `z`, optical height `w`
- *   - `prevFrame`  (@binding 7): ping-pong previous Cartridge output frame
- *   - `audioTex`   (@binding 8): 256×2 RGBA8 live FFT spectrum (`y = 0.25`) + waveform (`y = 0.75`)
- *   - `noiseTex`   (@binding 9): 256×256 RGBA8 tileable procedural noise (`repeatSamp`)
+ * fixed 13-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
+ *   - `plateTex`         (@binding 3): the lit ChromaGlass liquid plate (Beer–Lambert, caustics, bubbles, ferrofluid)
+ *   - `fluidVel`         (@binding 4): Layer-0 packed Hele-Shaw velocity `xy` + speed/heat `zw`
+ *   - `fluidDye`         (@binding 5): Layer-0 packed liquid pigment RGBA
+ *   - `fluidField`       (@binding 6): Layer-0 derived surface normals `xy`, meniscus edge `z`, optical height `w`
+ *   - `prevFrame`        (@binding 7): ping-pong previous Cartridge output frame
+ *   - `audioTex`         (@binding 8): 256×2 RGBA8 live FFT spectrum (`y = 0.25`) + waveform (`y = 0.75`)
+ *   - `noiseTex`         (@binding 9): 256×256 RGBA8 tileable procedural noise (`repeatSamp`)
+ *   - `faradayEta`       (@binding 10): live `FaradayPlate.eta` standing-wave height buffer (`n×n` f32, metres; 1 element = off)
+ *   - `surfaceHeightTex` (@binding 11): live `SurfaceHeight` oil-layer thickness (`r32float`, metres; 1×1 = off)
+ *   - `mixTex`           (@binding 12): live oil/water phase fraction (`mix.r` = oil share; 1×1 = off)
  */
 
 /** Number of f32 scalars in `CartridgeUniforms` (384 bytes, 16-byte aligned). */
@@ -55,6 +58,9 @@ struct CartridgeUniforms {
 @group(0) @binding(7) var prevFrame: texture_2d<f32>;
 @group(0) @binding(8) var audioTex: texture_2d<f32>;
 @group(0) @binding(9) var noiseTex: texture_2d<f32>;
+@group(0) @binding(10) var<storage, read> faradayEta: array<f32>;
+@group(0) @binding(11) var surfaceHeightTex: texture_2d<f32>;
+@group(0) @binding(12) var mixTex: texture_2d<f32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,
@@ -78,6 +84,56 @@ fn param(idx: u32) -> f32 {
   let v = U.p[min(idx >> 2u, 15u)];
   let lane = idx & 3u;
   return select(select(select(v.x, v.y, lane == 1u), v.z, lane == 2u), v.w, lane == 3u);
+}
+
+// Live Faraday standing-wave surface elevation eta (in metres) bilinearly sampled from faradayEta.
+// Returns 0.0 when no live FaradayPlate buffer is bound (arrayLength == 1).
+fn sampleFaradayEta(uv: vec2f) -> f32 {
+  let total = arrayLength(&faradayEta);
+  if (total < 4u) { return 0.0; }
+  let n = u32(round(sqrt(f32(total))));
+  if (n < 2u || n * n != total) { return 0.0; }
+  let q = clamp(uv, vec2f(0.0), vec2f(0.9999)) * f32(n - 1u);
+  let i0 = vec2u(floor(q));
+  let i1 = min(i0 + vec2u(1u), vec2u(n - 1u));
+  let f = fract(q);
+  let a = faradayEta[i0.y * n + i0.x];
+  let b = faradayEta[i0.y * n + i1.x];
+  let c = faradayEta[i1.y * n + i0.x];
+  let d = faradayEta[i1.y * n + i1.x];
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Live SurfaceHeight oil-layer thickness (in metres) bilinearly loaded from r32float surfaceHeightTex.
+// Uses textureLoad (unfilterable-float) so it works on every WebGPU adapter.
+fn sampleSurfaceH(uv: vec2f) -> f32 {
+  let dims = textureDimensions(surfaceHeightTex);
+  if (dims.x <= 1u || dims.y <= 1u) { return 0.0; }
+  let q = clamp(uv, vec2f(0.0), vec2f(0.9999)) * vec2f(f32(dims.x - 1u), f32(dims.y - 1u));
+  let p0 = vec2i(floor(q));
+  let p1 = min(p0 + vec2i(1), vec2i(dims) - vec2i(1));
+  let f = fract(q);
+  let a = textureLoad(surfaceHeightTex, p0, 0).x;
+  let b = textureLoad(surfaceHeightTex, vec2i(p1.x, p0.y), 0).x;
+  let c = textureLoad(surfaceHeightTex, vec2i(p0.x, p1.y), 0).x;
+  let d = textureLoad(surfaceHeightTex, p1, 0).x;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Live oil/water phase fraction (mix.r in [0, 1]) bilinearly loaded from mixTex.
+// Uses textureLoad (unfilterable-float) so it works on every WebGPU adapter.
+fn sampleOilPhase(uv: vec2f) -> f32 {
+  let dims = textureDimensions(mixTex);
+  if (dims.x <= 1u || dims.y <= 1u) { return 0.0; }
+  let q = clamp(uv, vec2f(0.0), vec2f(0.9999)) * vec2f(f32(dims.x - 1u), f32(dims.y - 1u));
+  let p0 = vec2i(floor(q));
+  let p1 = min(p0 + vec2i(1), vec2i(dims) - vec2i(1));
+  let f = fract(q);
+  let a = textureLoad(mixTex, p0, 0).x;
+  let b = textureLoad(mixTex, vec2i(p1.x, p0.y), 0).x;
+  let c = textureLoad(mixTex, vec2i(p0.x, p1.y), 0).x;
+  let d = textureLoad(mixTex, p1, 0).x;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 `;
 
