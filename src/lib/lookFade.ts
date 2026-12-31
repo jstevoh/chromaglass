@@ -496,7 +496,7 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
  * in-between that reads as a blend of the two, so it switches at the midpoint
  * as a choice does.
  */
-const WHOLE_STEPS: ReadonlySet<string> = new Set(['kaleidoscope', 'stockType', 'turingInk']);
+const WHOLE_STEPS: ReadonlySet<string> = new Set(['kaleidoscope', 'stockType', 'physicsLensType', 'turingInk']);
 
 /**
  * The room-patch list (`sceneMappings`) crossed over rather than switched.

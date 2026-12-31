@@ -207,6 +207,8 @@ export function settingDisabledReason(
     case 'stockGrainSize':
       if (!live(settings, 'stock', 0.001)) return 'needs Film Stock above 0';
       return !live(settings, 'stockGrain', 0.001) && 'needs Grain above 0';
+    case 'physicsLensDetail':
+      return !live(settings, 'physicsLens', 0.001) && 'needs Physics Lens above 0';
     default:
       return false;
   }

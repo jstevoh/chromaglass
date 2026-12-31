@@ -1,0 +1,294 @@
+import type { Preset } from './presets';
+import { shakeCord } from './lib/shakeCord';
+
+/**
+ * The 10 Liquid Physics Looks (PLAN 34a-11, built on 34a-10's WebGPU Solver-to-Cartridge Bridge).
+ *
+ * Six pure material showcases — one for each Part-1 solver-driven liquid physics lens
+ * (Rheoscopic Mica, Schlieren Optics, Elastic Turbulence, Oobleck Fingers, Active Nematics,
+ * and Cholesteric Opal) — plus four blended house looks that combine the new lenses with
+ * ChromaGlass's existing fluid worlds (Oil Cells, Bioluminescent Night Sea, Kodak TRI-X 16mm
+ * Film Stock, and Ferrofluid Dark-Field).
+ *
+ * In a module of its own beside `presets.ts` because that file sits at the 100 KB `sizes` bar.
+ * `presetsLay.ts` places these looks among the house looks right after `Night Sea`, before
+ * stir, slide, music, and opening passes lay their cords over every look.
+ */
+
+const BASE_DARK_PLATE = {
+  globalSpeed: 0.0132,
+  surge: 0.28,
+  layerCount: 1,
+  blendMode: 'screen' as const,
+  gooeyEffect: 0.15,
+  rotationSpeed: 0,
+  centerGravity: 0.04,
+  ledPlatform: false,
+  ledMode: 'single' as const,
+  ledColor: '#000000',
+  ledSpeed: 0,
+  lampGround: 0,
+  bubbles: 0,
+  beads: 0,
+  diffusionRate: 0.00004,
+  buoyancy: 0.22,
+  advection: 0.48,
+  damping: 0.988,
+  heatDecay: 0.992,
+  automateRate: 0.07,
+  platePressure: 0.22,
+  glassSmear: 0,
+  rainDrip: 0,
+  viscosity: 'thin' as const,
+  gapThickness: 0,
+  evaporationRate: 0.002,
+  airVelocity: 0.02,
+  vibrationFrequency: 0.05,
+  audioImpact: 0.55,
+  boundaryContrast: 0.35,
+  saturationBoost: 1.05,
+  transmission: 0.45,
+  dishVignette: 0.35,
+  audioMappings: { velocity: 'bass' as const, density: 'mid' as const, color: 'none' as const, rotation: 'none' as const },
+};
+
+export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
+  // 1. Rheoscopic Mica (Kalliroscope suspended pearlescent flakes)
+  {
+    id: 'mica-silk',
+    name: 'Mica Silk',
+    description: 'Kalliroscope rheoscopic fluid: microscopic pearlescent mica platelets align with invisible shear currents and vortex sheets, turning quiet jazz and ambient motion into liquid silver and champagne silk.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.92,
+      physicsLensType: 0,
+      physicsLensDetail: 0.55,
+      dyeBudget: 0.32,
+      vorticityConfinement: 0.55,
+      advection: 0.58,
+      turbulenceScale: 0.18,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.28 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+      ],
+    },
+  },
+  // 2. Color-Grid Schlieren Optics (invisible heat/density plumes)
+  {
+    id: 'schlieren-plume',
+    name: 'Schlieren Plume',
+    description: 'Optical knife-edge Schlieren photography: buoyant thermal convection currents and faint density gradients bend light into razor-sharp, luminous glass ribbons against pure obsidian black.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.94,
+      physicsLensType: 1,
+      physicsLensDetail: 0.48,
+      dyeBudget: 0.26,
+      buoyancy: 0.58,
+      solutalBuoyancy: 0.45,
+      heatDecay: 0.996,
+      advection: 0.52,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.35 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.2 },
+      ],
+    },
+  },
+  // 3. Viscoelastic Polymer Webs (Elastic Turbulence)
+  {
+    id: 'polymer-whip',
+    name: 'Polymer Whip',
+    description: 'Viscoelastic elastic turbulence: long-chain polymer filaments stretch along the fluid strain eigenvectors into taut, glowing silk webs that coil and recoil on tight basslines and funk grooves.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.90,
+      physicsLensType: 2,
+      physicsLensDetail: 0.64,
+      viscosity: 'thick',
+      dyeBudget: 0.42,
+      advection: 0.65,
+      vorticityConfinement: 0.62,
+      damping: 0.982,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.38 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.28 },
+      ],
+    },
+  },
+  // 4. Shear-Thickening Oobleck Fingers
+  {
+    id: 'oobleck-drop',
+    name: 'Oobleck Drop',
+    description: 'Non-Newtonian shear-thickening cornstarch-and-bronze fluid: velvet-smooth during quiet verses, then locking instantaneously into jagged sculptural Faraday ridges whenever the kick and sub-bass hit.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.86,
+      physicsLensType: 3,
+      physicsLensDetail: 0.58,
+      viscosity: 'thick',
+      dyeBudget: 0.48,
+      faradayHz: 34,
+      faraday: 0.04,
+      platePressure: 0.3,
+      sceneMappings: [
+        shakeCord(0.18),
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.42 },
+        { source: 'hits', feature: 'kickHit', setting: 'physicsLensDetail', depth: 0.32 },
+      ],
+    },
+  },
+  // 5. Active Nematics (self-propelled living liquid crystal)
+  {
+    id: 'living-silk',
+    name: 'Living Silk',
+    description: 'Crossed-polarizer active nematic liquid crystal: velvety dark four-brush extinction crosses and gliding +1/2 comet defects braid, annihilate and re-ignite continuously even during quiet drones.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.92,
+      physicsLensType: 4,
+      physicsLensDetail: 0.56,
+      dyeBudget: 0.38,
+      advection: 0.5,
+      vorticityConfinement: 0.42,
+      automateRate: 0.11,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'physicsLensDetail', depth: 0.18 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.22 },
+      ],
+    },
+  },
+  // 6. Cholesteric Liquid-Opal Mirror
+  {
+    id: 'black-opal',
+    name: 'Black Opal',
+    description: 'Helical cholesteric liquid-crystal mirror: deep obsidian liquid flashing Australian black-opal and morpho-butterfly Bragg iridescence (emerald, electric violet, molten gold) wherever shear compresses the helix.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.95,
+      physicsLensType: 5,
+      physicsLensDetail: 0.62,
+      dyeBudget: 0.44,
+      oilTension: 0.72,
+      oilBodies: 0.85,
+      filmHold: 0.65,
+      boundaryContrast: 0.48,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.25 },
+      ],
+    },
+  },
+];
+
+export const PHYSICS_BLEND_LOOKS: Preset[] = [
+  // 7. Blend: Classic 1960s Oil Cells + Cholesteric Opal iridescence
+  {
+    id: 'opal-lava',
+    name: 'Opal Lava',
+    description: 'Blends a 1960s backlit oil-and-water clock-glass dish with cholesteric black-opal Bragg reflections so every rolling oil meniscus ignites in emerald, violet and gold.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      lampGround: 1,
+      oilTension: 0.88,
+      oilBodies: 1,
+      filmHold: 0.78,
+      viscosity: 'thick',
+      dyeBudget: 0.62,
+      globalSpeed: 0.0124,
+      boundaryContrast: 0.38,
+      physicsLens: 0.48,
+      physicsLensType: 5,
+      physicsLensDetail: 0.54,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.32 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLens', depth: 0.22 },
+      ],
+    },
+  },
+  // 8. Blend: Bioluminescent Night Sea + Rheoscopic Mica silk
+  {
+    id: 'mica-tide',
+    name: 'Mica Tide',
+    description: 'Combines bioluminescent Faraday standing waves with suspended rheoscopic mica flakes: deep currents shimmer in pewter silver silk while bass-driven wave crests bloom electric cyan.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      glow: 1.25,
+      glowShear: 22,
+      glowRecharge: 6,
+      faradayHz: 30,
+      faraday: 0.03,
+      dyeBudget: 0.28,
+      physicsLens: 0.52,
+      physicsLensType: 0,
+      physicsLensDetail: 0.52,
+      sceneMappings: [
+        shakeCord(0.15),
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.18 },
+      ],
+    },
+  },
+  // 9. Blend: Schlieren Optics photographed onto Kodak TRI-X Monochrome 16mm Film Stock
+  {
+    id: 'schlieren-cinema',
+    name: 'Schlieren 16mm',
+    description: 'Archival laboratory cinema: knife-edge Schlieren thermal plumes photographed straight onto Kodak TRI-X 7266 monochrome reversal film with tactile silver grain and gentle gate weave.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      dyeBudget: 0.30,
+      buoyancy: 0.54,
+      solutalBuoyancy: 0.4,
+      physicsLens: 0.72,
+      physicsLensType: 1,
+      physicsLensDetail: 0.44,
+      stock: 0.82,
+      stockType: 4, // Kodak TRI-X 7266 Mono
+      stockGrain: 0.55,
+      stockGrainSize: 2.5,
+      stockWeave: 0.35,
+      stockGate: 0.3,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.3 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLensDetail', depth: 0.22 },
+      ],
+    },
+  },
+  // 10. Blend: Dark-Field Ferrofluid Pools + Elastic Turbulence + Slide Film Stock
+  {
+    id: 'velvet-whip',
+    name: 'Velvet Whip',
+    description: 'Magnetic ferrofluid dark-field pools laced with taut viscoelastic polymer threads that whip around every bass hit, finished on warm deep-black slide film stock.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      phaseAmount: 0.48,
+      magnetStrength: 0.55,
+      magnetWalk: 0.35,
+      viscosity: 'thick',
+      dyeBudget: 0.46,
+      advection: 0.56,
+      physicsLens: 0.58,
+      physicsLensType: 2,
+      physicsLensDetail: 0.60,
+      stock: 0.40,
+      stockType: 1, // Slide stock
+      stockGrain: 0.25,
+      stockWeave: 0.15,
+      stockGate: 0.2,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
+        { source: 'hits', feature: 'snareHit', setting: 'physicsLens', depth: 0.24 },
+      ],
+    },
+  },
+];
+
+export const PHYSICS_LOOKS: Preset[] = [...PHYSICS_SHOWCASE_LOOKS, ...PHYSICS_BLEND_LOOKS];
+
+/** Set the 10 Liquid Physics looks among the house looks, right after Night Sea. */
+export function layPhysicsLooks(looks: Preset[]): void {
+  const existing = new Set(looks.map((p) => p.id));
+  const toAdd = PHYSICS_LOOKS.filter((p) => !existing.has(p.id));
+  if (!toAdd.length) return;
+  const at = looks.findIndex((p) => p.id === 'night-sea');
+  looks.splice(at < 0 ? looks.length : at + 1, 0, ...toAdd);
+}

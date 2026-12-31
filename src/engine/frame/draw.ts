@@ -88,6 +88,54 @@ import { ringList, ringSegments } from './stepRings';
 import { shutterFrame } from './shutter';
 import { gelsOn } from '../../lib/cutGels';
 import { slitOn } from '../../lib/slitScan';
+import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges, CARTRIDGE_MAX_PARAMS } from '../../lib/cartridgeBridge';
+import { physicsLensOn } from '../../lib/physicsLens';
+import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
+import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
+
+registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
+
+const LENS_PARAMS_SCRATCH = new Float32Array(CARTRIDGE_MAX_PARAMS);
+const LENS_PALETTE_SCRATCH = new Float32Array(9);
+
+function writeHexPalette(hexes: readonly [string, string, string], out: Float32Array): void {
+  for (let i = 0; i < 3; i++) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hexes[i]);
+    const n = m ? parseInt(m[1], 16) : 0xf59e0b;
+    out[i * 3] = ((n >> 16) & 255) / 255;
+    out[i * 3 + 1] = ((n >> 8) & 255) / 255;
+    out[i * 3 + 2] = (n & 255) / 255;
+  }
+}
+
+const CARTRIDGE_FRAME: CartridgeFrameInput = {
+  revision: 0,
+  id: '',
+  wgsl: '',
+  usesFeedback: false,
+  time: 0,
+  frame: 0,
+  bpm: 120,
+  beatPhase: 0,
+  barPhase: 0,
+  onset: 0,
+  energy: 0,
+  bass: 0,
+  mid: 0,
+  treble: 0,
+  level: 0,
+  hit: 0,
+  gain: 1,
+  speed: 1,
+  lamp: 1,
+  night: 0,
+  mix: 1,
+  physical: false,
+  paletteRgb: readLiveCartridgeState().paletteRgb,
+  params: readLiveCartridgeState().params,
+  audioPixels: readLiveCartridgeState().audioPixels,
+  audioRevision: 0,
+};
 
 type SourceKind = Exclude<SurfaceSource, 'wall'>;
 const EMPTY_SOURCES: SourceKind[] = [];
@@ -132,6 +180,7 @@ export function makeDraw(
   // The film box and its count last copied up: the box is refilled for each frame (`FilmFrame.n`).
   let filmUp: FilmFrame | null = null, filmUpN = 0;
   const readSpecks = () => plate.glint.readSatellites();
+  const splatTiming = (label: string) => gpu.stage?.profiler.renderPass(label);
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
@@ -224,7 +273,10 @@ export function makeDraw(
       const wantLoop = loopOn(view.settings) || signalOn(view.settings) || corded(view.settings, ['feedback', ...SIGNAL_AMOUNTS]);
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
       // So do gels on the glass, laid over the plate inside the chain (gpu/gelPass.ts says why, PLAN 59-20), and the slit-scan camera.
-      const wantPost = view.postForce || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      const wantLiveCartridge = liveCartridgeActive();
+      const wantPhysicsLens = !wantLiveCartridge && physicsLensOn(view.settings);
+      const wantCartridge = wantLiveCartridge || wantPhysicsLens;
+      const wantPost = view.postForce || wantCartridge || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -424,7 +476,7 @@ export function makeDraw(
         */
         for (const f of fluidsRef.current) {
           if (f.gpu instanceof WebGPUFluid) {
-            f.gpu.splatParticles(encoder, (label) => gpu.stage?.profiler.renderPass(label));
+            f.gpu.splatParticles(encoder, splatTiming);
           }
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
@@ -456,6 +508,58 @@ export function makeDraw(
           post.slitScan(encoder, view.settings, view.seconds);
           post.videoLoop(encoder, view.settings, view.seconds);
           post.videoSignal(encoder, view.settings, view.seconds);
+          if (wantCartridge) {
+            const cs = readLiveCartridgeState();
+            if (wantLiveCartridge) {
+              CARTRIDGE_FRAME.revision = cs.revision;
+              CARTRIDGE_FRAME.id = cs.id;
+              CARTRIDGE_FRAME.wgsl = cs.wgsl;
+              CARTRIDGE_FRAME.usesFeedback = cs.usesFeedback;
+              CARTRIDGE_FRAME.mix = cs.mix;
+              CARTRIDGE_FRAME.paletteRgb = cs.paletteRgb;
+              CARTRIDGE_FRAME.params = cs.params;
+            } else {
+              const kind = Math.max(0, Math.min(BUILTIN_PHYSICS_CARTRIDGES.length - 1, Math.round(view.settings.physicsLensType ?? 0)));
+              const builtIn = BUILTIN_PHYSICS_CARTRIDGES[kind];
+              const detail = Math.max(0, Math.min(1, view.settings.physicsLensDetail ?? 0.5));
+              const scale0 = 0.45 + detail * 1.1;
+              const scale1 = 0.65 + detail * 0.7;
+              LENS_PARAMS_SCRATCH.fill(0);
+              for (let i = 0; i < builtIn.defaultParams.length; i++) {
+                const base = builtIn.defaultParams[i];
+                LENS_PARAMS_SCRATCH[i] = i === 0 ? base * scale0 : (i === 1 ? base * scale1 : base);
+              }
+              writeHexPalette(builtIn.palette, LENS_PALETTE_SCRATCH);
+              CARTRIDGE_FRAME.revision = 100000 + kind;
+              CARTRIDGE_FRAME.id = builtIn.id;
+              CARTRIDGE_FRAME.wgsl = builtIn.wgsl;
+              CARTRIDGE_FRAME.usesFeedback = builtIn.usesFeedback;
+              CARTRIDGE_FRAME.mix = Math.max(0, Math.min(1, view.settings.physicsLens ?? 0));
+              CARTRIDGE_FRAME.paletteRgb = LENS_PALETTE_SCRATCH;
+              CARTRIDGE_FRAME.params = LENS_PARAMS_SCRATCH;
+            }
+            CARTRIDGE_FRAME.time = view.seconds;
+            CARTRIDGE_FRAME.frame = view.fxFrame;
+            CARTRIDGE_FRAME.bpm = 120;
+            CARTRIDGE_FRAME.beatPhase = view.audio.beatPhase;
+            CARTRIDGE_FRAME.barPhase = (view.audio.beatPhase * 0.25) % 1;
+            CARTRIDGE_FRAME.onset = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.energy = view.audio.brightness;
+            CARTRIDGE_FRAME.bass = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.mid = view.audio.brightness;
+            CARTRIDGE_FRAME.treble = view.audio.pitchClass / 12;
+            CARTRIDGE_FRAME.level = Math.max(view.audio.brightness, Math.abs(view.audio.beatSway));
+            CARTRIDGE_FRAME.hit = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.gain = view.settings.sensitivity ?? 1;
+            CARTRIDGE_FRAME.speed = view.settings.rotationSpeed ?? 1;
+            CARTRIDGE_FRAME.lamp = dimmerNow;
+            CARTRIDGE_FRAME.night = view.settings.night ?? 0;
+            CARTRIDGE_FRAME.physical = light > 0;
+            CARTRIDGE_FRAME.audioRevision = cs.audioRevision;
+            post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
+          } else {
+            post.cartridge(encoder, null, null);
+          }
           /*
             The stock last, over whatever the effects left.
 

@@ -17,9 +17,15 @@ interface LookFadeRingState {
 
 let state: LookFadeRingState | null = null;
 const listeners = new Set<() => void>();
+const clearHooks = new Set<() => void>();
 
 function notify(): void {
   for (const fn of listeners) fn();
+}
+
+export function onClearLookFade(fn: () => void): () => void {
+  clearHooks.add(fn);
+  return () => { clearHooks.delete(fn); };
 }
 
 export function setLookFadeRing(itemId: string | null, lookId: string | null, progress = 0): void {
@@ -36,6 +42,7 @@ export function updateLookFadeRing(progress: number): void {
 }
 
 export function clearLookFadeRing(): void {
+  for (const fn of clearHooks) fn();
   if (!state) return;
   state = null;
   notify();

@@ -19,7 +19,7 @@ controllerSurface: controller faces.
 drift: Evolve wander (never Glass Smear or Granulation, 38u-8, 38u-11).
 lookFade: look change.
 stackedLook: the dish a back plate's own look is seen through, held through a Go of a one-plate look (`keepStack`, `STACK_KEYS`: layers, blend, Two Projectors, Back Depth; `STACK_PAIRING_NOTE`: the looks browser's pairing guidance under Two Projectors; 16a-hold, 2026-12-19, 16a-stacks-c, `npm run backplate`).
-lookFadeRing: live 0..1 ring fill progress for the chip fading in (`setLookFadeRing`, `updateLookFadeRing`, `clearLookFadeRing`, `useLookFadeRing`, 55-11).
+lookFadeRing: live 0..1 ring fill progress for the chip fading in (`setLookFadeRing`, `updateLookFadeRing`, `clearLookFadeRing`, `onClearLookFade`, `useLookFadeRing`, 55-11 / 53-13-4b).
 lookPick: which shipped look a random pick lands on (`pickLook`, `openingPool` (none that draws over its liquid), `liquidOf`, `PACK_SHARE`, `RECENT`, `forgetPicks`; an art pack weighs as one choice, a locked pack nothing, never the liquid just played, 45a-13).
 lookStills: shipped looks and their WebP plate stills (`shippedLooks`, `groupedShippedLooks`, `lookStill`, `LookGroup` including `'Stacked'`, 34b-1, 16a-stacks-c).
 lookThumbs: the picture on a look's chip, a shipped still or a saved look's thumb taken off the plate once (`lookThumb`, `useLookThumb`, `needsThumb`, `rememberThumb`, `forgetThumb`, `thumbFromFrame`, `LOOK_THUMBS_KEY`, `THUMB_PX`, 34b-6).
@@ -42,7 +42,7 @@ performanceTake: takes.
 lookOrigin: a saved look's built-in (`lookOrigin`, `registerSavedPresetOrigin`; 59-53).
 openingSame: Same Opening, a look laid from one fixed number every night (`openLook(event, same)`, asked for every look laid, `OPENING_STREAMS`, `OPENING_SEED`; rng's `restartStreams(event, prefix, fixed?)`; 59-55, `npm run opening`).
 plateAreas: dish areas (`PRESET_AREAS`, `plateAreas`, a saved look's by its origin, 25h-5), and the square dish a look with them is laid on (layAngle).
-ride: fader ride (`SettingRide`: `write(key, value, at?)` holds a write to its stamp plus Input Delay, an unstamped one the delay from arrival; `lay` is the view a plate draws, each write once it has landed, `ahead` the newest value written, for the cast; one `rideSlot` per reader and view; `rideDelay(d)` is the held delay in ms, capped at `INPUT_DELAY_MAX_MS`, 0 on a fixed clock; `rideOfPatch(patch, delay?)` is the keys of a phone's patch when it is a ride, numbers only on a live clock including Input Delay 0, else null; 54i-2d, 54i-2d-batch, `npm run inputstamp`, `npm run phonepatch`).
+ride: fader ride (`SettingRide`: `write(key, value, at?)` holds a write to its stamp plus Input Delay, an unstamped one the delay from arrival; `lay` is the view a plate draws, each write once it has landed, `ahead` the newest value written, for the cast; one `rideSlot` per reader and view; `rideDelay(d)` is the held delay in ms, capped at `INPUT_DELAY_MAX_MS`, 0 on a fixed clock; `rideOfPatch(patch, delay?)` is the keys of a phone's patch when it is a ride, numbers only on a live clock including Input Delay 0, else null; `registerActiveRide` / `activePlateRide` expose the mounted desk ride for non-React timer overlays; 54i-2d, 54i-2d-batch, 53-13-4b, 53-13-4c, `npm run inputstamp`, `npm run phonepatch`).
 rng: show seed.
 sanitizeSettings: patch clamp.
 sceneMap: patch bay (`PatchContext.masters` and `bassBoost`: the masters a cord rides, and Bass Boost as a gain on a bass cord, 38v-1, and on a kick cord the fold plays, 19ak-48).

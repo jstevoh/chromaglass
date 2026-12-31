@@ -132,6 +132,7 @@ public class MainActivity extends Activity {
     /** Films that would not play one after another; the sample stops when every one has failed (no internet). */
     private int sampleFailed = 0;
     private Button loopsButton;
+    private Button galleryButton;
     /** The calm loops (startLoops), or null while they are not playing. */
     private FrameLayout loopsLayer;
     private VideoView loopsVideo;
@@ -141,6 +142,11 @@ public class MainActivity extends Activity {
     /** Loops that would not play one after another; the loops stop when every one has failed (no internet). */
     private int loopsFailed = 0;
     private final Runnable loopsQuiet = () -> { if (loopsCaption != null) loopsCaption.animate().alpha(0f).setDuration(1200); };
+    /** The look gallery (startGallery), or null while closed. */
+    private FrameLayout galleryLayer;
+    private WebView galleryWeb;
+    private TextView galleryCaption;
+    private int galleryAt = 0;
     /** The logo over the show's page until the page has loaded (open()). */
     private View opening;
 
@@ -164,6 +170,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         stopSample(null);
         stopLoops(null);
+        stopGallery();
         stopLooking();
         super.onPause();
     }
@@ -210,39 +217,50 @@ public class MainActivity extends Activity {
         picker.addView(list, new LinearLayout.LayoutParams(dp(520), LinearLayout.LayoutParams.WRAP_CONTENT));
 
         sampleButton = new Button(this);
-        sampleButton.setText("Watch a sample film");
+        sampleButton.setText("Sample films");
         sampleButton.setAllCaps(false);
-        sampleButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        sampleButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         sampleButton.setTextColor(Color.argb(220, 255, 255, 255));
         sampleButton.setFocusable(true);
         sampleButton.setBackground(rowBackground());
         sampleButton.setOnClickListener(v -> startFilms());
 
-        // The sample and the calm loops side by side (12-tv-loops-2), in the one row the sample had:
-        // a second row under it would push the help off a TV's 540 dp once a Mac is listed.
+        // Sample films, 10 calm loops, and the look gallery side by side in one row
+        // so the picker still fits comfortably inside a TV's 540 dp height.
         LinearLayout watch = new LinearLayout(this);
         watch.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(dp(520), dp(56));
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(dp(600), dp(56));
         wlp.topMargin = dp(12);
         picker.addView(watch, wlp);
         watch.addView(sampleButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
         loopsButton = new Button(this);
-        loopsButton.setText("Watch a calm loop");
+        loopsButton.setText("10 calm loops");
         loopsButton.setAllCaps(false);
-        loopsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        loopsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         loopsButton.setTextColor(Color.argb(220, 255, 255, 255));
         loopsButton.setFocusable(true);
         loopsButton.setBackground(rowBackground());
         loopsButton.setOnClickListener(v -> startLoops());
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        llp.leftMargin = dp(12);
+        llp.leftMargin = dp(10);
         watch.addView(loopsButton, llp);
 
+        galleryButton = new Button(this);
+        galleryButton.setText("Look gallery");
+        galleryButton.setAllCaps(false);
+        galleryButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        galleryButton.setTextColor(Color.argb(220, 255, 255, 255));
+        galleryButton.setFocusable(true);
+        galleryButton.setBackground(rowBackground());
+        galleryButton.setOnClickListener(v -> startGallery());
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        glp.leftMargin = dp(10);
+        watch.addView(galleryButton, glp);
+
         TextView help = new TextView(this);
-        help.setText("Open the ChromaGlass app on your Mac, on the same Wi-Fi as this TV, and start the show. "
-                + "The first time, the TV shows four digits: press Allow on the Mac. "
-                + "No Mac yet? The sample film shows what the TV will play; the calm loops play with no Mac at all.");
+        help.setText("Open ChromaGlass on your Mac or power on your ChromaGlass Lamp on the same Wi-Fi to cast live visuals. "
+                + "No Mac or Lamp yet? Enjoy 10 free calm loops, sample films, and the full look gallery right here.");
         help.setTextColor(Color.argb(140, 255, 255, 255));
         help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         help.setGravity(Gravity.CENTER);
@@ -522,6 +540,16 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // Written as the sample's Back is (below): lint's GestureBackNavigation errors on a bare
         // KEYCODE_BACK test, and a TV remote's Back is a key event, not a gesture.
+        if (keyCode == KeyEvent.KEYCODE_BACK && galleryLayer != null) {
+            stopGallery();
+            return true;
+        }
+        if (galleryLayer != null) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                showGalleryStill(Loops.stepLookbook(galleryAt, keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
+                return true;
+            }
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && loopsLayer != null) {
             stopLoops(null);
             return true;
@@ -800,6 +828,63 @@ public class MainActivity extends Activity {
             if (says != null) status.setText(says);
             // Back to the row the person left, unless a Mac turned up meanwhile: then the Mac (showList).
             if (found.isEmpty()) loopsButton.requestFocus();
+        }
+    }
+
+    // ── The look gallery (16 stills of the broader ChromaGlass library) ──
+
+    private void startGallery() {
+        if (galleryLayer != null || playing != null) return;
+        stopSample(null);
+        stopLoops(null);
+        galleryLayer = new FrameLayout(this);
+        galleryLayer.setBackgroundColor(Color.BLACK);
+
+        galleryWeb = new WebView(this);
+        galleryWeb.setBackgroundColor(Color.BLACK);
+        galleryWeb.setFocusable(false);
+        WebSettings ws = galleryWeb.getSettings();
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        galleryLayer.addView(galleryWeb, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        galleryCaption = new TextView(this);
+        galleryCaption.setTextColor(Color.argb(235, 255, 255, 255));
+        galleryCaption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        galleryCaption.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
+        galleryCaption.setBackgroundColor(Color.argb(145, 0, 0, 0));
+        galleryCaption.setPadding(dp(36), dp(16), dp(36), dp(24));
+        galleryLayer.addView(galleryCaption, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
+        root.addView(galleryLayer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        picker.setVisibility(View.GONE);
+        showGalleryStill(galleryAt);
+    }
+
+    private void showGalleryStill(int i) {
+        if (galleryWeb == null) return;
+        galleryAt = i;
+        Loops.LookStill item = Loops.LOOKBOOK[i];
+        String html = "<!doctype html><html><body style='margin:0;background:#000;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;overflow:hidden;'>"
+                + "<img src='" + item.url + "' style='max-width:100vw;max-height:100vh;object-fit:contain;'/></body></html>";
+        galleryWeb.loadDataWithBaseURL(Loops.LOOKBOOK_ORIGIN, html, "text/html", "utf-8", null);
+        if (galleryCaption != null) galleryCaption.setText(Loops.lookbookCaption(i));
+    }
+
+    private void stopGallery() {
+        if (galleryLayer == null) return;
+        if (galleryWeb != null) galleryWeb.destroy();
+        root.removeView(galleryLayer);
+        galleryLayer = null;
+        galleryWeb = null;
+        galleryCaption = null;
+        if (playing == null) {
+            picker.setVisibility(View.VISIBLE);
+            showList();
+            if (found.isEmpty() && galleryButton != null) galleryButton.requestFocus();
         }
     }
 

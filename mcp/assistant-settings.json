@@ -2294,6 +2294,22 @@
   "learnable": true,
   "help": "How hard the ferrofluid refuses to blur into a grey wash."
  },
+ "physicsLens": {
+  "label": "Physics Lens",
+  "min": 0,
+  "max": 1,
+  "section": "physics",
+  "learnable": true,
+  "help": "How strongly the solver-driven liquid physics material lens blends over the fluid plate (0 is off)."
+ },
+ "physicsLensDetail": {
+  "label": "Lens Detail",
+  "min": 0,
+  "max": 1,
+  "section": "physics",
+  "learnable": true,
+  "help": "Material scale, pitch, stretch, or lock threshold of the active Physics Lens. Needs Physics Lens above 0."
+ },
  "plateCurve": {
   "label": "Plate Shape",
   "min": -1,

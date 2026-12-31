@@ -222,6 +222,8 @@
  "phaseDisplace": {"words":"Pushes Dye","min":0,"max":1.2,"default":0,"unit":"level"},
  "phaseScale": {"words":"Domain Size","min":0,"max":1,"default":0.4,"unit":"level"},
  "phaseSharp": {"words":"Phase Edge","min":0,"max":1,"default":0.35,"unit":"level"},
+ "physicsLens": {"words":"Physics Lens","min":0,"max":1,"default":0,"unit":"level"},
+ "physicsLensDetail": {"words":"Lens Detail","min":0,"max":1,"default":0.5,"unit":"level"},
  "plateCurve": {"words":"Plate Shape","min":-1,"max":1,"default":0.5,"unit":"level"},
  "platePressure": {"words":"Plate Pressure","min":0,"max":1,"default":0.4,"unit":"level"},
  "plateRock": {"words":"Plate Rock","min":0,"max":3,"default":0.45,"unit":"level"},

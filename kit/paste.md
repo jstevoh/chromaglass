@@ -644,6 +644,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`phaseDisplace`|Pushes Dye|0 to 1.2|0|level|
 |`phaseScale`|Domain Size|0 to 1|0.4|level|
 |`phaseSharp`|Phase Edge|0 to 1|0.35|level|
+|`physicsLens`|Physics Lens|0 to 1|0|level|
+|`physicsLensDetail`|Lens Detail|0 to 1|0.5|level|
 |`plateCurve`|Plate Shape|-1 to 1|0.5|level|
 |`platePressure`|Plate Pressure|0 to 1|0.4|level|
 |`plateRock`|Plate Rock|0 to 3|0.45|level|
