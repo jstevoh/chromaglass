@@ -617,6 +617,7 @@ export function validateCartridge(input, { checkJsSyntax = true } = {}) {
     audioTex: Boolean(capRaw?.audioTex || /\buAudioTex\b|\biChannel1\b/.test(code)),
     noiseTex: Boolean(capRaw?.noiseTex || /\buNoiseTex\b|\biChannel2\b/.test(code)),
     postFx: Boolean(capRaw?.postFx || /\buPlateTex\b|\biChannel3\b/.test(code)),
+    fluid: Boolean(capRaw?.fluid || /\b(?:uFluidVel|uFluidField|uFluidDye|fluidVel|fluidField|fluidDye)\b/.test(code)),
     ...(Array.isArray(capRaw?.features) && capRaw.features.length
       ? { features: capRaw.features.slice(0, 12).map((f) => String(f).trim().slice(0, 32)).filter(Boolean) }
       : {}),

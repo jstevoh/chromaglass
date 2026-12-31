@@ -540,6 +540,165 @@ ctx.fillStyle = accent;
 ctx.font = '700 ' + Math.round(w * 0.038) + 'px Geist, system-ui, sans-serif';
 ctx.fillText('TIME · DARK SIDE OF THE MOON', pad + 12, pad + gh * 0.55);`,
   },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'rheoscopic-mica',
+    name: 'Rheoscopic Mica · Fluid Velocity',
+    description: 'Anisotropic pearlescent mica platelets aligned with live Hele-Shaw shear & curl from uFluidVel + uFluidField.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#cbd5e1',
+    palette: ['#e2e8f0', '#38bdf8', '#f59e0b'],
+    capabilities: { gpuTier: 'base', postFx: true, fluid: true, noiseTex: true, features: ['postFx', 'fluid', 'noiseTex'] },
+    panels: [
+      {
+        id: 'mica',
+        title: 'Rheoscopic Mica',
+        controls: [
+          { key: 'sheen', type: 'slider', label: 'Mica Sheen', min: 0.2, max: 2.0, step: 0.05, value: 1.15, mod: { source: 'bass', amount: 0.25 } },
+          { key: 'grain', type: 'knob', label: 'Flake Scale', min: 3.0, max: 18.0, step: 0.5, value: 9.0 },
+          { key: 'tint', type: 'slider', label: 'Plate Tint', min: 0.0, max: 1.0, step: 0.05, value: 0.6 },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'silver-silk', name: 'Silver Silk', values: { sheen: 1.15, grain: 9.0, tint: 0.55 } },
+      { id: 'liquid-bronze', name: 'Liquid Bronze', values: { sheen: 1.45, grain: 12.5, tint: 0.85 } },
+      { id: 'deep-indigo', name: 'Deep Indigo', values: { sheen: 0.9, grain: 6.5, tint: 0.35 } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'sheen', step: 0.08 },
+        'drift.turn': { control: 'grain', step: 0.5 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+      },
+    },
+    made: { id: 'chromaglass.rheoscopic-mica', by: 'ChromaGlass Lab', version: '2.3' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform float uTime, uBass, uMid, uTreble, uHit;
+uniform vec3  uCol0, uCol1, uCol2;
+uniform sampler2D uPlateTex;   // Live ChromaGlass fluid plate
+uniform sampler2D uFluidVel;   // Layer-0 Hele-Shaw velocity (xy), speed (z), heat (w)
+uniform sampler2D uFluidField; // Layer-0 normals (xy), meniscus (z), height (w)
+uniform sampler2D uNoiseTex;   // Tileable procedural noise
+
+uniform float u_sheen;
+uniform float u_grain;
+uniform float u_tint;
+
+void main() {
+  vec4 plate = texture(uPlateTex, vUv);
+  vec4 vSample = texture(uFluidVel, vUv);
+  vec4 fSample = texture(uFluidField, vUv);
+  vec2 vel = vSample.xy * 2.0 - 1.0;
+  float spd = vSample.z;
+  vec2 nrm = fSample.xy * 2.0 - 1.0;
+
+  // Anisotropic mica platelet alignment orthogonal to local shear flow
+  vec2 dir = normalize(vel + vec2(0.001, 0.001));
+  vec2 flowUv = vUv * u_grain - vel * 0.22 + vec2(uTime * 0.025, -uTime * 0.018);
+  vec2 stretchUv = vec2(dot(flowUv, dir) * 0.35, dot(flowUv, vec2(-dir.y, dir.x)) * 2.6);
+  float flake = texture(uNoiseTex, stretchUv).r;
+  float micro = texture(uNoiseTex, stretchUv * 2.7 + 0.31).g;
+
+  // Grazing raking-light reflection off aligned platelet normals
+  vec2 lightDir = normalize(vec2(cos(uTime * 0.35), sin(uTime * 0.27)));
+  float orient = abs(dot(normalize(dir + nrm * 0.45), lightDir));
+  float silk = pow(orient, 2.2) * (0.45 + 0.55 * spd) * (0.55 + 0.45 * flake);
+  float glint = pow(clamp(orient * micro, 0.0, 1.0), 5.0) * (1.2 + uHit * 1.4);
+
+  vec3 base = mix(vec3(0.02, 0.025, 0.038), plate.rgb, u_tint);
+  vec3 pearl = mix(uCol0, uCol1, fSample.w) * silk * u_sheen + uCol2 * glint * 0.7;
+  vec3 col = base * (0.55 + 0.45 * fSample.w) + pearl;
+  fragColor = vec4(1.0 - exp(-col * 1.3), 1.0);
+}`,
+  },
+  {
+    schema: 'chromaglass-cartridge',
+    version: 2,
+    id: 'schlieren-opal',
+    name: 'Schlieren & Opal · Fluid Field',
+    description: 'Knife-edge Schlieren refractive plumes + Bragg cholesteric iridescence driven by uFluidField normals & optical height.',
+    author: 'ChromaGlass Lab',
+    renderer: 'shader',
+    accent: '#2dd4bf',
+    palette: ['#2dd4bf', '#a855f7', '#fbbf24'],
+    capabilities: { gpuTier: 'base', postFx: true, fluid: true, features: ['postFx', 'fluid'] },
+    panels: [
+      {
+        id: 'optics',
+        title: 'Schlieren & Bragg Optics',
+        controls: [
+          { key: 'knife', type: 'slider', label: 'Knife-Edge Angle', min: 0.0, max: 6.28, step: 0.05, value: 0.9 },
+          { key: 'bragg', type: 'slider', label: 'Cholesteric Pitch', min: 0.3, max: 3.0, step: 0.05, value: 1.5, mod: { source: 'mid', amount: 0.3 } },
+          { key: 'blend', type: 'slider', label: 'Plate Blend', min: 0.0, max: 1.0, step: 0.05, value: 0.45 },
+        ],
+      },
+    ],
+    looks: [
+      { id: 'opal-plume', name: 'Opal Plume', values: { knife: 0.9, bragg: 1.5, blend: 0.45 } },
+      { id: 'silver-schlieren', name: 'Silver Schlieren', values: { knife: 2.3, bragg: 0.45, blend: 0.2 } },
+      { id: 'prism-beetle', name: 'Prism Beetle', values: { knife: 4.1, bragg: 2.6, blend: 0.6 } },
+    ],
+    hardware: {
+      'cg-l1': {
+        'pulse.turn': { control: 'bragg', step: 0.1 },
+        'drift.turn': { control: 'knife', step: 0.2 },
+        'visuals.left': { action: 'look.prev' },
+        'visuals.right': { action: 'look.next' },
+      },
+    },
+    made: { id: 'chromaglass.schlieren-opal', by: 'ChromaGlass Lab', version: '2.3' },
+    code: `// @shader
+#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform float uTime, uBass, uHit;
+uniform vec3  uCol0, uCol1, uCol2;
+uniform sampler2D uPlateTex;
+uniform sampler2D uFluidVel;
+uniform sampler2D uFluidField;
+
+uniform float u_knife;
+uniform float u_bragg;
+uniform float u_blend;
+
+vec3 braggSpectrum(float phase) {
+  return 0.5 + 0.5 * cos(6.28318 * (phase + vec3(0.0, 0.33, 0.67)));
+}
+
+void main() {
+  vec4 plate = texture(uPlateTex, vUv);
+  vec4 vSample = texture(uFluidVel, vUv);
+  vec4 fSample = texture(uFluidField, vUv);
+  vec2 nrm = fSample.xy * 2.0 - 1.0;
+  float meniscus = fSample.z;
+  float height = fSample.w;
+
+  // Optical knife-edge Schlieren phase-gradient cutoff
+  vec2 kDir = vec2(cos(u_knife + uTime * 0.15), sin(u_knife + uTime * 0.15));
+  float deflection = dot(nrm, kDir) * (2.6 + uBass * 1.4);
+  float schlieren = smoothstep(-0.85, 0.85, deflection);
+  float causticEdge = pow(clamp(meniscus, 0.0, 1.0), 1.6);
+
+  // Cholesteric helical pitch Bragg reflection shifted by local thickness & shear
+  float pitch = height * u_bragg + vSample.z * 0.65 + uTime * 0.08;
+  vec3 opal = braggSpectrum(pitch) * (0.28 + 0.72 * causticEdge) * (0.75 + uHit * 0.55);
+  vec3 schlierenCol = mix(uCol1 * 0.18, uCol0 * 0.95 + uCol2 * 0.45, schlieren) * (0.35 + 0.85 * causticEdge);
+  vec3 col = mix(schlierenCol + opal * 0.75, plate.rgb + opal * 0.65, u_blend);
+  fragColor = vec4(1.0 - exp(-col * 1.35), 1.0);
+}`,
+  },
 ];
 
 // Precompiled safe built-in 2D renderers (avoids new Function on unmodified starter presets)
@@ -632,13 +791,13 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.2 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
+export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.3 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
 Rules:
 1. Return a single JSON object matching schema "chromaglass-cartridge", version 2.
-2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)) OR "renderer": "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers). (ISF .fs shaders can also be dropped directly into Cartridge Studio.)
+2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)), "wgsl" (native WebGPU fragment shader using ChromaGlass's @group(0) fluid bindings), OR "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers). (ISF .fs shaders can also be dropped directly into Cartridge Studio.)
 3. Built-in GLSL uniforms: uRes (vec2), uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
-4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame; iChannel0), uAudioTex (256x2 RGBA: y=0.25 live FFT, y=0.75 waveform; iChannel1), uNoiseTex (256x256 tileable RGBA noise; iChannel2), and uPlateTex (live underlying ChromaGlass fluid plate for Post-FX / Optical Lens shaders; iChannel3).
-5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": bool, "audioTex": bool, "noiseTex": bool, "postFx": bool }.
+4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame; iChannel0), uAudioTex (256x2 RGBA: y=0.25 live FFT, y=0.75 waveform; iChannel1), uNoiseTex (256x256 tileable RGBA noise; iChannel2), uPlateTex (live underlying ChromaGlass fluid plate; iChannel3), uFluidVel (Layer-0 Hele-Shaw velocity xy, speed z, heat w), uFluidField (surface normals xy, meniscus z, optical height w), and uFluidDye (packed liquid pigment RGBA).
+5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": bool, "audioTex": bool, "noiseTex": bool, "postFx": bool, "fluid": bool }.
 6. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Any knob/slider can include optional audio modulation: "mod": { "source": "bass"|"mid"|"treble"|"beat"|"energy"|"onset", "amount": -1.0..1.0 }. Each control binds to GLSL uniform u_<key>.
 7. Include 3 curated "looks[]" presets and "hardware": { "cg-l1": { "pulse.turn", "drift.turn", "visuals.left", "visuals.right", "visuals.down" } }.
 8. Embrace deep obsidian negative space (35-60% dark canvas), smooth beat envelopes (no harsh >2.5Hz strobe), and <=40 raymarch steps.

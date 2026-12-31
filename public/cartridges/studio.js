@@ -59,17 +59,18 @@ const hwDriftKnob = $('hw-drift-knob');
 
 if (aiPromptPre) aiPromptPre.textContent = AI_VIBE_PROMPT;
 
-// Lightweight simulated ChromaGlass liquid-light plate for Post-FX / Optical Lens cartridges (uPlateTex)
+// Lightweight simulated ChromaGlass liquid-light plate + solver fields (uPlateTex, uFluidVel, uFluidField)
 const PLATE_FRAG_SRC = `#version 300 es
 precision highp float;
 in vec2 vUv;
-out vec4 fragColor;
+layout(location = 0) out vec4 outPlate;
+layout(location = 1) out vec4 outFluidVel;
+layout(location = 2) out vec4 outFluidField;
 uniform vec2 uRes;
 uniform float uTime, uBass, uMid, uHit;
 uniform vec3 uCol0, uCol1, uCol2;
-void main() {
-  vec2 p = (vUv - 0.5) * vec2(uRes.x / max(1.0, uRes.y), 1.0);
-  float t = uTime * 0.45;
+
+vec2 warpField(vec2 p, float t) {
   vec2 q = p;
   for (int i = 0; i < 4; i++) {
     float fi = float(i + 1);
@@ -78,6 +79,22 @@ void main() {
       cos(q.x * fi * 2.9 - t * 0.95 + uMid * 1.1)
     );
   }
+  return q;
+}
+
+float heightAt(vec2 p, float t) {
+  vec2 q = warpField(p, t);
+  float a = sin(q.x * 4.2 + t) * cos(q.y * 3.7 - t * 0.7);
+  float b = cos(length(q) * 5.2 - t * 1.4 - uHit * 0.9);
+  return 0.5 + 0.28 * a + 0.22 * b;
+}
+
+void main() {
+  vec2 aspect = vec2(uRes.x / max(1.0, uRes.y), 1.0);
+  vec2 p = (vUv - 0.5) * aspect;
+  float t = uTime * 0.45;
+  vec2 q = warpField(p, t);
+
   float blobA = smoothstep(-0.35, 0.85, sin(q.x * 4.2 + t) * cos(q.y * 3.7 - t * 0.7));
   float blobB = smoothstep(-0.2, 0.9, cos(length(q) * 5.2 - t * 1.4 - uHit * 0.9));
   float rim = exp(-abs(length(p) - 0.34 - uBass * 0.08) * 10.0) * (0.4 + uHit * 0.5);
@@ -85,7 +102,22 @@ void main() {
   col = mix(col, uCol1, blobB * 0.78);
   col += uCol2 * rim;
   col *= smoothstep(1.05, 0.12, length(p));
-  fragColor = vec4(1.0 - exp(-col * 1.45), 1.0);
+  outPlate = vec4(1.0 - exp(-col * 1.45), 1.0);
+
+  // Finite-difference streamfunction curl -> incompressible velocity + optical height/normal
+  float e = 0.008;
+  float hC = heightAt(p, t);
+  float hX = heightAt(p + vec2(e, 0.0), t);
+  float hY = heightAt(p + vec2(0.0, e), t);
+  vec2 grad = vec2(hX - hC, hY - hC) / e;
+  vec2 vel = vec2(grad.y, -grad.x) * (0.32 + uBass * 0.35);
+  float spd = clamp(length(vel) * 0.85, 0.0, 1.0);
+  float heat = clamp(0.5 * blobA + 0.5 * blobB + uHit * 0.25, 0.0, 1.0);
+  outFluidVel = vec4(clamp(vel * 0.5 + 0.5, 0.0, 1.0), spd, heat);
+
+  vec2 nrm = clamp(grad * 0.16 + 0.5, 0.0, 1.0);
+  float meniscus = clamp(length(grad) * 0.22, 0.0, 1.0);
+  outFluidField = vec4(nrm, meniscus, clamp(hC, 0.0, 1.0));
 }`;
 
 // Studio State
@@ -127,6 +159,8 @@ const studio = {
   fboH: 0,
   plateFbo: null,
   plateTex: null,
+  fluidVelTex: null,
+  fluidFieldTex: null,
   plateW: 0,
   plateH: 0,
   usesFeedback: false,
@@ -166,9 +200,7 @@ function createFeedbackPair(gl, w, h) {
   studio.fboIdx = 0;
 }
 
-function createPlateFbo(gl, w, h) {
-  if (studio.plateFbo) gl.deleteFramebuffer(studio.plateFbo);
-  if (studio.plateTex) gl.deleteTexture(studio.plateTex);
+function makeLinearRgbaTex(gl, w, h) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -176,11 +208,27 @@ function createPlateFbo(gl, w, h) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  return tex;
+}
+
+function createPlateFbo(gl, w, h) {
+  if (studio.plateFbo) gl.deleteFramebuffer(studio.plateFbo);
+  if (studio.plateTex) gl.deleteTexture(studio.plateTex);
+  if (studio.fluidVelTex) gl.deleteTexture(studio.fluidVelTex);
+  if (studio.fluidFieldTex) gl.deleteTexture(studio.fluidFieldTex);
+  const plateTex = makeLinearRgbaTex(gl, w, h);
+  const fluidVelTex = makeLinearRgbaTex(gl, w, h);
+  const fluidFieldTex = makeLinearRgbaTex(gl, w, h);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, plateTex, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, fluidVelTex, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, fluidFieldTex, 0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  studio.plateTex = tex;
+  studio.plateTex = plateTex;
+  studio.fluidVelTex = fluidVelTex;
+  studio.fluidFieldTex = fluidFieldTex;
   studio.plateFbo = fbo;
   studio.plateW = w;
   studio.plateH = h;
@@ -297,7 +345,7 @@ function prepareFragmentSource(rawCode) {
       'uniform float uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy;',
       'uniform float uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight;',
       'uniform vec3 uCol0, uCol1, uCol2;',
-      'uniform sampler2D uPrevFrame, uAudioTex, uNoiseTex, uPlateTex, iChannel0, iChannel1, iChannel2, iChannel3;',
+      'uniform sampler2D uPrevFrame, uAudioTex, uNoiseTex, uPlateTex, uFluidVel, uFluidField, uFluidDye, iChannel0, iChannel1, iChannel2, iChannel3;',
     ];
     const src = `${header.join('\n')}\n${withoutTag}\nvoid main(){ mainImage(_cgFragColor, vUv * uRes); }\n`;
     return { src, lineOffset: header.length - strippedLines };
@@ -349,7 +397,11 @@ function compileShader(code) {
     gl.getUniformLocation(prog, 'uPrevFrame') || gl.getUniformLocation(prog, 'iChannel0')
   );
   studio.usesPlate = Boolean(
-    gl.getUniformLocation(prog, 'uPlateTex') || gl.getUniformLocation(prog, 'iChannel3')
+    gl.getUniformLocation(prog, 'uPlateTex')
+    || gl.getUniformLocation(prog, 'iChannel3')
+    || gl.getUniformLocation(prog, 'uFluidVel')
+    || gl.getUniformLocation(prog, 'uFluidField')
+    || gl.getUniformLocation(prog, 'uFluidDye')
   );
   studio.frameCount = 0;
   clearFeedbackBuffers();
@@ -381,7 +433,8 @@ function compile2D(cart) {
 
 function setStatus(ok, message, warnings = []) {
   const caps = studio.cartridge?.capabilities;
-  const tags = ['v2.2'];
+  const tags = ['v2.3'];
+  if (caps?.fluid) tags.push('Fluid Fields');
   if (caps?.postFx) tags.push('Post-FX');
   if (caps?.feedback) tags.push('Feedback');
   statusPill.textContent = ok ? `Valid ${tags.join(' · ')} · Live 60 fps` : 'Compile / Schema Error';
@@ -1301,7 +1354,18 @@ function frame(now) {
         gl.activeTexture(gl.TEXTURE3);
         gl.bindTexture(gl.TEXTURE_2D, studio.plateTex);
         gl.uniform1i(getUniform('uPlateTex'), 3);
+        gl.uniform1i(getUniform('uFluidDye'), 3);
         gl.uniform1i(getUniform('iChannel3'), 3);
+        if (studio.fluidVelTex) {
+          gl.activeTexture(gl.TEXTURE4);
+          gl.bindTexture(gl.TEXTURE_2D, studio.fluidVelTex);
+          gl.uniform1i(getUniform('uFluidVel'), 4);
+        }
+        if (studio.fluidFieldTex) {
+          gl.activeTexture(gl.TEXTURE5);
+          gl.bindTexture(gl.TEXTURE_2D, studio.fluidFieldTex);
+          gl.uniform1i(getUniform('uFluidField'), 5);
+        }
       }
 
       gl.uniform2f(getUniform('uRes'), glCanvas.width, glCanvas.height);
