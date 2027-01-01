@@ -669,6 +669,22 @@
   "learnable": true,
   "help": "The round edge of a projected dish: dark beyond the rim and a thin bright ring at it."
  },
+ "dlaBranching": {
+  "label": "Dendrite Branching",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Controls crystal sticking probability, from dense coral frost clusters at low values to sharp lightning dendrites."
+ },
+ "dlaGrowth": {
+  "label": "Crystal Growth",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Grows 32,768 Brownian ion walkers into Witten-Sander fractal crystals that fracture dynamically under fluid shear."
+ },
  "doubleDiffusion": {
   "label": "Heat Spread",
   "min": 0,
@@ -2286,6 +2302,14 @@
   "learnable": true,
   "help": "How far a particle's own colour is trusted over the grid's. Needs Dye Particles."
  },
+ "particleTracers": {
+  "label": "Lagrangian Tracers",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Advects 65,536 GPU particles with RK2 midpoint flow for razor-sharp pigment filaments free of grid diffusion."
+ },
  "particles": {
   "label": "Dye Particles",
   "min": 0,
@@ -2341,6 +2365,22 @@
   "section": "darkfield",
   "learnable": true,
   "help": "Forward 65,536-ray photon-splatted refractive caustics bent by live optical thickness gradients (0 is off)."
+ },
+ "physarum": {
+  "label": "Slime Network",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Runs 32,768 GPU Physarum chemotaxis agents that forage along flow and oil rims into living bioluminescent veins."
+ },
+ "physarumSense": {
+  "label": "Forage Reach",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "How far ahead Physarum sensors sample chemoattractant, shifting from tight meshes to wide branching trunks."
  },
  "physicsLens": {
   "label": "Physics Lens",
@@ -3254,6 +3294,14 @@
   "section": "tilt",
   "learnable": true,
   "help": "Which way the tilted plate runs downhill, as a compass on the screen. Zero is toward the top."
+ },
+ "tracerShimmer": {
+  "label": "Mica Shimmer",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "How strongly suspended mica platelets align in shear (Jeffery orbits) and catch specular projector glints."
  },
  "transmission": {
   "label": "Light Through Dye",

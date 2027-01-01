@@ -20,6 +20,7 @@ import {
   OPTICS_CURVATURE_FLOW_WGSL,
   OPTICS_PHOTON_CLEAR_WGSL,
   OPTICS_PHOTON_SPLAT_WGSL,
+  OPTICS_PHOTON_RESOLVE_WGSL,
   OPTICS_COMPOSITE_WGSL,
 } from './wgsl/opticsFX';
 
@@ -49,6 +50,7 @@ export class WebGPUOpticsPass {
   private readonly samp: GPUSampler;
   private readonly depthA: GPUTexture;
   private readonly depthB: GPUTexture;
+  private readonly causticTex: GPUTexture;
   private readonly blankTex: GPUTexture;
   private readonly photonBuf: GPUBuffer;
 
@@ -56,6 +58,7 @@ export class WebGPUOpticsPass {
   private readonly flowPipe: GPUComputePipeline | null;
   private readonly clearPipe: GPUComputePipeline | null;
   private readonly splatPipe: GPUComputePipeline | null;
+  private readonly resolvePipe: GPUComputePipeline | null;
   private readonly compPipe: GPURenderPipeline | null;
 
   constructor(private readonly device: GPUDevice, pictureFormat: GPUTextureFormat) {
@@ -64,6 +67,7 @@ export class WebGPUOpticsPass {
     this.flowPipe = cache.computePipeline('opticsCurvatureFlow', OPTICS_CURVATURE_FLOW_WGSL);
     this.clearPipe = cache.computePipeline('opticsPhotonClear', OPTICS_PHOTON_CLEAR_WGSL);
     this.splatPipe = cache.computePipeline('opticsPhotonSplat', OPTICS_PHOTON_SPLAT_WGSL);
+    this.resolvePipe = cache.computePipeline('opticsPhotonResolve', OPTICS_PHOTON_RESOLVE_WGSL);
     this.compPipe = cache.renderPipeline(`opticsComp ${pictureFormat}`, (mod) => ({
       layout: device.createPipelineLayout({
         bindGroupLayouts: [layoutFromWgsl(device, OPTICS_COMPOSITE_WGSL, 'opticsComp', GPUShaderStage.FRAGMENT)],
@@ -91,6 +95,7 @@ export class WebGPUOpticsPass {
     };
     this.depthA = this.disposer.track(device.createTexture({ ...depthDesc, label: 'opticsFX depth A' }));
     this.depthB = this.disposer.track(device.createTexture({ ...depthDesc, label: 'opticsFX depth B' }));
+    this.causticTex = this.disposer.track(device.createTexture({ ...depthDesc, label: 'opticsFX caustics' }));
 
     this.blankTex = this.disposer.track(device.createTexture({
       label: 'opticsFX blank',
@@ -168,20 +173,24 @@ export class WebGPUOpticsPass {
       pass.end();
     }
 
-    // 2. Three bilateral mean-curvature-flow iterations (A -> B -> A -> B; final smooth surface in depthB).
-    for (let iter = 0; iter < 3; iter++) {
-      const fromTex = (iter % 2 === 0) ? this.depthA : this.depthB;
-      const toTex = (iter % 2 === 0) ? this.depthB : this.depthA;
-      const pass = encoder.beginComputePass({ label: `opticsFX curvature ${iter}` });
-      pass.setPipeline(this.flowPipe);
-      pass.setBindGroup(0, groupOf(this.device, this.flowPipe, [this.ubo, fromTex, toTex]));
-      pass.dispatchWorkgroups(wg, wg);
-      pass.end();
+    // 2. Bilateral mean-curvature flow only when SSFR droplets or photon caustics need smoothed dome normals.
+    let smoothDepth = this.depthA;
+    if (frame.ssfrDroplets > 0.001 || frame.photonCaustics > 0.001) {
+      for (let iter = 0; iter < 2; iter++) {
+        const fromTex = (iter % 2 === 0) ? this.depthA : this.depthB;
+        const toTex = (iter % 2 === 0) ? this.depthB : this.depthA;
+        const pass = encoder.beginComputePass({ label: `opticsFX curvature ${iter}` });
+        pass.setPipeline(this.flowPipe);
+        pass.setBindGroup(0, groupOf(this.device, this.flowPipe, [this.ubo, fromTex, toTex]));
+        pass.dispatchWorkgroups(wg, wg);
+        pass.end();
+        smoothDepth = toTex;
+      }
     }
-    const smoothDepth = this.depthB;
 
-    // 3. Forward chromatic photon-splatted caustics (only dispatched when photonCaustics > 0).
-    if (frame.photonCaustics > 0.001 && this.clearPipe && this.splatPipe) {
+    // 3. Forward chromatic photon-splatted caustics -> hardware-filtered causticTex (only when photonCaustics > 0).
+    let causticSrc = this.blankTex;
+    if (frame.photonCaustics > 0.001 && this.clearPipe && this.splatPipe && this.resolvePipe) {
       const clearPass = encoder.beginComputePass({ label: 'opticsFX photon clear' });
       clearPass.setPipeline(this.clearPipe);
       clearPass.setBindGroup(0, groupOf(this.device, this.clearPipe, [this.photonBuf]));
@@ -195,6 +204,13 @@ export class WebGPUOpticsPass {
       ]));
       splatPass.dispatchWorkgroups(wg, wg);
       splatPass.end();
+
+      const resolvePass = encoder.beginComputePass({ label: 'opticsFX photon resolve' });
+      resolvePass.setPipeline(this.resolvePipe);
+      resolvePass.setBindGroup(0, groupOf(this.device, this.resolvePipe, [this.photonBuf, this.causticTex]));
+      resolvePass.dispatchWorkgroups(wg, wg);
+      resolvePass.end();
+      causticSrc = this.causticTex;
     }
 
     // 4. Full-screen HDR composite (SSFR + Dipole SSS + Caustics + Spatial Falloff).
@@ -210,7 +226,7 @@ export class WebGPUOpticsPass {
       });
       pass.setPipeline(this.compPipe);
       pass.setBindGroup(0, groupOf(this.device, this.compPipe, [
-        this.ubo, this.samp, srcTex, smoothDepth, vel, dye, this.photonBuf,
+        this.ubo, this.samp, srcTex, smoothDepth, vel, dye, causticSrc,
       ]));
       pass.draw(6);
       pass.end();

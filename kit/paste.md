@@ -492,6 +492,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`dishSpread`|Dish Spread|0 to 1|0|level|
 |`dishStress`|Dish Stress|0 to 1|0|level|
 |`dishVignette`|Round Dish|0 to 1|0|level|
+|`dlaBranching`|Dendrite Branching|0 to 1|0.5|level|
+|`dlaGrowth`|Crystal Growth|0 to 1|0|level|
 |`doubleDiffusion`|Heat Spread|0 to 2|0|level|
 |`dropHeight`|Drop Height|0 to 2|0|level|
 |`dropLight`|Drop Light|0 to 360|0|degrees|
@@ -643,6 +645,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`oilWeight`|Oil Weight|-1 to 1|-0.05|level|
 |`openingVariety`|Opening Variety|0 to 1|0|level|
 |`particleMix`|Particle Colour|0 to 1|0.6|level|
+|`particleTracers`|Lagrangian Tracers|0 to 1|0|level|
 |`particles`|Dye Particles|0 to 1|0|level|
 |`phIndicator`|pH Indicator|0 to 1|0|level|
 |`phaseAmount`|Ferrofluid|0 to 1|0|level|
@@ -650,6 +653,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`phaseScale`|Domain Size|0 to 1|0.4|level|
 |`phaseSharp`|Phase Edge|0 to 1|0.35|level|
 |`photonCaustics`|Photon Caustics|0 to 1|0|level|
+|`physarum`|Slime Network|0 to 1|0|level|
+|`physarumSense`|Forage Reach|0 to 1|0.5|level|
 |`physicsLens`|Physics Lens|0 to 1|0|level|
 |`physicsLensDetail`|Lens Detail|0 to 1|0.5|level|
 |`plateCurve`|Plate Shape|-1 to 1|0.5|level|
@@ -749,6 +754,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`thinFilm`|Thin Film|0 to 1|0|level|
 |`thinGap`|Thin Gap|0 to 1|1|switch (step 1)|
 |`tiltDirection`|Tilt Direction|0 to 360|180|degrees|
+|`tracerShimmer`|Mica Shimmer|0 to 1|0.5|level|
 |`transmission`|Light Through Dye|0 to 1|1|level|
 |`turbulenceDetail`|Turbulence Detail|1 to 4|3|steps (step 1)|
 |`turbulenceScale`|Turbulence|0 to 1|0.5|level|

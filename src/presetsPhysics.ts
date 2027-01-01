@@ -405,6 +405,8 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       viscosity: 'thick',
       oilPartition: 0.92,
       stickSlip: 0.24,
+      particleTracers: 0.72,
+      tracerShimmer: 0.34,
       dyeBudget: 0.68,
       diffusionRate: 0.00001,
       advection: 0.54,
@@ -568,6 +570,63 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       ],
     },
   },
+  // 21. Real-Physics GPU Living Matter: Physarum Polycephalum Chemotaxis + Lagrangian Tracers
+  {
+    id: 'slime-veins',
+    name: 'Slime Veins',
+    description: '32,768 GPU Physarum polycephalum chemotaxis agents and 65,536 RK2 Lagrangian tracers weaving luminous bioluminescent vascular trunks along live oil menisci and dark-plate fluid currents.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physarum: 0.92,
+      physarumSense: 0.58,
+      particleTracers: 0.46,
+      tracerShimmer: 0.52,
+      subsurfaceGlow: 0.44,
+      oilTension: 0.68,
+      oilBodies: 0.78,
+      filmHold: 0.58,
+      dyeBudget: 0.46,
+      advection: 0.54,
+      vorticityConfinement: 0.48,
+      plateRock: 0.24,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'physarumSense', depth: 0.28 },
+        { source: 'hits', feature: 'snareHit', setting: 'tracerShimmer', depth: 0.26 },
+        { source: 'bands', feature: 'bass', setting: 'subsurfaceGlow', depth: 0.22 },
+      ],
+    },
+  },
+  // 22. Real-Physics GPU Living Matter: Witten-Sander DLA Crystal Dendrites + Photon Caustics
+  {
+    id: 'frost-garden',
+    name: 'Frost Garden',
+    description: '32,768 Brownian ion walkers growing fractal Witten-Sander DLA frost dendrites along oil rims and dynamically fracturing under fluid shear, lit by chromatic forward photon caustics.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      dlaGrowth: 0.94,
+      dlaBranching: 0.76,
+      particleTracers: 0.34,
+      tracerShimmer: 0.62,
+      photonCaustics: 0.74,
+      causticDispersion: 0.66,
+      ssfrDroplets: 0.44,
+      ssfrGloss: 0.84,
+      falloffMode: 0,
+      oilTension: 0.76,
+      oilBodies: 0.86,
+      filmHold: 0.68,
+      meniscus: 0.62,
+      dyeBudget: 0.44,
+      advection: 0.48,
+      vorticityConfinement: 0.44,
+      plateRock: 0.22,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'dlaBranching', depth: 0.28 },
+        { source: 'hits', feature: 'snareHit', setting: 'photonCaustics', depth: 0.26 },
+        { source: 'bands', feature: 'bass', setting: 'falloffRadius', depth: 0.22 },
+      ],
+    },
+  },
 ];
 
 export const PHYSICS_LOOKS: Preset[] = [
@@ -576,7 +635,7 @@ export const PHYSICS_LOOKS: Preset[] = [
   ...PHYSICS_FRONTIER_LOOKS,
 ];
 
-/** Set the 20 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 + 1 Discovery Superlattice + 3 Real-Physics Optics) among the house looks, right after Night Sea. */
+/** Set the 22 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 + 1 Discovery Superlattice + 3 Real-Physics Optics + 2 GPU Living Matter) among the house looks, right after Night Sea. */
 export function layPhysicsLooks(looks: Preset[]): void {
   const existing = new Set(looks.map((p) => p.id));
   const toAdd = PHYSICS_LOOKS.filter((p) => !existing.has(p.id));

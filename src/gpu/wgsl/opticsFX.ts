@@ -186,16 +186,16 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 
-/** Pass 3a: Zero the 256×256×3 atomic<u32> photon irradiance buffer before forward splatting. */
+/** Pass 3a: Zero the 256×256×3 photon irradiance buffer before forward splatting. */
 export const OPTICS_PHOTON_CLEAR_WGSL = /* wgsl */ `
-@group(0) @binding(0) var<storage, read_write> photonBuf: array<atomic<u32>>;
+@group(0) @binding(0) var<storage, read_write> photonBuf: array<u32>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   let idx = gid.x;
   let total = ${OPTICS_GRID * OPTICS_GRID * 3}u;
   if (idx >= total) { return; }
-  atomicStore(&photonBuf[idx], 0u);
+  photonBuf[idx] = 0u;
 }
 `;
 
@@ -225,23 +225,12 @@ const FLUX_UNIT: f32 = 256.0;
 
 fn splatRay(plane: u32, posUv: vec2f, flux: f32) {
   let p = clamp(posUv, vec2f(0.002), vec2f(0.998)) * f32(N_GRID - 1u);
-  let base = vec2u(floor(p));
-  let f = fract(p);
-  let x0 = min(base.x, N_GRID - 1u);
-  let y0 = min(base.y, N_GRID - 1u);
-  let x1 = min(x0 + 1u, N_GRID - 1u);
-  let y1 = min(y0 + 1u, N_GRID - 1u);
-
-  let w00 = u32(max(0.0, round(flux * (1.0 - f.x) * (1.0 - f.y))));
-  let w10 = u32(max(0.0, round(flux * f.x * (1.0 - f.y))));
-  let w01 = u32(max(0.0, round(flux * (1.0 - f.x) * f.y)));
-  let w11 = u32(max(0.0, round(flux * f.x * f.y)));
-
-  let off = plane * PLANE_STRIDE;
-  if (w00 > 0u) { atomicAdd(&photonBuf[off + y0 * N_GRID + x0], w00); }
-  if (w10 > 0u) { atomicAdd(&photonBuf[off + y0 * N_GRID + x1], w10); }
-  if (w01 > 0u) { atomicAdd(&photonBuf[off + y1 * N_GRID + x0], w01); }
-  if (w11 > 0u) { atomicAdd(&photonBuf[off + y1 * N_GRID + x1], w11); }
+  let x = min(u32(round(p.x)), N_GRID - 1u);
+  let y = min(u32(round(p.y)), N_GRID - 1u);
+  let w = u32(max(0.0, round(flux)));
+  if (w > 0u) {
+    atomicAdd(&photonBuf[plane * PLANE_STRIDE + y * N_GRID + x], w);
+  }
 }
 
 @compute @workgroup_size(8, 8)
@@ -278,6 +267,43 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 `;
 
 /**
+ * Pass 3c: Resolve 256×256×3 atomic photon buffer + 5-tap optical PSF blur into a hardware-filtered
+ * `rgba16float` texture (`causticTex`) once per frame so the full-screen fragment shader performs
+ * 1 cached bilinear fetch instead of 60 uncached storage-buffer reads per pixel.
+ */
+export const OPTICS_PHOTON_RESOLVE_WGSL = /* wgsl */ `
+@group(0) @binding(0) var<storage, read> photonBuf: array<u32>;
+@group(0) @binding(1) var outCaustic: texture_storage_2d<rgba16float, write>;
+
+const N_GRID: i32 = ${OPTICS_GRID};
+const PLANE_STRIDE: u32 = ${OPTICS_GRID * OPTICS_GRID}u;
+const INV_FLUX: f32 = 1.0 / 256.0;
+
+fn readCell(p: vec2i) -> vec3f {
+  let c = clamp(p, vec2i(0), vec2i(N_GRID - 1));
+  let idx = u32(c.y) * u32(N_GRID) + u32(c.x);
+  return vec3f(
+    f32(photonBuf[idx]) * INV_FLUX,
+    f32(photonBuf[PLANE_STRIDE + idx]) * INV_FLUX,
+    f32(photonBuf[PLANE_STRIDE * 2u + idx]) * INV_FLUX,
+  );
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (p.x >= N_GRID || p.y >= N_GRID) { return; }
+  let c0 = readCell(p);
+  let cR = readCell(p + vec2i(1, 0));
+  let cL = readCell(p + vec2i(-1, 0));
+  let cU = readCell(p + vec2i(0, 1));
+  let cD = readCell(p + vec2i(0, -1));
+  let psf = c0 * 0.40 + (cR + cL + cU + cD) * 0.15;
+  textureStore(outCaustic, p, vec4f(psf, 1.0));
+}
+`;
+
+/**
  * Pass 4: Full-screen Physical Optics Composite (SSFR + Dipole SSS + Chromatic Caustics + Spatial Falloff).
  * Draws into WebGPUPostChain's HDR rgba16float ping-pong target right before Kodak film stock & finish.
  */
@@ -290,11 +316,9 @@ ${OPTICS_UNIFORM_STRUCT}
 @group(0) @binding(3) var depthTex: texture_2d<f32>;
 @group(0) @binding(4) var velTex: texture_2d<f32>;
 @group(0) @binding(5) var dyeTex: texture_2d<f32>;
-@group(0) @binding(6) var<storage, read> photonBuf: array<u32>;
+@group(0) @binding(6) var causticTex: texture_2d<f32>;
 
 const N_GRID: u32 = ${OPTICS_GRID}u;
-const PLANE_STRIDE: u32 = ${OPTICS_GRID * OPTICS_GRID}u;
-const INV_FLUX: f32 = 1.0 / 256.0;
 
 struct VsOut {
   @builtin(position) pos: vec4f,
@@ -316,32 +340,8 @@ fn vs(@builtin(vertex_index) vid: u32) -> VsOut {
   return o;
 }
 
-fn readPhotonPlane(plane: u32, uv: vec2f) -> f32 {
-  let p = clamp(uv, vec2f(0.002), vec2f(0.998)) * f32(N_GRID - 1u);
-  let b = vec2u(floor(p));
-  let f = fract(p);
-  let x0 = min(b.x, N_GRID - 1u);
-  let y0 = min(b.y, N_GRID - 1u);
-  let x1 = min(x0 + 1u, N_GRID - 1u);
-  let y1 = min(y0 + 1u, N_GRID - 1u);
-  let off = plane * PLANE_STRIDE;
-
-  let v00 = f32(photonBuf[off + y0 * N_GRID + x0]) * INV_FLUX;
-  let v10 = f32(photonBuf[off + y0 * N_GRID + x1]) * INV_FLUX;
-  let v01 = f32(photonBuf[off + y1 * N_GRID + x0]) * INV_FLUX;
-  let v11 = f32(photonBuf[off + y1 * N_GRID + x1]) * INV_FLUX;
-  return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
-}
-
 fn sampleCausticRgb(uv: vec2f) -> vec3f {
-  // Light 5-tap optical PSF blur over the 256×256 irradiance grid eliminates discrete photon grid sparkle.
-  let e = 0.85 / f32(N_GRID);
-  let c0 = vec3f(readPhotonPlane(0u, uv), readPhotonPlane(1u, uv), readPhotonPlane(2u, uv));
-  let cR = vec3f(readPhotonPlane(0u, uv + vec2f(e, 0.0)), readPhotonPlane(1u, uv + vec2f(e, 0.0)), readPhotonPlane(2u, uv + vec2f(e, 0.0)));
-  let cL = vec3f(readPhotonPlane(0u, uv - vec2f(e, 0.0)), readPhotonPlane(1u, uv - vec2f(e, 0.0)), readPhotonPlane(2u, uv - vec2f(e, 0.0)));
-  let cU = vec3f(readPhotonPlane(0u, uv + vec2f(0.0, e)), readPhotonPlane(1u, uv + vec2f(0.0, e)), readPhotonPlane(2u, uv + vec2f(0.0, e)));
-  let cD = vec3f(readPhotonPlane(0u, uv - vec2f(0.0, e)), readPhotonPlane(1u, uv - vec2f(0.0, e)), readPhotonPlane(2u, uv - vec2f(0.0, e)));
-  return c0 * 0.4 + (cR + cL + cU + cD) * 0.15;
+  return textureSampleLevel(causticTex, linSamp, clamp(uv, vec2f(0.002), vec2f(0.998)), 0.0).rgb;
 }
 
 /** Physical optical bench falloff envelope M(uv) in [0, 1]. */
@@ -475,27 +475,22 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (sssAmt > 0.001) {
     let px = vec2f(1.0) / max(U.res, vec2f(64.0));
     let radius = px * (6.0 + 16.0 * sssAmt);
-    // 8 concentric ring directions with physical wavelength-dependent diffusion radii (red scatters deepest).
+    // Compact 12-tap dual-ring spectral dipole kernel (4× fewer fetches than 48-tap scalar sampling
+    // while preserving wavelength-separated mean free paths ℓ_R > ℓ_G > ℓ_B).
     var accR = 0.0;
     var accG = 0.0;
     var accB = 0.0;
-    var wTot = 0.0;
-    for (var i = 0; i < 8; i++) {
-      let a = f32(i) * 0.78539816 + 0.39269908;
+    for (var i = 0; i < 6; i++) {
+      let a = f32(i) * 1.04719755 + 0.52359878;
       let dir = vec2f(cos(a), sin(a));
-      // Inner dipole lobe (r * 0.45) + outer dipole tail (r * 1.0).
-      let sInR = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.48, vec2f(0.002), vec2f(0.998)), 0.0).r;
-      let sOutR = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 1.12, vec2f(0.002), vec2f(0.998)), 0.0).r;
-      let sInG = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.34, vec2f(0.002), vec2f(0.998)), 0.0).g;
-      let sOutG = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.78, vec2f(0.002), vec2f(0.998)), 0.0).g;
-      let sInB = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.22, vec2f(0.002), vec2f(0.998)), 0.0).b;
-      let sOutB = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.50, vec2f(0.002), vec2f(0.998)), 0.0).b;
-      accR += sInR * 0.62 + sOutR * 0.38;
-      accG += sInG * 0.64 + sOutG * 0.36;
-      accB += sInB * 0.68 + sOutB * 0.32;
-      wTot += 1.0;
+      let sIn = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.34, vec2f(0.002), vec2f(0.998)), 0.0).rgb;
+      let sOut = textureSampleLevel(plateTex, linSamp, clamp(uv + dir * radius * 0.92, vec2f(0.002), vec2f(0.998)), 0.0).rgb;
+      // Blue stays tight in the inner dipole lobe; green bridges inner+outer; red diffuses deepest.
+      accR += sIn.r * 0.36 + sOut.r * 0.64;
+      accG += sIn.g * 0.62 + sOut.g * 0.38;
+      accB += sIn.b * 0.86 + sOut.b * 0.14;
     }
-    let scattered = vec3f(accR, accG, accB) / max(1.0, wTot);
+    let scattered = vec3f(accR, accG, accB) * (1.0 / 6.0);
     // Modulate strictly by physical optical turbidity tau (milky emulsions & thick pigment pools glow from within; clear water stays sharp).
     let turbidity = smoothstep(0.08, 0.85, dC.b);
     let forwardScatter = scattered * vec3f(1.16, 1.04, 0.92);

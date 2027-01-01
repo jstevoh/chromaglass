@@ -33,6 +33,7 @@ import { SlitCamera } from './slitScan';
 import { type SlitSettings, slitOn } from '../lib/slitScan';
 import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
 import { WebGPUCartridgePass, type CartridgeFrameInput, type PlateFluidFields } from './cartridgePass';
+import { WebGPULivingMatterPass, type LivingMatterFrameInput } from './livingMatterPass';
 import { WebGPUOpticsPass, type OpticsFrameInput } from './opticsPass';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
@@ -163,6 +164,8 @@ export class WebGPUPostChain {
   private signal: VideoSignal | null = null;
   /** Solver-driven WebGPU Cartridge pass (cartridgePass.ts, PLAN 34a-10), allocated lazily only while active. */
   private cartridgePass: WebGPUCartridgePass | null = null;
+  /** Real-physics GPU Living Matter solver pass (livingMatterPass.ts, PLAN 34a-21), allocated lazily. */
+  private livingMatterPass: WebGPULivingMatterPass | null = null;
   /** Real-physics 3D optics, photon caustics & dipole SSS pass (opticsPass.ts, PLAN 34a-20), allocated lazily. */
   private opticsPass: WebGPUOpticsPass | null = null;
   /** The mark, when the show has one; the finish composites it over the frame. */
@@ -405,6 +408,21 @@ export class WebGPUPostChain {
   }
 
   /**
+   * Real-physics GPU Living Matter pass (livingMatterPass.ts, PLAN 34a-21):
+   * 65,536 Lagrangian RK2 tracers + Jeffery mica glint, 32,768 Physarum chemotaxis
+   * agents, and 32,768 DLA crystal walkers. Allocates nothing while inactive.
+   */
+  livingMatter(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: LivingMatterFrameInput | null): void {
+    if (!frame) {
+      if (this.livingMatterPass) { this.livingMatterPass.dispose(); this.livingMatterPass = null; }
+      return;
+    }
+    if (this.targets.length !== 2) return;
+    this.livingMatterPass ??= new WebGPULivingMatterPass(this.device, PICTURE_FORMAT);
+    this.cur = this.livingMatterPass.draw(encoder, this.targets, this.cur, fields, frame);
+  }
+
+  /**
    * Real-physics optical pass (opticsPass.ts, PLAN 34a-20): curvature-flow SSFR
    * 3D droplets, forward chromatic photon-splatted caustics, spectral dipole SSS,
    * and optical bench spatial falloffs. Allocates nothing while inactive.
@@ -602,9 +620,11 @@ export class WebGPUPostChain {
     this.signal?.dispose();
     this.slit?.dispose();
     this.cartridgePass?.dispose();
+    this.livingMatterPass?.dispose();
     this.opticsPass?.dispose();
     this.signal = null;
     this.cartridgePass = null;
+    this.livingMatterPass = null;
     this.opticsPass = null;
     this.disposer.dispose();
     this.targets = [];
