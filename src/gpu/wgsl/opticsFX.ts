@@ -23,7 +23,7 @@ const OPTICS_UNIFORM_STRUCT = /* wgsl */ `
 struct OpticsUniforms {
   res: vec2f,
   time: f32,
-  beatPhase: f32,
+  wavePhase: f32,
 
   ssfrDroplets: f32,
   ssfrGloss: f32,
@@ -364,7 +364,7 @@ fn spatialFalloff(uv: vec2f, edge: f32) -> f32 {
     let ringR = rad * (0.78 + 0.34 * U.audioBass);
     let band = abs(rDist - ringR);
     let core = 1.0 - smoothstep(soft * 0.35, soft * 1.45, band);
-    let harmonic = 0.55 + 0.45 * cos((rDist - ringR) * 18.0 - U.beatPhase * 6.2831853);
+    let harmonic = 0.55 + 0.45 * cos((rDist - ringR) * 18.0 - U.wavePhase * 6.2831853);
     return clamp(core * (0.72 + 0.28 * harmonic), 0.0, 1.0);
   }
   if (mode == 3) {

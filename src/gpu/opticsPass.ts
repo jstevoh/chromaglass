@@ -26,7 +26,7 @@ import {
 /** Per-frame optical parameters written into a reused scratch object by `engine/frame/draw.ts`. */
 export interface OpticsFrameInput {
   time: number;
-  beatPhase: number;
+  wavePhase: number;
   ssfrDroplets: number;
   ssfrGloss: number;
   photonCaustics: number;
@@ -131,7 +131,7 @@ export class WebGPUOpticsPass {
     u[0] = srcTex.width;
     u[1] = srcTex.height;
     u[2] = frame.time;
-    u[3] = frame.beatPhase;
+    u[3] = frame.wavePhase;
     u[4] = frame.ssfrDroplets;
     u[5] = frame.ssfrGloss;
     u[6] = frame.photonCaustics;

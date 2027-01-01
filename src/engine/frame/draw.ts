@@ -141,7 +141,7 @@ const CARTRIDGE_FRAME: CartridgeFrameInput = {
 
 const OPTICS_FRAME: OpticsFrameInput = {
   time: 0,
-  beatPhase: 0,
+  wavePhase: 0,
   ssfrDroplets: 0,
   ssfrGloss: 0.65,
   photonCaustics: 0,
@@ -581,7 +581,7 @@ export function makeDraw(
           }
           if (wantOptics) {
             OPTICS_FRAME.time = view.seconds;
-            OPTICS_FRAME.beatPhase = view.audio.beatPhase;
+            OPTICS_FRAME.wavePhase = (view.seconds * 0.65) % 1;
             OPTICS_FRAME.ssfrDroplets = c01(view.settings.ssfrDroplets ?? 0);
             OPTICS_FRAME.ssfrGloss = c01(view.settings.ssfrGloss ?? 0.65);
             OPTICS_FRAME.photonCaustics = c01(view.settings.photonCaustics ?? 0);
