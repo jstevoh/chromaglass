@@ -101,7 +101,7 @@ const S = 192;
 const FLOOR = 0.03;
 /** The most two sheets of this ink can pass, their lines aligned (MOIRE_INK 0.02, MOIRE_FILM 0.92, half the sheet line). */
 const aligned = (ink) => (0.5 + 0.5 * (1 - ink * 0.98) ** 2) * (1 - ink * 0.08) ** 2;
-const TUNNEL = 'moire-tunnel', GROOVE = 'moire-star';
+const TUNNEL = 'moire-tunnel', GROOVE = 'moire-groove';
 /** The lamp Zoom Tunnel shipped with when the floor was read off it: the control's, whatever the look has now. */
 const TUNNEL_LAMP = { ledPlatform: true, ledMode: 'single', ledColor: '#ffc457', ledSpeed: 0, exposure: 0.55 };
 /** The least a look's lamp has to light with the sheets lifted, a quarter of the range: the seven read 115 to 177. */
@@ -140,7 +140,7 @@ try {
     look.printed = await at(look.ink);
     look.lifted = await at(0);
     if (look.id === TUNNEL) look.full = { black: await draw(0, 1, false, TUNNEL_LAMP), lamp: await draw(1, 1, false, TUNNEL_LAMP) };
-    if (look.two || look.id === GROOVE) look.both = { printed: await at(look.ink, true), lifted: await at(0, true) };
+    if (look.two) look.both = { printed: await at(look.ink, true), lifted: await at(0, true) };
     looks.push(look);
   }
   adapter = await lab.page.evaluate(() => lab.adapter());
@@ -168,8 +168,8 @@ for (const l of looks) {
 // its lamp or given clear sheets, or a name misspelt would otherwise leave quietly.
 const odd = looks.filter((l) => !(l.lamp > 0 && l.ink > 0));
 const unknown = (only ?? []).filter((id) => !wanted.includes(id));
-check(`every look of the moiré pack has its sheets on and is on a lamp${only ? ' (only the looks asked for)' : ', and there are at least four'}`,
-  looks.length >= (only ? 1 : 4) && !odd.length && !unknown.length,
+check(`every look of the moiré pack has its sheets on and is on a lamp${only ? ' (only the looks asked for)' : ', and there are at least seven'}`,
+  looks.length >= (only ? 1 : 7) && !odd.length && !unknown.length,
   [...looks.map((l) => `${l.id} ${l.lamp}`), ...unknown.map((id) => `${id} is no look of the pack`)].join(', ') || 'none');
 
 check('the sheets are drawn: each look as printed passes less of its light than two sheets of its ink could with their lines aligned',

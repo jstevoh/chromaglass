@@ -211,10 +211,10 @@ check('5b. a paced look keeps its own settings beside its pace', fixture[0].sett
   before layPaceLooks), so a pack look made from a paced look rocks, presses
   and pours as that look did before 48q, unless the pack look sets its own.
 */
-function packDrift(looks, packList = MOIRE_LOOKS) {
+function packDrift(looks) {
   const bad = [];
   let seen = 0;
-  for (const m of packList) {
+  for (const m of MOIRE_LOOKS) {
     if (!PACE[m.from]) continue;
     seen++;
     const s = looks.find((p) => p.id === m.id && p.pack === 'moire')?.settings;
@@ -226,14 +226,7 @@ function packDrift(looks, packList = MOIRE_LOOKS) {
   }
   return { bad, seen };
 }
-const packFixtureSpec = [{ id: 'moire-paced-fixture', from: 'home-movie', settings: {} }];
-const packFixtureLooks = [
-  { id: 'home-movie', name: 'h', description: '', settings: { ...WAS['home-movie'] } },
-  { id: 'moire-paced-fixture', name: 'm', description: '', pack: 'moire', settings: { ...WAS['home-movie'] } },
-];
-layPaceLooks(packFixtureLooks);
-const p5Ship = packDrift(PRESETS);
-const p5 = p5Ship.seen > 0 ? p5Ship : packDrift(packFixtureLooks, packFixtureSpec);
+const p5 = packDrift(PRESETS);
 check('5c. the moiré pack made from a paced look keeps its own pace', p5.seen > 0 && p5.bad.length === 0, p5.bad.join('; ') || `${p5.seen} pack looks from paced looks`);
 
 // 6. Controls.
@@ -247,10 +240,8 @@ check('6d. control: a hand thrown past firm fails 4', outside({ 'red-cabbage': {
 check('6g. control: a look thickened past light oil, the rest of its pace kept, fails 3', quieter({ 'red-cabbage': { ...PACE['red-cabbage'], gapThickness: 0.6 } }).length > 0 && quieter({ 'red-cabbage': { ...PACE['red-cabbage'] } }).length === 0);
 check('6h. control: a look left at light oil fails 4b', notItsLiquid({ 'red-cabbage': { ...PACE['red-cabbage'], gapThickness: 0.45 } }).length > 0);
 check('6i. control: a look at water (Thickness 0) fails 4b', notItsLiquid({ 'red-cabbage': { ...PACE['red-cabbage'], gapThickness: 0 } }).length > 0);
-const paced = p5Ship.seen > 0
-  ? PRESETS.map((p) => (p.pack === 'moire' && MOIRE_LOOKS.find((m) => m.id === p.id && PACE[m.from]) ? { ...p, settings: { ...p.settings, ...PACE[MOIRE_LOOKS.find((m) => m.id === p.id).from] } } : p))
-  : packFixtureLooks.map((p) => (p.pack === 'moire' ? { ...p, settings: { ...p.settings, ...PACE['home-movie'] } } : p));
-check('6e. control: a pack look given its house look\'s new pace fails 5c', packDrift(paced, p5Ship.seen > 0 ? MOIRE_LOOKS : packFixtureSpec).bad.length > 0);
+const paced = PRESETS.map((p) => (p.pack === 'moire' && MOIRE_LOOKS.find((m) => m.id === p.id && PACE[m.from]) ? { ...p, settings: { ...p.settings, ...PACE[MOIRE_LOOKS.find((m) => m.id === p.id).from] } } : p));
+check('6e. control: a pack look given its house look\'s new pace fails 5c', packDrift(paced).bad.length > 0);
 check('6f. the defaults the record fell to are still the defaults', DEFAULT_SETTINGS.plateRock === 0.45 && (DEFAULT_SETTINGS.beatSqueeze ?? 0) === 0 && DEFAULT_SETTINGS.gapThickness === 0.45,
   `Plate Rock ${DEFAULT_SETTINGS.plateRock}, Beat Squeeze ${DEFAULT_SETTINGS.beatSqueeze}, Thickness ${DEFAULT_SETTINGS.gapThickness}`);
 

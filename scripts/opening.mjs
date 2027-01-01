@@ -219,7 +219,7 @@ const mean = (list, k) => list.reduce((t, r) => t + r[k], 0) / Math.max(1, list.
   blobs (the plain and oil-crowd lays, a reaction's field, a pattern with no dye). A look that
   joins either list is a look whose opening stopped varying, and fails here rather than being counted.
 */
-const KNOWN_STILL = ['classic', 'pop-mandala', 'chemical-clock', 'clock-glass', 'splodascope', 'bead-mandala', 'foam-cells', 'moire-star', 'moire-waves', 'cut-gels'];
+const KNOWN_STILL = ['classic', 'pop-mandala', 'chemical-clock', 'clock-glass', 'splodascope', 'bead-mandala', 'foam-cells', 'moire-star', 'moire-waves', 'moire-ripple', 'cut-gels', 'broken-signal'];
 const KNOWN_BLANK = ['drifting-light', 'spark-field', 'foam-light'];
 const newStill = stillLooks.filter(id => !KNOWN_STILL.includes(id)), newBlank = blank.filter(id => !KNOWN_BLANK.includes(id));
 check(PRESETS.length > 60 && newBlank.length === 0, 'the looks were read', `${PRESETS.length}, ${laid.length} lay dye (${laid.length - PAINTED.size} on the CPU's plate, ${[...PAINTED].join(', ')} on the solver's), ${blank.length} lay none here (${blank.join(', ')})${newBlank.length ? `; NEW: ${newBlank.join(', ')}` : ''}`);

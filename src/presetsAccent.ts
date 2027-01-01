@@ -91,6 +91,7 @@ export const LOOK_ACCENTS: Readonly<Record<string, number>> = {
   'moire-star': 0.7,
   'moire-waves': 0.45,
   'poster-1969': 0.6,
+  'moire-press': 0.5,
   'gel-tiles': 0.7,
   'crowd-plate': 0.8,
   'home-movie': 0.55,

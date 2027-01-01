@@ -91,11 +91,12 @@ const lab = await openLab({ entry: 'scripts/cutgels-entry.ts' });
 try {
   const looks = await lab.page.evaluate(() => window.gelLab.looks());
   const gels = looks.filter(l => l.settings.cutGels > 0), slits = looks.filter(l => l.settings.slitScan > 0);
-  check('three looks with pieces on the glass, of three kinds and no two alike', gels.length === 3 && slits.length === 0 && looks.length === 3
-    && new Set(gels.map(l => l.settings.cutKind)).size === 3, looks.map(l => l.id).join(', '));
+  check('four looks with pieces on the glass, of three kinds and no two alike, and two filmed through a slit, each its own shape', gels.length === 4 && slits.length === 2 && looks.length === 6 && new Set(gels.map(l => `${l.settings.cutKind} ${(l.settings.cutLiquid ?? 1) > 0.25}`)).size === 4
+    && new Set(gels.map(l => l.settings.cutKind)).size === 3 && new Set(slits.map(l => l.settings.slitShape)).size === 2, looks.map(l => l.id).join(', '));
   {
+    // A ring held in the short side never reaches a dish's rim; a slit as wide as the frame ends past it (gpu/wgsl/slitScan.ts), and its film has the black there in it.
     const wide = slits.filter(l => l.settings.slitShape !== 'tunnel'), lace = await lab.page.evaluate(() => window.gelLab.dish('saffron-lace'));
-    check('no slit as wide as the frame films past the edge of a dish', wide.every(l => (l.settings.dishVignette ?? 0) === 0) && lace > 0, `Dish Edge ${wide.map(l => `${l.id} ${l.settings.dishVignette ?? 0}`).join(', ') || 'no wide slits'}; Saffron Lace ${lace}`);
+    check('no slit as wide as the frame films past the edge of a dish', wide.length > 0 && wide.every(l => (l.settings.dishVignette ?? 0) === 0) && lace > 0, `Dish Edge ${wide.map(l => `${l.id} ${l.settings.dishVignette ?? 0}`).join(', ')}; Saffron Lace, which it is copied from, ${lace}`);
   }
   /** Each piece's own change between two frames of one arrangement: place, size, turn and lift. */
   const moved = (a, b) => {
@@ -215,7 +216,7 @@ try {
     out.gel = [];
     for (const g of [1, 0]) { L.cut(); for (let i = 0; i <= 30; i++) { const o = { seconds: i / 60, pic: 'vec3f(0.3)' }, s = { ...HELD, slitGel: i > 0 && i <= 15 ? g : 0 }; if (i === 30) out.gel.push(await bytes(s, o)); else await L.frame(SW, SH, s, o, false); } }
     L.cut();
-    out.fades = [['cut-gels', 'classic', 'cut'], ['classic', 'gel-tiles', 'cut'], ['cut-gels', 'gel-tiles', 'cut']].map(([a, b, k]) => ({ a, b, ...(k === 'cut' ? L.fade(a, b, 60, 'cutGels', 'cutKind', 'cutSize') : L.fade(a, b, 60, 'slitScan', 'slitShape', 'slitTurn')) }));
+    out.fades = [['cut-gels', 'classic', 'cut'], ['classic', 'gel-tiles', 'cut'], ['cut-gels', 'gel-tiles', 'cut'], ['slit-tunnel', 'classic', 'slit'], ['slit-tunnel', 'slit-gate', 'slit']].map(([a, b, k]) => ({ a, b, ...(k === 'cut' ? L.fade(a, b, 60, 'cutGels', 'cutKind', 'cutSize') : L.fade(a, b, 60, 'slitScan', 'slitShape', 'slitTurn')) }));
     out.errors = L.errors();
     return out;
   }, { W, H, BW, BH, T, HELD });
@@ -341,7 +342,7 @@ try {
     const lines = r.fades.map(f => [f, Math.max(cut(f.desk.slice(1, -1)), cut(f.stage.slice(1, -1))), own(f)(f.desk) && own(f)(f.stage)]);
     // Slit Tunnel and Classic both rest on the same slit, so nothing there would be swapped: the kinds that differ are the control.
     const old = r.fades.filter(f => f.from.kind !== f.to.kind).map(f => cut(f.desk.map((_, i) => ({ kind: i < 30 ? f.from.kind : f.to.kind, amount: f.from.amount + (f.to.amount - f.from.amount) * i / 60 }))));
-    check('(m) a change of look never shows a kind neither look has, nor swaps one for another in the light', lines.every(([, c, o]) => c < 0.1 && o) && old.length >= 2 && Math.min(...old) > 0.4,
+    check('(m) a change of look never shows a kind neither look has, nor swaps one for another in the light', lines.every(([, c, o]) => c < 0.1 && o) && old.length >= 3 && Math.min(...old) > 0.4,
       `${lines.map(([f, c, o]) => `${f.a} to ${f.b} ${c.toFixed(2)}${o ? '' : ' (a stranger\'s dials)'}`).join(', ')}; switched at the middle, as other choices are, ${old.map(v => v.toFixed(2)).join(', ')}`);
   }
   // ── (l) Motion and flashes ───────────────────────────────────────────

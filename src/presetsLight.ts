@@ -84,8 +84,10 @@ const RESTS_ON_LIGHT: readonly string[] = [
   'clock-glass',
   'splodascope',
   'bead-mandala',
+  'broken-signal',
   'foam-cells',
   'ferro-drop',
+  'opal-lava',
 ];
 
 /** Lay Light 1 on the looks that clip at Classic (PLAN 52-2a, 34a-14). */

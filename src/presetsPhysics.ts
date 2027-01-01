@@ -190,9 +190,121 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
   },
 ];
 
-// Redundant Part-1 physics blends (opal-lava, mica-tide, schlieren-cinema, velvet-whip) were
-// retired into RETIRED_PRESETS so each physics phenomenon stands cleanly on its own.
-export const PHYSICS_BLEND_LOOKS: Preset[] = [];
+export const PHYSICS_BLEND_LOOKS: Preset[] = [
+  // 7. Blend: Classic 1960s Oil Cells + Cholesteric Opal iridescence
+  {
+    id: 'opal-lava',
+    name: 'Opal Lava',
+    description: 'Blends a 1960s backlit oil-and-water clock-glass dish with cholesteric black-opal Bragg reflections so every rolling oil meniscus ignites in emerald, violet and gold.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      lampGround: 0.72,
+      exposure: 0,
+      oilTension: 0.78,
+      oilBodies: 0.88,
+      filmHold: 0.68,
+      crispEdges: 0.85,
+      meniscus: 0.45,
+      viscosity: 'thick',
+      damping: 0.96,
+      dyeBudget: 0.52,
+      globalSpeed: 0.0124,
+      boundaryContrast: 0.42,
+      saturationBoost: 1.25,
+      physicsLens: 0.68,
+      physicsLensType: 5,
+      physicsLensDetail: 0.58,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.24, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.65 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.22, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.65 },
+      ],
+    },
+  },
+  // 8. Blend: Bioluminescent Night Sea + Rheoscopic Mica silk
+  {
+    id: 'mica-tide',
+    name: 'Mica Tide',
+    description: 'Combines bioluminescent Faraday standing waves with suspended rheoscopic mica flakes: deep currents shimmer in pewter silver silk while bass-driven wave crests bloom electric cyan.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      glow: 1.55,
+      glowShear: 18,
+      glowRecharge: 5,
+      faradayHz: 26,
+      faraday: 0.022,
+      dyeBudget: 0.36,
+      advection: 0.52,
+      vorticityConfinement: 0.45,
+      damping: 0.97,
+      saturationBoost: 1.25,
+      physicsLens: 0.66,
+      physicsLensType: 0,
+      physicsLensDetail: 0.58,
+      sceneMappings: [
+        shakeCord(0.14),
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.28, attack: 0.04, release: 0.30 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.22, attack: 0.04, release: 0.28 },
+      ],
+    },
+  },
+  // 9. Blend: Schlieren Optics photographed onto Kodak TRI-X Monochrome 16mm Film Stock
+  {
+    id: 'schlieren-cinema',
+    name: 'Schlieren 16mm',
+    description: 'Archival laboratory cinema: knife-edge Schlieren thermal plumes photographed straight onto Kodak TRI-X 7266 monochrome reversal film with tactile silver grain and gentle gate weave.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      dyeBudget: 0.28,
+      buoyancy: 0.50,
+      solutalBuoyancy: 0.36,
+      heatDecay: 0.995,
+      advection: 0.50,
+      physicsLens: 0.86,
+      physicsLensType: 1,
+      physicsLensDetail: 0.50,
+      stock: 0.68,
+      stockType: 4, // Kodak TRI-X 7266 Mono
+      stockGrain: 0.42,
+      stockGrainSize: 2.2,
+      stockWeave: 0.22,
+      stockGate: 0.18,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.30, attack: 0.04, release: 0.28 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.24, attack: 0.04, release: 0.26 },
+      ],
+    },
+  },
+  // 10. Blend: Dark-Field Ferrofluid Pools + Elastic Turbulence + Slide Film Stock
+  {
+    id: 'velvet-whip',
+    name: 'Velvet Whip',
+    description: 'Magnetic ferrofluid dark-field pools laced with taut viscoelastic polymer threads that whip around every bass hit, finished on warm deep-black slide film stock.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      phaseAmount: 0.28,
+      magnetStrength: 0.42,
+      magnetWalk: 0.28,
+      viscosity: 'thick',
+      damping: 0.978,
+      dyeBudget: 0.48,
+      advection: 0.64,
+      vorticityConfinement: 0.56,
+      saturationBoost: 1.38,
+      physicsLens: 0.88,
+      physicsLensType: 2,
+      physicsLensDetail: 0.64,
+      stock: 0.22,
+      stockType: 1, // Slide stock
+      stockGrain: 0.18,
+      stockWeave: 0.12,
+      stockGate: 0.14,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.32, attack: 0.03, release: 0.24 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.26, attack: 0.03, release: 0.24 },
+      ],
+    },
+  },
+];
 
 export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
   // 11. Frontier: Pilot-Wave Quantum Walkers (Couder / Bush)
@@ -324,6 +436,70 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.28 },
+      ],
+    },
+  },
+  // 16. Milestone 4: Hand-on-Glass Stick-Slip Kinematics
+  {
+    id: 'glass-slip',
+    name: 'Glass Slip',
+    description: 'Tactile hand-on-glass stick-slip rheology: static contact-line adhesion pins the liquid to the cover glass on gentle swells, then snaps suddenly into silky kinetic ribbons across shear ridges on beats.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      physicsLens: 0.72,
+      physicsLensType: 0,
+      physicsLensDetail: 0.56,
+      oilTension: 0.72,
+      oilBodies: 0.78,
+      filmHold: 0.64,
+      viscosity: 'thick',
+      oilPartition: 0.68,
+      stickSlip: 0.78,
+      plateRock: 0.30,
+      dyeBudget: 0.42,
+      advection: 0.56,
+      vorticityConfinement: 0.50,
+      saturationBoost: 1.15,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34, attack: 0.03, release: 0.24 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.26, attack: 0.03, release: 0.24 },
+        { source: 'hits', feature: 'hatsHit', setting: 'glassSmear', depth: 0.24, attack: 0.04, release: 0.26 },
+      ],
+    },
+  },
+  // 17. Discovery: Magneto-Acoustic Ferrofluid × Dual-Tone Faraday Superlattice
+  {
+    id: 'magnetic-lattice',
+    name: 'Magnetic Lattice',
+    description: 'Magneto-acoustic ferrofluid × Faraday superlattice: dual-frequency Faraday quasi-crystal waves interlock with a Rosensweig ferrofluid labyrinth, locking standing-wave caustics into luminous magnetic crystals.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      phaseAmount: 0.46,
+      phaseScale: 0.44,
+      phaseSharp: 0.56,
+      phaseDisplace: 0.38,
+      magnetStrength: 0.56,
+      magnetWalk: 0.24,
+      ferroLabyrinth: 0.44,
+      faradayHz: 30,
+      faraday: 0.024,
+      faradayHz2: 45,
+      faraday2: 0.014,
+      oilTension: 0.56,
+      oilBodies: 0.64,
+      oilPartition: 0.62,
+      physicsLens: 0.64,
+      physicsLensType: 6,
+      physicsLensDetail: 0.46,
+      transmission: 0.24,
+      dyeBudget: 0.36,
+      advection: 0.50,
+      vorticityConfinement: 0.44,
+      saturationBoost: 1.32,
+      sceneMappings: [
+        shakeCord(0.14),
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.28, attack: 0.04, release: 0.28 },
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.24, attack: 0.04, release: 0.26 },
       ],
     },
   },

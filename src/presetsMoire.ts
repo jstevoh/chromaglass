@@ -64,6 +64,24 @@ export const MOIRE_LOOKS: readonly {
     },
   },
   {
+    /*
+      28i-7 (film of 2026-11-11): thin dim purple rings, near black for 37 s,
+      and the same ring disc as Song Groove. Wider rings (a coarser sheet),
+      slid three times as far, so the fringes' centre sits out toward the
+      edge and the rings come in from it as a dropped stone's do; a pond's
+      dyes of its own (presetPlate.ts), and Clock Glass's larger dish.
+    */
+    id: 'moire-ripple',
+    name: 'Moiré Ripple',
+    description: 'Two ring sheets slid apart: rings roll in from the edge like a pond after a stone, over teal water and bright oil. The bass slides the top sheet.',
+    from: 'clock-glass',
+    settings: {
+      lampGround: 1, moireAmount: 0.82, exposure: 0.55, moireSheetA: 'rings', moireSheetB: 'rings', moireFlip: false,
+      moireDensity: 16, moireAngle: 0, moireSlide: 0.08, moireGap: 4,
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'moireSlide', depth: 0.05, mode: 'gate', threshold: 0.35, attack: 0.12, release: 0.85 }],
+    },
+  },
+  {
     id: 'moire-garden',
     name: 'Quasicrystal Garden',
     description: 'Two five-fold quasicrystal sheets turning slowly against each other: flowers bloom and fold back that no grid can make.',
@@ -71,6 +89,28 @@ export const MOIRE_LOOKS: readonly {
     settings: {
       lampGround: 1, moireAmount: 0.6, moireSheetA: 'quasi', moireSheetB: 'quasi', moireFlip: false,
       moireDensity: 26, moireAngle: 2, moireSpin: 0.15, moireGap: 2,
+    },
+  },
+  {
+    id: 'moire-press',
+    name: 'Colour Press',
+    description: 'Two sheets of cyan, magenta and yellow lines at the printer\'s angles, turned so they beat: fringes in colour over the poster dye.',
+    from: 'poster-1969',
+    settings: {
+      lampGround: 1, moireAmount: 0.78, exposure: 0.9, moireSheetA: 'inks', moireSheetB: 'inks', moireFlip: false,
+      moireDensity: 32, moireAngle: 4, moireSpin: 0.18, moireGap: 2,
+    },
+  },
+  {
+    id: 'moire-groove',
+    name: 'Song Groove',
+    description: 'Two record grooves slid apart, their lines wiggled by the bass: the fringes breathe with the song.',
+    from: 'home-movie',
+    settings: {
+      lampGround: 1, moireAmount: 0.9, exposure: 1, dyeBudget: 0.45, stock: 0.35, lampWarmth: 1.2, dishVignette: 0.1,
+      moireSheetA: 'song', moireSheetB: 'song', moireFlip: false,
+      moireDensity: 38, moireAngle: 0, moireSlide: 0.03, moireCurl: 0.18, moireGap: 3,
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'moireCurl', depth: 0.45 }],
     },
   },
   {

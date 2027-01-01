@@ -150,6 +150,20 @@ export const VIDEO_LOOKS: readonly {
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.055 }],
     },
   },
+  {
+    id: 'broken-signal',
+    name: 'Broken Signal',
+    description: 'A clean plate on an old set with a bad aerial: on every kick stretches of the picture lean away in a curve, ghosted, their colours running, and between kicks it nearly holds.',
+    from: 'splodascope',
+    settings: {
+      // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).
+      bubbles: 0,
+      crispEdges: 0.75, meniscus: 0.45, edgeRelief: 0.32, saturationBoost: 1.25,
+      glitch: 0.05, tape: 0.48, tapeTear: 0.24, tapeSmear: 0.55, tapeSnow: 0.12, tapeLines: 0.32,
+      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.32, attack: 0.04, release: 0.35 }],
+    },
+    without: ['vorticityConfinement'],
+  },
 ];
 
 /** A video look's house look, the one every per-look table reads for it. */

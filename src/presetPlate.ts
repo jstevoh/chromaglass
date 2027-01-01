@@ -105,11 +105,17 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'oobleck-drop':       [17, 12, 18, 1],           // molten bronze, sienna, deep indigo and ember orange for shear-thickening ridges (34a-11)
   'living-silk':        [9, 17, 3, 23],            // cobalt, amber, crimson and lavender birefringent nematic domains (34a-11)
   'black-opal':         [16, 10, 17, 6],           // teal, violet, gold and emerald black-opal fire (34a-11)
+  'opal-lava':          [10, 3, 17, 16, 21],       // clock-glass warm/cool oil cells dusted with cholesteric opal iridescence (34a-11)
+  'mica-tide':          [18, 7, 16, 17],           // dark ocean ultramarine, silver-ice, teal and champagne mica (34a-11)
+  'schlieren-cinema':   [22, 15, 7, 17],           // monochrome archival lab glass on Kodak TRI-X 7266 (34a-11)
+  'velvet-whip':        [17, 20, 7, 18],           // dark-field ferrofluid with electric amber, magenta and cyan polymer threads (34a-11)
   'quantum-walkers':    [7, 17, 18, 15],           // icy cyan, champagne gold, deep indigo and specular white for pilot-wave walkers (34a-12)
   'chiral-edge':        [6, 17, 16, 18],           // emerald jade, molten gold, teal and obsidian for odd-viscosity edge waves (34a-12)
   'glass-pearls':       [15, 7, 17, 23],           // crystal white, ice blue, amber and lavender for contact-line refracting pearls (34a-12)
   'star-in-a-jar':      [7, 15, 18, 10],           // electric cyan, ultraviolet white, abyssal indigo and violet for sonoluminescence (34a-12)
   'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
+  'glass-slip':         [16, 17, 23, 18],          // teal, champagne gold, lavender and ultramarine for stick-slip glass ribbons (34a-17)
+  'magnetic-lattice':   [17, 7, 18, 16],           // molten gold, electric cyan, abyssal indigo and teal for magneto-acoustic superlattice (34a-18)
   'mercury-dew':        [18, 7, 22, 16, 23],       // abyssal indigo, chrome cyan, midnight, teal and lavender for 3D SSFR mercury droplets (34a-20)
   'xenon-caustics':     [15, 7, 17, 2, 16],        // xenon white, cyan, amber, hot pink and teal for forward chromatic photon caustics (34a-20)
   'opal-milk':          [21, 17, 23, 15, 11],      // warm coral, amber, lavender, pearl white and raspberry for dipole SSS emulsion (34a-20)
@@ -148,6 +154,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // Two moiré looks with dyes of their own (28i-7), so a pair laid on one house
   // look stops reading as one: Waves goes to the sea, Ripple to a pond.
   'moire-waves':        [7, 16, 9, 19, 18, 23], // ice, teal, cobalt, jade, ultramarine, lavender
+  'moire-ripple':       [16, 7, 2, 0],          // teal water; ice, hot pink and yellow oil
   // The owner's saved looks (presetsOwner.ts, PLAN 34b-7). Their saved dyes
   // could not be read off the Mac (the app's storage is closed to this, and a
   // set's file carries only looks in the set), so each is the family the
@@ -257,11 +264,17 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'oobleck-drop':       ['drop', 'pour'],
   'living-silk':        ['drop'],
   'black-opal':         ['drop', 'pour'],
+  'opal-lava':          ['drop'],
+  'mica-tide':          ['drop'],
+  'schlieren-cinema':   ['drop'],
+  'velvet-whip':        ['drop', 'pour'],
   'quantum-walkers':    ['drop'],
   'chiral-edge':        ['drop', 'pour'],
   'glass-pearls':       ['drop'],
   'star-in-a-jar':      ['drop'],
   'ebru-marble':        ['drop', 'pour'],
+  'glass-slip':         ['drop', 'pour'],
+  'magnetic-lattice':   ['pour', 'drop'],
   'mercury-dew':        ['drop'],
   'xenon-caustics':     ['drop', 'pour'],
   'opal-milk':          ['drop', 'pour'],
@@ -387,11 +400,17 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'oobleck-drop':       ['syrup', 'oil'],
   'living-silk':        ['oil', 'glycerine'],
   'black-opal':         ['oil', 'water'],
+  'opal-lava':          ['oil', 'water', 'oil', 'syrup'],
+  'mica-tide':          ['plankton', 'glycerine', 'water'],
+  'schlieren-cinema':   ['syrup', 'water'],
+  'velvet-whip':        ['ferrofluid', 'glycerine', 'oil'],
   'quantum-walkers':    ['oil', 'water'],
   'chiral-edge':        ['oil', 'glycerine'],
   'glass-pearls':       ['oil', 'syrup', 'water'],
   'star-in-a-jar':      ['water', 'glycerine'],
   'ebru-marble':        ['oil', 'water', 'oil', 'glycerine'],
+  'glass-slip':         ['oil', 'syrup', 'water'],
+  'magnetic-lattice':   ['ferrofluid', 'oil', 'water'],
   'mercury-dew':        ['oil', 'glycerine', 'water'],
   'xenon-caustics':     ['oil', 'water', 'glycerine'],
   'opal-milk':          ['milk', 'ouzo', 'oil'],
