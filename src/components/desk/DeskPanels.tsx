@@ -812,29 +812,20 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
 
 const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
   /*
-    Each bottle as wide as its name at every height and width, wrapping across
-    rows with the row's slack shared out (PLAN 35c-6c extended to tall desks
-    for PLAN 55-13). In four fixed columns at 1440×900 a label only had 37 px
-    and seven of the eighteen cut (Plankton, Alcohol, Turing Reagent,
-    Silicone, BZ Activator, Glycerine, Ferrofluid); wrapped by their own
-    widths all eighteen fit whole in five rows at both 1440×900 and 1280×800
-    while keeping all eight Rides visible below (`npm run layout`,
-    `npm run deskreach`'s rides1280).
-
-    On short windows (`short-desk`, under 900 px tall) the bottles are 24 px
-    tall, the least a target can be (WCAG 2.5.8, PLAN 55-47b), and fit in
-    four rows. They had been 20 px in five rows so the last ride stayed above
-    the fold at 1280×800, which left rows 22 px apart, so no bottle could
-    own a 24 px target however its padding was drawn, and the last ride
-    2 px from the fold. The gap between bottle and name is 1 px here rather
-    than 2: eighteen chips a pixel narrower wrap into four rows of the
-    Bench's 315 px at 1280 wide, and four rows of 24 (102 px with their gaps)
-    take less height than five of 20 (108), so the rides gained 6 px of
-    slack (last ride 448 → 442 against a fold at 450; deskreach's
-    bottle-target line and rides1280).
+    Even 3×6 grid of tactile bottle tiles on standard & Mac app desks (>= 840 px
+    tall): all eighteen bottles align into six crisp, equal-width rows with
+    distinct borders, surfaces, and full-cell hit targets. On ultra-short laptop
+    viewports (`compact-desk`, < 840 px tall, e.g. 1280×800), falls back to a
+    compact four-row wrapped tile shelf (24 px tall, WCAG 2.5.8) so all eight
+    Rides below remain above the fold (`npm run deskreach` rides1280 & hitLines).
   */
   return (
-    <div className="flex flex-wrap gap-0.5" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
+    <div
+      className="grid grid-cols-3 gap-1 compact-desk:flex compact-desk:flex-wrap compact-desk:gap-0.5"
+      role="radiogroup"
+      aria-label="Bottles"
+      data-testid="bench-left"
+    >
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
         <button
           role="radio"
@@ -843,8 +834,10 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[24px] short-desk:gap-px short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
-            p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
+          className={`flex min-h-[28px] min-w-0 items-center gap-[3px] rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[24px] short-desk:py-0 compact-desk:flex-auto compact-desk:gap-px compact-desk:px-1 ${
+            p.bottleId === l.id
+              ? LIT
+              : 'border-border bg-elevated/85 text-text-2 hover:border-border-strong hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
         >
@@ -855,9 +848,9 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
             budget; the others stand full.
           */}
           {p.bottleId === l.id
-            ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} testId="bottle-in-hand" />
-            : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} />}
-          <span className="whitespace-nowrap text-[12px] font-medium leading-[1.15]">{l.name}</span>
+            ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} height={15} testId="bottle-in-hand" />
+            : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} height={15} />}
+          <span className="whitespace-nowrap text-xs font-medium leading-[1.15] tracking-[-0.025em]">{l.name}</span>
         </button>
       ))}
     </div>

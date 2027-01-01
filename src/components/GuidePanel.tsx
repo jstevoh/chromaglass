@@ -192,7 +192,7 @@ const SECTIONS: Section[] = [
           and weight on the glass (<Em>Water</Em>, <Em>Oil</Em>, <Em>Alcohol</Em>, <Em>Ink</Em>,{' '}
           <Em>Syrup</Em>); four also write into a second field the plate carries and keep acting
           long after the drop (<Em>Soap</Em>, <Em>Milk</Em>, <Em>Silicone</Em>, <Em>Glycerine</Em>);
-          and five are special reagents (<Em>Turing Reagent</Em>, <Em>Acid</Em>, <Em>Base</Em>,{' '}
+          and five are special reagents (<Em>Turing Mix</Em>, <Em>Acid</Em>, <Em>Base</Em>,{' '}
           <Em>BZ Activator</Em>, <Em>Ferrofluid</Em>).
         </P>
         <H>Colour and weight</H>
@@ -402,7 +402,7 @@ const SECTIONS: Section[] = [
         <P>
           A tracking camera that magnifies the plate and chases a single travelling bead
           of liquid, from 1× to 16×. <C>+</C> and <C>−</C>, the wheel over the plate, or the
-          <Em>Macro Zoom</Em> slider (Settings → Look → Macro Closeup, or the microscope button on a phone). It is a different subject, not a zoom: at 8× the frame is
+          <Em>Zoom</Em> slider (Settings → Look → Macro Closeup, or the microscope button on a phone). It is a different subject, not a zoom: at 8× the frame is
           the liquid itself, shaded as a thick film under a low lamp, in the dye's own
           colour. Paint cells and lacing are opt-in, off unless you turn them up; of the
           shipped looks only Lacing Run draws lacing.

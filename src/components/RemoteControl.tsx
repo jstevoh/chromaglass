@@ -1316,7 +1316,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             </div>
             <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-macro">
               <span className="mb-3 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
-                <Microscope size={15} /> Macro Zoom
+                <Microscope size={15} /> Zoom
               </span>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">Scale</span>
@@ -1328,7 +1328,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                   testId="remote-plate-scale"
                 />
               </div>
-              <Slider label="Macro Zoom" field="macroZoom" step={0.05}
+              <Slider label="Zoom" field="macroZoom" step={0.05}
                 value={scaleZoomOf({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined })}
                 onDrag={onSliderDrag}
                 onChange={(_field, v) => onMixerSetting(withScaleZoom({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined }, v))}

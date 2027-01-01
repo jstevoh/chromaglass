@@ -2000,7 +2000,7 @@
   "help": "How much the close-up camera follows the music: cuts on kicks, with bass, energy and treble moving the frame."
  },
  "macroZoom": {
-  "label": "Macro Zoom",
+  "label": "Zoom",
   "min": 1,
   "max": 2,
   "section": "macro",
