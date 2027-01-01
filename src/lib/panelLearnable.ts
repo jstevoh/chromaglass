@@ -124,6 +124,13 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   { key: 'subsurfaceGlow', label: 'Subsurface Glow', min: 0, max: 1 },
   { key: 'falloffRadius', label: 'Zone Reach', min: 0.05, max: 1 },
   { key: 'falloffSoftness', label: 'Zone Feather', min: 0.05, max: 1 },
+  // Real-physics GPU Living Matter solvers (PLAN 34a-21).
+  { key: 'particleTracers', label: 'Lagrangian Tracers', min: 0, max: 1 },
+  { key: 'tracerShimmer', label: 'Mica Shimmer', min: 0, max: 1 },
+  { key: 'physarum', label: 'Slime Network', min: 0, max: 1 },
+  { key: 'physarumSense', label: 'Forage Reach', min: 0, max: 1 },
+  { key: 'dlaGrowth', label: 'Crystal Growth', min: 0, max: 1 },
+  { key: 'dlaBranching', label: 'Dendrite Branching', min: 0, max: 1 },
   // Two-way thin-gap rheology coupling (PLAN 34a-15): Wyart–Cates DST jamming & Darcy–Hall odd viscosity.
   { key: 'shearThickening', label: 'Shear Thickening', min: 0, max: 1 },
   { key: 'oddViscosity', label: 'Odd Viscosity', min: -1, max: 1 },

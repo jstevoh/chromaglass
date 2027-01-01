@@ -9,6 +9,7 @@ import type { RockStyle } from './lib/rockStyles.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 import { PHYSICS_LENS_DEFAULTS, PHYSICS_LENS_TYPES, type PhysicsLensSettings } from './lib/physicsLens.ts';
 import { OPTICS_FX_DEFAULTS, FALLOFF_MODES, type OpticsFxSettings } from './lib/opticFX.ts';
+import { LIVING_MATTER_DEFAULTS, type LivingMatterSettings } from './lib/livingMatter.ts';
 export { PHYSICS_LENS_TYPES, FALLOFF_MODES };
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -137,7 +138,7 @@ export { MUSIC_ROLES } from './typesCord.ts';
 export type { AreaTarget, CordMaster, CordMode, MusicRole, SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings, PhysicsLensSettings, OpticsFxSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings, PhysicsLensSettings, OpticsFxSettings, LivingMatterSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -1169,6 +1170,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   ...SLIT_DEFAULTS,
   ...PHYSICS_LENS_DEFAULTS,
   ...OPTICS_FX_DEFAULTS,
+  ...LIVING_MATTER_DEFAULTS,
   sensitivity: 0.4,
   bassBoost: 1.0,
   autoCalibrate: true,      // on by default — a fixed level can't serve every room

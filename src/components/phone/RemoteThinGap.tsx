@@ -39,6 +39,9 @@ export function RemoteThinGap({
       <Slider label="3D Droplets" field="ssfrDroplets" step={0.05} value={value('ssfrDroplets') as number | undefined} {...props} />
       <Slider label="Photon Caustics" field="photonCaustics" step={0.05} value={value('photonCaustics') as number | undefined} {...props} />
       <Slider label="Subsurface Glow" field="subsurfaceGlow" step={0.05} value={value('subsurfaceGlow') as number | undefined} {...props} />
+      <Slider label="Lagrangian Tracers" field="particleTracers" step={0.05} value={value('particleTracers') as number | undefined} {...props} />
+      <Slider label="Slime Network" field="physarum" step={0.05} value={value('physarum') as number | undefined} {...props} />
+      <Slider label="Crystal Growth" field="dlaGrowth" step={0.05} value={value('dlaGrowth') as number | undefined} {...props} />
     </>
   );
 }

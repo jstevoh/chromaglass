@@ -799,6 +799,67 @@ export const ReactionsSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ turingDrift: v })}
           settingKey="turingDrift"
         />
+        {/* Real-physics GPU Living Matter solvers (PLAN 34a-21): Lagrangian tracers, Physarum chemotaxis & DLA crystal dendrites. */}
+        <div className="col-span-full mt-2 pt-2 border-t border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Living Matter &amp; GPU Particles
+        </div>
+        <Slider
+          label="Lagrangian Tracers"
+          value={settings.particleTracers ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ particleTracers: v })}
+          settingKey="particleTracers"
+        />
+        <Slider
+          label="Mica Shimmer"
+          value={settings.tracerShimmer ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ tracerShimmer: v })}
+          settingKey="tracerShimmer"
+          disabled={settingDisabledReason('tracerShimmer', settings)}
+        />
+        <Slider
+          label="Slime Network"
+          value={settings.physarum ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ physarum: v })}
+          settingKey="physarum"
+        />
+        <Slider
+          label="Forage Reach"
+          value={settings.physarumSense ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ physarumSense: v })}
+          settingKey="physarumSense"
+          disabled={settingDisabledReason('physarumSense', settings)}
+        />
+        <Slider
+          label="Crystal Growth"
+          value={settings.dlaGrowth ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dlaGrowth: v })}
+          settingKey="dlaGrowth"
+        />
+        <Slider
+          label="Dendrite Branching"
+          value={settings.dlaBranching ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dlaBranching: v })}
+          settingKey="dlaBranching"
+          disabled={settingDisabledReason('dlaBranching', settings)}
+        />
       </section>
       )}
     </>

@@ -119,6 +119,8 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'mercury-dew':        [18, 7, 22, 16, 23],       // abyssal indigo, chrome cyan, midnight, teal and lavender for 3D SSFR mercury droplets (34a-20)
   'xenon-caustics':     [15, 7, 17, 2, 16],        // xenon white, cyan, amber, hot pink and teal for forward chromatic photon caustics (34a-20)
   'opal-milk':          [21, 17, 23, 15, 11],      // warm coral, amber, lavender, pearl white and raspberry for dipole SSS emulsion (34a-20)
+  'slime-veins':        [6, 17, 16, 18, 0],        // emerald, amber gold, teal, abyssal indigo and yellow for Physarum chemotaxis veins (34a-21)
+  'frost-garden':       [7, 15, 16, 18, 23],       // icy blue, crystal white, teal, indigo and lavender for DLA frost crystal dendrites (34a-21)
   'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
   'edge-light':         [23, 7, 17, 15],           // a trace in the oil, seen only where a rim's light crosses it: lavender, icy blue, amber, and white (62-4)
@@ -276,6 +278,8 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'mercury-dew':        ['drop'],
   'xenon-caustics':     ['drop', 'pour'],
   'opal-milk':          ['drop', 'pour'],
+  'slime-veins':        ['drop', 'pour'],
+  'frost-garden':       ['drop'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
@@ -410,6 +414,8 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'mercury-dew':        ['oil', 'glycerine', 'water'],
   'xenon-caustics':     ['oil', 'water', 'glycerine'],
   'opal-milk':          ['milk', 'ouzo', 'oil'],
+  'slime-veins':        ['oil', 'glycerine', 'water'],
+  'frost-garden':       ['oil', 'water', 'glycerine'],
   'glow-ink':           ['water'],
   'embers':             ['syrup', 'oil'],
   // A drop of oil is a new rim; the water between keeps the oils from closing into one.

@@ -90,8 +90,10 @@ import { gelsOn } from '../../lib/cutGels';
 import { slitOn } from '../../lib/slitScan';
 import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges, CARTRIDGE_MAX_PARAMS } from '../../lib/cartridgeBridge';
 import { physicsLensOn } from '../../lib/physicsLens';
+import { livingMatterOn } from '../../lib/livingMatter';
 import { opticsFxOn, falloffModeOf } from '../../lib/opticFX';
 import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
+import type { LivingMatterFrameInput } from '../../gpu/livingMatterPass';
 import type { OpticsFrameInput } from '../../gpu/opticsPass';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
 
@@ -137,6 +139,23 @@ const CARTRIDGE_FRAME: CartridgeFrameInput = {
   params: readLiveCartridgeState().params,
   audioPixels: readLiveCartridgeState().audioPixels,
   audioRevision: 0,
+};
+
+const LIVING_FRAME: LivingMatterFrameInput = {
+  time: 0,
+  dt: 1 / 60,
+  particleTracers: 0,
+  tracerShimmer: 0.5,
+  physarum: 0,
+  physarumSense: 0.5,
+  dlaGrowth: 0,
+  dlaBranching: 0.5,
+  audioBass: 0,
+  audioLevel: 0,
+  falloffMode: 0,
+  falloffRadius: 0.55,
+  falloffSoftness: 0.35,
+  physical: false,
 };
 
 const OPTICS_FRAME: OpticsFrameInput = {
@@ -294,8 +313,9 @@ export function makeDraw(
       const wantLiveCartridge = liveCartridgeActive();
       const wantPhysicsLens = !wantLiveCartridge && physicsLensOn(view.settings);
       const wantCartridge = wantLiveCartridge || wantPhysicsLens;
+      const wantLiving = livingMatterOn(view.settings);
       const wantOptics = opticsFxOn(view.settings);
-      const wantPost = view.postForce || wantCartridge || wantOptics || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      const wantPost = view.postForce || wantCartridge || wantLiving || wantOptics || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -578,6 +598,27 @@ export function makeDraw(
             post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
           } else {
             post.cartridge(encoder, null, null);
+          }
+          if (wantLiving) {
+            const prevTime = LIVING_FRAME.time;
+            const dt = prevTime > 0 ? Math.max(0.004, Math.min(0.05, view.seconds - prevTime)) : 1 / 60;
+            LIVING_FRAME.time = view.seconds;
+            LIVING_FRAME.dt = dt;
+            LIVING_FRAME.particleTracers = c01(view.settings.particleTracers ?? 0);
+            LIVING_FRAME.tracerShimmer = c01(view.settings.tracerShimmer ?? 0.5);
+            LIVING_FRAME.physarum = c01(view.settings.physarum ?? 0);
+            LIVING_FRAME.physarumSense = c01(view.settings.physarumSense ?? 0.5);
+            LIVING_FRAME.dlaGrowth = c01(view.settings.dlaGrowth ?? 0);
+            LIVING_FRAME.dlaBranching = c01(view.settings.dlaBranching ?? 0.5);
+            LIVING_FRAME.audioBass = Math.min(1, Math.abs(view.audio.beatSway));
+            LIVING_FRAME.audioLevel = Math.min(1, Math.max(view.audio.brightness, Math.abs(view.audio.beatSway)));
+            LIVING_FRAME.falloffMode = falloffModeOf(view.settings.falloffMode);
+            LIVING_FRAME.falloffRadius = c01(view.settings.falloffRadius ?? 0.55);
+            LIVING_FRAME.falloffSoftness = c01(view.settings.falloffSoftness ?? 0.35);
+            LIVING_FRAME.physical = light > 0;
+            post.livingMatter(encoder, plate.leadFields, LIVING_FRAME);
+          } else {
+            post.livingMatter(encoder, null, null);
           }
           if (wantOptics) {
             OPTICS_FRAME.time = view.seconds;
