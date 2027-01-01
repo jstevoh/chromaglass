@@ -633,6 +633,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`moireSpin`|Moiré Spin (rpm)|-30 to 30|0|turns a minute|
 |`oddViscosity`|Odd Viscosity|-1 to 1|0|level|
 |`oilBodies`|Oil Bodies|0 to 1|0|level|
+|`oilPartition`|Oil Partition|0 to 1|0|level|
 |`oilTension`|Oil Tension|0 to 1|0|level|
 |`oilThickness`|Oil Thickness|0 to 1|0.5663233347786729|level|
 |`oilWeight`|Oil Weight|-1 to 1|-0.05|level|
@@ -715,6 +716,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`spinImpulse`|Flick Strength|0 to 2|0.5|level|
 |`spinRpm`|Spin Rate|-45 to 45|6|turns a minute|
 |`spinWander`|Spin Wander|0 to 1|0|level|
+|`stickSlip`|Stick-Slip|0 to 1|0|level|
 |`stock`|Film Stock|0 to 1|0|level|
 |`stockGate`|Gate Edge|0 to 1|0.35|level|
 |`stockGrain`|Grain|0 to 3|0.5|level|

@@ -20,6 +20,7 @@ import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turnta
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weightPressure, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
 import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheology';
+import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
 
 /**
  * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
@@ -427,7 +428,7 @@ export class FluidCover extends FluidReads {
       jamGain(p.shearThickening ?? 0),
       oddViscCoeff(p.oddViscosity ?? 0),
     ]);
-    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]);
+    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, stickSlipStrength(p.stickSlip ?? 0)]);
   }
 
   /*
@@ -448,6 +449,47 @@ export class FluidCover extends FluidReads {
   */
   private shearLaw: GPUBuffer | null = null;
   private pouredShearCarried = false;
+  /** Active Oil Partition strength for the current step (PLAN 34a-17; kept on FluidCover so passes.ts stays at its ceiling). */
+  private oilPartitionNow = 0;
+
+  protected override stepBeside(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
+    super.stepBeside(enc, p);
+  }
+
+  protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {
+    return super.disperseWanted(dm, kappaT, dispCells, bodies) || this.oilPartitionNow > 0.001;
+  }
+
+  protected override disperseDye(pass: GPUComputePassEncoder, dm: number, kappaT: number, dispCells: number, dispCap: number, bodies: boolean): void {
+    const part = this.oilPartitionNow;
+    if (part <= 0.001) {
+      super.disperseDye(pass, dm, kappaT, dispCells, dispCap, bodies);
+      return;
+    }
+    const oilTex = this.mix && this.mixLive ? this.mix.read : this.blank('rgba');
+    const a = this.arg('dye disperse partition', [dm, kappaT, REST_GAP, dispCells, dispCap, part, 0, 0]);
+    const doDisp = dm > 0 || (kappaT > 0 && dispCells > 0);
+    if (doDisp) {
+      if (!bodies) {
+        this.run(pass, 'dyeDispersePartition', this.dye.write, [this.dye.read, this.velForced, this.squeeze.read, oilTex], a);
+        this.dye.swap();
+      } else {
+        const od = this.oilDye!;
+        if (this.splitReady('bodyJoin', od)) {
+          this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], this.arg('none', [0, 0, 0, 0]));
+          this.run(pass, 'dyeDispersePartition', od.write, [this.dye.write, this.velForced, this.squeeze.read, oilTex], a);
+          this.run(pass, 'bodyJoin', this.dye.write, [od.write, od.read], this.arg('none', [0, 0, 0, 0]));
+          this.dye.swap();
+        }
+      }
+    }
+    if (part > 0.01) {
+      const sharpArgs = this.arg('marble sharpen', [part * MARBLE_SHARPEN_GAIN, part, 0, 0]);
+      this.run(pass, 'marbleSharpen', this.dye.write, [this.dye.read, oilTex], sharpArgs);
+      this.dye.swap();
+    }
+  }
   protected override hsRun(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
     if (name === 'hsPrep') {
       const hasPad = this.pouredShearLive && this.pouredShear && this.hsShearPoured;

@@ -99,6 +99,7 @@ import { CAP_FACE_FLUX } from './fluid/capFace';
 import { BOTTLE_RIM } from '../fluid/bottle';
 import { POURED_SHEAR_BINDING, POURED_SHEAR_STEP, SHEAR_THIN_BINDING, SHEAR_THIN_STEP } from './thinShear';
 import { ODD_HALL_FACE_STEP, ODD_HALL_GRAD_BINDING, ODD_VISC_STEP, SHEAR_THICK_STEP } from './thinCoupling';
+import { STICK_SLIP_STEP } from './marbling';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -918,7 +919,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // (the ferrofluid's, glycerine's) as surely as over water: a solid's speed
   // does not depend on what it moves through.
   let grip = chi * ${HAND_GRIP.toFixed(1)} * (1.0 + kdt);
-  if (grip > 0.0) { ustar += grip * hs.xy / max(hs.z, 1e-6) / max(S.l * S.disp, 1e-9); }
+  if (grip > 0.0) { ustar += grip * hs.xy / max(hs.z, 1e-6) / max(S.l * S.disp, 1e-9); }${STICK_SLIP_STEP}
   let c = 1.0 / (1.0 + kdt + grip);
   var mo = hsGap(g, A.a.z) * c * standingLiquid(q, A.a.w);
   /*

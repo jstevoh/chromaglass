@@ -335,6 +335,8 @@ export const CONTROL_HELP: Record<string, string> = {
   shearThinning: 'How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil.',
   shearThickening: 'Locks the liquid solid under fast shear, like cornstarch Oobleck. Calm drift stays runny; brisk presses jam and deflect flow.',
   oddViscosity: 'Twists pressure-driven flow without extra drag: positive spirals counter-clockwise, negative clockwise. 0 is achiral.',
+  oilPartition: 'Blocks dye from crossing oil/water rims and sharpens combed marbling bands without ringing. 0 is standard mixing.',
+  stickSlip: 'Adds static glass-on-liquid adhesion: slow drags hold fast then snap free into kinetic slip. 0 is smooth glide.',
   wind: 'Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it.',
   windFlutter: 'The wind\'s quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it.',
   brushwork: 'How often a fresh stroke of the look\'s own colors is painted over the plate, so the paint keeps its marks and never muddies.',

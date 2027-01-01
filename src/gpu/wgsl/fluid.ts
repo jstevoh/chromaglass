@@ -18,6 +18,7 @@ import { OIL_PHASE_KERNELS } from './fluid/oilPhase';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
 import { CAP_FACE_KERNELS } from './fluid/capFace';
 import { DYE_KERNELS } from './fluid/dye';
+import { MARBLING_KERNELS } from './marbling';
 import { GRID_FILTER_KERNELS } from './fluid/gridFilter';
 import { REACTION_KERNELS } from './fluid/reactions';
 import { FIELD_KERNELS } from './fluid/fields';
@@ -72,6 +73,7 @@ export const KERNELS: Record<string, string> = {
   ...CAPILLARY_KERNELS,
   ...CAP_FACE_KERNELS,
   ...DYE_KERNELS,
+  ...MARBLING_KERNELS,
   ...GRID_FILTER_KERNELS,
   ...REACTION_KERNELS,
   ...FIELD_KERNELS,
