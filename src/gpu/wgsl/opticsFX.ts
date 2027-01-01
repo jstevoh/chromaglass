@@ -336,7 +336,7 @@ fn vs(@builtin(vertex_index) vid: u32) -> VsOut {
   let xy = p[vid];
   var o: VsOut;
   o.pos = vec4f(xy.x, xy.y * FLIP_Y, 0.0, 1.0);
-  o.uv = vec2f(xy.x * 0.5 + 0.5, 0.5 - xy.y * 0.5);
+  o.uv = vec2f(xy.x * 0.5 + 0.5, xy.y * 0.5 + 0.5);
   return o;
 }
 

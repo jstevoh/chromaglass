@@ -86,6 +86,7 @@ const RESTS_ON_LIGHT: readonly string[] = [
   'bead-mandala',
   'broken-signal',
   'foam-cells',
+  'ferro-drop',
   'opal-lava',
 ];
 

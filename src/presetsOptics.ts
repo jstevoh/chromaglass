@@ -5,7 +5,7 @@ import type { SceneMapping, VisualizerSettings } from './types';
  * Analog clock-glass optics & forward ray-traced caustics overlay (PLAN 34a-14).
  *
  * Activates three dormant physical-optics subsystems on backlit oil-and-water
- * dishes (`clock-glass`, `splodascope`, `foam-cells`, `opal-lava`) without
+ * dishes (`clock-glass`, `splodascope`, `foam-cells`) without
  * altering `presets.ts` (which sits at its byte ceiling) or disturbing
  * `classic` (`npm run classicdish` requires `lightModel: 0` and zero outer
  * halo):
@@ -77,22 +77,6 @@ const ANALOG_OPTICS: Readonly<Record<string, AnalogOpticsOverlay>> = {
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
       { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
       { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.12 },
-    ],
-  },
-  'opal-lava': {
-    patch: {
-      crispEdges: 1,
-      gooeyEffect: 0,
-      postBlurRadius: 0,
-      projectorFocus: 0.65,
-      boundaryContrast: 0.62,
-      meniscus: 0.65,
-      edgeRelief: 0.18,
-    },
-    cords: [
-      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.32 },
-      { source: 'hits', feature: 'snareHit', setting: 'physicsLens', depth: 0.22 },
-      { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.14 },
     ],
   },
 };

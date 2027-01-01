@@ -662,7 +662,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let p = P[vi];
   var o: VsOut;
   o.pos = vec4f(p.x, p.y * FLIP_Y, 0.0, 1.0);
-  o.uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  o.uv = vec2f(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
   return o;
 }
 

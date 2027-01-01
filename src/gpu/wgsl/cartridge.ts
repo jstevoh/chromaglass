@@ -77,7 +77,7 @@ struct VsOut {
   let p = pts[i];
   var out: VsOut;
   out.pos = vec4f(p.x, p.y * FLIP_Y, 0.0, 1.0);
-  out.uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  out.uv = vec2f(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
   return out;
 }
 

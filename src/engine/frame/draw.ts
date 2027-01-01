@@ -102,6 +102,27 @@ registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
 const LENS_PARAMS_SCRATCH = new Float32Array(CARTRIDGE_MAX_PARAMS);
 const LENS_PALETTE_SCRATCH = new Float32Array(9);
 
+// Temporal envelope smoother for physics cartridges: prevents 1-frame raw beatSway / brightness
+// jumps and beatPhase wrap discontinuities from strobing phase-sensitive optical shaders.
+const CARTRIDGE_SMOOTH = {
+  lastTime: -1,
+  lastBeat: 0,
+  unwrappedBeat: 0,
+  bass: 0,
+  mid: 0,
+  treble: 0,
+  level: 0,
+  hit: 0,
+  detail: 0.5,
+  initialized: false,
+};
+
+function smoothEnv(prev: number, target: number, dt: number, attackS: number, releaseS: number): number {
+  const tau = target > prev ? attackS : releaseS;
+  const k = 1 - Math.exp(-dt / Math.max(0.005, tau));
+  return prev + (target - prev) * k;
+}
+
 function writeHexPalette(hexes: readonly [string, string, string], out: Float32Array): void {
   for (let i = 0; i < 3; i++) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hexes[i]);
@@ -549,6 +570,39 @@ export function makeDraw(
           post.videoSignal(encoder, view.settings, view.seconds);
           if (wantCartridge) {
             const cs = readLiveCartridgeState();
+            const rawDetail = Math.max(0, Math.min(1, view.settings.physicsLensDetail ?? 0.5));
+            const rawBass = Math.min(1, Math.abs(view.audio.beatSway));
+            const rawMid = Math.min(1, Math.max(0, view.audio.brightness));
+            const rawTreble = Math.min(1, Math.max(0, view.audio.pitchClass / 12));
+            const rawLevel = Math.max(rawMid, rawBass);
+            const dtC = CARTRIDGE_SMOOTH.lastTime >= 0 && view.seconds >= CARTRIDGE_SMOOTH.lastTime
+              ? Math.max(0.004, Math.min(0.1, view.seconds - CARTRIDGE_SMOOTH.lastTime))
+              : 1 / 60;
+            if (!CARTRIDGE_SMOOTH.initialized || view.seconds < CARTRIDGE_SMOOTH.lastTime) {
+              CARTRIDGE_SMOOTH.bass = rawBass;
+              CARTRIDGE_SMOOTH.mid = rawMid;
+              CARTRIDGE_SMOOTH.treble = rawTreble;
+              CARTRIDGE_SMOOTH.level = rawLevel;
+              CARTRIDGE_SMOOTH.hit = rawBass;
+              CARTRIDGE_SMOOTH.detail = rawDetail;
+              CARTRIDGE_SMOOTH.lastBeat = view.audio.beatPhase;
+              CARTRIDGE_SMOOTH.unwrappedBeat = view.audio.beatPhase;
+              CARTRIDGE_SMOOTH.initialized = true;
+            } else {
+              CARTRIDGE_SMOOTH.bass = smoothEnv(CARTRIDGE_SMOOTH.bass, rawBass, dtC, 0.08, 0.28);
+              CARTRIDGE_SMOOTH.mid = smoothEnv(CARTRIDGE_SMOOTH.mid, rawMid, dtC, 0.14, 0.38);
+              CARTRIDGE_SMOOTH.treble = smoothEnv(CARTRIDGE_SMOOTH.treble, rawTreble, dtC, 0.18, 0.42);
+              CARTRIDGE_SMOOTH.level = smoothEnv(CARTRIDGE_SMOOTH.level, rawLevel, dtC, 0.10, 0.32);
+              CARTRIDGE_SMOOTH.hit = smoothEnv(CARTRIDGE_SMOOTH.hit, rawBass, dtC, 0.06, 0.24);
+              CARTRIDGE_SMOOTH.detail = smoothEnv(CARTRIDGE_SMOOTH.detail, rawDetail, dtC, 0.09, 0.30);
+              let dBeat = view.audio.beatPhase - CARTRIDGE_SMOOTH.lastBeat;
+              if (dBeat < -0.5) dBeat += 1;
+              if (dBeat > 0.5) dBeat -= 1;
+              CARTRIDGE_SMOOTH.unwrappedBeat += Math.max(0, Math.min(0.25, dBeat));
+              CARTRIDGE_SMOOTH.lastBeat = view.audio.beatPhase;
+            }
+            CARTRIDGE_SMOOTH.lastTime = view.seconds;
+
             if (wantLiveCartridge) {
               CARTRIDGE_FRAME.revision = cs.revision;
               CARTRIDGE_FRAME.id = cs.id;
@@ -560,7 +614,7 @@ export function makeDraw(
             } else {
               const kind = Math.max(0, Math.min(BUILTIN_PHYSICS_CARTRIDGES.length - 1, Math.round(view.settings.physicsLensType ?? 0)));
               const builtIn = BUILTIN_PHYSICS_CARTRIDGES[kind];
-              const detail = Math.max(0, Math.min(1, view.settings.physicsLensDetail ?? 0.5));
+              const detail = CARTRIDGE_SMOOTH.detail;
               const scale0 = 0.45 + detail * 1.1;
               const scale1 = 0.65 + detail * 0.7;
               LENS_PARAMS_SCRATCH.fill(0);
@@ -580,15 +634,15 @@ export function makeDraw(
             CARTRIDGE_FRAME.time = view.seconds;
             CARTRIDGE_FRAME.frame = view.fxFrame;
             CARTRIDGE_FRAME.bpm = 120;
-            CARTRIDGE_FRAME.beatPhase = view.audio.beatPhase;
-            CARTRIDGE_FRAME.barPhase = (view.audio.beatPhase * 0.25) % 1;
-            CARTRIDGE_FRAME.onset = Math.abs(view.audio.beatSway);
-            CARTRIDGE_FRAME.energy = view.audio.brightness;
-            CARTRIDGE_FRAME.bass = Math.abs(view.audio.beatSway);
-            CARTRIDGE_FRAME.mid = view.audio.brightness;
-            CARTRIDGE_FRAME.treble = view.audio.pitchClass / 12;
-            CARTRIDGE_FRAME.level = Math.max(view.audio.brightness, Math.abs(view.audio.beatSway));
-            CARTRIDGE_FRAME.hit = Math.abs(view.audio.beatSway);
+            CARTRIDGE_FRAME.beatPhase = CARTRIDGE_SMOOTH.unwrappedBeat;
+            CARTRIDGE_FRAME.barPhase = CARTRIDGE_SMOOTH.unwrappedBeat * 0.25;
+            CARTRIDGE_FRAME.onset = CARTRIDGE_SMOOTH.hit;
+            CARTRIDGE_FRAME.energy = CARTRIDGE_SMOOTH.mid;
+            CARTRIDGE_FRAME.bass = CARTRIDGE_SMOOTH.bass;
+            CARTRIDGE_FRAME.mid = CARTRIDGE_SMOOTH.mid;
+            CARTRIDGE_FRAME.treble = CARTRIDGE_SMOOTH.treble;
+            CARTRIDGE_FRAME.level = CARTRIDGE_SMOOTH.level;
+            CARTRIDGE_FRAME.hit = CARTRIDGE_SMOOTH.hit;
             CARTRIDGE_FRAME.gain = view.settings.sensitivity ?? 1;
             CARTRIDGE_FRAME.speed = view.settings.rotationSpeed ?? 1;
             CARTRIDGE_FRAME.lamp = dimmerNow;
@@ -597,6 +651,7 @@ export function makeDraw(
             CARTRIDGE_FRAME.audioRevision = cs.audioRevision;
             post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
           } else {
+            CARTRIDGE_SMOOTH.initialized = false;
             post.cartridge(encoder, null, null);
           }
           if (wantLiving) {
