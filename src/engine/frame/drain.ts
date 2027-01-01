@@ -36,6 +36,7 @@ import { pickHarmony } from '../../constants';
 import type { VisualizerSettings } from '../../types';
 import type { Box } from '../types';
 import type { StepRefs } from './stepRefs';
+import { clearPourMap } from '../../lib/pourMapBridge';
 
 /**
  * What the drain and the clear read and write of the component, each under
@@ -89,6 +90,7 @@ export function makeDrain(refs: DrainRefs) {
       drainFrameRef.current += sixtieths;
       if (drainFrameRef.current > DRAIN_FRAMES) {
         for (const af of fluidsRef.current) af.clearAll();
+        clearPourMap();
         drainFrameRef.current = 0;
       }
     }
@@ -98,7 +100,10 @@ export function makeDrain(refs: DrainRefs) {
       lastClearTrigger.current = clearTriggerRef.current;
       const af = fluidsRef.current[activeLayerRef.current];
       if (af) af.clearAll();
-      if (activeLayerRef.current === 0) bubblesRef.current.clear();
+      if (activeLayerRef.current === 0) {
+        bubblesRef.current.clear();
+        clearPourMap();
+      }
     }
   };
 }

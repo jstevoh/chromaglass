@@ -35,6 +35,8 @@ import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSigna
 import { WebGPUCartridgePass, type CartridgeFrameInput, type PlateFluidFields } from './cartridgePass';
 import { WebGPULivingMatterPass, type LivingMatterFrameInput } from './livingMatterPass';
 import { WebGPUOpticsPass, type OpticsFrameInput } from './opticsPass';
+import { WebGPUPourMapPass, type PourMapFrameInput } from './pourMapPass';
+import type { PourMapState } from '../lib/pourMapBridge';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
 /**
@@ -168,6 +170,8 @@ export class WebGPUPostChain {
   private livingMatterPass: WebGPULivingMatterPass | null = null;
   /** Real-physics 3D optics, photon caustics & dipole SSS pass (opticsPass.ts, PLAN 34a-20), allocated lazily. */
   private opticsPass: WebGPUOpticsPass | null = null;
+  /** High-resolution Reference-Map pass for pixel-accurate poured images & Logo Reveals, allocated lazily. */
+  private pourMapPass: WebGPUPourMapPass | null = null;
   /** The mark, when the show has one; the finish composites it over the frame. */
   private markTexture: GPUTexture | null = null;
   private readonly blankMark: GPUTexture;
@@ -246,6 +250,9 @@ export class WebGPUPostChain {
     this.ensure(width, height);
     return viewOf(this.targets[this.cur]);
   }
+
+  /** The current mark texture (or 1x1 blank), shared with camera-side logo stencils. */
+  get mark(): GPUTexture { return this.markTexture ?? this.blankMark; }
 
   /** The mark, uploaded when it arrives and then left alone. */
   setMark(image: PictureSource | null, width: number, height: number): void {
@@ -341,6 +348,21 @@ export class WebGPUPostChain {
   }
 
   /**
+   * High-resolution Reference-Map pass for pixel-accurate poured images & Logo
+   * Reveals: runs right after the plate draws (before Cut Gels, Stock, Finish)
+   * and allocates nothing while idle.
+   */
+  pourMap(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, state: Readonly<PourMapState> | null, frame: PourMapFrameInput | null): void {
+    if (!state?.active || !frame) {
+      if (this.pourMapPass) { this.pourMapPass.dispose(); this.pourMapPass = null; }
+      return;
+    }
+    if (this.targets.length !== 2) return;
+    this.pourMapPass ??= new WebGPUPourMapPass(this.device, PICTURE_FORMAT);
+    this.cur = this.pourMapPass.draw(encoder, this.targets, this.cur, fields, state, frame);
+  }
+
+  /**
    * The gels and card on the glass (PLAN 59-20, lib/cutGels.ts), `turn` their
    * clock in moves. First of the chain's passes: they lie on the stage with the
    * liquid, so every camera and the stock see both.
@@ -350,7 +372,7 @@ export class WebGPUPostChain {
     const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, PICTURE_FORMAT);
     const count = fillGels(p.list, p.uniforms, settings, turn, this.size[0], this.size[1], this.light > 0);
     const out = 1 - this.cur;
-    if (p.run(encoder, this.targets[this.cur], this.targets[out], count)) this.cur = out;
+    if (p.run(encoder, this.targets[this.cur], this.targets[out], count, this.markTexture ?? this.blankMark, this.sampler)) this.cur = out;
   }
 
   /**
@@ -622,10 +644,12 @@ export class WebGPUPostChain {
     this.cartridgePass?.dispose();
     this.livingMatterPass?.dispose();
     this.opticsPass?.dispose();
+    this.pourMapPass?.dispose();
     this.signal = null;
     this.cartridgePass = null;
     this.livingMatterPass = null;
     this.opticsPass = null;
+    this.pourMapPass = null;
     this.disposer.dispose();
     this.targets = [];
     this.ring = null;

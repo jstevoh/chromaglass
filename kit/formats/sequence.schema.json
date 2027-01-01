@@ -80,7 +80,7 @@
     "cutHats":{"type":"number","minimum":0,"maximum":1},
     "cutHue":{"type":"number","minimum":0,"maximum":360},
     "cutKick":{"type":"number","minimum":0,"maximum":1},
-    "cutKind":{"type":"string","enum":["gels","tiles","card"]},
+    "cutKind":{"type":"string","enum":["gels","tiles","card","logo"]},
     "cutLift":{"type":"number","minimum":0,"maximum":1},
     "cutLiquid":{"type":"number","minimum":0,"maximum":1},
     "cutSize":{"type":"number","minimum":0,"maximum":1},

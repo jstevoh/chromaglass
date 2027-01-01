@@ -92,9 +92,11 @@ import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges,
 import { physicsLensOn } from '../../lib/physicsLens';
 import { livingMatterOn } from '../../lib/livingMatter';
 import { opticsFxOn, falloffModeOf } from '../../lib/opticFX';
+import { pourMapActive, readPourMapState } from '../../lib/pourMapBridge';
 import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
 import type { LivingMatterFrameInput } from '../../gpu/livingMatterPass';
 import type { OpticsFrameInput } from '../../gpu/opticsPass';
+import type { PourMapFrameInput } from '../../gpu/pourMapPass';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
 import { PALETTE_RGB } from '../../constants';
 
@@ -102,6 +104,10 @@ registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
 
 const LENS_PARAMS_SCRATCH = new Float32Array(CARTRIDGE_MAX_PARAMS);
 const LENS_PALETTE_SCRATCH = new Float32Array(9);
+const POUR_MAP_FRAME: PourMapFrameInput = {
+  resX: 1, resY: 1, camCenterX: 0.5, camCenterY: 0.5, camZoom: 1, rotation0: 0,
+  kaleido: 0, kaleidoPhase: 0, kaleidoZoom: 1, cellClock: 0, flowRate: 0, seconds: 0, physical: false,
+};
 
 // Temporal envelope smoother for physics cartridges: prevents 1-frame raw beatSway / brightness
 // jumps and beatPhase wrap discontinuities from strobing phase-sensitive optical shaders.
@@ -355,7 +361,8 @@ export function makeDraw(
       const wantCartridge = wantLiveCartridge || wantPhysicsLens;
       const wantLiving = livingMatterOn(view.settings);
       const wantOptics = opticsFxOn(view.settings);
-      const wantPost = view.postForce || wantCartridge || wantLiving || wantOptics || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      const wantPourMap = pourMapActive();
+      const wantPost = view.postForce || wantPourMap || wantCartridge || wantLiving || wantOptics || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -573,7 +580,7 @@ export function makeDraw(
           // The shutter's blur is of what moves, so it comes before the gels, which lie still (PLAN 52-9b).
           cam.shutter(encoder, shutterFrame(plate, view, live[0]?.velForced, light));
           // Cut Gels lie on the glass with the liquid, before the lens (PLAN 59-20e).
-          cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0);
+          cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0, post?.mark);
           cam.draw(
             encoder, afterEffects, plate.auxTarget,
             gpu.stage?.profiler.renderPass('camera'), !!post || !!out,
@@ -581,6 +588,26 @@ export function makeDraw(
           );
         }
         if (post) {
+          if (wantPourMap) {
+            const folds = plate.pack.scalar('kaleido');
+            const sway = Math.sin(plate.pack.scalar('beatPhase') * Math.PI) * plate.pack.scalar('beatSway');
+            POUR_MAP_FRAME.resX = size.width;
+            POUR_MAP_FRAME.resY = size.height;
+            POUR_MAP_FRAME.camCenterX = plate.pack.scalar('camCenter', 0);
+            POUR_MAP_FRAME.camCenterY = plate.pack.scalar('camCenter', 1);
+            POUR_MAP_FRAME.camZoom = plate.pack.scalar('camZoom');
+            POUR_MAP_FRAME.rotation0 = plate.pack.scalar('rotation0');
+            POUR_MAP_FRAME.kaleido = folds;
+            POUR_MAP_FRAME.kaleidoPhase = folds >= 2 ? plate.pack.scalar('kaleidoPhase') + sway * (2 * Math.PI / folds) * 0.15 : 0;
+            POUR_MAP_FRAME.kaleidoZoom = folds >= 2 ? plate.pack.scalar('kaleidoZoom') * (1 - sway * 0.1) : 1;
+            POUR_MAP_FRAME.cellClock = view.cellClock;
+            POUR_MAP_FRAME.flowRate = view.flowRate;
+            POUR_MAP_FRAME.seconds = view.seconds;
+            POUR_MAP_FRAME.physical = light > 0;
+            post.pourMap(encoder, plate.leadFields, readPourMapState(), POUR_MAP_FRAME);
+          } else {
+            post.pourMap(encoder, null, null, null);
+          }
           // When the camera is on, the gels already went onto its scene above; otherwise onto the chain's picture.
           if (!(cam && plate.auxTarget)) post.gels(encoder, view.settings, view.cutTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
