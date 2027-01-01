@@ -88,8 +88,9 @@ export function pickLook(
   const houseWeight = (p: Preset): number => 1 / (dishSize.get(liquidOf(p.id)) ?? 1);
 
   const away = new Set(recent);
-  if (currentId) away.add(liquidOf(currentId));
-  let fresh = playable.filter(p => !away.has(liquidOf(p.id)));
+  const packAway = new Set(recent.slice(-8));
+  if (currentId) { away.add(liquidOf(currentId)); packAway.add(liquidOf(currentId)); }
+  let fresh = playable.filter(p => !(p.pack ? packAway : away).has(liquidOf(p.id)));
   if (!fresh.length && currentId) fresh = playable.filter(p => liquidOf(p.id) !== liquidOf(currentId));
   if (!fresh.length) fresh = playable;
   if (!fresh.length) return undefined;

@@ -2347,6 +2347,20 @@ export const RETIRED_PRESETS: Readonly<Record<string, string>> = {
   // after. The lamp's Lumia (the setting, the Mixer row, its MIDI and desk pins) stays: only
   // the look retires.
   'lumia': 'velvet-underground',
+  // January 2027 native-app audit (95 -> 82 show lineup):
+  'opal-lava': 'black-opal',
+  'mica-tide': 'mica-silk',
+  'schlieren-cinema': 'schlieren-plume',
+  'velvet-whip': 'polymer-whip',
+  'glass-slip': 'mica-silk',
+  'magnetic-lattice': 'magnet-garden',
+  'gel-pool': 'cut-gels',
+  'slit-tunnel': 'howlround',
+  'slit-gate': 'mirror-loop',
+  'broken-signal': 'worn-tape',
+  'moire-press': 'moire-garden',
+  'moire-ripple': 'moire-waves',
+  'moire-groove': 'moire-star',
 };
 
 /** A retired id's replacement, followed to the end, or a held look's stand-in; any other id unchanged. */

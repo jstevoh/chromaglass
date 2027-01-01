@@ -113,7 +113,7 @@ const SLID = {
   comet: 0.3, cyberpunk: 0.8, 'acid-trip': 0.9, 'microscopic-chaos': 0.5, 'aurora-borealis': 0.4,
   'solar-flare': 0.6, 'fractal-dream': 0.7, 'velvet-underground': 0.22, 'neon-coral-reef': 0.45, 'stardust-collapse': 0.45,
   'cell-bloom': 0.25, 'lace-run': 0.4, 'crowd-plate': 0.25, 'soap-film': 0.35, 'chemical-clock': 0.25, 'home-movie': 0.3,
-  'clock-glass': 0.25, 'moire-ripple': 0.25, 'moire-groove': 0.3,
+  'clock-glass': 0.25,
 };
 // Down to hundredths, as lib/glassSlide.ts slideDepth rounds, so the wave's top is never faster than the old speed.
 const floor2 = (x) => Math.floor(x * 100 + 1e-9) / 100;

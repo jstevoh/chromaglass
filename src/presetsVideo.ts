@@ -146,21 +146,9 @@ export const VIDEO_LOOKS: readonly {
       colorizer: 1, colorizerBands: 8, colorizerTurn: 0,
       // On the set the synthesizer was watched on, as Screen Maze's.
       tape: 0.6, tapeTear: 0, tapeSmear: 0.35, tapeSnow: 0.15, tapeLines: 0.5,
-      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.1 }],
+      // Smooth attack/release keeps quantized colouriser bands gliding cleanly instead of strobing on sharp bass transients.
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.055 }],
     },
-  },
-  {
-    id: 'broken-signal',
-    name: 'Broken Signal',
-    description: 'A clean plate on an old set with a bad aerial: on every kick stretches of the picture lean away in a curve, ghosted, their colours running, and between kicks it nearly holds.',
-    from: 'splodascope',
-    settings: {
-      // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).
-      bubbles: 0,
-      glitch: 0.06, tape: 0.35, tapeTear: 0.25, tapeSmear: 0.4, tapeSnow: 0.15, tapeLines: 0.2,
-      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.4 }],
-    },
-    without: ['vorticityConfinement'],
   },
 ];
 

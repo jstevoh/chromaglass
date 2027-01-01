@@ -47,23 +47,11 @@ import type { Preset } from './presets';
  * with nothing to show for it.
  */
 const parts = (kick: number, snare: number, hats: number): SceneMapping[] => [
-  { source: 'hits', feature: 'kickHit', setting: 'cutKick', depth: kick },
-  { source: 'hits', feature: 'snareHit', setting: 'cutSnare', depth: snare },
-  { source: 'hits', feature: 'hatsHit', setting: 'cutHats', depth: hats },
+  { source: 'hits', feature: 'kickHit', setting: 'cutKick', depth: kick, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.78 },
+  { source: 'hits', feature: 'snareHit', setting: 'cutSnare', depth: snare, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.78 },
+  { source: 'hits', feature: 'hatsHit', setting: 'cutHats', depth: hats, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.78 },
 ];
 // None past 0.6: a deeper cord is seen to step as a look fades in (lib/cutGels.ts, `part`).
-/**
- * The slit's three, and no fourth: a look carries three fast cords at most
- * (`npm run soundpatch`), so the song's level on the film's speed, which these
- * looks first shipped with, gave its place to the snare and the hats. The
- * hats' is the shallowest: at 0.6 their hairlines alone flashed 18% of the
- * frame at eight a second (`npm run cutgels` (l)).
- */
-const slit = (flash: number): SceneMapping[] => [
-  { source: 'hits', feature: 'kickHit', setting: 'slitFlash', depth: flash },
-  { source: 'hits', feature: 'snareHit', setting: 'slitGel', depth: 0.6 },
-  { source: 'hits', feature: 'hatsHit', setting: 'slitShut', depth: 0.4 },
-];
 
 export const CUT_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
@@ -74,8 +62,8 @@ export const CUT_LOOKS: readonly {
     description: 'Pieces of coloured gel on a lit glass, moved by hand: a disc, a half disc, a triangle, strips and card dots slide from one arrangement to the next, and make a third colour where they cross. The kick taps the disc up off the glass, the snare fans the strips, the hats hop the dots.',
     from: 'classic',
     settings: {
-      cutGels: 1, cutKind: 'gels', cutSpeed: 1, cutCount: 0.4, cutSize: 0.65, cutHue: 25, cutSpread: 1,
-      bubbles: 0, cutLiquid: 0.15, cutLift: 0.05, sceneMappings: parts(0.6, 0.6, 0.6),
+      cutGels: 1, cutKind: 'gels', cutSpeed: 0.38, cutCount: 0.3, cutSize: 0.65, cutHue: 25, cutSpread: 1,
+      bubbles: 0, cutLiquid: 0.15, cutLift: 0.18, sceneMappings: parts(0.42, 0.42, 0.35),
     },
   },
   {
@@ -85,7 +73,7 @@ export const CUT_LOOKS: readonly {
     from: 'poster-1969',
     settings: {
       cutGels: 1, glassSmear: 0, cutKind: 'tiles', cutSpeed: 0.8, cutCount: 0.4, cutSize: 0.5, cutHue: 30, cutSpread: 1,
-      cutLiquid: 0.35, cutLift: 0.05, sceneMappings: parts(0.6, 0.6, 0.48),
+      cutLiquid: 0.35, cutLift: 0.05, sceneMappings: parts(0.5, 0.5, 0.42),
     },
   },
   {
@@ -94,48 +82,8 @@ export const CUT_LOOKS: readonly {
     description: 'The lamp stopped by black card, and the liquid seen only through what is cut out of it: a disc in a ring, a half disc, a triangle, slots and a row of punched holes, sliding from one arrangement to the next. The kick lifts the disc, the snare fans the slots, the hats hop the holes.',
     from: 'soap-film',
     settings: {
-      cutGels: 1, glassSmear: 0, cutKind: 'card', cutSpeed: 0.8, cutCount: 0.6, cutSize: 0.85,
-      cutLiquid: 1, cutLift: 0.08, sceneMappings: parts(0.6, 0.6, 0.6),
-    },
-  },
-  {
-    // The owner, of Cut Gels beside Black Card (round five, 2026-12-24): "I like the liquid in B, but A has better overall colors. It would be cool to combine the two" (PLAN 59-51). So Cut Gels' pieces and colours, on Black Card's liquid, left on the glass.
-    id: 'gel-pool',
-    name: 'Gel Pool',
-    description: 'Cut Gels\' pieces of coloured gel laid on a glass full of Soap Film\'s liquid: the disc, the half disc, the triangle and the strips colour the liquid under them and make a third colour where they cross, and it goes on moving through all of them. The kick taps the disc up off the glass, the snare fans the strips, the hats hop the dots.',
-    from: 'soap-film',
-    settings: {
-      cutGels: 1, glassSmear: 0, cutKind: 'gels', cutSpeed: 1, cutCount: 0.4, cutSize: 0.65, cutHue: 25, cutSpread: 1,
-      cutLiquid: 0.8, cutLift: 0.05, sceneMappings: parts(0.6, 0.6, 0.6),
-    },
-  },
-  {
-    id: 'slit-tunnel',
-    name: 'Slit Tunnel',
-    description: 'A camera films the liquid through a ring-shaped slit while its film runs past without stopping, and the film falls away from you down a tunnel whose walls are the liquid, a moment older all the way down. The newest film is at the rim, so the drums are seen as they are played: a kick is a flash of the lamp, a snare a pink gel dropped in front of it, a hi-hat the shutter\'s dark hairline, each a ring that runs off down the walls.',
-    from: 'classical-vibe',
-    settings: {
-      /*
-        The dish is not tipped or squeezed on the beat here. The film shows the liquid a frame at a
-        time, 50 pixels of wall to a frame at the rim, so a streak the beat throws sideways comes out
-        as a row of dashes, a saw's edge (the app's films of a song with a drop, 2026-12-24; the
-        steady song's had none). The drums are on the lamp, the gel and the shutter instead.
-      */
-      plateRock: 0, beatSqueeze: 0,
-      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 1.5, slitReach: 1, slitAt: 0.55, slitSweep: 0.5, slitTurn: 0.25,
-      sceneMappings: slit(0.5),
-    },
-  },
-  {
-    id: 'slit-gate',
-    name: 'Slit Gate',
-    description: 'Two straight slits and two walls of streaked liquid that run away from you to the line they meet at and roll slowly over, the way the star gate was filmed for the cinema in 1968. The drums are bands down both walls as they are played: a kick the lamp\'s flash, a snare a pink gel, a hi-hat the shutter\'s hairline.',
-    from: 'saffron-lace',
-    settings: {
-      // No dish edge: its slits run the width of the frame, so their ends filmed the black past Saffron Lace's rim, and the walls, folded, drew it as crooked black cracks running to the line.
-      dishVignette: 0,
-      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 1.5, slitReach: 1, slitAt: 0.4, slitSweep: 0.8, slitTurn: 0.12,
-      sceneMappings: slit(0.5),
+      cutGels: 1, glassSmear: 0, cutKind: 'card', cutSpeed: 0.32, cutCount: 0.35, cutSize: 0.85,
+      cutLiquid: 1, cutLift: 0.22, sceneMappings: parts(0.42, 0.42, 0.35),
     },
   },
 ];

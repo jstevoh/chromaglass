@@ -245,8 +245,7 @@ async function encodeWebp(
  *
  * - `cut-gels`: drawn at its own gel clock (`clocks.cut`, 3.0 moves at 6 s)
  *   instead of the hardcoded 4.9 shared by every gel look, so its cuts stand
- *   in a different arrangement from `gel-pool`, which shares the same gel
- *   settings.
+ *   in their own arrangement.
  * - `spark-field`: drawn with its lumia glass clock at a later second of its
  *   own show (at `lumiaSpeed` 3), where a violet-blue fold crosses the dark
  *   frame behind the sparks instead of hugging the top rim. Its plate holds

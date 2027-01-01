@@ -40,12 +40,9 @@ export const SOAP_FILM: Preset = {
     // was first held at, the thinner film hardly drained and one colour
     // stood over most of the frame. No motor.
     soapFilm: 1,
-    soapFilmTilt: 30,
-    // 59-50: the film's own lamp at forty times the plate's light (the film
-    // drawn ten times brighter, the glasses behind at a quarter), and a film
-    // 200 nm thinner, 150 to 550 nm, where the colours are strong.
-    soapFilmLamp: 40,
-    soapFilmThin: 200,
+    soapFilmTilt: 16,
+    soapFilmLamp: 28,
+    soapFilmThin: 140,
     globalSpeed: 0.03,
     surge: 0.5,
     layerCount: 2,
@@ -84,12 +81,13 @@ export const SOAP_FILM: Preset = {
     audioImpact: 0.5,
     turbulenceScale: 0.3,        // some vorticity, so the fronts curl instead of ringing
     turbulenceDetail: 3,
-    boundaryContrast: 0.7,       // the rim of a hole is the brightest thing in frame
-    saturationBoost: 1.35,
+    boundaryContrast: 0.85,       // the rim of a hole is the brightest thing in frame
+    saturationBoost: 1.5,
     glossiness: 0.2,
     postBlurRadius: 0,           // 59-50: the film's fringes are a pixel or two wide, and the blur was all of that
     dyeBudget: 0.22,
-    edgeRelief: 0.55,
+    edgeRelief: 0.72,
+    dishVignette: 0.45,
     // The whole glass rocks and the liquid sloshes after it: the movement that won round two.
     plateRock: 1,
     slosh: 1,

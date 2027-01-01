@@ -605,8 +605,8 @@ REF.sceneMappings = musicCordsFor(REF, null);
     the house look's would be a second one, seen eight times in the mirror; Slit Gate takes none of a
     look's own hits. A look takes a palm only where its own film shows it.
   */
-  const copies = ['lace-mandala', 'slit-gate'].map(id => ({ id, own: own(id).length, press: press(id).length }));
-  check('Lace Mandala and Slit Gate, copied from Saffron Lace, do not take its palm: each keeps the music\'s one press and no other',
+  const copies = ['lace-mandala'].map(id => ({ id, own: own(id).length, press: press(id).length }));
+  check('Lace Mandala, copied from Saffron Lace, does not take its palm: it keeps the music\'s one press and no other',
     copies.every(c => c.own === 0 && c.press === 1), copies.map(c => `${c.id}: ${c.press} music press, ${c.own} of its own`).join('; '));
 }
 

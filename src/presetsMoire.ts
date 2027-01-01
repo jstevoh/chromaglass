@@ -32,7 +32,7 @@ export const MOIRE_LOOKS: readonly {
     description: 'Two swept spoke sheets, one face down, crossing into a field of diamonds that wheels as the top sheet turns. A kick twists the spokes.',
     from: 'classic',
     settings: {
-      lampGround: 1, moireAmount: 1, moireSheetA: 'spokes', moireSheetB: 'spokes', moireFlip: true,
+      lampGround: 1, moireAmount: 0.82, exposure: 1, moireSheetA: 'spokes', moireSheetB: 'spokes', moireFlip: true,
       moireDensity: 40, moireAngle: 3, moireSpin: 0.4, moireCurl: 0.35, moireGap: 3,
       sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'moireCurl', depth: 0.06 }],
     },
@@ -58,27 +58,9 @@ export const MOIRE_LOOKS: readonly {
     description: 'Two wave sheets turning slowly against each other over sea-blue dye: their crests beat into long swells that roll across the plate. A kick lifts the waves.',
     from: 'classic',
     settings: {
-      lampGround: 1, moireAmount: 1, moireSheetA: 'waves', moireSheetB: 'waves', moireFlip: false,
+      lampGround: 1, moireAmount: 0.82, exposure: 0.55, moireSheetA: 'waves', moireSheetB: 'waves', moireFlip: false,
       moireDensity: 30, moireAngle: 1.5, moireSpin: 0.12, moireCurl: 0.4, moireGap: 3,
       sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'moireCurl', depth: 0.06 }],
-    },
-  },
-  {
-    /*
-      28i-7 (film of 2026-11-11): thin dim purple rings, near black for 37 s,
-      and the same ring disc as Song Groove. Wider rings (a coarser sheet),
-      slid three times as far, so the fringes' centre sits out toward the
-      edge and the rings come in from it as a dropped stone's do; a pond's
-      dyes of its own (presetPlate.ts), and Clock Glass's larger dish.
-    */
-    id: 'moire-ripple',
-    name: 'Moiré Ripple',
-    description: 'Two ring sheets slid apart: rings roll in from the edge like a pond after a stone, over teal water and bright oil. The bass slides the top sheet.',
-    from: 'clock-glass',
-    settings: {
-      lampGround: 1, moireAmount: 1, moireSheetA: 'rings', moireSheetB: 'rings', moireFlip: false,
-      moireDensity: 34, moireAngle: 0, moireSlide: 0.09, moireGap: 5,
-      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'moireSlide', depth: 0.05 }],
     },
   },
   {
@@ -89,27 +71,6 @@ export const MOIRE_LOOKS: readonly {
     settings: {
       lampGround: 1, moireAmount: 0.6, moireSheetA: 'quasi', moireSheetB: 'quasi', moireFlip: false,
       moireDensity: 26, moireAngle: 2, moireSpin: 0.15, moireGap: 2,
-    },
-  },
-  {
-    id: 'moire-press',
-    name: 'Colour Press',
-    description: 'Two sheets of cyan, magenta and yellow lines at the printer\'s angles, turned so they beat: fringes in colour over the poster dye.',
-    from: 'poster-1969',
-    settings: {
-      lampGround: 1, moireAmount: 1, moireSheetA: 'inks', moireSheetB: 'inks', moireFlip: false,
-      moireDensity: 36, moireAngle: 4, moireSpin: 0.2, moireGap: 2,
-    },
-  },
-  {
-    id: 'moire-groove',
-    name: 'Song Groove',
-    description: 'Two record grooves slid apart, their lines wiggled by the bass: the fringes breathe with the song.',
-    from: 'home-movie',
-    settings: {
-      lampGround: 1, moireAmount: 1, moireSheetA: 'song', moireSheetB: 'song', moireFlip: false,
-      moireDensity: 50, moireAngle: 0, moireSlide: 0.03, moireCurl: 0.15, moireGap: 3,
-      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'moireCurl', depth: 0.5 }],
     },
   },
   {

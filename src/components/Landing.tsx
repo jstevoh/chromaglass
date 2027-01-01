@@ -88,8 +88,8 @@ const STEPS: { n: string; title: string; body: string }[] = [
 */
 const MOIRE: { id: string; name: string; line: string }[] = [
   { id: 'moire-star', name: 'Moiré Star', line: 'Two spoke sheets, one face down, wheeling into diamonds.' },
-  { id: 'moire-ripple', name: 'Moiré Ripple', line: 'Two ring sheets slid apart, every pool of dye bending the fringes.' },
-  { id: 'moire-press', name: 'Colour Press', line: 'Printer\'s screens at their angles, beating in colour over the dye.' },
+  { id: 'moire-waves', name: 'Moiré Waves', line: 'Two wave sheets turning slowly, beating into rolling swells.' },
+  { id: 'moire-garden', name: 'Quasicrystal Garden', line: 'Two five-fold quasicrystal sheets blooming and folding.' },
   { id: 'moire-tunnel', name: 'Zoom Tunnel', line: 'Two log-polar grids, one turning, spiralling inward for ever.' },
 ];
 
