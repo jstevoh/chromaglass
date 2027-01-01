@@ -26,6 +26,7 @@ export interface PlateFluidFields {
   readonly faradayN?: number;
   readonly surfaceHeight?: GPUTexture | null;
   readonly mix?: GPUTexture | null;
+  readonly nematicQ?: GPUTexture | null;
 }
 
 /** Per-frame inputs filled into a reused scratch object by `engine/frame/draw.ts`. */
@@ -107,6 +108,7 @@ export class WebGPUCartridgePass {
   private readonly blankTex: GPUTexture;
   private readonly blankStore: GPUBuffer;
   private readonly blankSurface: GPUTexture;
+  private readonly blankNematic: GPUTexture;
 
   private prevTex: GPUTexture | null = null;
   private prevW = 0;
@@ -126,6 +128,7 @@ export class WebGPUCartridgePass {
   private cachedFaraday: GPUBuffer | null = null;
   private cachedSurface: GPUTexture | null = null;
   private cachedMix: GPUTexture | null = null;
+  private cachedNematic: GPUTexture | null = null;
 
   constructor(private readonly device: GPUDevice, private readonly pictureFormat: GPUTextureFormat) {
     this.ubo = this.disposer.track(device.createBuffer({
@@ -156,6 +159,7 @@ export class WebGPUCartridgePass {
         { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
       ],
     });
     this.pipelineLayout = device.createPipelineLayout({
@@ -215,6 +219,19 @@ export class WebGPUCartridgePass {
       { texture: this.blankSurface },
       new Float32Array([0]).buffer,
       { bytesPerRow: 4, rowsPerImage: 1 },
+      [1, 1],
+    );
+
+    this.blankNematic = this.disposer.track(device.createTexture({
+      label: 'cartridge blank nematic',
+      size: [1, 1],
+      format: 'rgba32float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }));
+    device.queue.writeTexture(
+      { texture: this.blankNematic },
+      new Float32Array([0, 0, 0, 0]).buffer,
+      { bytesPerRow: 16, rowsPerImage: 1 },
       [1, 1],
     );
   }
@@ -284,6 +301,7 @@ export class WebGPUCartridgePass {
     faradayEta: GPUBuffer,
     surfaceHeight: GPUTexture,
     mixTex: GPUTexture,
+    nematicQ: GPUTexture,
   ): GPUBindGroup {
     if (
       this.cachedBg
@@ -295,6 +313,7 @@ export class WebGPUCartridgePass {
       && this.cachedFaraday === faradayEta
       && this.cachedSurface === surfaceHeight
       && this.cachedMix === mixTex
+      && this.cachedNematic === nematicQ
     ) {
       return this.cachedBg;
     }
@@ -306,6 +325,7 @@ export class WebGPUCartridgePass {
     this.cachedFaraday = faradayEta;
     this.cachedSurface = surfaceHeight;
     this.cachedMix = mixTex;
+    this.cachedNematic = nematicQ;
     this.cachedBg = this.device.createBindGroup({
       label: 'cartridge bg',
       layout: this.bindGroupLayout,
@@ -323,6 +343,7 @@ export class WebGPUCartridgePass {
         { binding: 10, resource: { buffer: faradayEta } },
         { binding: 11, resource: viewOf(surfaceHeight) },
         { binding: 12, resource: viewOf(mixTex) },
+        { binding: 13, resource: viewOf(nematicQ) },
       ],
     });
     return this.cachedBg;
@@ -375,7 +396,8 @@ export class WebGPUCartridgePass {
     const faradayEta = fields?.faradayEta ?? null;
     const surfaceHeight = fields?.surfaceHeight ?? null;
     const mixTex = fields?.mix ?? null;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0);
+    const nematicQ = fields?.nematicQ ?? null;
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0);
     // col0, col1, col2 (vec4f each)
     u[20] = frame.paletteRgb[0]; u[21] = frame.paletteRgb[1]; u[22] = frame.paletteRgb[2]; u[23] = 1;
     u[24] = frame.paletteRgb[3]; u[25] = frame.paletteRgb[4]; u[26] = frame.paletteRgb[5]; u[27] = 1;
@@ -409,6 +431,7 @@ export class WebGPUCartridgePass {
       faradayEta ?? this.blankStore,
       surfaceHeight ?? this.blankSurface,
       mixTex ?? this.blankTex,
+      nematicQ ?? this.blankNematic,
     );
 
     const pass = encoder.beginRenderPass({

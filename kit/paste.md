@@ -421,6 +421,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 
 |Key|Name|Range|Default|Unit|
 |---|---|---|---|---|
+|`activeNematic`|Active Nematic|0 to 1|0|level|
 |`advection`|Advection|0 to 2|0.45|level|
 |`airVelocity`|Updraft|0 to 1|0|level|
 |`alcoholBurst`|Alcohol Bursts|0 to 2|0|level|

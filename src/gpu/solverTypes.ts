@@ -113,6 +113,8 @@ export interface GpuStepParams {
   oilPartition?: number;
   /** Stick-Slip, 0..1: Coulomb/Stribeck static-vs-kinetic glass adhesion on cover & hand motion; 0 off (PLAN 34a-17). */
   stickSlip?: number;
+  /** Active Nematic, 0..1: lazy 2D Beris–Edwards Q-tensor active nematics pass docked to oil menisci; 0 off (PLAN 34a-18). */
+  activeNematic?: number;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;

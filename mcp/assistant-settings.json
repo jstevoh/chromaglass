@@ -1,4 +1,12 @@
 {
+ "activeNematic": {
+  "label": "Active Nematic",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off."
+ },
  "advection": {
   "label": "Advection",
   "min": 0,

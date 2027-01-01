@@ -122,6 +122,8 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   // Marbling partitioning & hand-on-glass stick-slip kinematics (PLAN 34a-17).
   { key: 'oilPartition', label: 'Oil Partition', min: 0, max: 1 },
   { key: 'stickSlip', label: 'Stick-Slip', min: 0, max: 1 },
+  // Live 2D Beris–Edwards active nematic Q-tensor solver (PLAN 34a-18).
+  { key: 'activeNematic', label: 'Active Nematic', min: 0, max: 1 },
   { key: 'transmission', label: 'Light Through Dye', min: 0, max: 1 },
   { key: 'exposure', label: 'Exposure', min: 0, max: 1 },
   { key: 'filmMix', label: 'Film Mix', min: 0, max: 1 },

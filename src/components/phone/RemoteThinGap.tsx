@@ -30,6 +30,7 @@ export function RemoteThinGap({
       <Slider label="Odd Viscosity" field="oddViscosity" step={0.05} value={value('oddViscosity') as number | undefined} {...props} />
       <Slider label="Oil Partition" field="oilPartition" step={0.05} value={value('oilPartition') as number | undefined} {...props} />
       <Slider label="Stick-Slip" field="stickSlip" step={0.05} value={value('stickSlip') as number | undefined} {...props} />
+      <Slider label="Active Nematic" field="activeNematic" step={0.05} value={value('activeNematic') as number | undefined} {...props} />
       <Slider label="Wind" field="wind" step={0.05} value={value('wind') as number | undefined} {...props} />
       <Slider label="Wind Flutter" field="windFlutter" step={0.05} value={value('windFlutter') as number | undefined} {...props} />
     </>

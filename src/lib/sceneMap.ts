@@ -175,8 +175,9 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   'layerDepth',
   // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a),
   // shear thinning (PLAN 53-17), two-way DST jamming + odd viscosity (PLAN 34a-15),
-  // and oil/water dye partitioning + stick-slip glass kinematics (PLAN 34a-17).
-  'thinGap', 'gapThickness', 'shearThinning', 'shearThickening', 'oddViscosity', 'oilPartition', 'stickSlip',
+  // oil/water dye partitioning + stick-slip glass kinematics (PLAN 34a-17),
+  // and live Beris–Edwards active nematic Q-tensor coupling (PLAN 34a-18).
+  'thinGap', 'gapThickness', 'shearThinning', 'shearThickening', 'oddViscosity', 'oilPartition', 'stickSlip', 'activeNematic',
   // The wind over the liquid, its slow gusts and its quick flutter, each for a different part of the sound.
   'wind', 'windFlutter', 'brushwork',
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).
