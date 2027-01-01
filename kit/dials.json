@@ -197,7 +197,7 @@
  "macroLacing": {"words":"Macro Lacing","min":0,"max":1,"default":0,"unit":"level"},
  "macroRelief": {"words":"Relief / 3D","min":0,"max":1,"default":0.7,"unit":"level"},
  "macroSync": {"words":"Macro Music Sync","min":0,"max":1,"default":0.5,"unit":"level"},
- "macroZoom": {"words":"Macro Zoom","min":1,"max":2,"default":1,"unit":"level"},
+ "macroZoom": {"words":"Zoom","min":1,"max":2,"default":1,"unit":"level"},
  "magnetHeight": {"words":"Magnet Height","min":0.02,"max":1,"default":0.25,"unit":"level"},
  "magnetStrength": {"words":"Magnet Strength","min":0,"max":3,"default":0,"unit":"level"},
  "magnetWalk": {"words":"Magnet Walk","min":0,"max":1,"default":0,"unit":"level"},

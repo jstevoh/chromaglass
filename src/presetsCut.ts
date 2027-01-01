@@ -60,9 +60,9 @@ const parts = (kick: number, snare: number, hats: number): SceneMapping[] => [
  * frame at eight a second (`npm run cutgels` (l)).
  */
 const slit = (flash: number): SceneMapping[] => [
-  { source: 'hits', feature: 'kickHit', setting: 'slitFlash', depth: flash, mode: 'gate', threshold: 0.3, attack: 0.06, release: 0.60 },
-  { source: 'hits', feature: 'snareHit', setting: 'slitGel', depth: 0.48, mode: 'gate', threshold: 0.3, attack: 0.06, release: 0.55 },
-  { source: 'hits', feature: 'hatsHit', setting: 'slitShut', depth: 0.28, mode: 'gate', threshold: 0.3, attack: 0.05, release: 0.45 },
+  { source: 'hits', feature: 'kickHit', setting: 'slitFlash', depth: flash, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.72 },
+  { source: 'hits', feature: 'snareHit', setting: 'slitGel', depth: 0.40, mode: 'gate', threshold: 0.3, attack: 0.08, release: 0.68 },
+  { source: 'hits', feature: 'hatsHit', setting: 'slitShut', depth: 0.18, mode: 'gate', threshold: 0.3, attack: 0.06, release: 0.55 },
 ];
 
 export const CUT_LOOKS: readonly {
@@ -85,7 +85,7 @@ export const CUT_LOOKS: readonly {
     from: 'poster-1969',
     settings: {
       cutGels: 1, glassSmear: 0, cutKind: 'tiles', cutSpeed: 0.8, cutCount: 0.4, cutSize: 0.5, cutHue: 30, cutSpread: 1,
-      cutLiquid: 0.35, cutLift: 0.05, sceneMappings: parts(0.5, 0.5, 0.42),
+      cutLiquid: 0.52, cutLift: 0.05, saturationBoost: 1.65, hueJourney: 5, sceneMappings: parts(0.5, 0.5, 0.42),
     },
   },
   {
@@ -95,7 +95,10 @@ export const CUT_LOOKS: readonly {
     from: 'soap-film',
     settings: {
       cutGels: 1, glassSmear: 0, cutKind: 'card', cutSpeed: 0.32, cutCount: 0.35, cutSize: 0.85,
-      cutLiquid: 1, cutLift: 0.22, sceneMappings: parts(0.42, 0.42, 0.35),
+      cutLiquid: 1, cutLift: 0.08, dishVignette: 0, postBlurRadius: 0, gooeyEffect: 0,
+      crispEdges: 0.92, sharpness: 0.75, boundaryContrast: 0.92, edgeRelief: 0.82,
+      turbulenceDetail: 4, turbulenceScale: 0.45, vorticityConfinement: 0.65,
+      oilTension: 0.78, oilBodies: 0.72, sceneMappings: parts(0.42, 0.42, 0.35),
     },
   },
   {
@@ -105,8 +108,10 @@ export const CUT_LOOKS: readonly {
     description: 'Cut Gels\' pieces of coloured gel laid on a glass full of Soap Film\'s liquid: the disc, the half disc, the triangle and the strips colour the liquid under them and make a third colour where they cross, and it goes on moving through all of them. The kick taps the disc up off the glass, the snare fans the strips, the hats hop the dots.',
     from: 'soap-film',
     settings: {
-      cutGels: 1, glassSmear: 0, cutKind: 'gels', cutSpeed: 0.36, cutCount: 0.32, cutSize: 0.68, cutHue: 25, cutSpread: 1,
-      cutLiquid: 0.8, cutLift: 0.18, sceneMappings: parts(0.42, 0.42, 0.35),
+      cutGels: 1, glassSmear: 0, cutKind: 'gels', cutSpeed: 0.85, cutCount: 0.4, cutSize: 0.65, cutHue: 25, cutSpread: 1,
+      cutLiquid: 0.8, cutLift: 0.06, dishVignette: 0, soapFilmTilt: 30, soapFilmLamp: 40, soapFilmThin: 200,
+      oilTension: 0, oilBodies: 0, crispEdges: 0, meniscus: 0, boundaryContrast: 0.7, saturationBoost: 1.35,
+      edgeRelief: 0.55, sceneMappings: parts(0.55, 0.55, 0.50),
     },
   },
   {
@@ -121,21 +126,25 @@ export const CUT_LOOKS: readonly {
         as a row of dashes, a saw's edge (the app's films of a song with a drop, 2026-12-24; the
         steady song's had none). The drums are on the lamp, the gel and the shutter instead.
       */
-      plateRock: 0, beatSqueeze: 0,
-      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 0.85, slitReach: 1, slitAt: 0.52, slitSweep: 0.55, slitTurn: 0.18,
-      sceneMappings: slit(0.32),
+      plateRock: 0, beatSqueeze: 0, renderStyle: 'show', lampGround: 0, dishVignette: 0,
+      globalSpeed: 0.040, surge: 0.65, advection: 0.85, vorticityConfinement: 0.75,
+      turbulenceScale: 0.55, buoyancy: 0.45, rotationSpeed: 0.45, audioImpact: 0.65,
+      gooeyEffect: 0.12, postBlurRadius: 0, crispEdges: 0.75, dyeBudget: 0.82, saturationBoost: 1.65,
+      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 0.76, slitReach: 1, slitAt: 0.52, slitSweep: 0.82, slitTurn: 0.16,
+      sceneMappings: slit(0.22),
     },
   },
   {
     id: 'slit-gate',
     name: 'Slit Gate',
-    description: 'Two straight slits and two walls of streaked liquid that run away from you to the line they meet at and roll slowly over, the way the star gate was filmed for the cinema in 1968. The drums are bands down both walls as they are played: a kick the lamp\'s flash, a snare a pink gel, a hi-hat the shutter\'s hairline.',
-    from: 'saffron-lace',
+    description: 'Two straight slits and two walls of streaked neon liquid that run away from you to the line they meet at and roll slowly over, the way the star gate was filmed for the cinema in 1968. The drums are bands down both walls as they are played: a kick the lamp\'s flash, a snare a pink gel, a hi-hat the shutter\'s hairline.',
+    from: 'neon-coral-reef',
     settings: {
-      // No dish edge: its slits run the width of the frame, so their ends filmed the black past Saffron Lace's rim, and the walls, folded, drew it as crooked black cracks running to the line.
-      dishVignette: 0,
-      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 0.72, slitReach: 1, slitAt: 0.42, slitSweep: 0.68, slitTurn: 0.09,
-      sceneMappings: slit(0.28),
+      // No dish edge: its slits run the width of the frame, so their ends never film black cracks at the rim.
+      dishVignette: 0, postBlurRadius: 0, gooeyEffect: 0.08, crispEdges: 0.85, saturationBoost: 1.65,
+      globalSpeed: 0.045, advection: 0.82, vorticityConfinement: 0.65, turbulenceScale: 0.42,
+      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 0.78, slitReach: 1, slitAt: 0.48, slitSweep: 0.85, slitTurn: 0.14,
+      sceneMappings: slit(0.24),
     },
   },
 ];

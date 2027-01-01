@@ -541,7 +541,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             />
           </div>
           <Slider
-            label="Macro Zoom"
+            label="Zoom"
             value={zoomInMode}
             {...pinSlider('macroZoom', zoomInMode)}
             step={0.05}
@@ -1790,7 +1790,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           <button
             onClick={p.onToggleZoom}
             aria-expanded={p.zoomOpen}
-            aria-label="Macro Zoom"
+            aria-label="Zoom"
             data-testid="phone-zoom"
             className={`flex h-12 w-12 items-center justify-center rounded-full ${p.zoomOpen || p.zoomed ? LIT : 'text-text-2 active:bg-active'}`}
           >

@@ -619,7 +619,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`macroLacing`|Macro Lacing|0 to 1|0|level|
 |`macroRelief`|Relief / 3D|0 to 1|0.7|level|
 |`macroSync`|Macro Music Sync|0 to 1|0.5|level|
-|`macroZoom`|Macro Zoom|1 to 2|1|level|
+|`macroZoom`|Zoom|1 to 2|1|level|
 |`magnetHeight`|Magnet Height|0.02 to 1|0.25|level|
 |`magnetStrength`|Magnet Strength|0 to 3|0|level|
 |`magnetWalk`|Magnet Walk|0 to 1|0|level|
