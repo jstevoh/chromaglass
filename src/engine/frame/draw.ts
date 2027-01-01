@@ -90,7 +90,9 @@ import { gelsOn } from '../../lib/cutGels';
 import { slitOn } from '../../lib/slitScan';
 import { liveCartridgeActive, readLiveCartridgeState, registerBuiltInCartridges, CARTRIDGE_MAX_PARAMS } from '../../lib/cartridgeBridge';
 import { physicsLensOn } from '../../lib/physicsLens';
+import { opticsFxOn, falloffModeOf } from '../../lib/opticFX';
 import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
+import type { OpticsFrameInput } from '../../gpu/opticsPass';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
 
 registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
@@ -135,6 +137,22 @@ const CARTRIDGE_FRAME: CartridgeFrameInput = {
   params: readLiveCartridgeState().params,
   audioPixels: readLiveCartridgeState().audioPixels,
   audioRevision: 0,
+};
+
+const OPTICS_FRAME: OpticsFrameInput = {
+  time: 0,
+  beatPhase: 0,
+  ssfrDroplets: 0,
+  ssfrGloss: 0.65,
+  photonCaustics: 0,
+  causticDispersion: 0.45,
+  subsurfaceGlow: 0,
+  falloffMode: 0,
+  falloffRadius: 0.55,
+  falloffSoftness: 0.35,
+  audioBass: 0,
+  audioLevel: 0,
+  physical: false,
 };
 
 type SourceKind = Exclude<SurfaceSource, 'wall'>;
@@ -276,7 +294,8 @@ export function makeDraw(
       const wantLiveCartridge = liveCartridgeActive();
       const wantPhysicsLens = !wantLiveCartridge && physicsLensOn(view.settings);
       const wantCartridge = wantLiveCartridge || wantPhysicsLens;
-      const wantPost = view.postForce || wantCartridge || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      const wantOptics = opticsFxOn(view.settings);
+      const wantPost = view.postForce || wantCartridge || wantOptics || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -559,6 +578,24 @@ export function makeDraw(
             post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
           } else {
             post.cartridge(encoder, null, null);
+          }
+          if (wantOptics) {
+            OPTICS_FRAME.time = view.seconds;
+            OPTICS_FRAME.beatPhase = view.audio.beatPhase;
+            OPTICS_FRAME.ssfrDroplets = c01(view.settings.ssfrDroplets ?? 0);
+            OPTICS_FRAME.ssfrGloss = c01(view.settings.ssfrGloss ?? 0.65);
+            OPTICS_FRAME.photonCaustics = c01(view.settings.photonCaustics ?? 0);
+            OPTICS_FRAME.causticDispersion = c01(view.settings.causticDispersion ?? 0.45);
+            OPTICS_FRAME.subsurfaceGlow = c01(view.settings.subsurfaceGlow ?? 0);
+            OPTICS_FRAME.falloffMode = falloffModeOf(view.settings.falloffMode);
+            OPTICS_FRAME.falloffRadius = c01(view.settings.falloffRadius ?? 0.55);
+            OPTICS_FRAME.falloffSoftness = c01(view.settings.falloffSoftness ?? 0.35);
+            OPTICS_FRAME.audioBass = Math.min(1, Math.abs(view.audio.beatSway));
+            OPTICS_FRAME.audioLevel = Math.min(1, Math.max(view.audio.brightness, Math.abs(view.audio.beatSway)));
+            OPTICS_FRAME.physical = light > 0;
+            post.optics(encoder, plate.leadFields, OPTICS_FRAME);
+          } else {
+            post.optics(encoder, null, null);
           }
           /*
             The stock last, over whatever the effects left.

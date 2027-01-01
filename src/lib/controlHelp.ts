@@ -295,6 +295,14 @@ export const CONTROL_HELP: Record<string, string> = {
   // Physics Lens (PLAN 34a-11)
   physicsLens: 'How strongly the solver-driven liquid physics material lens blends over the fluid plate (0 is off).',
   physicsLensDetail: 'Material scale, pitch, stretch, or lock threshold of the active Physics Lens. Needs Physics Lens above 0.',
+  // Real-physics 3D optics, caustics, dipole SSS & spatial falloffs (PLAN 34a-20)
+  ssfrDroplets: 'Curvature-flow 3D liquid droplet domes with Snell refraction, Beer-Lambert depth absorption, and Fresnel highlights.',
+  ssfrGloss: 'Surface reflectance of 3D droplets from clear glass and mineral oil up to liquid mercury mirror. Needs 3D Droplets above 0.',
+  photonCaustics: 'Forward 65,536-ray photon-splatted refractive caustics bent by live optical thickness gradients (0 is off).',
+  causticDispersion: 'Cauchy spectral dispersion separating red, green, and blue caustic rays into prismatic fringes. Needs Photon Caustics above 0.',
+  subsurfaceGlow: 'Wavelength-separated dipole subsurface scattering that makes thick turbid emulsions glow warmly from within.',
+  falloffRadius: 'Radius, threshold, or knife-edge position of the active optical bench spatial falloff zone.',
+  falloffSoftness: 'Penumbra feathering width of the active optical bench spatial falloff boundary.',
 
   // Automation, pacing
   pacing: 'How much a running sequence plays each stage as a scene: a swell, a rest, and the light going down between.',

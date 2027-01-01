@@ -127,6 +127,9 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       physicsLensDetail: 0.58,
       viscosity: 'thick',
       shearThickening: 0.72,
+      ssfrDroplets: 0.42,
+      ssfrGloss: 0.55,
+      subsurfaceGlow: 0.56,
       dyeBudget: 0.48,
       faradayHz: 36,
       faraday: 0.06,
@@ -352,6 +355,10 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       oilTension: 0.88,
       oilBodies: 0.96,
       filmHold: 0.78,
+      ssfrDroplets: 0.78,
+      ssfrGloss: 0.76,
+      photonCaustics: 0.56,
+      causticDispersion: 0.52,
       advection: 0.48,
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.36 },
@@ -472,6 +479,95 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       ],
     },
   },
+  // 18. Real-Physics 3D Optics: Curvature-Flow SSFR Liquid-Metal & Glass Droplets
+  {
+    id: 'mercury-dew',
+    name: 'Mercury Dew',
+    description: 'Screen-space curvature-flow 3D droplets with Snell refraction, Beer-Lambert depth absorption, and high-gloss Schlick Fresnel highlights rolling across dark backlit glass.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      ssfrDroplets: 0.92,
+      ssfrGloss: 0.94,
+      photonCaustics: 0.46,
+      causticDispersion: 0.34,
+      viscosity: 'thick',
+      crispEdges: 1,
+      meniscus: 0.80,
+      oilTension: 0.90,
+      oilBodies: 0.96,
+      filmHold: 0.80,
+      oilPartition: 0.78,
+      dyeBudget: 0.42,
+      advection: 0.50,
+      vorticityConfinement: 0.44,
+      plateRock: 0.26,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.38 },
+        { source: 'hits', feature: 'snareHit', setting: 'ssfrGloss', depth: 0.24 },
+        { source: 'hits', feature: 'hatsHit', setting: 'photonCaustics', depth: 0.28 },
+      ],
+    },
+  },
+  // 19. Real-Physics Forward Chromatic Photon Caustics & Condenser Iris Falloff
+  {
+    id: 'xenon-caustics',
+    name: 'Xenon Caustics',
+    description: '65,536-ray energy-conserving forward photon caustics with Cauchy RGB dispersion projected through live capillary waves and oil menisci inside a Kohler condenser iris.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      photonCaustics: 0.94,
+      causticDispersion: 0.82,
+      ssfrDroplets: 0.38,
+      ssfrGloss: 0.72,
+      falloffMode: 1,
+      falloffRadius: 0.78,
+      falloffSoftness: 0.34,
+      faradayHz: 34,
+      faraday: 0.042,
+      oilTension: 0.74,
+      oilBodies: 0.84,
+      filmHold: 0.66,
+      meniscus: 0.58,
+      dyeBudget: 0.52,
+      advection: 0.54,
+      vorticityConfinement: 0.48,
+      sceneMappings: [
+        shakeCord(0.16),
+        { source: 'hits', feature: 'kickHit', setting: 'causticDispersion', depth: 0.34 },
+        { source: 'hits', feature: 'snareHit', setting: 'falloffRadius', depth: 0.24 },
+      ],
+    },
+  },
+  // 20. Real-Physics Spectral Dipole Subsurface Scattering Translucent Emulsion
+  {
+    id: 'opal-milk',
+    name: 'Opal Milk',
+    description: 'Wavelength-separated dipole subsurface scattering in a warm backlit milk-and-oil emulsion: long red wavelengths diffuse deeply through thick droplets while clear pools stay crisp.',
+    settings: {
+      ...BASE_DARK_PLATE,
+      lampGround: 1,
+      subsurfaceGlow: 0.90,
+      ssfrDroplets: 0.52,
+      ssfrGloss: 0.46,
+      photonCaustics: 0.28,
+      causticDispersion: 0.42,
+      viscosity: 'thick',
+      oilTension: 0.78,
+      oilBodies: 0.88,
+      filmHold: 0.70,
+      oilPartition: 0.62,
+      meniscus: 0.48,
+      dyeBudget: 0.68,
+      advection: 0.46,
+      vorticityConfinement: 0.38,
+      plateRock: 0.24,
+      sceneMappings: [
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
+        { source: 'hits', feature: 'snareHit', setting: 'subsurfaceGlow', depth: 0.26 },
+        { source: 'bands', feature: 'bass', setting: 'ssfrDroplets', depth: 0.22 },
+      ],
+    },
+  },
 ];
 
 export const PHYSICS_LOOKS: Preset[] = [
@@ -480,7 +576,7 @@ export const PHYSICS_LOOKS: Preset[] = [
   ...PHYSICS_FRONTIER_LOOKS,
 ];
 
-/** Set the 17 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 + 1 Discovery Superlattice) among the house looks, right after Night Sea. */
+/** Set the 20 Liquid Physics looks (10 Part-1 + 4 Part-2 Frontier + 2 Milestone 4 + 1 Discovery Superlattice + 3 Real-Physics Optics) among the house looks, right after Night Sea. */
 export function layPhysicsLooks(looks: Preset[]): void {
   const existing = new Set(looks.map((p) => p.id));
   const toAdd = PHYSICS_LOOKS.filter((p) => !existing.has(p.id));

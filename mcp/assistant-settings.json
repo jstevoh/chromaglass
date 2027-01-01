@@ -321,6 +321,14 @@
   "learnable": true,
   "help": "How long the camera's shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp."
  },
+ "causticDispersion": {
+  "label": "Prism Spread",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Cauchy spectral dispersion separating red, green, and blue caustic rays into prismatic fringes. Needs Photon Caustics above 0."
+ },
  "cellophaneAngle": {
   "label": "Cellophane Angle",
   "min": 0,
@@ -793,6 +801,22 @@
   "section": "lamp",
   "learnable": true,
   "help": "On the lamp, the camera's iris: more light, every colour keeping its contrast. On black, thin dye reads as bare glass."
+ },
+ "falloffRadius": {
+  "label": "Zone Reach",
+  "min": 0.05,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Radius, threshold, or knife-edge position of the active optical bench spatial falloff zone."
+ },
+ "falloffSoftness": {
+  "label": "Zone Feather",
+  "min": 0.05,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Penumbra feathering width of the active optical bench spatial falloff boundary."
  },
  "faraday": {
   "label": "Shake",
@@ -2310,6 +2334,14 @@
   "learnable": true,
   "help": "How hard the ferrofluid refuses to blur into a grey wash."
  },
+ "photonCaustics": {
+  "label": "Photon Caustics",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Forward 65,536-ray photon-splatted refractive caustics bent by live optical thickness gradients (0 is off)."
+ },
  "physicsLens": {
   "label": "Physics Lens",
   "min": 0,
@@ -2986,6 +3018,22 @@
   "learnable": true,
   "help": "How much the motor drifts off its set speed, now and then turning back on itself."
  },
+ "ssfrDroplets": {
+  "label": "3D Droplets",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Curvature-flow 3D liquid droplet domes with Snell refraction, Beer-Lambert depth absorption, and Fresnel highlights."
+ },
+ "ssfrGloss": {
+  "label": "Droplet Gloss",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Surface reflectance of 3D droplets from clear glass and mineral oil up to liquid mercury mirror. Needs 3D Droplets above 0."
+ },
  "stageMode": {
   "label": "Stage mode",
   "min": 0,
@@ -3045,6 +3093,14 @@
   "section": "stock",
   "learnable": true,
   "help": "The picture wandering a little in the projector's gate, as old film does. Needs Film Stock above 0."
+ },
+ "subsurfaceGlow": {
+  "label": "Subsurface Glow",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Wavelength-separated dipole subsurface scattering that makes thick turbid emulsions glow warmly from within."
  },
  "surfactantFlow": {
   "label": "Soap Bursts",
