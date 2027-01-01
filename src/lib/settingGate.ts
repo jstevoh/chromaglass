@@ -209,6 +209,13 @@ export function settingDisabledReason(
       return !live(settings, 'stockGrain', 0.001) && 'needs Grain above 0';
     case 'physicsLensDetail':
       return !live(settings, 'physicsLens', 0.001) && 'needs Physics Lens above 0';
+    case 'ssfrGloss':
+      return !live(settings, 'ssfrDroplets', 0.001) && 'needs 3D Droplets above 0';
+    case 'causticDispersion':
+      return !live(settings, 'photonCaustics', 0.001) && 'needs Photon Caustics above 0';
+    case 'falloffRadius':
+    case 'falloffSoftness':
+      return Math.round(settings.falloffMode ?? 0) <= 0 && 'needs an Optical Zone';
     default:
       return false;
   }

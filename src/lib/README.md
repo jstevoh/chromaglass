@@ -190,6 +190,7 @@ hypot: `hypot(x, y)`, a length without `Math.hypot`'s 80 bytes of garbage a call
 landingMedia: the webpage's pictures and films, PLAN 34a-2 and 34a-3 (`LANDING_LOOKS` and the type `LandingLook`, the grid's cards; `LANDING_LOOK_SIZE`, `LANDING_LOOK_MAX_BYTES`; `LANDING_HERO`, the hero's silent loop in its wide and tall shapes; `LANDING_MUSIC`, the clip that plays to music and its credit), photographed by `npm run landinglooks` and held by `npm run landinghero`.
 cartridgeBridge: zero-React runtime state for live WebGPU Cartridges (`CARTRIDGE_MAX_PARAMS`, `CARTRIDGE_AUDIO_BINS`, `LiveCartridgeSpec`, `LiveCartridgeCompileStatus`, `LiveCartridgeState`, `RegisteredBuiltInCartridge`, `liveCartridgeActive`, `readLiveCartridgeState`, `loadLiveCartridge`, `setLiveCartridgeParams`, `setLiveCartridgeMix`, `setLiveCartridgeAudio`, `unloadLiveCartridge`, `reportCartridgeCompile`, `registerBuiltInCartridges`, `listBuiltInCartridges`, `loadBuiltInCartridge`; PLAN 34a-10).
 physicsLens: solver-driven liquid physics lens settings (`PHYSICS_LENS_TYPES`, `PHYSICS_LENS_IDS`, `PHYSICS_LENS_HINTS`, `PhysicsLensSettings`, `PHYSICS_LENS_DEFAULTS`, `physicsLensOn`, `physicsLensIdOf`; PLAN 34a-11).
+opticFX: real-physics 3D optics, chromatic photon caustics, dipole subsurface scattering, and optical bench spatial falloff settings (`FALLOFF_MODES`, `FALLOFF_MODE_HINTS`, `OpticsFxSettings`, `OPTICS_FX_DEFAULTS`, `opticsFxOn`, `falloffModeOf`; PLAN 34a-20).
 
 ## Checks
 

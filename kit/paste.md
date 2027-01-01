@@ -452,6 +452,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`bzReaction`|BZ Reaction|0 to 1|0|level|
 |`camera`|Lens|0 to 1|0|level|
 |`cameraShutter`|Shutter|0 to 2|0|seconds|
+|`causticDispersion`|Prism Spread|0 to 1|0.45|level|
 |`cellophaneAngle`|Cellophane Angle|0 to 180|45|degrees|
 |`cellophaneLayers`|Cellophane|0 to 6|0|steps (step 1)|
 |`cells`|Plate Cells|0 to 1|0|level|
@@ -507,6 +508,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`env2On`|Envelope 2 Trigger|0 to 4|0|steps (step 1)|
 |`evaporationRate`|Evaporation Rate|0 to 0.5|0.003|level|
 |`exposure`|Exposure|0 to 1|0|level|
+|`falloffRadius`|Zone Reach|0.05 to 1|0.55|level|
+|`falloffSoftness`|Zone Feather|0.05 to 1|0.35|level|
 |`faraday`|Shake|0 to 2|0|level|
 |`faraday2`|Second Shake|0 to 2|0|level|
 |`faradayGain`|Wave Strength|1 to 8|1|level|
@@ -646,6 +649,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`phaseDisplace`|Pushes Dye|0 to 1.2|0|level|
 |`phaseScale`|Domain Size|0 to 1|0.4|level|
 |`phaseSharp`|Phase Edge|0 to 1|0.35|level|
+|`photonCaustics`|Photon Caustics|0 to 1|0|level|
 |`physicsLens`|Physics Lens|0 to 1|0|level|
 |`physicsLensDetail`|Lens Detail|0 to 1|0.5|level|
 |`plateCurve`|Plate Shape|-1 to 1|0.5|level|
@@ -717,12 +721,15 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`spinImpulse`|Flick Strength|0 to 2|0.5|level|
 |`spinRpm`|Spin Rate|-45 to 45|6|turns a minute|
 |`spinWander`|Spin Wander|0 to 1|0|level|
+|`ssfrDroplets`|3D Droplets|0 to 1|0|level|
+|`ssfrGloss`|Droplet Gloss|0 to 1|0.65|level|
 |`stickSlip`|Stick-Slip|0 to 1|0|level|
 |`stock`|Film Stock|0 to 1|0|level|
 |`stockGate`|Gate Edge|0 to 1|0.35|level|
 |`stockGrain`|Grain|0 to 3|0.5|level|
 |`stockGrainSize`|Grain Size|1 to 16|2|level|
 |`stockWeave`|Gate Weave|0 to 12|0.6|level|
+|`subsurfaceGlow`|Subsurface Glow|0 to 1|0|level|
 |`surfactantFlow`|Soap Bursts|0 to 1|0|level|
 |`surge`|Surge|0 to 1|0.55|level|
 |`tank`|Tank|0 to 1|0|level|

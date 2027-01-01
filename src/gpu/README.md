@@ -77,6 +77,7 @@ The WebGPU engine, TypeScript side: the solver's compute passes and the plate's 
 - `splats.ts`: a frame's pours as GPU records. `Falloff` adds `'plate'`, (1 − d²/r²)², a clamped glass's bowl under a press (PLAN 18a-14). `spokes` writes a lift's spokes' record (falloff 5: count, phase and the seed's two halves in the dye column, the press's radius in the line's end; PLAN 18a-15).
 - `uniforms.ts`: `layOut`, `wgslStruct`, `UniformPack` (`baseOf`, `write1..write4` for zero-alloc f32 writes by pre-resolved word offset, PLAN 46j-3).
 - `cartridgePass.ts`: `WebGPUCartridgePass`, `PlateFluidFields`, `CartridgeFrameInput`, lazy solver-driven WebGPU Cartridge render pass running inside `WebGPUPostChain` before `stock` and `finish` with zero-copy access to `plate.leadFields` (`vel`, `dye`, `derived`, plus optional `faradayEta`, `faradayN`, `surfaceHeight`, `mix`, and `nematicQ`), ping-pong `prevFrame`, `audioTex`, and `noiseTex` (PLAN 34a-10, 34a-16, 34a-18).
+- `opticsPass.ts`: `WebGPUOpticsPass`, `OpticsFrameInput`, lazy real-physics optical post-pass running inside `WebGPUPostChain` after `cartridge` and before `stock`/`finish` for bilateral curvature-flow SSFR 3D droplets, 65,536-ray forward chromatic photon-splatted caustics, spectral dipole subsurface scattering, and optical bench spatial falloffs (PLAN 34a-20).
 
 ## Checks
 

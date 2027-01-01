@@ -85,6 +85,9 @@ export const DRUM_PLACE_LOOKS: ReadonlySet<string> = new Set([
   'ebru-marble',
   'glass-slip',
   'magnetic-lattice',
+  'mercury-dew',
+  'xenon-caustics',
+  'opal-milk',
 ]);
 
 /** Set `at` on each eligible drum hand of the listed looks with no areas. */

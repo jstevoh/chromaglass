@@ -116,6 +116,9 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
   'glass-slip':         [16, 17, 23, 18],          // teal, champagne gold, lavender and ultramarine for stick-slip glass ribbons (34a-17)
   'magnetic-lattice':   [17, 7, 18, 16],           // molten gold, electric cyan, abyssal indigo and teal for magneto-acoustic superlattice (34a-18)
+  'mercury-dew':        [18, 7, 22, 16, 23],       // abyssal indigo, chrome cyan, midnight, teal and lavender for 3D SSFR mercury droplets (34a-20)
+  'xenon-caustics':     [15, 7, 17, 2, 16],        // xenon white, cyan, amber, hot pink and teal for forward chromatic photon caustics (34a-20)
+  'opal-milk':          [21, 17, 23, 15, 11],      // warm coral, amber, lavender, pearl white and raspberry for dipole SSS emulsion (34a-20)
   'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
   'edge-light':         [23, 7, 17, 15],           // a trace in the oil, seen only where a rim's light crosses it: lavender, icy blue, amber, and white (62-4)
@@ -270,6 +273,9 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'ebru-marble':        ['drop', 'pour'],
   'glass-slip':         ['drop', 'pour'],
   'magnetic-lattice':   ['pour', 'drop'],
+  'mercury-dew':        ['drop'],
+  'xenon-caustics':     ['drop', 'pour'],
+  'opal-milk':          ['drop', 'pour'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
@@ -401,6 +407,9 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'ebru-marble':        ['oil', 'water', 'oil', 'glycerine'],
   'glass-slip':         ['oil', 'syrup', 'water'],
   'magnetic-lattice':   ['ferrofluid', 'oil', 'water'],
+  'mercury-dew':        ['oil', 'glycerine', 'water'],
+  'xenon-caustics':     ['oil', 'water', 'glycerine'],
+  'opal-milk':          ['milk', 'ouzo', 'oil'],
   'glow-ink':           ['water'],
   'embers':             ['syrup', 'oil'],
   // A drop of oil is a new rim; the water between keeps the oils from closing into one.
