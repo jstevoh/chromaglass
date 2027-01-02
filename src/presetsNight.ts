@@ -71,8 +71,9 @@ export const GLOW_INK: Preset = {
     rainDrip: 0,
     viscosity: 'thick',
     gapThickness: 0,
-    // Under one tube a thread is down to a third in about 40 s: few are drawn, so each has to last.
-    uvFade: 0.11,
+    // Under one tube a thread is down to a third in 14 s, so about seven strokes shine at once. At 0.11
+    // (45 s) they piled up: filmed, the light was still climbing at 18% of white after half a minute.
+    uvFade: 0.20,
     postBlurRadius: 0.20,
     bloom: 0.08,
     evaporationRate: 0.0015,
@@ -109,8 +110,8 @@ export const GLOW_INK: Preset = {
  * presses the glass, as in Glow Ink and for the same reason.
  *
  * It was "very fast" too (the owner, 2027-01-02), so the fires are bonfires
- * now (fireLamp.ts says why size is what slows a fire) and the liquid turns at
- * under half its first speed.
+ * now (fireLamp.ts says why size is what slows a fire) and the liquid, which
+ * was water, is the syrup it was always said to be (`npm run embersflow`).
  */
 export const EMBERS: Preset = {
   id: 'embers',
@@ -152,7 +153,10 @@ export const EMBERS: Preset = {
     glassSmear: 0,
     rainDrip: 0,
     viscosity: 'thick',
-    gapThickness: 0,
+    // Amber syrup, 5.6 times as thick as water. What moves this dish is the snare's breath, and a push
+    // is so many millimetres whatever Speed is set to: filmed at two thirds of the speed the liquid went
+    // as fast as before (62-2m). The glass stops syrup in half a second where water coasts for three.
+    gapThickness: 0.25,
     evaporationRate: 0.002,
     airVelocity: 0.01,
     vibrationFrequency: 0,

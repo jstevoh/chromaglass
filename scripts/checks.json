@@ -9205,6 +9205,20 @@
       ]
     },
     {
+      "name": "Embers' liquid goes at under half the speed it was called very fast at",
+      "shard": "fifth",
+      "run": "npm run embersflow",
+      "timeout": 15,
+      "why": [
+        "PLAN 62-2m (scripts/embersflow.mjs): the owner called Embers very fast, and turning its Speed",
+        "down by a third slowed the clock to 44% and the liquid not at all (filmed: 3.9% of the picture's",
+        "width a second before, 5.0 after). What moves it is the snare's breath on water, and a real push",
+        "goes as far whatever Speed says. The look is syrup now: 0.44% of the dish a second at the middle",
+        "cell for December's 1.30. The control is December's water at today's Speed, 92% as fast as it was.",
+        "On a Mac shard, since Linux runners have no Vulkan; about 3 minutes on Mesa's in a cloud session."
+      ]
+    },
+    {
       "name": "Night Sea under a held breath stirs, and is calm when the breath stops",
       "shard": "fifth",
       "run": "npm run nightair",

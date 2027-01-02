@@ -255,6 +255,7 @@
     "shaderfaults": "node scripts/shaderfaults.mjs",
     "slitfine": "node scripts/slitfine.mjs",
     "nightair": "node scripts/nightair.mjs",
+    "embersflow": "node scripts/embersflow.mjs",
     "ouzo": "node scripts/ouzo.mjs",
     "garden": "node scripts/garden.mjs",
     "gardenpump": "node scripts/gardenpump.mjs",
