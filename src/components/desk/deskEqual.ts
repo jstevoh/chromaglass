@@ -315,6 +315,9 @@ export function cuesEqual(a: DeskProps, b: DeskProps): boolean {
     a.canBack === b.canBack &&
     a.onBack === b.onBack &&
     a.onGo === b.onGo &&
+    a.goOn === b.goOn &&
+    a.onGoOn === b.onGoOn &&
+    a.onGoBar === b.onGoBar &&
     a.onCue === b.onCue &&
     a.onCueNow === b.onCueNow &&
     a.onAddToSet === b.onAddToSet &&
