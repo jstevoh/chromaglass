@@ -154,8 +154,8 @@ var<workgroup> tcGate: f32;
 const GATHER_RADIUS = 0.08;
 const GATHER_FROM = 0.5;
 const GATHER_FULL = 0.75;
-// The well's tension over √(2W): the quartic half's 1/12 and the obstacle half's π/32 (below).
-const WELL_TENSION = 0.18151;
+// The double well's scale, so its edge keeps the tension and the width it had (below).
+const EDGE_WELL = 0.8432;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
   let lid = vec2i(local_id.xy);
   let tid = local_id.y * 8u + local_id.x;
@@ -235,7 +235,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     finger's tip and left the rest grey: the surface tension goes as √W,
     and pulled the fingers back in.
     Repulsion is scaled by the diffuse interface's surface tension
-    σ_OK, the well's own (WELL_TENSION √(2W), below), so the sharp-interface balance matches λ for any double well
+    σ_OK = √(2W)/6 so the sharp-interface balance matches λ for any double well
     W, and kept strictly in .r (the incompressible Darcy flow in mazeForce)
     rather than .g (Cahn–Hilliard diffusion in phaseCH / phaseCHVolume), so
     uniform-coil stripes stay sharp instead of diffusing into a grey film
@@ -268,16 +268,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     cheaper and a straight edge stands still, and with the same slope,
     nothing, so μ is continuous.
 
-    A surface's tension is ∫√(2f) dc across it. The quartic's half is √(2W)/12
-    as it was, and the obstacle's is π√(2W)/32: 8.9% more in all than the
-    √(2W)/6 of the quartic on both sides. WELL_TENSION is that, and the
-    repulsion below is scaled by it, so a stripe's width, which is the
-    balance of the two, stays the one the Bond number asks for. The edge is a
-    little narrower (10% to 90% in 2.9 cells at W = 1, where it was 3.1: "npm
-    run ferroedge"). Scaling the whole well by 0.84 instead gives back the old
-    tension and the old width both, and was tried: it softens the black side
-    as well, so a small drop's shoulder sank and it stood 6.0% under the
-    sessile height ("npm run ferrodrop", main 5.0%, this 5.7%).
+    EDGE_WELL keeps the edge itself as it was. A tension is ∫√(2f) dc: the
+    quartic's half is √(2W)/12 and the obstacle's π√(W/2)/16, 8.9% more in
+    all than √(2W)/6, which the repulsion below is scaled by and the maze's
+    period was measured at. Both halves are scaled by the square of the
+    ratio, 0.8432, which gives the same tension back, and the width with it
+    (10% to 90% in 3.12 cells at W = 1, 3.11 before: "npm run ferroedge").
+    Left unscaled, with the repulsion scaled by the larger tension to match,
+    it was tried: gaps a point brighter, but the maze's black carried a grain
+    of the grid's own (0.0105, bar 0.01, "npm run maze") and a pool stood 7
+    domes under the magnet where it stands 12 ("npm run standing").
     It is the same μ that moves the liquid (.r) as separates it (.g), since
     there is one surface between them and not two.
   */
@@ -286,8 +286,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let alpha = alphaRaw * (sqrt(2.0 * baseWell) / 6.0);
   let wellNeed = mix(baseWell, 2.0 * sqrt(max(alpha * chi, 0.0)) / STRIPE_CURVE, close * gate);
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
-  let sigma = WELL_TENSION * sqrt(2.0 * well);
-  let local = well * select(2.0 * c * (1.0 - c) * (1.0 - 2.0 * c), 0.25 - 0.5 * c, c < 0.5) - lap;
+  let sigma = sqrt(2.0 * well) / 6.0;
+  let local = EDGE_WELL * well * select(2.0 * c * (1.0 - c) * (1.0 - 2.0 * c), 0.25 - 0.5 * c, c < 0.5) - lap;
   let repel = alphaRaw * sigma * chi * w;
   let outVal = vec4f(local + repel, local, 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));

@@ -16,8 +16,8 @@
  * The ferrofluid's edge is a diffuse interface, Cahn–Hilliard's: a free
  * energy W·f(c) + ½|∇c|² with the double well f = c²(1 − c)², whose
  * derivative is 2c(1 − c)(1 − 2c). Since PLAN 9aa-13 the clear side of the
- * well is the double obstacle's, which rests some 6% narrower, inside the
- * tolerance below. The check reads the term
+ * well is the double obstacle's, and the whole is scaled so the edge's tension and
+ * width stay the quartic's, so the numbers below still hold. The check reads the term
  * phaseMu writes, and the separation's mobility, out of the shader's own text
  * (labyrinth.ts) and runs those.
  * A flat edge at rest balances the two, c′ = √(2W) c(1 − c), so
@@ -75,7 +75,8 @@ const wgsl = (src, re, what) => {
 };
 const select = (f, t, c) => (c ? t : f);
 const wellText = wgsl(LABYRINTH_KERNELS.phaseMu, /let local = ([^;]+);/, 'the well');
-const wellMu = new Function('select', `return (c, well, lap) => ${wellText};`)(select);
+const edgeWell = Number(wgsl(LABYRINTH_KERNELS.phaseMu, /const EDGE_WELL = ([\d.]+);/, 'EDGE_WELL'));
+const wellMu = new Function('EDGE_WELL', 'select', `return (c, well, lap) => ${wellText};`)(edgeWell, select);
 const mobOf = (kernel) => new Function('min', `return (cp, cq) => ${wgsl(LABYRINTH_KERNELS[kernel], /fn mob\(cp: f32, cq: f32\) -> f32 \{ return ([^;]+); \}/, `${kernel}'s mobility`)};`)(Math.min);
 
 // 1. The saved looks keep their edge, and their plan.
@@ -131,10 +132,10 @@ const restWidth = (W) => {
     `widths ${rows.map((r) => r.w.toFixed(2)).join(' ≥ ')}, 0 over 1 ${span.toFixed(2)}×`);
 }
 
-// The tension the repulsion is scaled by (WELL_TENSION √(2W)) is the one this well has: ∫√(2f) dc from
+// The tension the repulsion is scaled by (phaseMu's sigma, √(2W)/6) is the one this well has: ∫√(2f) dc from
 // empty to full, f the running sum of the well's own slope.
 {
-  const M = 200000, said = Number(wgsl(LABYRINTH_KERNELS.phaseMu, /const WELL_TENSION = ([\d.]+);/, 'WELL_TENSION'));
+  const M = 200000, said = 1 / Number(wgsl(LABYRINTH_KERNELS.phaseMu, /let sigma = sqrt\(2\.0 \* well\) \/ ([\d.]+);/, 'the tension'));
   let f = 0, tension = 0;
   for (let i = 0; i < M; i++) { const c = (i + 0.5) / M, df = wellMu(c, 1, 0) / M; tension += Math.sqrt(Math.max(0, 2 * (f + df / 2))) / M; f += df; }
   check('the two halves of the well meet at one height, and its tension is the one the repulsion is scaled by',

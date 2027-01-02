@@ -111,7 +111,7 @@ export const PHASE_WELL_STEEP = 0.75;
  * tension that goes as √(κ W) (Cahn and Hilliard 1958), so the well is the
  * term that says how sharp an edge is: W up is a narrower, stiffer edge.
  * (The well's shape is `phaseMu`'s, in `labyrinth.ts`: since PLAN 9aa-13 its
- * clear side is the obstacle's, which makes the edge some 6% narrower at any W.)
+ * clear side is the obstacle's, scaled so W means the same tension and width.)
  *
  * #1119 anchored W = 1 at 0.75 and ran it linearly down to 0.25 at 0. That
  * softened every look on the default 0.35 (and the owner's own looks at
