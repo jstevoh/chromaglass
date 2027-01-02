@@ -313,6 +313,30 @@ console.log('\n— When the ear is unsure, and when there is nothing to hear —
   check('and with no tempo, where it is heard', noTempoTurn?.how === 'section' && Math.abs(noTempoTurn.at - 14.3) < 0.006, `lands at ${noTempoTurn?.at.toFixed(3)} s`);
   const dropAt = run('section', 10.13, () => ({}), { read: (t, over) => { const x = reading(t, over); return { ...x, now: { ...x.now, lastDrop: t >= 14.3 ? 14.3 : null } }; } });
   check('a drop is taken at once', dropAt?.how === 'section' && Math.abs(dropAt.at - 14.3) < 0.006, `lands at ${dropAt?.at.toFixed(3)} s`);
+  /*
+    The first answer after the press is an old one: a plate nobody had asked
+    for a minute still holds the shape it last made, a minute back and in
+    another section, and only the second answer is the song as it stands.
+    Taken as where the song is, the old one made the very next reading "the
+    next section" and the look went up four milliseconds after the press,
+    claiming the song. The section really turns at 104.3 s; the ones are at
+    104 and 106.
+  */
+  const oldFirst = (turnAt) => {
+    let asked = 0;
+    return (t, over) => {
+      asked += 1;
+      if (asked === 1) { const x = reading(40, over); return { ...x, now: { ...x.now, section: 'intro', lastDrop: 31.5 } }; }
+      const x = reading(t, over);
+      return { ...x, now: { ...x.now, section: turnAt !== null && t >= turnAt ? 'build' : 'steady' } };
+    };
+  };
+  const staleSection = run('section', 100.13, () => ({}), { until: 130, read: oldFirst(104.3) });
+  check('a first answer a minute old is not where the song is: the section Go waits for the real one', staleSection?.how === 'section' && Math.abs(staleSection.at - 106) < 0.006, `pressed at 100.13 s, the first answer from 40 s; lands at ${staleSection?.at.toFixed(3)} s`);
+  const staleNever = run('section', 100.13, () => ({}), { until: 130, read: oldFirst(null) });
+  check('and with no section after it, it keeps waiting', staleNever === null, staleNever ? `landed at ${staleNever.at.toFixed(3)} s` : 'still waiting at 130 s');
+  const staleBar = run('bar', 100.13, () => ({}), { until: 130, read: oldFirst(null) });
+  check('a Go on the bar after an old first answer still takes the next one', staleBar?.how === 'one' && Math.abs(staleBar.at - 102) < 0.006, `lands at ${staleBar?.at.toFixed(3)} s`);
 }
 
 console.log('\n— The fade ends on the music too —');

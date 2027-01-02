@@ -24,6 +24,7 @@ import { readSetting } from '../../lib/readout';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { FADE_CHOICES } from '../../lib/lookFade';
 import { GoOnPicker, GoStatus, useGoLabel } from '../GoOnMusic';
+import { useGoWaiting } from '../../lib/goWait';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
@@ -236,6 +237,8 @@ function readSavedOpen(inSideColumn: boolean): boolean {
 }
 
 const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
+  // Back and Go stay live while a look waits for the music, whatever else would grey them (lib/goWait.ts).
+  const goWaiting = useGoWaiting();
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
@@ -520,7 +523,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
               height={36}
               kbd="⌫"
               onClick={p.onBack}
-              disabled={!p.canBack}
+              disabled={!p.canBack && !goWaiting}
               midiKey="action:revert"
               testId="back-button"
               title="Back to the previous look"
@@ -532,7 +535,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             <Button
               variant="primary" full height={36} kbd="Space"
               onClick={p.onGo}
-              disabled={!next}
+              disabled={!next && !goWaiting}
               midiKey="action:go"
               testId="go-button"
             >

@@ -26,7 +26,7 @@
  * on its props, so a prop would either redraw the whole panel at that pace or
  * not move at all.
  */
-import { useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
 import { Segmented } from './ui';
 import { GO_ON_OPTIONS, goHowLine } from '../lib/goOnMusic';
 import { goWaitLine, useGoLanded, useGoWait } from '../lib/goWait';
@@ -97,11 +97,20 @@ export function useHold(onTap: () => void, onHold: () => void, ms = GO_HOLD_MS) 
   const timer = useRef<number | null>(null);
   const held = useRef(false);
   const stop = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; } };
+  // A button taken down mid-hold (the panel closed under the thumb) must not fire its hold afterwards.
+  useEffect(() => stop, []);
   return {
     onPointerDown: (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       held.current = false;
       stop();
+      /*
+        A touch captures its pointer to the element it went down on, so a
+        finger that slides off the button sends no `pointerleave` and the
+        hold fired anyway, 450 ms into what was a scroll. Letting the capture
+        go gives the leave back.
+      */
+      try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured: a mouse */ }
       timer.current = window.setTimeout(() => { timer.current = null; held.current = true; onHold(); }, ms);
     },
     onPointerUp: stop,

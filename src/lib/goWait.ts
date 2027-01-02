@@ -62,6 +62,39 @@ export function setGoLanded(next: GoLandedState | null): void {
   notify();
 }
 
+/*
+  Calling the wait off from where a look is laid some other way. A Go comes
+  through `useLookFades`' `sendLook`, which drops a waiting look itself; a
+  Lucky roll, an undone reset and a sequence started by hand do not, and the
+  waiting look would land on top of them up to sixteen bars later, long after
+  the operator had moved on. Each of those says so here (a look picked from
+  the library is laid through `useLookFades`' own `stackOnLay`, which drops
+  it there). The changes the app makes by itself (a new song's look) do not:
+  a Go is the operator's own ask and outlasts them, and a new song is the
+  section a Section Go was waiting for.
+*/
+let callOff: (() => void) | null = null;
+/** `useLookFades`' half: what drops the look it holds. */
+export const onGoCallOff = (fn: (() => void) | null): void => { callOff = fn; };
+/** A look was laid by hand some other way: a Go still waiting for the music is called off. */
+export const callOffGo = (): void => { callOff?.(); };
+
+/*
+  Where the bar is, asked of the plate that hears the show. In Preview the
+  desk's plate is a draft nobody is playing music to (`useWallLook`), and a Go
+  that asked it heard no tempo and went at once, on the one evening the desk
+  is most likely to be in Preview: a show. `useSongLine` already reads the
+  wall's plate for the status line, so it hands its reader over here, and the
+  landing asks this before it falls back on the desk's own plate. A function
+  rather than a prop because the wall's plate is reached from `App()`, whose
+  file is at its size ceiling and takes no new wiring.
+*/
+let ear: (() => unknown) | null = null;
+/** `useSongLine`'s half: how to read the wall plate's song shape, or null when it goes. */
+export const setGoEar = (fn: (() => unknown) | null): void => { ear = fn; };
+/** The wall plate's reading now (a `GoHeard`), or null where there is no wall to ask. */
+export const goHeardNow = (): unknown => { try { return ear?.() ?? null; } catch { return null; } };
+
 /** The state as it stands, for the checks' hook and for code outside React. */
 export const goWaitNow = (): GoWaitState | null => waiting;
 export const goLandedNow = (): GoLandedState | null => landed;
@@ -70,6 +103,20 @@ const subscribe = (fn: () => void): (() => void) => { listeners.add(fn); return 
 
 export function useGoWait(): GoWaitState | null {
   return useSyncExternalStore(subscribe, goWaitNow, () => null);
+}
+
+const isWaiting = (): boolean => waiting !== null;
+/**
+ * Whether a Go is waiting, and nothing more, for the buttons that must stay
+ * live while one is: Back calls the wait off and Go sends the look now, and
+ * both were greyed exactly when they were needed (Back on the first Go of a
+ * session, when there is nothing yet to go back to; Go when the cue was
+ * cleared while its look waited). A yes or no changes twice a Go, where
+ * `useGoWait`'s ring changes thirty times a second, so a whole panel can
+ * read this one.
+ */
+export function useGoWaiting(): boolean {
+  return useSyncExternalStore(subscribe, isWaiting, () => false);
 }
 
 export function useGoLanded(): GoLandedState | null {

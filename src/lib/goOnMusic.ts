@@ -224,6 +224,17 @@ export class GoLander {
   /** A Go for the next section has heard one, and now waits for its bar line. */
   private turned = false;
   private done = false;
+  /**
+   * Two readings in a row whose clock ran on as a clock does. The first
+   * reading after a Go can be an old one: a plate that was not being asked
+   * keeps the shape it last made, and the next reading is then minutes on,
+   * in another section. A Go that took its "where the song is now" from
+   * that one would hear the very next reading as the section it was waiting
+   * for and land at once, claiming the song (reproduced with a reading at
+   * 40 s followed by one at 100 s). So the place a Section Go starts from
+   * is only taken once the clock has been seen to move.
+   */
+  private fresh = false;
 
   constructor(mode: GoOn, armedMs: number) {
     this.mode = mode;
@@ -263,7 +274,10 @@ export class GoLander {
       if (this.lastT !== null && (t < this.lastT - 0.5 || t > this.lastT + 5)) {
         this.nextAt = null; this.lines = null;
         this.gapNow = Infinity; this.gapWas = Infinity; this.gapFrom = showMs;
+        this.fresh = false;
         if (this.mode === 'section' && this.section0 !== undefined) { this.how = 'section'; return this.plan(true, showMs); }
+      } else if (this.lastT !== null && t !== this.lastT) {
+        this.fresh = true;
       }
       if (this.lastT === null || t !== this.lastT) this.movedMs = showMs;
       this.lastT = t;
@@ -276,7 +290,10 @@ export class GoLander {
 
     if (this.mode === 'section') {
       if (t === null || !heard) return this.plan(false, showMs);
-      if (this.section0 === undefined) { this.section0 = heard.now.section; this.drop0 = heard.now.lastDrop ?? null; return this.plan(false, showMs); }
+      if (this.section0 === undefined) {
+        if (this.fresh) { this.section0 = heard.now.section; this.drop0 = heard.now.lastDrop ?? null; }
+        return this.plan(false, showMs);
+      }
       if (!this.turned) {
         const dropped = heard.now.lastDrop !== null && heard.now.lastDrop !== undefined && heard.now.lastDrop !== this.drop0;
         // A drop is heard on the beat it lands on: that beat is the moment.

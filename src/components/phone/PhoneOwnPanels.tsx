@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ImagePlus, Palette, SlidersHorizontal, Video } from 'lucide-react';
 import type { GoOn, LiquidType, VisualizerSettings } from '../../types';
 import { GoOnPicker, GoStatus, useGoLabel, useHold } from '../GoOnMusic';
+import { useGoWaiting } from '../../lib/goWait';
 import type { MixTakes } from '../../lib/mixFade';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { PANEL_BY_ID } from '../../lib/deskLayout';
@@ -333,6 +334,8 @@ function PhoneToolsPanel({ host }: { host: PhoneOwnHost }) {
 }
 
 function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
+  // Back stays live while a look waits for the music: it is what calls the wait off (lib/goWait.ts).
+  const goWaiting = useGoWaiting();
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -545,7 +548,7 @@ function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
             <button
               type="button"
               onClick={own.onBack}
-              disabled={!own.canBack}
+              disabled={!own.canBack && !goWaiting}
               data-testid="phone-tab-back-button"
               className="h-12 shrink-0 rounded-lg border border-border-strong bg-bg px-4 text-[14px] text-text-2 active:bg-active disabled:opacity-60"
             >
@@ -737,12 +740,13 @@ export function renderPhoneOwnPanel(
  */
 function PhoneGo({ next, onGo, onGoBar }: { next: { name: string } | null | undefined; onGo: () => void; onGoBar: () => void }) {
   const label = useGoLabel(next);
+  const goWaiting = useGoWaiting();
   const hold = useHold(onGo, onGoBar);
   return (
     <button
       type="button"
       {...hold}
-      disabled={!next}
+      disabled={!next && !goWaiting}
       title="Hold to land on the next bar"
       data-testid="phone-tab-go-button"
       className="h-12 min-w-0 flex-1 touch-manipulation select-none truncate rounded-lg bg-primary px-4 text-[14px] font-medium text-on-primary active:opacity-90 disabled:opacity-60"

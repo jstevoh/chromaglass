@@ -21,7 +21,7 @@ import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
 import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
 import { applySetItemAddons } from './addonShelf';
 import { GoLander, fadeOnTheBar, goAskEvery, type GoHeard } from '../lib/goOnMusic';
-import { setGoLanded, setGoWait } from '../lib/goWait';
+import { goHeardNow, onGoCallOff, setGoLanded, setGoWait } from '../lib/goWait';
 
 /**
  * Taking a look to the stage over a fade, without a clear: Go on the armed
@@ -422,6 +422,23 @@ export function useLookFades({
    * to whole bars so it ends on the music as well. With no tempo it goes
    * after a third of a second, as it was asked, and leaves no mark.
    */
+  /*
+    The look that waited goes up, by the music or by a second press. A look
+    armed while it waited is still the next one: `sendLook` clears the cue, as
+    a Go does, so it is put back, whichever of the two sent the waiting look
+    (the second press used to lose it). The send is read from a ref: the wait
+    can be sixteen bars long, and the `sendLook` of the render the Go was
+    pressed in would write that render's look as the one to go Back to.
+  */
+  const sendLookRef = useRef(sendLook);
+  sendLookRef.current = sendLook;
+  const sendWaited = (next: ArmedLook, seconds: number) => {
+    const armed = cuedNow.current;
+    stopLanding();
+    sendLookRef.current(next, seconds);
+    if (armed && armed !== next && (armed.item ?? armed.id) !== (next.item ?? next.id)) setCued(armed);
+  };
+
   const landLook = useCallback((next: ArmedLook, seconds: number, on?: GoOn) => {
     const mode: GoOn = on ?? settingsRef.current.goOn ?? 'now';
     if (mode === 'now' || next.sequence) { sendLook(next, seconds); return; }
@@ -432,17 +449,14 @@ export function useLookFades({
     const ask = () => {
       if (landing.current !== l) return;
       const nowMs = showNow();
+      // The wall's plate is the one asked, since it is the one that hears the
+      // show (lib/goWait.ts, `goHeardNow`); the desk's own only where there is no wall.
       let heard: GoHeard | null = null;
-      try { heard = (visualizerRef.current?.songShape() as GoHeard | undefined) ?? null; } catch { heard = null; }
+      try { heard = ((goHeardNow() ?? visualizerRef.current?.songShape()) as GoHeard | undefined) ?? null; } catch { heard = null; }
       const plan = l.lander.hear(heard, nowMs);
       if (plan.fire) {
-        // A look armed while this one waited is still the next one: `sendLook`
-        // clears the cue, as a Go does, so it is put back.
-        const armed = cuedNow.current;
-        stopLanding();
         setGoLanded({ name: next.name, how: plan.how });
-        sendLook(next, plan.how === 'none' ? seconds : fadeOnTheBar(seconds, plan.barMs, plan.beatMs));
-        if (armed && armed !== next && (armed.item ?? armed.id) !== (next.item ?? next.id)) setCued(armed);
+        sendWaited(next, plan.how === 'none' ? seconds : fadeOnTheBar(seconds, plan.barMs, plan.beatMs));
         return;
       }
       setGoWait({
@@ -459,7 +473,8 @@ export function useLookFades({
     ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendLook]);
-  useEffect(() => () => { stopLanding(); }, []);
+  // A look laid some other way calls the wait off (lib/goWait.ts, `callOffGo`).
+  useEffect(() => { onGoCallOff(stopLanding); return () => { stopLanding(); onGoCallOff(null); }; }, []);
 
   /**
    * Go: the armed look, at the chosen fade, when the room's Go On says (or
@@ -469,9 +484,10 @@ export function useLookFades({
    */
   const goLook = useCallback((seconds?: number, on?: GoOn) => {
     const w = landing.current;
-    if (w) { sendLook(w.look, w.seconds); return; }
+    if (w) { sendWaited(w.look, w.seconds); return; }
     if (cued) landLook(cued, seconds ?? cued.fade ?? fadeSeconds, on);
-  }, [cued, fadeSeconds, sendLook, landLook]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cued, fadeSeconds, landLook]);
 
   const cueLook = useCallback((presetId: string) => {
     const up = isUserPresetId(presetId) ? userPresetsRef.current.find(p => p.id === presetId) : null;
@@ -579,6 +595,9 @@ export function useLookFades({
     renders; the back's handover waits for the second plate to exist.
   */
   const stackOnLay = useCallback((presetId: string, frontSettings: Partial<VisualizerSettings>) => {
+    // A look laid this way is the operator's newest word: one still waiting
+    // for the bar is dropped, or it would land on top of this one bars later.
+    stopLanding();
     const backId = stackBackFor(presetId, frontSettings);
     const back = backId ? findPreset(backId) : undefined;
     if (back) {
