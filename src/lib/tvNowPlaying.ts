@@ -298,3 +298,19 @@ export function nowPlayingFromSearch(search: string): TvNowPlaying | null {
     return null;
   }
 }
+
+/**
+ * Whether a `message` event on `/tv` is from this show (PLAN 63-rev-tvmsg). The
+ * page takes its placard and its night level from `postMessage`, and a review
+ * found it took them from any window at all: a page at some other address that
+ * opened `/tv` could put its own words and picture on the screen and leave the
+ * night level it chose in the TV's storage. The senders that are ours (the app
+ * at this address, the page itself, a TV shell that runs a line of script
+ * inside the page) all arrive with the page's own origin, so that is the whole
+ * rule. An opaque origin is written `null` on both sides, and two of those are
+ * not known to be the same place, so it is never ours. Pure, so `npm run tv`
+ * puts the rule to the page and to this function alike.
+ */
+export function tvMessageIsOurs(origin: unknown, own: string): boolean {
+  return typeof origin === 'string' && origin !== '' && origin !== 'null' && origin === own;
+}

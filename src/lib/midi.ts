@@ -350,6 +350,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'frameSway',
   // Rock Depth is how the glass sits, and the rock it shows hears the song already (lib/coverLean.ts).
   'rockDepth',
+  // Drop Amount scales a look's move at the drop (lib/dropMoves.ts); the move already hears the song's drops, so a cord on it would double-drive the drop (sceneMap NOT_A_TARGET).
+  'dropAmount',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
   // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts). Nor is how dark the room is (lib/nightLamp.ts).
@@ -629,6 +631,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'turbulenceScale', label: 'Turbulence',       min: 0, max: 1 },
   { key: 'plateRock',       label: 'Plate Rock',       min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'rockDepth',       label: 'Rock Depth',       min: 0, max: 1 },
+  { key: 'dropAmount',      label: 'Drop Amount',      min: 0, max: 2 },
   { key: 'frameSway',       label: 'Frame Sway',       min: 0, max: 1 },
   { key: 'slosh',           label: 'Slosh',            min: 0, max: 1 },
   // A hand's tip of the flat plate, on two knobs (lib/handTilt.ts, PLAN 18a-13m): the middle is level.
