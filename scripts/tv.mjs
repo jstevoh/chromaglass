@@ -24,6 +24,10 @@
  *                   size (1080p at most, even sides), in node
  *   no show         a TV with no laptop on the relay plays the films, and asks
  *                   for no GPU (the page has no visualizer to start one)
+ *   messages        the placard and the night level the page takes by
+ *                   `postMessage` are taken from its own origin alone: a
+ *                   page at another address that opened the TV changes
+ *                   neither, and the show's own still sets both
  *   live            the laptop joins: the TV is live within a few seconds, at
  *                   the stage's full size within two (not Chrome's 320 x 180
  *                   start), and its picture is the laptop's colour;
@@ -52,6 +56,7 @@ import { build } from 'esbuild';
 import { launchChromium, port } from './chromium.mjs';
 import { preferTvCodecs, tvStageSize, withStartBitrate, TV_MAX } from '../src/lib/tvFeed.ts';
 import { TV_FILMS, tvFilmUrl } from '../src/lib/tvFilms.ts';
+import { tvMessageIsOurs } from '../src/lib/tvNowPlaying.ts';
 import { readFileSync } from 'node:fs';
 
 const PORT = port(4241, 'TV_PORT');
@@ -268,6 +273,100 @@ const tv1 = await tvPage();
   check('no show: and it plays', playing && filmAsks.includes(src), `asked for ${filmAsks.length ? [...new Set(filmAsks)].join(', ') : 'no film'}`);
   const logo = await tv1.page.request.get(`${TV_BASE}/brand/chromaglass-logo-512.png`).catch(() => null);
   check('no show: the show server serves the logo the page shows', logo?.ok() === true && /image\/png/.test(logo.headers()['content-type'] ?? ''), `${logo?.status()} ${logo?.headers()['content-type']}`);
+}
+
+// ── Messages ───────────────────────────────────────────────────────────
+// The page sets its placard and its night level from `postMessage` (PLAN
+// 12-tv, the Lamp's placard), and a review found it took them from any window
+// (PLAN 63-rev-tvmsg). Put to the built page the way a stranger would: a page at
+// another address (the show server by its other name, which is another origin
+// to a browser) opens the TV and posts both kinds to it. Nothing on the TV may
+// change, on the screen or in its storage. Then the TV posts the same two to
+// itself, which is how the show's own windows and a TV shell's script arrive,
+// and both must land: a rule that refused everyone would pass the first half.
+{
+  const ours = new URL(TV_BASE).origin;
+  const rule = [
+    tvMessageIsOurs(ours, ours) === true,
+    tvMessageIsOurs('https://elsewhere.example', ours) === false,
+    tvMessageIsOurs(`${ours}.elsewhere.example`, ours) === false,
+    // The same machine by another port or another scheme is another origin: a rule that read the name alone would pass the rest.
+    tvMessageIsOurs(`http://${new URL(ours).hostname}:${PORT + 1}`, ours) === false,
+    tvMessageIsOurs(ours.replace(/^http:/, 'https:'), ours) === false,
+    tvMessageIsOurs('null', 'null') === false,
+    tvMessageIsOurs('', '') === false,
+    tvMessageIsOurs(undefined, ours) === false,
+  ];
+  check('messages: the rule is the page\'s own origin, and an opaque one is nobody\'s', rule.every(Boolean), `${rule.filter(Boolean).length} of ${rule.length} cases`);
+
+  const other = LAN ? BASE : `http://127.0.0.1:${PORT}`;
+  const t = await tvPage();
+  await untilState(t.page, ['films']);
+  const seen = () => t.page.evaluate(() => ({
+    night: document.querySelector('[data-testid="tv-night-gel"]')?.getAttribute('data-night') ?? null,
+    placard: document.querySelector('[data-testid="tv-now-playing"]')?.textContent ?? null,
+    kept: localStorage.getItem('chromaglass:tv-night:v1'),
+  }));
+  const before = await seen();
+  const NIGHT = { type: 'cg-night', night: 1.5 };
+  const PLACARD = { type: 'cg-now-playing', nowPlaying: { title: 'Stranger Song', artist: 'Nobody Here' } };
+
+  // The stranger: it holds the TV in a frame and posts to it with no target
+  // origin named, so the browser delivers the message and only the page's own
+  // rule stands between it and the screen. A message posted before the TV's
+  // page is up, or one the browser never delivered, would leave the screen
+  // alone with no rule at all (a skeptic's pass found the first draft of this
+  // posting after a fixed wait). So the frame's page is waited for, a counter
+  // of this check's own in the frame says both messages arrived and where
+  // from, and the same frame's own message afterwards must land: the listener
+  // that refused the stranger was there and working.
+  const stranger = await t.ctx.newPage();
+  await stranger.goto(`${other}/remote-info.json`);
+  await stranger.evaluate((url) => {
+    const f = document.createElement('iframe');
+    f.src = url;
+    document.documentElement.appendChild(f);
+  }, `${TV_BASE}/tv?key=${KEY}`);
+  const framed = await (async () => {
+    for (let end = Date.now() + 15_000; Date.now() < end; await wait(100)) {
+      const f = stranger.frames().find((x) => x !== stranger.mainFrame() && x.url().startsWith(TV_BASE));
+      if (f && await f.evaluate(() => !!document.querySelector('[data-testid="tv-page"]') && !!document.querySelector('[data-testid="tv-night-gel"]')).catch(() => false)) return f;
+    }
+    return null;
+  })();
+  const frameSeen = () => framed.evaluate(() => ({
+    night: document.querySelector('[data-testid="tv-night-gel"]')?.getAttribute('data-night') ?? null,
+    placard: document.querySelector('[data-testid="tv-now-playing"]')?.textContent ?? null,
+    kept: localStorage.getItem('chromaglass:tv-night:v1'),
+    got: window.__got ?? [],
+  }));
+  let arrived = { got: [] }, refused = {}, landed = {};
+  if (framed) {
+    await framed.evaluate(() => { window.__got = []; window.addEventListener('message', (e) => { if (e.data?.type) window.__got.push(`${e.data.type} from ${e.origin}`); }); });
+    await wait(500);
+    await stranger.evaluate((messages) => { for (const m of messages) document.querySelector('iframe').contentWindow.postMessage(m, '*'); }, [NIGHT, PLACARD]);
+    await framed.waitForFunction(() => window.__got.length >= 2, null, { timeout: 5000 }).catch(() => {});
+    await wait(500);
+    arrived = refused = await frameSeen();
+    await framed.evaluate((messages) => { for (const m of messages) window.postMessage(m, window.location.origin); }, [NIGHT, PLACARD]);
+    await framed.waitForFunction(() => document.querySelector('[data-testid="tv-night-gel"]')?.getAttribute('data-night') === '1.5' && !!document.querySelector('[data-testid="tv-now-playing"]'), null, { timeout: 5000 }).catch(() => {});
+    landed = await frameSeen();
+  }
+  const strangerAt = new URL(other).origin;
+  check('messages: a page at another origin holds the TV, and both its messages reach the TV\'s page',
+    !!framed && strangerAt !== ours && arrived.got.length === 2 && arrived.got.every((g) => g.endsWith(` from ${strangerAt}`)), framed ? `${arrived.got.join(', ') || 'nothing arrived'}; the TV is at ${ours}` : 'the TV page never came up in the frame');
+  check('messages: a page at another address does not set the night level', !!framed && refused.night === '0.0' && refused.kept === null, `night ${refused.night}, kept ${refused.kept}`);
+  check('messages: nor the placard', !!framed && refused.placard === null, refused.placard === null ? 'no placard' : `placard "${String(refused.placard).slice(0, 60)}"`);
+  check('messages: the same page\'s own message then lands, so the listener that refused was there', landed.night === '1.5' && /Stranger Song/.test(landed.placard ?? ''), `night ${landed.night}, ${landed.placard === null || landed.placard === undefined ? 'no placard' : 'placard up'}`);
+  await stranger.close();
+
+  // The show's own: the same two messages from the page's own origin.
+  await t.page.evaluate((messages) => { for (const m of messages) window.postMessage(m, window.location.origin); }, [NIGHT, PLACARD]);
+  await t.page.waitForFunction(() => document.querySelector('[data-testid="tv-night-gel"]')?.getAttribute('data-night') === '1.5' && !!document.querySelector('[data-testid="tv-now-playing"]'), null, { timeout: 5000 }).catch(() => {});
+  const after = await seen();
+  check('messages: the show\'s own window sets the night level, and it is kept', before.night === '0.0' && after.night === '1.5' && after.kept === '1.5', `night ${before.night} to ${after.night}, kept ${after.kept}`);
+  check('messages: and the placard', before.placard === null && /Stranger Song/.test(after.placard ?? ''), after.placard === null ? 'no placard' : `placard "${String(after.placard).slice(0, 60)}"`);
+  await t.ctx.close();
 }
 
 // ── Live ───────────────────────────────────────────────────────────────

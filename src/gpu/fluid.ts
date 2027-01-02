@@ -147,6 +147,7 @@ export class WebGPUFluid extends FluidAirCarry {
       ['decay', [dye], !open.oilBodies],
       ['decayBodies', [dye], open.oilBodies],
       ['packView', ['rgba32uint'], true],
+      ['oilMeniscus', [R32], open.oilMeniscus], // 47b-7
       ['downsample', [RGBA32], false],
       // Pigment coordinates ride along via advect:rgba32float (counted by encode) and reseed via seedGrain.
       ...(opts.float32Filterable ? [

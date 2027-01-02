@@ -33,6 +33,10 @@
         "destination": "/press.html"
       },
       {
+        "source": "/developers",
+        "destination": "/developers.html"
+      },
+      {
         "source": "/latest/**",
         "destination": "/latest/index.html"
       },

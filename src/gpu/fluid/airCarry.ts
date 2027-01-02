@@ -40,8 +40,9 @@
  * is pushed out only in part), its sink is spread over every cell and not
  * over the liquid, and on the step the last bubble pops there is no push at
  * all. The levelling does the remainder in the quasi-static limit, for the
- * dye alone: what the flow leaves of a poured liquid or of the chemistry
- * under the air stays there, counted in the total and not seen to move.
+ * dye, the poured liquids and the chemistry alike (`runAirExclude`,
+ * PLAN 38h-16aq, 38h-16aj), reusing the one `airLevels` pass so none of
+ * them stays under the air or leaves a hole when it pops.
  *
  * What failed, so nobody builds it again. The dye's old carry and exclusion
  * given to the liquids and the chemistry (the growing bubble then added
@@ -51,10 +52,11 @@
  * not the liquid really there (the rim of a fresh bubble piled to 1.33 of
  * the pool, bar 1.25).
  *
- * Not here: the old plate with Oil Bodies on. There the dye, the oil's
- * share of it, the liquids and the chemistry cross faces already
- * (`bodyAdvect`, `carryShares`), and only the dye meets `airExclude`
- * afterwards.
+ * With Oil Bodies on, the dye, the oil's share of it, the liquids and the
+ * chemistry cross faces already (`bodyAdvect`, `carryShares`) without
+ * `airFlowed`, and `runAirExclude` levels the dye, the poured liquids and
+ * the chemistry on `air.prev` and `air.field` afterwards (Oil Bodies keeps
+ * its own carry; `oilDye` itself is not levelled here yet).
  */
 import { PingPong, bindGroup } from '../kit';
 import { AIR_LIFT_GROUPS, CARRY_COURANT, CARRY_SUBSTEPS, R32, VEL } from './constants';
@@ -75,7 +77,8 @@ export class FluidAirCarry extends FluidAlcohol {
    */
   static airBuilds(dye: GPUTextureFormat): [string, GPUTextureFormat[], boolean][] {
     return [
-      ['airExclude', [dye], false], ['airLevels', [R32], false],
+      // Half-float `airExclude` is also built when dye is 32-bit, for the poured liquids (`liquids0`/`liquids1` are always `VEL`).
+      ['airExclude', dye === VEL ? [dye] : [dye, VEL], false], ['airLevels', [R32], false],
       ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
       ['bodyAdvectAir', dye === VEL ? [] : [dye], false], ['bodyAdvectAirHalf', [VEL], false],
       ['airGiveKept', [R32], false], ['pressedFaces', [R32], false],
@@ -200,16 +203,26 @@ export class FluidAirCarry extends FluidAlcohol {
     field.swap();
   }
 
-  /** Off the thin gap, the dye air displaces: summed over the plate, then put back (gap.ts `airLiftTiles`). */
+  /**
+   * Off the thin gap, what air displaces: `airLevels` once for the plate's
+   * liquid share before and after this step, then `airLiftTiles`,
+   * `airLiftFold` and `airExclude` for the dye, the poured liquids and the
+   * chemistry (gap.ts `airLiftTiles`, PLAN 38h-16aq, 38h-16aj). Half-float
+   * fields (`liquids0`/`liquids1` always, and `dye`/`chem` without
+   * float32-filterable) pass `A.a.y = 1` so `airExclude` rounds stochastically
+   * instead of dropping the plate-wide rise to zero.
+   */
   protected runAirExclude(pass: GPUComputePassEncoder, bubbleClear: number): void {
     const air = this.air;
     if (!air) return;
     const dye = this.dye.read;
     const sum = this.pipeline('airLiftTiles', dye.format);
     const fold = this.pipeline('airLiftFold', dye.format);
-    const exc = this.pipeline('airExclude', dye.format);
+    const excDye = this.pipeline('airExclude', dye.format);
+    const excLiq = this.liquidsLive ? this.pipeline('airExclude', VEL) : null;
     const levels = this.pipeline('airLevels', R32);
-    if (!sum || !fold || !exc || !levels) return;
+    // Keep dye, poured liquids and chemistry in step: skipping only the liquids would leave them under the air for airGiveKept to sweep against the rim.
+    if (!sum || !fold || !excDye || !levels || (this.liquidsLive && !excLiq)) return;
     const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
       label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
     }));
@@ -231,8 +244,26 @@ export class FluidAirCarry extends FluidAlcohol {
     pass.setPipeline(levels);
     pass.setBindGroup(0, lAt.group);
     pass.dispatchWorkgroups(w, w);
-    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye);
-    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, wet, buf]);
+    this.excludeField(pass, this.dye, sum, fold, excDye, args, count, wet, buf, w);
+    if (this.liquidsLive) {
+      const liqArgs = dye.format === VEL
+        ? args
+        : this.arg8('air clear half', bubbleClear, 1, 0, 0, flowed?.subs ?? 0, flowed?.disp ?? 0, level, 0);
+      this.excludeField(pass, this.liquids0, sum, fold, excLiq!, liqArgs, count, wet, buf, w);
+      this.excludeField(pass, this.liquids1, sum, fold, excLiq!, liqArgs, count, wet, buf, w);
+    }
+    if (this.chemLive) this.excludeField(pass, this.ensureChem(), sum, fold, excDye, args, count, wet, buf, w);
+  }
+
+  /** Sum, fold and apply `airExclude` for one carried field using this step's `airLevels` buffer. */
+  private excludeField(
+    pass: GPUComputePassEncoder, field: PingPong,
+    sum: GPUComputePipeline, fold: GPUComputePipeline, exc: GPUComputePipeline,
+    args: GPUBuffer, count: GPUBuffer, wet: GPUBuffer, buf: GPUBuffer, w: number,
+  ): void {
+    const tex = field.read;
+    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), tex);
+    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, tex, wet, buf]);
     pass.setPipeline(sum);
     pass.setBindGroup(0, sAt.group);
     pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
@@ -241,11 +272,11 @@ export class FluidAirCarry extends FluidAlcohol {
     pass.setPipeline(fold);
     pass.setBindGroup(0, fAt.group);
     pass.dispatchWorkgroups(1);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye);
-    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, wet, this.dye.write, buf]);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), tex);
+    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, tex, wet, field.write, buf]);
     pass.setPipeline(exc);
     pass.setBindGroup(0, eAt.group);
     pass.dispatchWorkgroups(w, w);
-    this.dye.swap();
+    field.swap();
   }
 }
