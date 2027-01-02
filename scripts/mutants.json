@@ -495,6 +495,102 @@
       ]
     },
     {
+      "id": "tv-ear-lets-the-screen-go-at-opening",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "    clientRef.current = client;\n    const unsub = client.subscribe(",
+      "replace": "    clientRef.current = client;\n    void client.releaseAwake();\n    const unsub = client.subscribe(",
+      "fault": "One visit to the phone's TV page and the app no longer keeps its own screen on: the plate and the remote can go dark in the middle of a show until the app is started again.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-late-answer-stops-the-newer-listener",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (!listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {\n            void client.stopNativeListening();",
+      "replace": "if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {\n            void client.stopNativeListening();",
+      "fault": "Listen, Stop, Listen quickly and the first tap's late answer stops the only listener there is: the page shows Stop while the phone hears nothing and the TV gets no beat.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-says-screen-off-on-the-web-view",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "{!clientRef.current?.hasNativeListening()\n                    ? TV_NEAR_MESSAGES.keepOpen",
+      "replace": "{false\n                    ? TV_NEAR_MESSAGES.keepOpen",
+      "fault": "Listening through the web view, whose microphone ends when the screen sleeps, the page says it keeps listening with the screen off: the person locks the phone and the TV goes deaf.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-listener-starts-without-the-room-profile",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "void client.startNativeListening(snap.linkedTv?.name, calibRunRef.current.active ? null : calibRef.current)",
+      "replace": "void client.startNativeListening(snap.linkedTv?.name, null)",
+      "fault": "The saved room calibration does not go to the app's own listener with Listen, so the first measures the TV is sent are unshaped: the room's noise and the speaker's colour reach the plate.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-listener-never-told-the-profile",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "    clientRef.current?.setNativeCalibration(calibState.active ? null : calib);\n",
+      "replace": "",
+      "fault": "Calibrate runs with the old profile still on the listener and the new one never reaches it, nor does Reset: what the TV is sent does not follow what the page says is saved.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-run-made-of-shaped-readings",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (reading.raw) addCalibSample(reading.raw);",
+      "replace": "if (reading.raw) addCalibSample(reading);",
+      "fault": "A calibration run is built from readings the last profile had already gated and boosted, so it measures that profile and not the room, and each recalibration drifts further.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-run-hears-nothing-from-the-listener",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "      if (reading.raw) addCalibSample(reading.raw);\n",
+      "replace": "",
+      "fault": "In the phone apps the run gathers no readings at all (the page's own ear is not the one listening), so Calibrate measures nothing.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-saves-an-empty-run",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (quiet.length === 0 || music.length === 0) {",
+      "replace": "if (false) {",
+      "fault": "A run that heard nothing saves a floor of 2% and a flat EQ over the profile the person had, and says nothing.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
       "id": "rolling-hand-keeps-its-walk",
       "plan": "19ak-30j",
       "fixed": "4b29949",
@@ -804,6 +900,42 @@
       "fault": "The browser's database is never used and every logo goes to the small second store, which is a few megabytes for everything the app keeps and says nothing when it is full.",
       "expect": [
         "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "lens-off-keeps-its-last-frame",
+      "plan": "34a-rev-3",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "      if (this.cartridgePass) { this.cartridgePass.dispose(); this.cartridgePass = null; }\n",
+      "replace": "",
+      "fault": "The first idea for keeping a lens between two looks: the pass is simply never let go. Its copy of the last frame, 66 MB at 4K, stays on the graphics card for as long as the chain does, and the lens that comes back trails a picture from before it went.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-back-compiles-again",
+      "plan": "34a-rev-3",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "replace": "      if (lensId !== undefined || lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "fault": "A built-in lens is compiled again each time a look brings it back, though its shader was built ahead of the show: the plate runs bare until the compile returns.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-hides-the-plate-too-soon",
+      "plan": "34a-rev-6",
+      "fixed": "",
+      "file": "src/engine/frame/draw.ts",
+      "find": "        plate.draw(\n          encoder,\n          plateTarget,",
+      "replace": "        if (!(wantPhysicsLens && builtInLensKind(view.settings.physicsLensType) === 10 && (view.settings.physicsLens ?? 0) >= 1)) plate.draw(\n          encoder,\n          plateTarget,",
+      "fault": "The first idea for not drawing the plate under Fractal Tunnel: skip its draw whenever the tunnel is asked for at full strength. The frames before the tunnel's shader is built show nothing, slit-scan and feedback remember nothing, and the liquid's own passes stop, so the plate that comes back is old.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
       ]
     }
   ]

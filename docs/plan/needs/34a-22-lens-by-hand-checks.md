@@ -2,7 +2,7 @@
 Need: check
 Item: 34a-22
 Run: npm run lensreal
-Waits: the sessions that rebuild lens types 0, 1, 2, 4, 5, 6, 7, 8 and 9
+Waits: the sessions that rebuild lens types 0, 1, 2, 5, 6, 7, 8 and 9 (4, Nematics, has its own: `npm run lensnematics`)
 Added: 2027-01-02
 
 `npm run lensreal` already holds every rebuilt lens to reading no clock, sound, last frame or

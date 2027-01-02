@@ -457,15 +457,33 @@ export class FluidCover extends FluidReads {
   protected override stepBeside(enc: GPUCommandEncoder, p: GpuStepParams): void {
     this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
     super.stepBeside(enc, p);
+    /*
+      The active liquid crystal (PLAN 34a-22-nematics): while Active Nematic is
+      up, or the lens that looks at it is on (besidePlate.ts, nematicSeen).
+      Otherwise it is let go, and a step is the step it always was.
+    */
     const nem = activeNematicStrength(p.activeNematic ?? 0);
-    if (nem <= 0.001) {
+    if (nem <= 0.001 && !p.nematicSeen) {
       if (this.nematicPlate) { this.nematicPlate.dispose(); this.nematicPlate = null; }
       return;
     }
     if (!this.nematicPlate) this.nematicPlate = new NematicPlate(this.device);
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
     const oilTex = this.mix && this.mixLive ? this.mix.read : null;
-    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem, travel, this.particleTiming);
+    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem > 0.001 ? nem : 0, travel, this.particleTiming);
+  }
+
+  /**
+   * What the solvers beside the plate push its liquid with, called ahead of
+   * either solve (gpu/fluid.ts), so the pressure makes the push conserve
+   * liquid. A velocity written here is read as the speed the force drives the
+   * liquid to against the glass at the rest gap (hsPrep, `vel - mid`); the
+   * solve then gives it each cell's own drag, the gap's and the oil's. No pass
+   * is opened with nothing to push.
+   */
+  protected besideForce(_p: GpuStepParams, _perSecond: number): void {
+    if (!this.nematicPlate?.pushes) return;
+    if (this.nematicPlate.drive(this.stage('nematic force'), this.vel.read, this.vel.write)) this.vel.swap();
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {

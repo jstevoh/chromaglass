@@ -1995,18 +1995,20 @@
       "name": "The new effects' passes are in the GPU total",
       "shard": "lab2",
       "run": "npm run posttimed",
-      "minutes": 3,
-      "timeout": 15,
+      "minutes": 4.7,
+      "timeout": 20,
       "why": [
         "The 2027-01-02 review of the week's merges, item A9 (scripts/posttimed.mjs). The lens, Living Matter,",
         "the optics, the pour map and the nematic field began 24 passes that never asked a profiler for a",
         "place, so the frame cost the Auto quality governor steers on was short by them. It watches every",
-        "pass the real app begins on four page loads: each of those passes writes its times into its",
+        "pass the real app begins on five page loads: each of those passes writes its times into its",
         "profiler's set at places of its own, none of their families is begun untimed, and the fullest frame",
         "fits the profiler and is resolved on its own encoder. One more line reads the five files: every",
-        "pass they begin asks for a place under its own label, whatever look is drawn. The lens's run is",
-        "judged on a Mac only: software WebGPU drops its GPU when the lens is turned on. Lab2 beside",
-        "glowtimed, which needs the same page on software WebGPU."
+        "pass they begin asks for a place under its own label, whatever look is drawn. The lens's run",
+        "opens a browser of its own with a window, because it holds the queue short (?ahead=2, 19ak-a9b) and",
+        "headless software WebGPU will not say when a frame is done; until then it was judged on a Mac only.",
+        "That run also holds that its page kept its GPU device and went on drawing.",
+        "Lab2 beside glowtimed, which needs the same page on software WebGPU."
       ]
     },
     {
@@ -2831,6 +2833,16 @@
       ]
     },
     {
+      "name": "A lean display widened to a draw holds every effect the draw needs",
+      "shard": "logic",
+      "run": "npm run leanmask",
+      "why": [
+        "PLAN 19ak-a9b (scripts/leanmask.mjs). On software WebGPU the plate draws with a lean display widened to",
+        "what its draws have needed, its mask joined by hand past 32 bits: every gate with every other, read back",
+        "one bit at a time, and only SwiftShader is told the whole display is too big for it."
+      ]
+    },
+    {
       "name": "The show runs at most two frames ahead of the GPU",
       "shard": "logic",
       "run": "npm run ahead",
@@ -3147,7 +3159,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,past512",
+      "run": "npm run reviewfaults -- --owed=past512",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3158,6 +3170,22 @@
         "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
         "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
         "still started at 30%."
+      ]
+    },
+    {
+      "name": "The lens pass makes, shades and draws no more than it must",
+      "shard": "lab",
+      "run": "npm run lenspass -- --owed=kept,own,half,noplate",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 34a-rev-3, 34a-rev-5, 34a-rev-6 (scripts/lenspass.mjs). Three costs of the Physics Lens that land on a",
+        "projector in the middle of a show. The app's own painter draws frames in the lab with a watch on the device,",
+        "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
+        "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
+        "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
+        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other twelve lines hold today and keep a fix",
+        "honest: the plate is there on every frame that shows or remembers it, and a mistake in a cartridge is told."
       ]
     },
     {
@@ -3191,6 +3219,23 @@
       ]
     },
     {
+      "name": "A lens turned on in the running app keeps the GPU",
+      "shard": "lab",
+      "run": "npm run cartridge -- --live",
+      "env": {"PW_WEBGPU":"1"},
+      "minutes": 7.5,
+      "timeout": 15,
+      "why": [
+        "PLAN 19ak-a9b and 34a-10o (scripts/cartridge-live.mjs). Fractal Tunnel is switched on in the built app,",
+        "from the desk's Add-ons panel and the phone's More sheet: the row reaches playing, its third look moves the",
+        "dials, the tunnel leaves the picture when switched off, and the page keeps its GPU device; then an effect past the",
+        "opening must draw with a wider lean display. With any lens on,",
+        "the plate fell back to its whole display, whose pixel program needs 634,392 bytes of stack where software",
+        "WebGPU's compiler allows 524,288, and the GPU process ended: 2 ok and 4 failed before the plate asked for",
+        "a lean display wide enough for the draw instead (wholeDisplayTooBig, src/gpu/displayLean.ts), 13 ok after."
+      ]
+    },
+    {
       "name": "A cartridge is handed what its names say, and its passes remember the last frame",
       "shard": "lab",
       "run": "npm run cartridgepasses -- --owed=order,float,clear,reads,swap,plan,cost,file,studio,wired,level",
@@ -3208,6 +3253,27 @@
         "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
         "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
         "right builds written another way pass too, and 33 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge's script sets its own numbers and nothing else, and ends when it goes wrong",
+      "shard": "lab",
+      "run": "npm run cartridgescript -- --owed=file,studio,where,starts,hears,sets,late,ends,stops,shader,passes,swap,wired,sealed",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-31 (scripts/cartridgescript.mjs, scripts/cartridgescript-entry.ts). A shader sees one frame and",
+        "cannot count eight kicks. A cartridge may bring a small script that can: it hears the music about twenty",
+        "times a second and every kick, and sets up to sixteen numbers the shader reads as cg_values. It is a",
+        "stranger's script, so it runs behind the wall the add-ons run behind and the page believes nothing it",
+        "says. Held today: a cartridge with no script starts no worker, loads none of the wall, and is compiled",
+        "from the same text behind one group. The fourteen owed lines are the feature to build: the file, the",
+        "Studio keeping it, where it runs, when it starts, what it hears, what it may set, a second projector",
+        "told where the numbers stand, ten ways to go wrong that each end the script and not the picture, eight",
+        "ways to stop it, the numbers bit for bit in the shader and its passes, one cartridge's never in the next,",
+        "the frame, and the site's own rule for the worker's file. The app's half runs in Node with the real",
+        "shelf, bridge, wall and interpreter and a stand-in Worker. Each line is owed only for the miss it has",
+        "with nothing built. Proved against a trial build: 18 of 18 pass, and 56 planted faults each fail."
       ]
     },
     {
@@ -6857,12 +6923,14 @@
     {
       "name": "A maker's name, an id and a version are there the next time something is saved",
       "shard": "browser2",
-      "run": "npm run makermemory",
+      "run": "npm run makermemory -- --owed=remix",
       "why": [
         "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
         "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
         "on the desk and on the phone layout, read back, changed and saved again. While all",
-        "three are owed it opens no browser; built, it is about 22 s after the build."
+        "three are owed it opens no browser; built, it is about 22 s after the build.",
+        "Owed since 2027-01-02 (PLAN 61b-14): a friend's remix of your own file,",
+        "under your id, teaches the device their name."
       ]
     },
     {
@@ -9914,11 +9982,11 @@
       ]
     },
     {
-      "name": "Two drops join at the same pace at 120, 60 and 30 steps a second",
+      "name": "Two drops join at the same pace at 120, 60, 30 and 20 steps a second",
       "shard": "lab21",
       "run": "npm run joinpace",
-      "minutes": 5,
-      "timeout": 15,
+      "minutes": 14,
+      "timeout": 22,
       "why": [
         "PLAN 53-3k: two discs of Classic's oil 4 cells apart joined a fifth",
         "slower in seconds at 30 steps a second than at 60, paced by the",
@@ -12320,7 +12388,7 @@
     {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",
@@ -12337,6 +12405,37 @@
         "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
         "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
         "types still drawn by formula; the session that rebuilds one takes its name out."
+      ]
+    },
+    {
+      "name": "The nematic lens is a liquid crystal between crossed polarizers, and is not there when off",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=1,2,3,7",
+      "minutes": 3,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: rods laid at known angles,",
+        "orders, dials, dyes and plate turns are drawn as sin^2(2(t-p)) sin^2(pi R/w) worked by",
+        "hand, within 0.003 as light; a half-charge defect shows two dark brushes and a whole one",
+        "four (the control). A turning liquid turns the rods at its rate; a shear tumbles them",
+        "with Jeffery's period. And the show's own line: a plate without it makes no texture, pass",
+        "or dispatch for it, the lens on with no activity changes no bit of the dye or velocity,",
+        "switched off it is let go, it makes no bind group once under way, and of every shipped",
+        "look only Living Silk asks for it, never on the back plate."
+      ]
+    },
+    {
+      "name": "The liquid crystal drives the plate, buckles and tears as the theory says",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=4,5,6",
+      "minutes": 4.5,
+      "timeout": 12,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: a bend in the rods drives the",
+        "flow -Z div Q screened by the glass (Brinkman), and the plate's velocity takes it; at",
+        "Active Nematic 0 the liquid lies still. A slight bend grows at the linear theory's rate at",
+        "0.92 and dies at 0.05, a splay dies at either; nearly straight rods tear into half-charge",
+        "defects of both signs with none laid, and with no activity make none; a close pair at rest",
+        "meets and vanishes."
       ]
     },
     {
