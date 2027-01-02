@@ -34,7 +34,8 @@
  *   3. When the glass lifts, the pool comes back. Flow this slow is
  *      reversible: once the gap is back at rest, the pool is the size of a
  *      pool the glass never touched, stepped as long: the circle where each
- *      is half full, to 2%. This holds a cut that grew the pool a little
+ *      is half full, to 2%, with its volume to 1% (a circle alone would pass a
+ *      pool sunk in the middle, or one with a thin film left outside it). This holds a cut that grew the pool a little
  *      every press (7% in one tried) and the area form, which comes back
  *      spread thin with its half-full circle under a third of the size.
  *      It was every ring of the profile to 0.03, which also asked the two
@@ -207,9 +208,9 @@ try {
     // Where a pool is half full, in ring widths from its centre: the last ring past half and the next, joined by a line (ring b's own middle is b + 0.5).
     const half = (a) => { const g = a.after.ring; let b = g.length - 1; while (b > 0 && g[b - 1] < 0.5) b--; return b > 0 && b < g.length ? b - 0.5 + (g[b - 1] - 0.5) / (g[b - 1] - g[b]) : NaN; };
     const size = (a) => half(a) / half(still);
-    check('when the glass lifts the pool comes back to the size of the one never pressed, to 2%; carried by area it does not',
-      thin.after.off < 0.05 * thin.held.off && Math.abs(size(thin) - 1) < 0.02 && Math.abs(size(area) - 1) > 0.1,
-      `half full at ${f(half(thin), 2)} rings against ${f(half(still), 2)} (by area ${f(half(area), 2)}, the old solver ${f(half(old), 2)}); worst ring ${f(worst(thin))} (by area ${f(worst(area))}, the old solver ${f(worst(old))}); Σ|h − h₀| ${thin.held.off.toExponential(2)} → ${thin.after.off.toExponential(2)}; pressed ${thin.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}, never ${still.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}`);
+    check('when the glass lifts the pool comes back to the size of the one never pressed, to 2%, and its volume, to 1%; carried by area it does not',
+      thin.after.off < 0.05 * thin.held.off && Math.abs(size(thin) - 1) < 0.02 && Math.abs(thin.after.vol / still.after.vol - 1) < 0.01 && Math.abs(size(area) - 1) > 0.1,
+      `half full at ${f(half(thin), 2)} rings against ${f(half(still), 2)} (by area ${f(half(area), 2)}, the old solver ${f(half(old), 2)}); volume ${f(thin.after.vol, 5)} against ${f(still.after.vol, 5)}; worst ring ${f(worst(thin))} (by area ${f(worst(area))}, the old solver ${f(worst(old))}); Σ|h − h₀| ${thin.held.off.toExponential(2)} → ${thin.after.off.toExponential(2)}; pressed ${thin.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}, never ${still.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}`);
   }
 
   // 4.

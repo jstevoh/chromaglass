@@ -51,8 +51,8 @@
  *      near the magnet past 1.05 (the field's own heap, PLAN 38k-7), and
  *      the layer spreading
  *      back over the glass (covering 0.3 more of the plate near the magnet
- *      than under it), 0.8 of the onset's field after as long as the
- *      Magnet held them; sinking, not wiped: half a second in, a top still
+ *      than under it), 0.8 of the onset's field after twice as long
+ *      as the Magnet held them; sinking, not wiped: half a second in, a top still
  *      past full, and the film running throughout. Real domes stay a little under the
  *      field that raised them (the hysteresis), but by a few per cent of
  *      it, not a fifth; and here not at all: turned to 0.95 of the onset on

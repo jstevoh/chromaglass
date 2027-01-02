@@ -50,7 +50,8 @@
  * compare the same cells. The control for 1 is 71%, not 100%, because the
  * magnet's flow carries some dye out of those cells too; the bound on it
  * (over 60%) says only that the measure does not read low by itself, and
- * the bound on the setting (under 30%) is well past what flow alone does.
+ * the bound on the setting (under 55%, see the line) is past what flow
+ * alone does.
  * Why the edge is judged against the off arm and not against 1: with the
  * setting off the water beside the black is poorer than far water (0.84),
  * because the flow round a pool thins the dye there, so "over 1" would ask
