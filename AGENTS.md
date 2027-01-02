@@ -63,4 +63,9 @@ merge"):
   list.
 - A PR that owes a review before merge is merged by the Claude reviewer on its `PASS`,
   pinned to the head it passed; do not merge it yourself. One that owes none you merge
-  with `gh pr merge <n> --squash --match-head-commit <the green head>`.
+  with `gh pr merge <n> --squash --match-head-commit <the green head>`, after reading its
+  labels in the same step: `review-owed` on it is a hold (`HOLD #<n> head <sha>` in a
+  comment), and you do not merge it. A comment alone holds nothing; to hold a PR, add
+  that label and that line.
+- A client's logo, picture or name never goes in the repository or a PR: it is loaded on
+  the show Mac (`docs/handoff.md`, "Who takes what").

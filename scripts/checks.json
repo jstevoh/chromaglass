@@ -390,13 +390,22 @@
     {
       "name": "The needle draws one thread a drum, and Dye Fade keeps time",
       "shard": "logic",
-      "run": "npm run needle",
+      "run": "npm run needle -- --owed=along,width,same,wired",
       "why": [
         "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
         "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
         "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
         "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
-        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame."
+        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame.",
+        "62-1h, owed (the strokes' comb-like edges): the needle's solid is handed to the",
+        "solver once a step as one disc where it ended, so the liquid is struck in 13 dots",
+        "a stroke at thirty steps a second, each thrown two and a half needle widths, and",
+        "not carried along the thread. `along`, `width` and `same` hold every cell of the",
+        "thread told about one needle width the needle's way at any frame rate, read as",
+        "the solver's step reads a hand's solid; `wired` holds the solver to the door the",
+        "check's stand-in answers. A control solid laid along the stroke passes, and three",
+        "wrong ones (`--fault=stamps`, `backwards`, `comb`) fail. The flag comes out with",
+        "the build."
       ]
     },
     {
