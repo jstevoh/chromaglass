@@ -73,7 +73,7 @@ async function one(browser, at, phone, lines) {
     }
     const tunnel = page.locator('[data-testid="cartridge-row"][data-cartridge="fractal-tunnel"]');
     await tunnel.waitFor({ timeout: 8000 });
-    const looks = tunnel.getByTestId('cartridge-look');
+    const looks = tunnel.locator('[data-look]');
     const [nLooks, nDials, state0] = [await looks.count(), await tunnel.locator('[data-dial]').count(), await tunnel.getAttribute('data-state')];
     row('the Fractal Tunnel row is there and off, with eight looks, nine dials and Mix', state0 === 'off' && nLooks === 8 && nDials === 10, `${state0}, ${nLooks} looks, ${nDials} dials`);
 

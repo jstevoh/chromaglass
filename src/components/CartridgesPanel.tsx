@@ -77,9 +77,12 @@ function CartridgeRow({ row, touch }: { row: CartridgeShelfRow; touch: boolean }
       )}
 
       {row.looks.length > 0 && (
+        // The looks are a list, so each button is named by its place (data-look) and only
+        // the list carries a test id: the desk layout check reads a test id seen twice on
+        // the screen as one control drawn twice, and eight chips sharing one id read so.
         <div className="flex flex-wrap gap-1.5" data-testid="cartridge-looks">
           {row.looks.map((name, i) => (
-            <button key={i} type="button" data-testid="cartridge-look" onClick={() => setCartridgeLook(row.id, i)} className={chip}>
+            <button key={i} type="button" data-look={i} onClick={() => setCartridgeLook(row.id, i)} className={chip}>
               {name}
             </button>
           ))}
