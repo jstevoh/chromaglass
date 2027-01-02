@@ -572,7 +572,10 @@ function gdtfDefaultByte(raw: string | undefined): number | null {
 }
 
 const MAX_GEOMETRY_DEPTH = 16;
-const MAX_GEOMETRY_STEPS = 4096;
+// The walk counts every geometry node, including parts that own no channel, so 170 RGB pixels
+// of 30 parts each need more than 4096 steps; 65536 handles bars like that while still cutting
+// off wide or doubling reference trees (alongside MAX_GEOMETRY_DEPTH).
+const MAX_GEOMETRY_STEPS = 65536;
 
 interface GdtfGeometryBreak {
   dmxBreak: string;
@@ -593,6 +596,7 @@ interface GdtfGeometryIndex {
 
 interface GdtfModeShifts {
   shiftsByGeometry: Map<string, Set<number>>;
+  overwriteShifts: Map<string, Set<number>>;
   skippedBreakGeometries: Set<string>;
   overflow: boolean;
 }
@@ -692,7 +696,11 @@ function parseGdtfGeometries(xml: string, ftBodyStart: number): GdtfGeometryInde
       if (parent && parent.tag === 'geometryreference') {
         const dmxBreak = (attrs.DMXBreak ?? '').trim() || '1';
         const rawOffset = (attrs.DMXOffset ?? '').trim();
-        const dmxOffset = rawOffset === '' ? 1 : Number(rawOffset);
+        // GDTF DMXAddress may be an absolute address or `Universe.Address` (both 1-based);
+        // parse the dotted form from the text so `1.10` becomes address 10 rather than 1.1.
+        const split = /^(\d+)\.(\d+)$/.exec(rawOffset);
+        const dmxOffset = rawOffset === '' ? 1
+          : split ? (Number(split[1]) - 1) * MAX_DMX_CHANNELS + Number(split[2]) : Number(rawOffset);
         if (Number.isInteger(dmxOffset) && dmxOffset >= 1) {
           parent.breaks.push({ dmxBreak, dmxOffset });
         }
@@ -720,16 +728,19 @@ function parseGdtfGeometries(xml: string, ftBodyStart: number): GdtfGeometryInde
 
 /**
  * Walk a mode's root geometry tree to collect the 0-based DMX offset shifts at
- * which each geometry appears on break 1. Higher breaks (`DMXBreak="2"` etc.)
- * are left out because `RigFixtureGroup` addresses one contiguous DMX start;
- * a target reached only through a non-break-1 or breakless reference is marked
- * skipped so its channels are not silently placed at offset 1.
+ * which each geometry appears on break 1, plus a separate set for `Overwrite`
+ * channels (which take the reference's last `<Break>`). A reference with no
+ * `<Break>` defaults to break 1, offset 1 per GDTF. Higher breaks (`DMXBreak="2"`
+ * etc.) are left out because `RigFixtureGroup` addresses one contiguous DMX
+ * start; a target reached only through references on break 2 or higher is
+ * marked skipped so its channels are not silently placed at offset 1.
  */
 function collectGdtfGeometryShifts(geometries: GdtfGeometryIndex, rootName: string): GdtfModeShifts | null {
   const root = geometries.byName.get(rootName);
   if (!root) return null;
 
   const shiftsByGeometry = new Map<string, Set<number>>();
+  const overwriteShifts = new Map<string, Set<number>>();
   const skippedBreakGeometries = new Set<string>();
   const active = new Set<GdtfGeometryNode>();
   let steps = 0;
@@ -748,7 +759,7 @@ function collectGdtfGeometryShifts(geometries: GdtfGeometryIndex, rootName: stri
     for (const child of node.children) markSubtreeSkipped(child, depth + 1, seen);
   };
 
-  const walk = (node: GdtfGeometryNode, shift: number, depth: number) => {
+  const walk = (node: GdtfGeometryNode, shift: number, overwrite: number | null, depth: number) => {
     if (overflow) return;
     if (depth > MAX_GEOMETRY_DEPTH || ++steps > MAX_GEOMETRY_STEPS) { overflow = true; return; }
     if (active.has(node)) return;
@@ -758,24 +769,36 @@ function collectGdtfGeometryShifts(geometries: GdtfGeometryIndex, rootName: stri
       let shifts = shiftsByGeometry.get(node.name);
       if (!shifts) { shifts = new Set<number>(); shiftsByGeometry.set(node.name, shifts); }
       shifts.add(shift);
+      if (overwrite !== null) {
+        let placed = overwriteShifts.get(node.name);
+        if (!placed) { placed = new Set<number>(); overwriteShifts.set(node.name, placed); }
+        placed.add(overwrite);
+      }
     }
 
     for (const child of node.children) {
       if (child.tag === 'geometryreference') {
         const target = geometries.byName.get(child.refTarget);
         if (!target) continue;
-        // Take only the first break-1 offset on each reference; break 2+ belongs to a
-        // separate DMX patch start that our single-start RigFixtureGroup cannot express.
-        const breakOne = child.breaks.find((b) => b.dmxBreak === '1');
+        // Per GDTF, both Break attributes default to 1, so a reference with no Break
+        // sits at break 1, offset 1. Break-1 channels take the first break-1 entry,
+        // while Overwrite channels take the last Break entry (both its break number
+        // and its offset); break 2+ belongs to a separate DMX patch start that our
+        // single-start RigFixtureGroup cannot express, so an Overwrite channel whose
+        // last Break is break 2 or higher is left out with it.
+        const breaks = child.breaks.length > 0 ? child.breaks : [{ dmxBreak: '1', dmxOffset: 1 }];
+        const breakOne = breaks.find((b) => b.dmxBreak === '1');
+        const last = breaks[breaks.length - 1];
         if (!breakOne) {
           markSubtreeSkipped(target, depth + 1, new Set(active));
           continue;
         }
         const nextShift = shift + (breakOne.dmxOffset - 1);
-        if (nextShift >= MAX_DMX_CHANNELS) { overflow = true; break; }
-        walk(target, nextShift, depth + 1);
+        const nextOverwrite = last.dmxBreak === '1' ? shift + (last.dmxOffset - 1) : null;
+        if (nextShift >= MAX_DMX_CHANNELS || (nextOverwrite ?? 0) >= MAX_DMX_CHANNELS) { overflow = true; break; }
+        walk(target, nextShift, nextOverwrite, depth + 1);
       } else {
-        walk(child, shift, depth + 1);
+        walk(child, shift, overwrite, depth + 1);
       }
       if (overflow) break;
     }
@@ -783,8 +806,8 @@ function collectGdtfGeometryShifts(geometries: GdtfGeometryIndex, rootName: stri
     active.delete(node);
   };
 
-  walk(root, 0, 0);
-  return { shiftsByGeometry, skippedBreakGeometries, overflow };
+  walk(root, 0, 0, 0);
+  return { shiftsByGeometry, overwriteShifts, skippedBreakGeometries, overflow };
 }
 
 /** Parse a GDTF `description.xml` string into selectable fixture modes. */
@@ -829,10 +852,12 @@ export function parseGdtfXml(xml: string): ParsedFixtureProfile {
       if (!geometryShifts || !chGeom) {
         shifts = [0];
       } else {
-        const mappedShifts = geometryShifts.shiftsByGeometry.get(chGeom);
+        const placed = geometryShifts.shiftsByGeometry.has(chGeom);
+        const mappedShifts = (chBreak === 'overwrite' ? geometryShifts.overwriteShifts : geometryShifts.shiftsByGeometry).get(chGeom);
         if (mappedShifts && mappedShifts.size > 0) {
           shifts = mappedShifts;
-        } else if (geometryShifts.skippedBreakGeometries.has(chGeom)) {
+        } else if (placed || geometryShifts.skippedBreakGeometries.has(chGeom)) {
+          // Skip break-2-only geometries, and Overwrite channels whose reference's last Break was 2+.
           continue;
         } else {
           shifts = [0];

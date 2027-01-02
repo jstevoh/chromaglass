@@ -97,7 +97,7 @@ export function pastTheLimit(at, v) {
   off it, every row still passed.
 */
 export const THE_ROOMS = [
-  'dimmer', 'stageMode', 'sensitivity', 'bassBoost', 'autoCalibrate', 'beatLead', 'inputDelay', 'onNewSong', 'deskBrightness', 'closestViewers', 'night',
+  'dimmer', 'stageMode', 'sensitivity', 'bassBoost', 'autoCalibrate', 'beatLead', 'inputDelay', 'onNewSong', 'lookShuffle', 'lookShuffleEvery', 'deskBrightness', 'closestViewers', 'night',
   'pacing', 'songFollow', 'markMix', 'markX', 'markY', 'markScale', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'logoRevealKeep', 'showWarning', 'keepFull',
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'filmMix', 'filmZoom', 'filmRing', 'mixOrder', 'simResolution', 'sceneMirror',
 ];

@@ -164,6 +164,11 @@ export function holdBubbleCaustic(
   view: GPUTexture | null | undefined,
   throwMetres: number,
   na: number,
+  /**
+   * The stage profiler's timestamp allocator (PLAN 38h-16bs), called once for each of the two
+   * passes under its own label so neither overwrites the other in `GpuProfiler.ms`.
+   */
+  timing?: (label: string) => GPURenderPassTimestampWrites | undefined,
 ): GPUBuffer | null {
   if (!geo || !view || geo.count === 0 || Math.abs(throwMetres) < THROW_LEAST) {
     release(disposer, hold);
@@ -212,6 +217,7 @@ export function holdBubbleCaustic(
   const pass = encoder.beginRenderPass({
     label: 'bubble caustic',
     colorAttachments: [{ view: viewOf(hold.tex), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+    timestampWrites: timing?.('bubble caustic'),
   });
   pass.setPipeline(pipe);
   pass.setBindGroup(0, groupOf(device, pipe, [hold.args, geo.data, view]));
@@ -220,6 +226,7 @@ export function holdBubbleCaustic(
   const dark = encoder.beginRenderPass({
     label: 'bubble shade',
     colorAttachments: [{ view: viewOf(hold.shade), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+    timestampWrites: timing?.('bubble shade'),
   });
   dark.setPipeline(shader);
   dark.setBindGroup(0, groupOf(device, shader, [hold.args, geo.data]));
