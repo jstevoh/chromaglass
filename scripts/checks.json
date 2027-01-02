@@ -1757,7 +1757,7 @@
     {
       "name": "The groove is heard, or nothing is said",
       "shard": "sound2",
-      "run": "npm run groove -- --owed=five-fast,split,swing,feel,floor,strikes,phrase",
+      "run": "npm run groove -- --owed=five-fast,split,swing,phrase",
       "why": [
         "More kinds of bar and beat than three or four (PLAN 57-90): nineteen",
         "made songs with known answers through the real ear. A bar of five",
@@ -1771,7 +1771,7 @@
         "worth: one told the truth passes all, one that says nothing fails",
         "every answer, one that always says the usual four fails in every group",
         "and is caught on every unusual song. The groups named in --owed are",
-        "the ears not built yet (five-fast of 57-91, and 57-92 to 57-94); a group comes out of the list",
+        "the ears not built yet (five-fast of 57-91, split and swing of 57-92, and phrase of 57-94); a group comes out of the list",
         "in the pull request that builds it, and the run fails if it is left in.",
         "About twenty seconds."
       ]
