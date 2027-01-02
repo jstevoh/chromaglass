@@ -144,7 +144,9 @@ function SoundLearnEditor({ target, label, existing, onBind }: {
         {mapping
           ? `Follows the level: with ${name} at full, ${label} moves ${depthLabel(depth)} of its travel. Sound Impact is its master.`
           : source === 'beat' || source === 'bar'
-            ? `Fires on ${source === 'beat' ? 'every beat' : 'every fourth beat'} of the beat clock, once it has locked to the music.`
+            ? (source === 'beat'
+              ? 'Fires on every beat of the beat clock, once it has locked to the music.'
+              : 'Fires on the one of each bar once the bar is heard (every third beat in a waltz, or what Link or a DAW tells), and counts fours from the beat clock until then.')
             : source === 'drop' || source === 'build' || source === 'breakdown'
               ? SONG_EVENT_SAYS[source]
               : `Fires on each ${source === 'level' ? 'new sound in the level' : `hit of ${name}`}, on the beat when the beat clock has it, a Beat Lead ahead of the sound.`}

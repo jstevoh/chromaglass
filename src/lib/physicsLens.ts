@@ -37,7 +37,7 @@ export const PHYSICS_LENS_IDS = [
 export const PHYSICS_LENS_HINTS = [
   'Rheoscopic mica: pearlescent suspended flakes aligned by local shear and vortex currents',
   'Schlieren optics: knife-edge refractive plumes revealing invisible density and heat gradients',
-  'Elastic turbulence: viscoelastic polymer filaments that stretch and snap back with the beat',
+  'Elastic turbulence: a liquid of long threads the flow pulls taut and that pulls back, its stress seen as colour between crossed polarizers and dark at rest',
   'Oobleck fingers: the dish seen as a pool of wet cornstarch under one lamp, its relief and glints the liquid\'s own surface (its standing waves today; fingers once the liquid grows them)',
   'Active nematics: the dish\'s living liquid crystal between crossed polarizers, dark where its rods lie along either one, its colors the depth and order of the rods',
   'Cholesteric opal: helical Bragg iridescence snapping across emerald, violet and gold',

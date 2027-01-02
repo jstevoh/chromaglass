@@ -161,6 +161,8 @@ function writeHarmonyPalette(harmony: readonly number[] | undefined, fallback: r
 
 /** Whether the lens shader built last is one rebuilt on the plate's surface (PLAN 34a-22): the plate writes that surface until another is built. */
 const LENS_DRAWN = { rebuilt: false };
+/** Built-in lens index for Fractal Tunnel, the one lens that covers the plate without reading it (PLAN 34a-rev-6). */
+const TUNNEL_LENS_KIND = 10;
 
 const CARTRIDGE_FRAME: CartridgeFrameInput = {
   revision: 0,
@@ -577,6 +579,25 @@ export function makeDraw(
         const lensBuilt = readLiveCartridgeState().compileStatus;
         if (lensBuilt.ok) LENS_DRAWN.rebuilt = lensBuilt.revision >= 100000 && !!REBUILT_LENSES[lensBuilt.revision - 100000];
         plate.lensSurface = (wantPhysicsLens || wantLiveCartridge) && (LENS_DRAWN.rebuilt || (!wantLiveCartridge && !!REBUILT_LENSES[Math.round(Number(view.settings.physicsLensType) || 0)]));
+        /*
+          Only Fractal Tunnel (lens type 10) covers the plate without reading it;
+          the other ten built-in lenses all read the plate (PLAN 34a-rev-6,
+          scripts/lenspass.mjs). Skip only the plate's display pass when the
+          tunnel is ready to draw at full strength, no camera or own cartridge is
+          active, and no downstream effect (or a cord into one at dial 0)
+          remembers the plate for later frames.
+        */
+        const tunnelKind = builtInLensKind(view.settings.physicsLensType);
+        const tunnelReady = wantPhysicsLens
+          && !wantLiveCartridge
+          && tunnelKind === TUNNEL_LENS_KIND
+          && Math.max(0, Math.min(1, view.settings.physicsLens ?? 0)) >= 1
+          && !!post?.lensReady(100000 + tunnelKind, BUILT_IN_LENSES[tunnelKind].wgsl);
+        const remembersPlate = wantLoop
+          || slitOn(view.settings)
+          || corded(view.settings, ['slitScan'])
+          || (postTest?.mode ?? 0) > 0;
+        plate.skipDisplay = tunnelReady && !cam && !remembersPlate;
         plate.draw(
           encoder,
           plateTarget,
@@ -587,7 +608,7 @@ export function makeDraw(
           splatTiming,
         );
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
-        plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));
+        if (!plate.skipDisplay) plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));
         if (cam && plate.auxTarget) {
           // The shutter's blur is of what moves, so it comes before the gels, which lie still (PLAN 52-9b).
           cam.shutter(encoder, shutterFrame(plate, view, live[0]?.velForced, light));
