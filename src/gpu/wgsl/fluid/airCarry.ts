@@ -33,6 +33,26 @@ import { HEAT_ROUND_WGSL } from '../halfStore';
 export const LIQUID_LEAST = 0.005;
 
 /**
+ * Per-tile air mark written once a step by `airTileMark` (`fluid/airDonor.ts`):
+ * slot 0 is `airAllTiles` (1 forces every tile on, including `airDonor`'s
+ * empty-film early return), and slot `1 + tx + ty * tw` is 1 when tile
+ * `(tx, ty)` or an orthogonal 1-cell border outside it has air in `airWas`
+ * or `airNow`.
+ */
+export function airTileWgsl(binding: number): string {
+  return `@group(0) @binding(${binding}) var<storage, read> airTiles: array<u32>;
+fn airTileIdx(p: vec2i, n: i32) -> u32 {
+  let tw = (u32(n) + 7u) >> 3u;
+  let q = clamp(p, vec2i(0), vec2i(n - 1));
+  return 1u + (u32(q.x) >> 3u) + (u32(q.y) >> 3u) * tw;
+}
+fn airTileOn(p: vec2i, n: i32) -> bool {
+  return airTiles[airTileIdx(p, n)] != 0u;
+}
+`;
+}
+
+/**
  * How much liquid a cell holds at this substep, for the air's carries and
  * airGive. `frac` is the share of the step done before this substep, `room`
  * how much of a cell the air takes (bubbleClear): A.a.y in the colour's
@@ -91,19 +111,23 @@ const MIX_UP_A = '    f = c * (mx(a, n) + 0.5 * (1.0 - c) * s);';
 const MIX_UP_B = '    f = c * (mx(b, n) - 0.5 * (1.0 + c) * s);';
 const MIX_VOL = '    rFlux = hf0 * co * ro;';
 const MIX_GAP = '@group(0) @binding(9) var<storage, read_write> mixGap: array<f32>;';
+const MIX_N = '  let p = vec2i(id.xy);\n  let n = i32(S.n);';
 export function airMixed(src: string): string {
-  for (const s of [MIX_UP_A, MIX_UP_B, MIX_VOL, MIX_GAP]) {
+  for (const s of [MIX_UP_A, MIX_UP_B, MIX_VOL, MIX_GAP, MIX_N]) {
     if (src.split(s).length !== 2) throw new Error(`mixAdvectSubAir cannot take the air: "${s.trim()}" moved`);
   }
   const at = src.indexOf('fn flux(');
   const fns = `@group(0) @binding(10) var airWas: texture_2d<f32>;
 @group(0) @binding(11) var airNow: texture_2d<f32>;
 @group(0) @binding(12) var airDon: texture_2d<f32>;
+${airTileWgsl(13)}
+var<private> tileAir: bool;
 ${airLiquidAt('A.a.y * sub[0]', 'A.a.w')}
 ${airDonorFns('mix')}
 // The value carried across a → b with the flow's sign c: the carry's own
 // (hi) where neither cell has air, else the upwind donor's per unit of liquid.
 fn airUp(a: vec2i, b: vec2i, c: f32, hi: vec3f, n: i32) -> vec3f {
+  if (!tileAir) { return hi; }
   let la = liquidAt(a, n);
   let lb = liquidAt(b, n);
   if (la >= 1.0 && lb >= 1.0) { return hi; }
@@ -112,6 +136,7 @@ fn airUp(a: vec2i, b: vec2i, c: f32, hi: vec3f, n: i32) -> vec3f {
 }
 `;
   return (src.slice(0, at) + fns + src.slice(at))
+    .replace(MIX_N, `${MIX_N}\n  tileAir = airTileOn(p, n);`)
     .replace(MIX_UP_A, '    f = c * airUp(a, b, c, mx(a, n) + 0.5 * (1.0 - c) * s, n);')
     .replace(MIX_UP_B, '    f = c * airUp(a, b, c, mx(b, n) - 0.5 * (1.0 + c) * s, n);')
     .replace(MIX_VOL, '    rFlux = hf0 * co * airUp(a, b, co, vec3f(ro, 0.0, 0.0), n).r;');

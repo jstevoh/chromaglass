@@ -142,6 +142,7 @@ export class FluidPasses extends FluidAirDonor {
    * and release the air storage after a quiet minute with neither bubbles nor boil (H2c-8).
    */
   protected stepAir(enc: GPUCommandEncoder, p: GpuStepParams, thin: boolean, disp: number): void {
+    this.airTilesDirty = true;
     // Bubbles that stood through a move did not arrive on this step (`airStands`): last step's air gets them too.
     const stood = this.airStands && !!this.air?.any;
     this.airStands = false;
@@ -194,23 +195,19 @@ export class FluidPasses extends FluidAirDonor {
     return this.airArgBufs;
   }
 
-  /**
-   * airGive for the carry about to run with `args`, while there is air to
-   * carry round (airCarry): the planned substeps' through the same indirect
-   * dispatch as the carry (`indirect` its offset), the hand's sixths whole.
-   * With no air the carries read a liquid of 1 and never look at it.
-   */
+  /** airGive before each carry substep while `airCarry` is on (indirect when `planned`). */
   private airGive(pass: GPUComputePassEncoder, planned: boolean, args: GPUBuffer, indirect?: number): void {
     if (!this.airCarry || !this.air) return;
     const pipe = this.airGivePipe(planned);
     if (!pipe) return;
     const air = this.airPair();
+    this.ensureAirTiles(pass, air);
     const ride = this.ride();
     const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air give'), pipe), args), ride), this.squeeze.read);
     const last = this.groupAt(at, air[0]);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.carryFaces!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3]]);
+      group = bindGroup(this.device, pipe, [this.sim, args, ride, air[2], this.carryFaces!, ...(planned ? [this.carrySub!] : []), this.squeeze.read, this.hsMob!, air[0], air[1], air[3], this.airTilesOf()]);
       last.group = group;
     }
     pass.setPipeline(pipe);

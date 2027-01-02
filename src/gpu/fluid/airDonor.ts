@@ -12,6 +12,7 @@
 
 import { bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
+import { HEAD, W } from '../wgsl/fluid/shared';
 import { RGBA32 } from './constants';
 import { FluidFields } from './fields';
 
@@ -19,6 +20,49 @@ import { FluidFields } from './fields';
 const TILE = 8;
 /** Passes for air that comes as a texture with no radii to go by (the boil's vapour): enough for bubbles up to five cells in radius. */
 const PASSES_NO_LIST = 2;
+
+/*
+  Once-per-step mark of which 8x8 tiles hold air or sit orthogonally adjacent
+  to a cell with air in `airWas` or `airNow`. Lives here rather than in
+  `wgsl/fluid/airDonor.ts` so `scripts/airoffair.mjs`'s source audit keeps
+  counting only the eight air kernels that do per-cell air work.
+  Slot 0 holds `airAllTiles` (1 forces every tile on and disables `airDonor`'s
+  empty-film early return); slot `1 + tx + ty * tw` holds that tile's mark.
+  Each workgroup reads its own 8x8 cells plus its four 1-cell border edges and
+  writes only its own slot, so no clear and no cross-workgroup atomic exist.
+*/
+const AIR_TILE_MARK = `${HEAD}
+@group(0) @binding(2) var airWas: texture_2d<f32>;
+@group(0) @binding(3) var airNow: texture_2d<f32>;
+@group(0) @binding(4) var<storage, read_write> airTiles: array<u32>;
+var<workgroup> tileHit: atomic<u32>;
+fn cellHasAir(q: vec2i, n: i32) -> bool {
+  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { return false; }
+  return textureLoad(airWas, q, 0).r > 0.0 || textureLoad(airNow, q, 0).r > 0.0;
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) l: vec3u, @builtin(workgroup_id) wg: vec3u) {
+  let n = i32(S.n);
+  let tw = (u32(n) + 7u) >> 3u;
+  let forceAll = A.a.x > 0.5;
+  if (wg.x == 0u && wg.y == 0u && l.x == 0u && l.y == 0u) {
+    airTiles[0] = select(0u, 1u, forceAll);
+  }
+  if (forceAll) {
+    if (l.x == 0u && l.y == 0u) { airTiles[1u + wg.x + wg.y * tw] = 1u; }
+    return;
+  }
+  let p = vec2i(id.xy);
+  var hit = cellHasAir(p, n);
+  if (!hit && l.x == 0u) { hit = cellHasAir(p - vec2i(1, 0), n); }
+  if (!hit && l.x == 7u) { hit = cellHasAir(p + vec2i(1, 0), n); }
+  if (!hit && l.y == 0u) { hit = cellHasAir(p - vec2i(0, 1), n); }
+  if (!hit && l.y == 7u) { hit = cellHasAir(p + vec2i(0, 1), n); }
+  if (hit) { atomicOr(&tileHit, 1u); }
+  workgroupBarrier();
+  if (l.x == 0u && l.y == 0u) {
+    airTiles[1u + wg.x + wg.y * tw] = atomicLoad(&tileHit);
+  }
+}`;
 
 /**
  * Passes that take colour from a bubble's rim to its middle: the tiles its
@@ -40,6 +84,42 @@ export function donorPasses(widest: number, grid: number): number {
 export class FluidAirDonor extends FluidFields {
   /** Two carried fields' answers, a ping-pong each: [0, 1] the first field's, [2, 3] its pair's. */
   private donorTex: GPUTexture[] = [];
+  /** Once-per-step 8x8 tile mark (`[airAllTiles, tile0, ...]`); never read back. */
+  private airTilesBuf: GPUBuffer | null = null;
+  /** Reset in `stepAir` so the first air kernel on each step refreshes `airTilesBuf` (including `airAllTiles`). */
+  protected airTilesDirty = true;
+
+  private tileMarkPipe(): GPUComputePipeline | null {
+    return this.pipelines.computePipeline(this.pipelineKey('airTileMark', 'thin'), AIR_TILE_MARK);
+  }
+
+  protected airTilesOf(): GPUBuffer {
+    if (!this.airTilesBuf) {
+      const tw = Math.ceil(this.N / TILE);
+      this.airTilesBuf = this.disposer.track(this.device.createBuffer({
+        label: 'air tiles',
+        size: (1 + tw * tw) * 4,
+        usage: GPUBufferUsage.STORAGE,
+      }));
+    }
+    return this.airTilesBuf;
+  }
+
+  /** Run `airTileMark` once per step before the first air kernel reads `airTilesBuf`. */
+  protected ensureAirTiles(pass: GPUComputePassEncoder, air: GPUTexture[]): void {
+    if (!this.airTilesDirty || !this.air) return;
+    const pipe = this.tileMarkPipe();
+    if (!pipe) return;
+    const args = this.arg4('air tile mark', this.airAllTiles ? 1 : 0, 0, 0, 0);
+    const buf = this.airTilesOf();
+    const node = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air tile mark'), pipe), args), air[0]);
+    node.group ??= bindGroup(this.device, pipe, [this.sim, args, air[0], air[1], buf]);
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, node.group);
+    const w = Math.ceil(this.N / TILE);
+    pass.dispatchWorkgroups(w, w);
+    this.airTilesDirty = false;
+  }
 
   private donorPipe(name: string): GPUComputePipeline | null {
     // Prebuilt behind the show under the same key: with the thin gap's kernels (THIN_GAP_LATER_KERNELS), or for the old plate by KEPT_DONOR.
@@ -51,9 +131,9 @@ export class FluidAirDonor extends FluidFields {
   /** Every kernel of the solve: the thin gap's carries use them all. */
   static readonly ALL_DONOR = ['airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin'];
 
-  /** Whether the kernels of the solve are built (asking builds them): a carry takes the air only then. */
+  /** Whether the tile mark and kernels of the solve are built (asking builds them): a carry takes the air only then. */
   protected donorReady(names = FluidAirDonor.ALL_DONOR): boolean {
-    let all = true;
+    let all = !!this.tileMarkPipe();
     for (const n of names) all = !!this.donorPipe(n) && all;
     return all;
   }
@@ -61,18 +141,20 @@ export class FluidAirDonor extends FluidFields {
   protected dropDonor(): void {
     for (const t of this.donorTex) this.disposer.release(t);
     this.donorTex.length = 0;
+    if (this.airTilesBuf) { this.disposer.release(this.airTilesBuf); this.airTilesBuf = null; }
+    this.airTilesDirty = true;
   }
 
   /**
-   * The air's textures a carry binds: the air before and after the step, then
-   * what each cell hands on of the first field and, for a carry of two, of
-   * the second. Blanks while the plate has no air (`air` is airPair's answer),
-   * where the carries never look at them.
+   * The air's textures and tile mark a carry binds: the air before and after the step,
+   * what each cell hands on of the first field and (for a carry of two) of the second,
+   * then the tile mark buffer. Blanks while the plate has no air, where carries skip them.
    */
-  protected airOn(air: GPUTexture[], two: boolean): GPUTexture[] {
+  protected airOn(air: GPUTexture[], two: boolean): (GPUTexture | GPUBuffer)[] {
     const a = this.air ? this.donorOf(0) : air[3];
-    if (!two) return [air[0], air[1], a];
-    return [air[0], air[1], a, this.air ? this.donorOf(1) : air[3]];
+    const t = this.airTilesOf();
+    if (!two) return [air[0], air[1], a, t];
+    return [air[0], air[1], a, this.air ? this.donorOf(1) : air[3], t];
   }
 
   private donorOf(which: 0 | 1): GPUTexture {
@@ -102,7 +184,8 @@ export class FluidAirDonor extends FluidFields {
     at = this.groupAt(this.groupAt(at, air[0]), oil ?? 'whole');
     // The lists of what a pass binds are made only while its group is: this runs for every field of every substep, and from the second frame on it makes nothing.
     const first = this.groupAt(at, 0);
-    first.group ??= bindGroup(this.device, start, oil ? [this.sim, args, src, air[2], tex[own], tex[own + 1], oil] : [this.sim, args, src, air[2], tex[own], tex[own + 1]]);
+    const tiles = this.airTilesOf();
+    first.group ??= bindGroup(this.device, start, oil ? [this.sim, args, src, air[2], tex[own], tex[own + 1], oil, tiles] : [this.sim, args, src, air[2], tex[own], tex[own + 1], tiles]);
     this.donorPass(pass, start, first.group, indirect);
     const passes = donorPasses(this.air.widest, this.N);
     for (let s = 0; s < passes; s++) {
@@ -112,6 +195,7 @@ export class FluidAirDonor extends FluidFields {
         const list: (GPUTexture | GPUBuffer)[] = [this.sim, args, src, air[0], air[1], air[2], air[3], tex[own + s % 2], tex[own + 1 - s % 2]];
         if (planned) list.push(this.carrySub!);
         if (oil) list.push(oil);
+        list.push(tiles);
         node.group = bindGroup(this.device, step, list);
       }
       this.donorPass(pass, step, node.group, indirect);

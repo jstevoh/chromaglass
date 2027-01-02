@@ -26,7 +26,7 @@
  * the sum has run.
  */
 import { HEAD, W } from './shared';
-import { airLiquidAt } from './airCarry';
+import { airLiquidAt, airTileWgsl } from './airCarry';
 
 /** The split carry's first substep reads the water as what the pair has over its oil (split.ts, shares). */
 const WATER_OF = `let d = max(textureLoad(src, q, 0), vec4f(0.0));
@@ -45,10 +45,12 @@ export function airDonorStart(split: boolean): string {
 @group(0) @binding(4) var next: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(5) var twin: texture_storage_2d<rgba32float, write>;
 ${split ? '@group(0) @binding(6) var oil: texture_2d<f32>;' : ''}
+${airTileWgsl(split ? 7 : 6)}
 ${holds(split)}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
+  if (!airTileOn(p, n)) { return; }
   let v = holds(p, n) * textureLoad(airGive, p, 0).r;
   // Into both of the solve's textures: a tile with no air in it then has nothing to pass on from one to the other.
   textureStore(next, p, v);
@@ -77,6 +79,7 @@ export function airDonorStep(planned: boolean, split: boolean): string {
 @group(0) @binding(8) var next: texture_storage_2d<rgba32float, write>;
 ${planned ? '@group(0) @binding(9) var<storage, read> sub: array<f32>;' : ''}
 ${split ? `@group(0) @binding(${planned ? 10 : 9}) var oil: texture_2d<f32>;` : ''}
+${airTileWgsl((planned ? 10 : 9) + (split ? 1 : 0))}
 ${holds(split)}
 ${airLiquidAt(planned ? 'A.a.x * sub[0]' : 'A.a.x')}
 // The tile with the ring of cells round it, ten to a row.
@@ -84,12 +87,18 @@ var<workgroup> tile: array<vec4f, 100>;
 var<workgroup> airSeen: atomic<u32>;
 var<workgroup> airHere: u32;
 fn was(q: vec2i, n: i32) -> vec4f { return textureLoad(prev, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
-${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) l: vec3u) {
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) l: vec3u, @builtin(workgroup_id) wg: vec3u) {
   let p = vec2i(id.xy); let n = i32(S.n);
+  let tw = (u32(n) + 7u) >> 3u;
+  let forceAll = airTiles[0] != 0u;
+  if (l.x + l.y == 0u) {
+    airHere = select(0u, 1u, forceAll || airTiles[1u + wg.x + wg.y * tw] != 0u);
+  }
+  if (workgroupUniformLoad(&airHere) == 0u) { return; }
   let film = inGrid(id) && liquidAt(p, n) < 1.0;
   if (film) { atomicOr(&airSeen, 1u); }
   workgroupBarrier();
-  if (l.x + l.y == 0u) { airHere = atomicLoad(&airSeen); }
+  if (l.x + l.y == 0u) { airHere = select(atomicLoad(&airSeen), 1u, forceAll); }
   // Most of the plate has no air in it, and there the start pass has already said it all.
   if (workgroupUniformLoad(&airHere) == 0u) { return; }
   let at = i32(l.x + 1u + (l.y + 1u) * 10u);

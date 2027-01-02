@@ -38,7 +38,7 @@ import { SPLIT_KERNELS, monomorph } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
-import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed } from './fluid/airCarry';
+import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed, airTileWgsl } from './fluid/airCarry';
 import { AIR_LEVELS } from './fluid/airLevels';
 import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
 import { airDonorStart, airDonorStep } from './fluid/airDonor';
@@ -270,8 +270,10 @@ function airLiquid(src: string, name: string, frac: string): string {
   const outA = /return c \* \((mx\(((?:t, )?)a, n\)) \+ 0\.5 \* \(1\.0 - c\) \* s( - across\w*\([^)]*\))?\);/;
   const outB = /return c \* \((mx\((?:t, )?b, n\)) - 0\.5 \* \(1\.0 \+ c\) \* s( - across\w*\([^)]*\))?\);/;
   const at = src.indexOf('fn flux(');
-  if (!outA.test(src) || !outB.test(src) || at < 0 || src.split('fn flux(').length !== 2) {
-    throw new Error(`${name} cannot take the air's room: its upwind values or its flux moved`);
+  const nLine = '  let p = vec2i(id.xy);\n  let n = i32(S.n);';
+  const heldLine = '  if (!heldDonor(d, n)) { return f; }';
+  if (!outA.test(src) || !outB.test(src) || at < 0 || src.split('fn flux(').length !== 2 || src.split(nLine).length !== 2 || !src.includes(heldLine)) {
+    throw new Error(`${name} cannot take the air's room: its upwind values, its flux, its heldDonor or its main moved`);
   }
   // The pair carry reads either of its two textures through one mx(t, …).
   const t = src.match(outA)![2];
@@ -283,18 +285,24 @@ function airLiquid(src: string, name: string, frac: string): string {
 @group(0) @binding(${last + 2}) var airNow: texture_2d<f32>;
 @group(0) @binding(${last + 3}) var airDon: texture_2d<f32>;
 ${t ? `@group(0) @binding(${last + 4}) var airDon2: texture_2d<f32>;` : ''}
+${airTileWgsl(last + (t ? 5 : 4))}
+var<private> tileAir: bool;
 ${airLiquidAt(frac)}
 ${airDonorFns(kind)}
 `;
   // A held carry's donor with air in it keeps the air's own bound (wgsl/fluid/held.ts).
   const carry = (src.slice(0, at) + liquid + src.slice(at))
     .replace(HELD_DONOR_ANY, HELD_DONOR_LIQUID)
-    .replace(outA, `let la = liquidAt(a, n);
+    .replace(nLine, `${nLine}\n  tileAir = airTileOn(p, n);`)
+    .replaceAll(heldLine, '  if (tileAir && !heldDonor(d, n)) { return f; }')
+    .replace(outA, `if (!tileAir) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
+    let la = liquidAt(a, n);
     let lb = liquidAt(b, n);
     if (la >= 1.0 && lb >= 1.0) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
     if (la >= 1.0) { return c * $1; }
     return c * airDonor(${d}a, n);`)
-    .replace(outB, `let la = liquidAt(a, n);
+    .replace(outB, `if (!tileAir) { return c * ($1 - 0.5 * (1.0 + c) * s$2); }
+  let la = liquidAt(a, n);
   let lb = liquidAt(b, n);
   if (la >= 1.0 && lb >= 1.0) { return c * ($1 - 0.5 * (1.0 + c) * s$2); }
   if (lb >= 1.0) { return c * $1; }
@@ -345,6 +353,7 @@ ${sub}@group(0) @binding(${b}) var sq: texture_2d<f32>;
 @group(0) @binding(${b + 2}) var airWas: texture_2d<f32>;
 @group(0) @binding(${b + 3}) var airNow: texture_2d<f32>;
 @group(0) @binding(${b + 4}) var inflow: texture_storage_2d<rgba32float, write>;
+${airTileWgsl(b + 5)}
 ${PREBUILT_FACE}
 ${airLiquidAt(planned ? 'A.a.x * sub[0]' : 'A.a.x')}
 ${airFaceShares(planned ? 'sub[0]' : '1.0')}
@@ -352,6 +361,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
+  if (!airTileOn(p, n)) { return; }
   let l = liquidAt(p, n);
   let o = airFaces(p, n);
   let out = dot(max(o, vec4f(0.0)), vec4f(1.0));

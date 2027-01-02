@@ -12618,7 +12618,7 @@
       "name": "The air's bookkeeping costs nothing where there is no air",
       "shard": "lab8",
       "home": "software",
-      "run": "npm run airoffair -- --owed=idle,same",
+      "run": "npm run airoffair",
       "minutes": 4.9,
       "timeout": 10,
       "why": [
