@@ -123,6 +123,12 @@ const LAW_OFF = {
     });
   },
 };
+const DOUBLE_LINE = 'export function oilDoubleOn(';
+const DOUBLE_OFF = { name: 'double-off', setup(b) { b.onLoad({ filter: /src[\\/]gpu[\\/]fluid[\\/]halfStep\.ts$/ }, async (a) => {
+  const { readFileSync } = await import('node:fs'); const s = readFileSync(a.path, 'utf8');
+  const found = s.split(DOUBLE_LINE).length - 1;
+  if (found !== 1) throw new Error(`joinpace: found ${found} of 1 "${DOUBLE_LINE}" in fluid/halfStep.ts`);
+  return { contents: s.replace(DOUBLE_LINE, 'export function oilDoubleOn(..._a: unknown[]): boolean { return false; }\nexport function oilDoubleLaw('), loader: 'ts' }; }); } };
 /*
   KICK_TWICE: control for the doubled-step kick momentum check (PLAN 38h-16cy-6d).
   Re-applies deltaVelTex right before half 2's thin-gap snapshot when deltasApplied
@@ -225,7 +231,7 @@ const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, ST
       return px;
     };
     const arms = {
-      a60: () => arm(60), a30: () => arm(30), a120: () => arm(120),
+      a60: () => arm(60), a30: () => arm(30), a120: () => arm(120), a20: () => arm(20),
       still: () => arm(60, { tension: 0 }), stepped: () => arm(30, { stepRate: 60, seconds: STEPPED_SECONDS }),
       kick60x2: () => kickMom(60, 2), kick30: () => kickMom(30, 1),
     };
@@ -236,22 +242,34 @@ const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, ST
 
 const plain = await openLab();
 watchErrors(plain.page);
-let off, twice, plainOpen = true, offOpen = false;
+let off, noDouble, bothOffLab, twice, plainOpen = true, offOpen = false, noDoubleOpen = false, bothOffOpen = false;
 try {
-  const r = await run(plain.page, ['a60', 'a30', 'a120', 'still', 'stepped', 'kick60x2', 'kick30']);
-  // One browser at a time: the plain lab is shut before the law-off one opens.
+  const r = await run(plain.page, ['a60', 'a30', 'a120', 'a20', 'still', 'stepped', 'kick60x2', 'kick30']);
+  // One browser at a time: each lab is shut before the next opens.
   await plain.close();
   plainOpen = false;
   off = await openLab({ plugins: [LAW_OFF], tag: LAW_OFF.name });
   offOpen = true;
   watchErrors(off.page);
-  const lawOff = await run(off.page, ['a60', 'a30']);
+  const lawOff = await run(off.page, ['a60', 'a120']);
   await off.close();
   offOpen = false;
+  noDouble = await openLab({ plugins: [DOUBLE_OFF], tag: DOUBLE_OFF.name });
+  noDoubleOpen = true;
+  watchErrors(noDouble.page);
+  const doubleOff = await run(noDouble.page, ['a20']);
+  await noDouble.close();
+  noDoubleOpen = false;
+  bothOffLab = await openLab({ plugins: [LAW_OFF, DOUBLE_OFF], tag: 'law-double-off' });
+  bothOffOpen = true;
+  watchErrors(bothOffLab.page);
+  const bothOff = await run(bothOffLab.page, ['a30']);
+  await bothOffLab.close();
+  bothOffOpen = false;
   twice = await openLab({ plugins: [KICK_TWICE], tag: KICK_TWICE.name });
   watchErrors(twice.page);
   const kickCtl = await run(twice.page, ['kick30']);
-  const arms = [r.a60, r.a30, r.a120, r.still, r.stepped, lawOff.a60, lawOff.a30];
+  const arms = [r.a60, r.a30, r.a120, r.a20, r.still, r.stepped, lawOff.a60, lawOff.a120, doubleOff.a20, bothOff.a30];
   const drift = Math.max(...arms.map((a) => Math.abs(a.held - 1)));
   check(`the plate is the one measured: a thin gap with the oil's mix live in every arm, oil past ${CENTRE_LEAST} at both discs' centres and under 0.1 between them, nothing wrong on the GPU, Σc within ${DRIFT_MOST * 100}%`,
     arms.every((a) => a.thin && a.mix && a.between < 0.1 && a.centres > CENTRE_LEAST) && !gpuErrors.length && drift < DRIFT_MOST,
@@ -260,22 +278,33 @@ try {
     `${r.a60.joined.toFixed(3)} s`);
   // Two-sided, in log: a rate that joins much faster is as wrong as one that
   // joins slower (a pull that grows with Δt would pass a one-sided bar).
-  // And 30 against 120 itself: two neighbouring bands alone would let the
-  // ends drift apart by the band squared (1.05² = 1.1025).
-  const slow30 = r.a30.joined / r.a60.joined, slow60 = r.a60.joined / r.a120.joined, wide = r.a30.joined / r.a120.joined;
+  // And every pair across 20, 30, 60 and 120: neighbouring bands alone would
+  // let the ends drift apart by the band multiplied.
+  const slow20 = r.a20.joined / r.a60.joined, slow30 = r.a30.joined / r.a60.joined, slow60 = r.a60.joined / r.a120.joined;
+  const wide = r.a30.joined / r.a120.joined, step20 = r.a20.joined / r.a30.joined, wide20 = r.a20.joined / r.a120.joined;
   const band = (x) => x > 0 && Math.abs(Math.log(x)) <= Math.log(PACE_MOST);
-  check(`at 30, 60 and 120 steps a second the join keeps within a factor ${PACE_MOST} of every other rate's seconds, either way (PLAN 53-3k, 53-3k-1)`,
-    r.a30.joined > 0 && r.a120.joined > 0 && band(slow30) && band(slow60) && band(wide),
-    `120: ${r.a120.joined.toFixed(3)} s, 60: ${r.a60.joined.toFixed(3)} s, 30: ${r.a30.joined.toFixed(3)} s; 30 takes ${slow30.toFixed(3)} of 60's, 60 ${slow60.toFixed(3)} of 120's, 30 ${wide.toFixed(3)} of 120's`);
+  check(`at 20, 30, 60 and 120 steps a second the join keeps within a factor ${PACE_MOST} of every other rate's seconds, either way (PLAN 53-3k, 53-3k-1, 38h-16cy-6d)`,
+    r.a20.joined > 0 && r.a30.joined > 0 && r.a120.joined > 0 && band(slow20) && band(slow30) && band(slow60) && band(wide) && band(step20) && band(wide20),
+    `120: ${r.a120.joined.toFixed(3)} s, 60: ${r.a60.joined.toFixed(3)} s, 30: ${r.a30.joined.toFixed(3)} s, 20: ${r.a20.joined.toFixed(3)} s; 20 takes ${slow20.toFixed(3)} of 60's, 30 ${slow30.toFixed(3)} of 60's, 60 ${slow60.toFixed(3)} of 120's, 30 ${wide.toFixed(3)} of 120's, 20 ${step20.toFixed(3)} of 30's, 20 ${wide20.toFixed(3)} of 120's`);
   const stepped = r.stepped.joined / r.a60.joined;
   check(`the lines can fail: with the oil's tension off nothing pulls (the laying alone never joins them in ${LONGEST} s; the oil between them stays under ${STILL_MOST}), and thirty's plate with its paced passes handed sixty's seconds joins and falls outside line 3's band`,
     r.still.joined < 0 && r.still.most < STILL_MOST && r.stepped.joined > 0 && !band(stepped),
     `tension off: most oil between them ${r.still.most.toFixed(3)}; paced by steps ${r.stepped.joined.toFixed(3)} s, ${stepped.toFixed(3)} of 60's`);
-  const offSlow = lawOff.a30.joined / r.a60.joined, offSixty = lawOff.a60.joined / r.a60.joined;
-  check(`the pace law holds line 3 (PLAN 53-3k-3): a lab with capPaceOf answering 1 joins at sixty as the plain lab does (within 1%) and at thirty outside line 3's band`,
-    off.js !== plain.js && lawOff.a60.joined > 0 && Math.abs(offSixty - 1) <= 0.01 && lawOff.a30.joined > 0 && !band(offSlow),
+  const offFast = lawOff.a120.joined / r.a60.joined, offSixty = lawOff.a60.joined / r.a60.joined;
+  check(`the pace law still holds the rates doubling does not reach (PLAN 53-3k-3, 38h-16cy-6d): with capPaceOf answering 1, sixty matches the plain lab (within 1%) and 120 falls outside line 3's band`,
+    off.js !== plain.js && lawOff.a60.joined > 0 && Math.abs(offSixty - 1) <= 0.01 && lawOff.a120.joined > 0 && !band(offFast),
     off.js === plain.js ? 'the law-off bundle is the plain lab (the switch found nothing)'
-      : `law off: 60 ${lawOff.a60.joined.toFixed(3)} s (${offSixty.toFixed(4)} of the plain lab's), 30 ${lawOff.a30.joined.toFixed(3)} s, ${offSlow.toFixed(3)} of 60's against ${slow30.toFixed(3)} with the law`);
+      : `law off: 60 ${lawOff.a60.joined.toFixed(3)} s (${offSixty.toFixed(4)} of the plain lab's), 120 ${lawOff.a120.joined.toFixed(3)} s, ${offFast.toFixed(3)} of 60's`);
+  const noDouble20 = doubleOff.a20.joined / r.a60.joined;
+  check(`the second half step holds the slow rates (PLAN 38h-16cy-6d): at 20 steps a second the plain lab stays inside line 3's band and a lab with oilDoubleOn answering false falls outside it`,
+    noDouble.js !== plain.js && r.a20.joined > 0 && band(slow20) && doubleOff.a20.joined > 0 && !band(noDouble20),
+    noDouble.js === plain.js ? 'the double-off bundle is the plain lab (the switch found nothing)'
+      : `20: plain ${r.a20.joined.toFixed(3)} s (${slow20.toFixed(3)} of 60's), second half off ${doubleOff.a20.joined.toFixed(3)} s (${noDouble20.toFixed(3)} of 60's)`);
+  const bothOff30 = bothOff.a30.joined / r.a60.joined;
+  check(`with both the pace law and the second half step off, thirty falls outside line 3's band (PLAN 53-3k-3, 38h-16cy-6d)`,
+    bothOffLab.js !== plain.js && bothOff.a30.joined > 0 && !band(bothOff30),
+    bothOffLab.js === plain.js ? 'the law+double-off bundle is the plain lab (the switch found nothing)'
+      : `both off: 30 ${bothOff.a30.joined.toFixed(3)} s, ${bothOff30.toFixed(3)} of 60's against ${slow30.toFixed(3)} with both`);
   const kickRatio = r.kick30 / r.kick60x2, twiceRatio = kickCtl.kick30 / r.kick60x2;
   check('a kick laid in a doubled step gives the liquid the momentum of one kick, and a build that lays it twice fails (PLAN 38h-16cy-6d)',
     twice.js !== plain.js && r.kick60x2 > 0 && Math.abs(kickRatio - 1) <= 0.10 && twiceRatio > 1.10,
@@ -284,6 +313,8 @@ try {
 } finally {
   if (plainOpen) await plain.close();
   if (offOpen) await off.close();
+  if (noDoubleOpen) await noDouble.close();
+  if (bothOffOpen) await bothOffLab.close();
   if (twice) await twice.close();
 }
 const failed = checks.filter((x) => !x).length;
