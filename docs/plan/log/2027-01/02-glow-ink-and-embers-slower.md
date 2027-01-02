@@ -40,4 +40,4 @@ look's clock), `npm run firelight` (new: swells, leap, coal, clock; `--fault=qui
 - **62-1** the owner's verdict on the December films is in, and 62-2m is the answer to it. Its needs file is gone.
 - **62-2** the same verdict, and the same answer.
 - **62-1g** to be read again on the new films.
-- **62-1h** its check's four owed lines read the new, slower stroke, and are still red without the build (PR 2760).
+- **62-1h** merged first; its four lines pass with the slower stroke too.
