@@ -6671,6 +6671,40 @@
       ]
     },
     {
+      "name": "What a cartridge reads has not moved",
+      "shard": "logic",
+      "run": "npm run cartridgenames",
+      "why": [
+        "PLAN 34a-32 (docs/cartridge-reference.md, the owner 2027-01-02: an update of ours should",
+        "not break a maker's cartridge; an internal test, the page commits to nothing). Plain Node,",
+        "under a second. The lines every cartridge is compiled behind are read as text and",
+        "held to scripts/cartridge-frozen.json: every number still in the struct with its",
+        "type at its byte (the layout worked out by WGSL's rules must come to the size the",
+        "app fills), every binding at its place, every helper's arguments and answer, the",
+        "two ways a cartridge is written, and no new name of ours that does not start cg_",
+        "(WGSL has one namespace, so a bare new helper could break a maker's own function).",
+        "The three cartridges kept from that day are byte for byte what they were and use",
+        "every listed name; the file's words and limits are still accepted; the kept file",
+        "opens with no complaint and reads the same, and a file at every limit, in every",
+        "renderer, using every word opens whole. Seventeen faults planted in a copy of the",
+        "lines each turn their own line red; a fenced addition and a number added at the",
+        "end do not. The list's level 1 entries are pinned by hash in the check."
+      ]
+    },
+    {
+      "name": "The cartridges kept from 2027-01-02 still build",
+      "shard": "browser2",
+      "run": "npm run cartridgenames -- --compile",
+      "why": [
+        "PLAN 34a-32. The text lines say a listed name is still declared; this hands the",
+        "kept cartridges, behind today's opening lines, to the real compiler and builds",
+        "each into a render pipeline (SwiftShader will do). Three controls must be refused:",
+        "a maker's function under a name the opening lines use (the reason for the cg_",
+        "fence: were it to build, the fence guards nothing), a texture renamed under the",
+        "cartridge, and a number taken out of the struct. About two seconds, Chromium only."
+      ]
+    },
+    {
       "name": "The developer pages use the site's colours, name no price and no AI, and every address on them arrives",
       "shard": "logic",
       "run": "npm run devsite -- --node",
