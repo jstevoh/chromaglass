@@ -1684,6 +1684,21 @@
       ]
     },
     {
+      "name": "A look faded in by hand",
+      "shard": "sound2",
+      "run": "npm run handfade",
+      "why": [
+        "The bar that fades the armed look in by hand (PLAN 10-go-t): the real",
+        "look fades, acts and step with a dish that counts whose dye is in it.",
+        "A MIDI fader picks it up from up to 3% away, or thrown right across,",
+        "with no step over 2% of the travel in any dial; out and back leaves",
+        "the old look whole; a hand resting on the middle switches nothing; Go",
+        "and Back finish it and land where they always did; and a night of Gos,",
+        "Backs, stacks and rolls that never touches the bar says nothing to the",
+        "plate of it. About eight seconds."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",
@@ -3159,7 +3174,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=past512",
+      "run": "npm run reviewfaults",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3184,8 +3199,10 @@
         "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
         "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
         "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
-        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other twelve lines hold today and keep a fix",
-        "honest: the plate is there on every frame that shows or remembers it, and a mistake in a cartridge is told."
+        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other fifteen lines hold today and keep a fix",
+        "honest: the plate is there on every frame that shows or remembers it, a mistake in a cartridge is told, no",
+        "place in the profiler is asked for and left out of the frame (that number would stand still and Auto quality",
+        "would add it up), the plate's kept picture is let go under a lens, and every lens at 4K is built ahead."
       ]
     },
     {
@@ -3247,7 +3264,7 @@
         "the numbers of U, 64 dials, every helper, every solver field, the noise, which way up uv runs, prevFrame.",
         "The kept cartridge file opens by the app's own reader with its dials in their places. What is playing",
         "plays on while the next one compiles and when that one will not. A cartridge with no passes is compiled",
-        "from the same text behind the same fourteen places and costs one render pass. The eleven owed lines are",
+        "from the same text behind the same fifteen places and costs one render pass. The eleven owed lines are",
         "the feature to build: up to four passes, each a float texture kept from frame to frame, read in the",
         "order they are listed, cleared at a start and at a new size, capped at 256 MiB together, each timed",
         "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
@@ -12424,7 +12441,13 @@
         "surface when it is a rebuilt one (each fault put back must differ); a shader with a",
         "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
         "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
-        "types still drawn by formula; the session that rebuilds one takes its name out."
+        "types still drawn by formula; the session that rebuilds one takes its name out.",
+        "34a-22l (group 9, scripts/lensbyhand.mjs, plates from scripts/lab-lay.ts): schlieren,",
+        "mica, pearls, odd viscosity and opal each against their own law worked by hand at",
+        "asked texels (level, tilted, capped, stirred, dyed, turned and zoomed, Physical), each",
+        "with the formula it replaces as the control that must miss. Group 10: one press on a",
+        "still dish is grey at odd viscosity 0, bright at 0.85 and as dark at -0.85. Each is",
+        "printed as owed, by name, until its lens is built."
       ]
     },
     {

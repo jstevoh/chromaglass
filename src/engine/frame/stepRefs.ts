@@ -20,6 +20,7 @@ import type { StageClocks } from '../../lib/stageClocks';
 import type { HandTool } from '../../sim/tools';
 import type { Box } from '../types';
 import type { Emit } from '../inbox';
+import type { HandFade } from '../handBlend';
 import type { AirAt, AreaHands, AreaSink, LayOptions } from '../../lib/areaCords';
 import type { BarGrid, Accent } from '../../lib/barGrid';
 import type { BeadField } from '../../lib/beads';
@@ -104,6 +105,7 @@ export interface StepRefs {
   rotationAnglesRef: Box<number[]>;
   livePresetRef: Box<string>;
   handoffRef: Box<StepHandoff | null>;
+  handFadeRef: Box<HandFade | null>;
   settingsRef: Box<VisualizerSettings>;
   selectedLiquidRef: Box<LiquidType | undefined>;
   activeLayerRef: Box<number>;

@@ -404,11 +404,14 @@ const check = (name, ok, detail = '') => {
     version: 1, name: 'Rig test', bindings: [
       { id: 'r1', source: { kind: 'cc', channel: 1, number: 20 }, target: { kind: 'rig', param: 'ceiling' }, bank: 1 },
       { id: 'r2', source: { kind: 'cc', channel: 1, number: 21 }, target: { kind: 'rig', param: 'energy' }, bank: 1 },
+      { id: 'r3', source: { kind: 'cc', channel: 1, number: 22 }, target: { kind: 'rig', param: 'fade' }, bank: 1 },
     ],
   };
   const backMap = parseMidiMap(serializeMidiMap(rigMap));
-  check('MIDI map round-trips rig ceiling/energy targets with distinct labels and touch keys',
-    backMap.bindings.length === 2
+  check('MIDI map round-trips rig ceiling/energy and the look fade with distinct labels and touch keys',
+    backMap.bindings.length === 3
+    && backMap.bindings[2].target.kind === 'rig' && backMap.bindings[2].target.param === 'fade'
+    && new Set(['ceiling', 'energy', 'fade'].map(param => targetLabel({ kind: 'rig', param }))).size === 3
     && backMap.bindings[0].target.kind === 'rig' && backMap.bindings[0].target.param === 'ceiling'
     && backMap.bindings[1].target.kind === 'rig' && backMap.bindings[1].target.param === 'energy'
     && targetLabel({ kind: 'rig', param: 'ceiling' }) !== targetLabel({ kind: 'rig', param: 'energy' })

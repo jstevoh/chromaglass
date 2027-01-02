@@ -26,6 +26,8 @@ import { settingDisabledReason } from '../../lib/settingGate';
 import { FADE_CHOICES } from '../../lib/lookFade';
 import { GoOnPicker, GoStatus, useGoLabel } from '../GoOnMusic';
 import { useGoWaiting } from '../../lib/goWait';
+import { HandFade } from '../HandFade';
+import { useHandFadeOn } from '../../lib/handFadeStore';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
@@ -240,7 +242,9 @@ function readSavedOpen(inSideColumn: boolean): boolean {
 
 const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
   // Back and Go stay live while a look waits for the music, whatever else would grey them (lib/goWait.ts).
-  const goWaiting = useGoWaiting();
+  // Back and Go have something to do while a look waits for the music, and while one is part way in by hand.
+  const inHand = useHandFadeOn();
+  const goWaiting = useGoWaiting() || inHand;
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
@@ -533,6 +537,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
         {/* When the Go lands (PLAN 10-go): Now is the Go it always was. */}
         <GoOnPicker value={p.goOn} onChange={p.onGoOn} height={28} testId="go-on-segmented" />
         <GoStatus testId="go-status" />
+        <HandFade height={28} testId="hand-fade" />
       </div>
       </div>
       <div className="shrink-0 px-2.5 py-1.5" data-testid="cue-go">

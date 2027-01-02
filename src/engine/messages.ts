@@ -65,6 +65,7 @@
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { HandTool } from '../sim/tools';
 import type { LookPhase, FrameDigest } from '../sim/frameTypes';
+import type { HandBlend } from '../lib/handFade';
 import type { AudioReading } from '../lib/audioFeatures';
 import type { TempoReading } from '../lib/tempo';
 import type { SoundBinding, MidiEvent, MidiTarget } from '../lib/midi';
@@ -295,6 +296,7 @@ export type Command =
   | { op: 'applyPreset'; presetId: string; extras?: PresetExtras; phase?: LookPhase }
   | { op: 'adoptPreset'; presetId: string; extras?: PresetExtras }
   | { op: 'handoff'; seconds: number; phase?: LookPhase }
+  | { op: 'handBlend'; blend: HandBlend | null }
   | { op: 'rack'; seconds: number; back?: boolean; two?: boolean }
   | { op: 'deck'; seconds: number; to: 0 | 1 }
   | { op: 'pinBack'; presetId: string; name: string }
