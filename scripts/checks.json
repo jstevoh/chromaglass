@@ -333,7 +333,7 @@
     {
       "name": "Clear leaves bare glass until the next pour",
       "shard": "logic",
-      "run": "npm run clearoil -- --owed=off,stale,bare",
+      "run": "npm run clearoil",
       "why": [
         "With the Beads dial up a new carpet of oil beads was on the glass half a",
         "second after Clear, and the app itself poured a dose of dye on the empty",
