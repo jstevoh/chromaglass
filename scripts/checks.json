@@ -322,7 +322,7 @@
     {
       "name": "Clear and Drain take the oil beads with the liquid",
       "shard": "logic",
-      "run": "npm run clearbeads -- --owed=clear,drain,wired",
+      "run": "npm run clearbeads",
       "why": [
         "Clear emptied Acid Trip's dish and left its old oil beads on bare glass",
         "(PLAN 37x-12o): the stage that answers Drain and Clear was never handed",
