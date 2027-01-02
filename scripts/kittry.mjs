@@ -1,91 +1,174 @@
 #!/usr/bin/env node
 /**
- * Bundle the app and show-server pieces `kit/try.mjs` runs into `kit/`
- * (PLAN 61c-4), so a copy of `kit/` alone with only the two packages in
- * `kit/package.json` plays an add-on through the exact same reader, sandbox,
- * end messages, and device guard as the app.
+ * Bundle the app and show-server pieces `kit/try.mjs` runs (and the QuickJS
+ * engine packages) into `kit/try/` (PLAN 61c-4), so a copy of `kit/` alone
+ * plays an add-on with nothing installed beside it.
  *
  * Run:
- *   node scripts/kittry.mjs                rewrite kit/try/app.mjs and its two JSON tables
- *   node scripts/kittry.mjs --check        exit 1 if any generated file has drifted
- *   node scripts/kittry.mjs --check --kit=<dir>  compare against another kit folder
+ *   node scripts/kittry.mjs                       rewrite kit/try/ generated files
+ *   node scripts/kittry.mjs --check               exit 1 if any generated file has drifted
+ *   node scripts/kittry.mjs --check --kit=<dir>   compare against another kit folder
  *
  * What it writes:
  *   kit/try/app.mjs              esbuild bundle of src/lib/addonFile.ts,
  *                                src/addons/{sandbox,words,limits}.ts,
- *                                and server/deviceGuard.js (with QuickJS kept
- *                                external so it stays listed in kit/package.json)
+ *                                server/deviceGuard.js, and loadQuickJSEngine()
+ *                                reading ./quickjs.wasm beside itself
+ *   kit/try/quickjs.mjs          esbuild bundle of quickjs-emscripten-core and
+ *                                @jitl/quickjs-wasmfile-release-sync (split out
+ *                                so both files stay under scripts/sizes.mjs's
+ *                                100 KB limit without minifying)
+ *   kit/try/quickjs.wasm         byte-for-byte copy of emscripten-module.wasm
+ *   kit/try/LICENSES.txt         verbatim MIT licence notices from the bundled
+ *                                QuickJS packages (including QuickJS itself)
  *   kit/try/assistant-room-keys.json
- *                                copy of server/assistant-room-keys.json, read
- *                                beside the bundle by server/assistant.js
- *   kit/try/device-dials.json    copy of server/device-dials.json, read beside
- *                                the bundle by server/deviceGuard.js
+ *                                byte-for-byte copy of server/assistant-room-keys.json
+ *   kit/try/device-dials.json    byte-for-byte copy of server/device-dials.json
  *
  * The generated bundle lives in `kit/try/` rather than directly in `kit/`
  * because `scripts/kitstand.mjs` scans top-level `kit/*.mjs` files to hold the
  * zero-dependency stand-in (`kit/pretend.mjs`). No files in kit/ are copied or
- * edited by hand. If any source file above changes without re-running this
- * script, `npm run addontry -- --only=try` catches the drift by comparing
- * `kit/try.mjs` against the live app modules.
+ * edited by hand. If any source file above or the QuickJS version changes
+ * without re-running this script, `npm run addontry -- --only=try` fails by
+ * calling `checkKitTry`.
  */
 import { build } from 'esbuild';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK = process.argv.includes('--check');
+const require = createRequire(import.meta.url);
 
-const ENTRY = `
+const QUICKJS_PACKAGES = new Set([
+  'quickjs-emscripten-core',
+  '@jitl/quickjs-wasmfile-release-sync/emscripten-module',
+  '@jitl/quickjs-wasmfile-release-sync/ffi',
+]);
+
+const LICENSE_SOURCES = [
+  ['quickjs-emscripten-core', 'node_modules/quickjs-emscripten-core'],
+  ['@jitl/quickjs-wasmfile-release-sync', 'node_modules/@jitl/quickjs-wasmfile-release-sync'],
+  ['@jitl/quickjs-ffi-types', 'node_modules/@jitl/quickjs-ffi-types'],
+];
+
+const APP_ENTRY = `
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 export { readAddonFile } from './src/lib/addonFile.ts';
 export { createSandbox } from './src/addons/sandbox.ts';
 export { seedOf, endWords } from './src/addons/words.ts';
 export { HANG_STEP_MS, HANG_STEPS, LOAD_STEPS } from './src/addons/limits.ts';
 export { createDeviceGuard } from './server/deviceGuard.js';
 export function loadQuickJSEngine() {
-  const require = createRequire(import.meta.url);
-  return WebAssembly.compile(readFileSync(require.resolve('@jitl/quickjs-wasmfile-release-sync/wasm')));
+  return WebAssembly.compile(readFileSync(new URL('./quickjs.wasm', import.meta.url)));
 }
 `;
 
-const BANNER = [
+const QUICKJS_ENTRY = `
+export { newQuickJSWASMModuleFromVariant, newVariant } from 'quickjs-emscripten-core';
+export { default } from '@jitl/quickjs-wasmfile-release-sync/emscripten-module';
+export { QuickJSFFI } from '@jitl/quickjs-wasmfile-release-sync/ffi';
+`;
+
+const APP_BANNER = [
   '// Generated by `node scripts/kittry.mjs` from src/lib/addonFile.ts,',
   '// src/addons/{sandbox,words,limits}.ts, and server/deviceGuard.js.',
   '// Do not edit by hand; re-run `node scripts/kittry.mjs` after changing them.',
 ].join('\n');
 
+const QUICKJS_BANNER = [
+  '// Generated by `node scripts/kittry.mjs` from quickjs-emscripten-core and',
+  '// @jitl/quickjs-wasmfile-release-sync. Licence notices: ./LICENSES.txt.',
+  '// Emscripten\'s default virtual HOME value was rewritten to "/" from what',
+  '// the package ships (the two "web_user" names beside it stay as shipped).',
+  '// Do not edit by hand; re-run `node scripts/kittry.mjs` after changing them.',
+].join('\n');
+
+/** Strip esbuild's `node_modules/` path comments and wrapper labels while keeping legal comments intact. */
+const cleanBundlePaths = (code) => code
+  .split('\n')
+  .filter((line) => !/^\/\/ node_modules\//.test(line))
+  .join('\n')
+  .replaceAll('"node_modules/', '"');
+
+/** Rewrite Emscripten's hardcoded virtual HOME path (`"/home/web_user"`) to `"/"`, failing unless it appears exactly once. */
+function rewriteVirtualHome(code) {
+  const from = '"/home/web_user"';
+  const parts = code.split(from);
+  if (parts.length !== 2) {
+    throw new Error(`Expected exactly one ${from} in bundled QuickJS runtime, found ${parts.length - 1}.`);
+  }
+  return parts.join('"/"');
+}
+
+const quickjsPlugin = {
+  name: 'redirect-quickjs-to-local',
+  setup(b) {
+    b.onResolve({ filter: /.*/ }, (args) => {
+      if (QUICKJS_PACKAGES.has(args.path)) return { path: './quickjs.mjs', external: true };
+      return null;
+    });
+  },
+};
+
+function buildLicensesText() {
+  const parts = ['Third-party licences bundled in kit/try/quickjs.mjs and kit/try/quickjs.wasm:'];
+  for (const [name, dir] of LICENSE_SOURCES) {
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, dir, 'package.json'), 'utf8'));
+    const text = readFileSync(resolve(ROOT, dir, 'LICENSE'), 'utf8').trimEnd();
+    parts.push(`---\n${name}@${pkg.version}\n\n${text}`);
+  }
+  return `${parts.join('\n\n')}\n`;
+}
+
 async function buildOutputs() {
-  const built = await build({
-    stdin: { contents: ENTRY, resolveDir: ROOT, loader: 'ts' },
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    treeShaking: true,
-    external: [
-      'quickjs-emscripten-core',
-      '@jitl/quickjs-wasmfile-release-sync',
-      '@jitl/quickjs-wasmfile-release-sync/*',
-    ],
-    banner: { js: BANNER },
-    logLevel: 'warning',
-    write: false,
-  });
+  const [appBuilt, quickjsBuilt] = await Promise.all([
+    build({
+      stdin: { contents: APP_ENTRY, resolveDir: ROOT, loader: 'ts' },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      treeShaking: true,
+      legalComments: 'inline',
+      plugins: [quickjsPlugin],
+      banner: { js: APP_BANNER },
+      logLevel: 'warning',
+      write: false,
+    }),
+    build({
+      stdin: { contents: QUICKJS_ENTRY, resolveDir: ROOT, loader: 'ts' },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      treeShaking: true,
+      legalComments: 'inline',
+      banner: { js: QUICKJS_BANNER },
+      logLevel: 'warning',
+      write: false,
+    }),
+  ]);
+  const appCode = cleanBundlePaths(appBuilt.outputFiles[0].text);
+  const quickjsCode = rewriteVirtualHome(cleanBundlePaths(quickjsBuilt.outputFiles[0].text));
+  const wasmBytes = readFileSync(require.resolve('@jitl/quickjs-wasmfile-release-sync/wasm'));
   return [
-    ['try/app.mjs', built.outputFiles[0].text],
-    ['try/assistant-room-keys.json', readFileSync(resolve(ROOT, 'server/assistant-room-keys.json'), 'utf8')],
-    ['try/device-dials.json', readFileSync(resolve(ROOT, 'server/device-dials.json'), 'utf8')],
+    ['try/app.mjs', Buffer.from(appCode, 'utf8')],
+    ['try/quickjs.mjs', Buffer.from(quickjsCode, 'utf8')],
+    ['try/quickjs.wasm', wasmBytes],
+    ['try/LICENSES.txt', Buffer.from(buildLicensesText(), 'utf8')],
+    ['try/assistant-room-keys.json', readFileSync(resolve(ROOT, 'server/assistant-room-keys.json'))],
+    ['try/device-dials.json', readFileSync(resolve(ROOT, 'server/device-dials.json'))],
   ];
 }
 
-/** Compare generated files in `kitDir` byte for byte against the live sources. */
+/** Compare every generated file in `kitDir` byte for byte against the live sources. */
 export async function checkKitTry(kitDir = resolve(ROOT, 'kit')) {
   const outputs = await buildOutputs();
   const drifted = [];
   for (const [rel, next] of outputs) {
     const outPath = resolve(kitDir, rel);
-    if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) drifted.push(`kit/${rel}`);
+    if (!existsSync(outPath) || !readFileSync(outPath).equals(next)) drifted.push(`kit/${rel}`);
   }
   return { ok: drifted.length === 0, total: outputs.length, matched: outputs.length - drifted.length, drifted };
 }
@@ -98,7 +181,7 @@ if (isMain) {
   let drifted = false;
   for (const [rel, next] of outputs) {
     const outPath = resolve(kitDir, rel);
-    const same = existsSync(outPath) && readFileSync(outPath, 'utf8') === next;
+    const same = existsSync(outPath) && readFileSync(outPath).equals(next);
     if (CHECK) {
       if (!same) {
         drifted = true;
@@ -109,7 +192,7 @@ if (isMain) {
     if (!same) {
       mkdirSync(dirname(outPath), { recursive: true });
       writeFileSync(outPath, next);
-      console.log(`wrote kit/${rel} (${Buffer.byteLength(next, 'utf8')} bytes)`);
+      console.log(`wrote kit/${rel} (${next.length} bytes)`);
     } else {
       console.log(`unchanged kit/${rel}`);
     }

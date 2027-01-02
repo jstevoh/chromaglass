@@ -4,9 +4,8 @@
  *
  * Plays `*.chromaglass-addon.json` through the pretend ChromaGlass's song
  * (`./pretend.mjs`'s `songAt`) using the app's own file reader, sandbox, end
- * messages, hang limits, and device guard (bundled into `./try/app.mjs` by
- * `node scripts/kittry.mjs`), with only the packages listed in
- * `kit/package.json` installed beside `kit/`.
+ * messages, hang limits, and device guard (bundled with QuickJS into `./try/`
+ * by `node scripts/kittry.mjs`). Nothing needs to be installed beside `kit/`.
  *
  * CLI:
  *   node kit/try.mjs <file> [--seed=7] [--seconds=60] [--dial=key=number] [--json]

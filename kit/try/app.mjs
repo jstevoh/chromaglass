@@ -4,7 +4,6 @@
 
 // <stdin>
 import { readFileSync as readFileSync3 } from "node:fs";
-import { createRequire } from "node:module";
 
 // src/lib/strangerFile.ts
 var FILE_MOST = 8e6;
@@ -285,9 +284,9 @@ function readAddonFile(text) {
 }
 
 // src/addons/sandbox.ts
-import { newQuickJSWASMModuleFromVariant, newVariant } from "quickjs-emscripten-core";
-import loadEngine from "@jitl/quickjs-wasmfile-release-sync/emscripten-module";
-import { QuickJSFFI } from "@jitl/quickjs-wasmfile-release-sync/ffi";
+import { newQuickJSWASMModuleFromVariant, newVariant } from "./quickjs.mjs";
+import loadEngine from "./quickjs.mjs";
+import { QuickJSFFI } from "./quickjs.mjs";
 
 // src/addons/limits.ts
 var PAGE = 65536;
@@ -782,8 +781,7 @@ function createDeviceGuard({ dials, send, showing, now = Date.now }) {
 
 // <stdin>
 function loadQuickJSEngine() {
-  const require2 = createRequire(import.meta.url);
-  return WebAssembly.compile(readFileSync3(require2.resolve("@jitl/quickjs-wasmfile-release-sync/wasm")));
+  return WebAssembly.compile(readFileSync3(new URL("./quickjs.wasm", import.meta.url)));
 }
 export {
   HANG_STEPS,

@@ -127,7 +127,7 @@ node kit/try.mjs my.chromaglass-addon.json
 The add-on plays through a minute of [the pretend ChromaGlass](link.md#the-pretend-chromaglass)'s song in
 a few seconds, with no app and no browser, and what it asks for is printed with what the show said to it.
 It makes the moves it would make in the app for the same song: the same sandbox, the same limits, the same
-refusals in the same words. It needs what `kit/package.json` lists and nothing else.
+refusals in the same words. It uses only Node and what is inside `kit/`, with nothing to install.
 
 - `--seed` (which made-up song; 7 when left out) and `--seconds` (how much of it; 60).
 - `--dial=amount=12` puts one of its own dials somewhere else than the file does. Say it once for each.
