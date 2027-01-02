@@ -105,7 +105,10 @@ const S = 192;
  * A look lit by the chemical clock's own light (Clock Glow up: Night Rings, 62-5) is the third. The lamp
  * is out and only the activator in the gel shines, so a dish nobody has touched is black by its own
  * chemistry, whatever dye is in it: 0 of 765 on the pools. It is drawn on the pools with what it shows,
- * three touches of activator, and the same question is asked of it first.
+ * three touches of activator, and the same question is asked of it first. But Clock Glow at 1 multiplies
+ * all the lamp drew by 0, so that picture would be the same in both labs whatever the lamp's code did:
+ * it is drawn once more with Clock Glow at 0, the gel under the lamp, and that pair is held to the same
+ * two things, equal to the byte and not black.
  */
 const litByFilm = (s) => (s.darkField ?? 0) > 0 && (s.clearFilm ?? 0) > 0;
 const litByRims = (s) => (s.edgeLamp ?? 0) > 0;
@@ -173,10 +176,11 @@ const everyLook = async (lab) => {
       const dim = lg > 0 && ((s.fireLamp ?? 0) > 0 || (s.inkWater ?? 0) > 0), lit = dim ? { fireLamp: 0, inkWater: 0 } : {};
       return [lg, await draw({ lampGround: 0 }), lg > 0 ? await draw({}) : null,
         sheeted ? await draw({ ...lit, lampGround: 0, moireAmount: 0 }) : null, sheeted ? await draw({ ...lit, moireAmount: 0 }) : null,
-        dim ? await draw({ ...lit, lampGround: 0 }) : null, dim ? await draw(lit) : null];
+        dim ? await draw({ ...lit, lampGround: 0 }) : null, dim ? await draw(lit) : null,
+        (s.clockGlow ?? 0) > 0 ? await draw({ lampGround: 0, clockGlow: 0 }) : null];
     }, [id, S, !litByFilm(set) && litByRims(set) ? RIMS.air.length : 0]);
-    const [zero, own, bareZero, bareOwn, litZero, litOwn] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
-    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set) ? 'film' : litByRims(set) ? 'rims' : litByClock(set) ? 'clock' : null, litZero && [litZero, litOwn]]);
+    const [zero, own, bareZero, bareOwn, litZero, litOwn, gel] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
+    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set) ? 'film' : litByRims(set) ? 'rims' : litByClock(set) ? 'clock' : null, litZero && [litZero, litOwn], gel]);
   }
   return { drew: await lab.page.evaluate(() => lab.adapter()), looks };
 };
@@ -203,11 +207,11 @@ check('the control is another program: the plain lab reads Lamp Ground where the
   now.js !== then.js && reads(now.js) > reads(then.js), `${reads(now.js)} reads against ${reads(then.js)}`);
 
 const litOf = (px) => { let t = 0; for (let k = 0; k < px.length; k += 4) t += px[k] + px[k + 1] + px[k + 2]; return t / (px.length / 4); };
-const rows = looksNow.map(([id, lg, a, own, bare, stood, lit], i) => {
-  const [idThen, , b] = looksThen[i];
-  if (idThen !== id || a.length !== S * S * 4 || b.length !== a.length) return { id, lg, worst: NaN, lit: 0 };
+const rows = looksNow.map(([id, lg, a, own, bare, stood, lit, gel], i) => {
+  const [idThen, , b, , , , , gelThen] = looksThen[i];
+  if (idThen !== id || a.length !== S * S * 4 || b.length !== a.length || !gel !== !gelThen || (gel && gel.length !== gelThen.length)) return { id, lg, worst: NaN, gel: null, lit: 0 };
   let worst = 0;
-  for (let k = 0; k < a.length; k++) { if (k % 4 !== 3) worst = Math.max(worst, Math.abs(a[k] - b[k])); }
+  for (let k = 0; k < a.length; k++) { if (k % 4 !== 3) worst = Math.max(worst, Math.abs(a[k] - b[k])); if (gel && k % 4 !== 3) worst = Math.max(worst, Math.abs(gel[k] - gelThen[k])); }
   const apart = (p, q) => { let t = 0; for (let k = 0; k < p.length; k++) { if (k % 4 !== 3) t += Math.abs(p[k] - q[k]); } return t / (p.length * 0.75) / 255; };
   const shipped = own ? apart(own, a) : null;
   // The pair the difference is read from: the look as shipped, or with its fires and black ink at 0.
@@ -220,13 +224,13 @@ const rows = looksNow.map(([id, lg, a, own, bare, stood, lit], i) => {
   // read a share of.
   const sheets = own && bare ? Math.max(litOf(at0) / litOf(bare[0]), litOf(at1) / litOf(bare[1])) : 1;
   const lifted = own && bare ? apart(bare[1], bare[0]) : 0;
-  return { id, lg, stood, worst, lit: litOf(a), litOwn: own ? litOf(own) : null, moved: share, shipped, dim: !!lit, sheets, lifted, reach: own ? share / sheets : null };
+  return { id, lg, stood, worst, gel: gel ? litOf(gel) : null, lit: litOf(a), litOwn: own ? litOf(own) : null, moved: share, shipped, dim: !!lit, sheets, lifted, reach: own ? share / sheets : null };
 });
 const off = rows.filter(r => !(r.worst === 0));
-const dark = rows.filter(r => r.lit < 5);
+const dark = rows.filter(r => r.lit < 5 || (r.gel !== null && r.gel < 5));
 check(`every look at Lamp Ground 0 draws the plate as it was before the lamp, byte for byte (${rows.length} looks)`,
   !off.length && !dark.length && rows.length >= 30,
-  `${off.length ? `different: ${off.map(r => `${r.id} ${r.worst}`).join(', ')}; ` : ''}${dark.length ? `black: ${dark.map(r => r.id).join(', ')}` : 'none different'}; on its own clear film: ${rows.filter(r => r.stood === 'film').map(r => r.id).join(', ') || 'none'}; with oil and bubbles: ${rows.filter(r => r.stood === 'rims').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}; with the clock touched: ${rows.filter(r => r.stood === 'clock').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}`);
+  `${off.length ? `different: ${off.map(r => `${r.id} ${r.worst}`).join(', ')}; ` : ''}${dark.length ? `black: ${dark.map(r => r.id).join(', ')}` : 'none different'}; on its own clear film: ${rows.filter(r => r.stood === 'film').map(r => r.id).join(', ') || 'none'}; with oil and bubbles: ${rows.filter(r => r.stood === 'rims').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}; with the clock touched: ${rows.filter(r => r.stood === 'clock').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765, its gel under the lamp ${r.gel.toFixed(0)})`).join(', ') || 'none'}`);
 // A look turned up draws a different picture from the same look at 0, by
 // more than the 6% `npm run lampjudge` calls the ground not reaching it, and
 // not a black one. Not "brighter": a look whose own light already glows on

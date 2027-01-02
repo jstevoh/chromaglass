@@ -6,6 +6,7 @@ import { CUT_BASE } from '../presetsCut';
 import { STACK_BASE } from '../presetsStacked';
 import { KIND_BASE } from '../presetsKinds';
 import { VIDEO_BASE } from '../presetsVideo';
+import { NIGHT_BASE } from '../presetsNight';
 
 /**
  * Which shipped look a random pick lands on: the phone's Surprise me, a new
@@ -72,7 +73,7 @@ import { VIDEO_BASE } from '../presetsVideo';
  * physically plausible as choosing one from the menu: nothing here mixes them.
  */
 export const PACK_SHARE = 1 / 16;
-/** The most of one pick a pack takes, however many it has missed: a chance that it comes up, never a certainty. Three packs owed at once still leave the house a quarter. */
+/** The most of one pick a pack takes, however many it has missed: a chance that it comes up, never a certainty. */
 export const PACK_SHARE_MOST = 1 / 4;
 export const RECENT = 53;
 
@@ -84,10 +85,10 @@ export const RECENT = 53;
 export const openingPool = (looks: readonly Preset[]): Preset[] => looks.filter(p => !gelsOn(p.settings) && !slitOn(p.settings));
 
 /**
- * The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films, a kind look its house look,
+ * The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films, a kind look its house look, a night look the one it is the dark of,
  * a look with card or gels on the glass or filmed through a slit the one under it (loose gels on clean glass are a look of their own).
  */
-const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE, ...CUT_BASE]);
+const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE, ...CUT_BASE, ...NIGHT_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
 /**
@@ -151,8 +152,9 @@ export function pickLook(
     if (packSize.has(pack)) { share.set(pack, Math.min(PACK_SHARE_MOST, PACK_SHARE * (1 + (missed.get(pack) ?? 0)))); missed.delete(pack); }
     else missed.set(pack, (missed.get(pack) ?? 0) + 1);
   }
-  const packs = [...share.values()].reduce((sum, v) => sum + v, 0);
-  const packWeight = (pack: string): number => (house > 0 ? (house * (share.get(pack) ?? 0)) / (1 - packs) : 1);
+  // Together never more than three quarters, so the house always has a share to divide by.
+  const owed = [...share.values()].reduce((sum, v) => sum + v, 0), packs = Math.min(3 / 4, owed);
+  const packWeight = (pack: string): number => (house > 0 ? (house * (share.get(pack) ?? 0) * (packs / owed)) / (1 - packs) : 1);
   const weight = (p: Preset): number => (p.pack ? packWeight(p.pack) / (packSize.get(p.pack) ?? 1) : houseWeight(p));
 
   const total = fresh.reduce((sum, p) => sum + weight(p), 0);

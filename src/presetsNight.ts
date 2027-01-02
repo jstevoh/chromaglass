@@ -309,6 +309,9 @@ export const NIGHT_RINGS: Preset = {
 /** The night looks, in the order they are listed. */
 export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK, EMBERS, EDGE_LIGHT, NIGHT_RINGS];
 
+/** A night look that is another look's liquid in the dark: Night Rings is Chemical Clock's gel, and a random pick counts the two as one dish (lib/lookPick.ts). */
+export const NIGHT_BASE: ReadonlyMap<string, string> = new Map([[NIGHT_RINGS.id, 'chemical-clock']]);
+
 /** Set the night looks among the house looks, after Night Sea (or at the end, if that look is gone). */
 export function layNightLooks(looks: Preset[]): void {
   const add = NIGHT_LOOKS.filter(p => !looks.some(q => q.id === p.id));

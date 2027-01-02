@@ -116,8 +116,32 @@ export function randomLooks({ check }) {
     had.push(next.id); visits.set(liquidOf(next.id), had); turns++;
   }
   check('looks that share a liquid take turns at random: none comes back before the others on it have been',
-    sharedBy.length >= 5 && turns >= 400 && out === 0,
+    // Night Rings is named: its gel is Chemical Clock's, and were it filed as a liquid of its own the two
+    // would follow each other about the wall with every line here still reading ok.
+    sharedBy.length >= 5 && turns >= 400 && out === 0 && liquidOf('night-rings') === liquidOf('chemical-clock'),
     `${out} out of turn in ${turns} visits to the ${sharedBy.length} liquids with more than one house look`);
+
+  /*
+    A pack kept out is owed what it missed. Read straight off the first pick it can be in again, over many
+    shows: with its own liquid on the plate the pack has nothing to offer, `k` times running, and then it is
+    offered beside two house looks not yet played: a sixteenth for that pick and one for each missed, a
+    quarter at the most. Written here as numbers, not read from PACK_SHARE.
+  */
+  const [packLook] = packLooks, under = house.find(p => p.id === liquidOf(packLook.id));
+  const others = house.filter(p => liquidOf(p.id) === p.id && p.id !== under.id && onLiquid.get(p.id) === 1).slice(0, 4);
+  const owedShare = (k) => {
+    let came = 0;
+    for (let i = 0; i < 20000; i++) {
+      forgetPicks();
+      for (let j = 0; j < k; j++) pickLook([packLook, under, ...others.slice(2)], rand3, { currentId: under.id });
+      if (pickLook([packLook, ...others.slice(0, 2)], rand3, { currentId: others[2].id })?.pack) came++;
+    }
+    return came / 20000;
+  };
+  const owedGot = [[0, 1 / 16], [1, 2 / 16], [2, 3 / 16], [9, 1 / 4]].map(([k, want]) => [k, want, owedShare(k)]);
+  check('a pack kept out of a pick is owed it: a sixteenth more for each one missed, up to a quarter',
+    others.length === 4 && owedGot.every(([, want, got]) => Math.abs(got - want) < 0.012),
+    owedGot.map(([k, want, got]) => `${k} missed ${(got * 100).toFixed(1)}% (${(want * 100).toFixed(1)})`).join(', '));
 
   const locked = run({ locked: (pack) => pack === 'moire' });
   check('a copy without the moiré pack is never handed one of its looks at random',
