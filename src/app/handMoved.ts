@@ -142,7 +142,6 @@ const tracker = createHandMovedTracker();
 
 export const setHandMovedDoor = (door: HandMovedDoor | null): void => tracker.setDoor(door);
 export const handMoved = (settings: Partial<VisualizerSettings>): void => tracker.move(settings);
-export const handMovedKey = (key: string, value: number): void => tracker.move({ [key]: value } as Partial<VisualizerSettings>);
 export const asLinkWrite = <T,>(fn: () => T): T => tracker.asLinkWrite(fn);
 export const isHandHeld = (key: string): boolean => tracker.isHeld(key);
 export const withoutHandHeld = (patch: Partial<VisualizerSettings>): Partial<VisualizerSettings> => tracker.withoutHeld(patch);

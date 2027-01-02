@@ -127,7 +127,7 @@ import { useCastFeed } from './app/useCastFeed';
 import { useRecording } from './app/useRecording';
 import { useGlides } from './app/useGlides';
 import { useRowFades } from './app/useRowFades';
-import { useRemote, handMoved, handMovedKey, type OscOutHear } from './app/useRemote';
+import { useRemote, handMoved, type OscOutHear } from './app/useRemote';
 import { useShowFeed } from './app/useShowFeed';
 import { useSongScore } from './app/useSongScore';
 import { useSongSequences } from './app/useSongSequences';
@@ -794,24 +794,23 @@ export default function App() {
     flushRide();
     /*
       Hold stays where the closeup is (QA-12, reported by the owner as the
-      picture jumping when Hold was pressed): see holdWhereItIs. Here rather
+      picture jumping when Hold was hit): see holdWhereItIs. Here rather
       than at the chip, so the desk's chip, the phone's Hold, the Camera menu
-      and anything else that sets the mode all get it.
+      and anything else that sets it get it.
     */
-    const next = holdWhereItIs(clean, settingsRef.current.macroCamera, () => visualizerRef.current?.macroCentre() ?? null);
+    const newSettings = holdWhereItIs(clean, settingsRef.current.macroCamera, () => visualizerRef.current?.macroCentre() ?? null);
     handMoved(clean);
-    setSettings(prev => ({ ...prev, ...next }));
+    setSettings(prev => ({ ...prev, ...newSettings }));
     setDocDirty(true);
-    const nk = Object.keys(next);
-    handOnLevels(nk);
+    handOnLevels(Object.keys(newSettings));
     /*
       A hand's move is where the drift wanders from now on (lib/drift.ts).
       The drift holds each dial inside a window round its anchor, and the
       anchor was the look as laid, so a ride pushed past the window was
-      pulled back on the next drift: reported as the sliders jumping.
+      pulled back on the next drift: the sliders jumped.
     */
-    driftAnchor.current = { ...driftAnchor.current, ...next };
-    for (const k of nk) driftGlide.current.delete(k);
+    driftAnchor.current = { ...driftAnchor.current, ...newSettings };
+    for (const k of Object.keys(newSettings)) driftGlide.current.delete(k);
   };
 
   /*
@@ -1171,13 +1170,13 @@ export default function App() {
     if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
     if (!Object.hasOwn(clean, key)) return;
-    const val = clean[key] as number;
+    const sanitizedVal = clean[key] as number;
     const k = String(key);
-    handMovedKey(k, val);
-    ride.write(k, val, at);
+    handMoved(clean);
+    ride.write(k, sanitizedVal, at);
     driftGlide.current.delete(k);
-    laterWrites.mark([k], showNow());
-    if (rowFades.handOn([k])) setRowFading(rowFades.running());
+    laterWrites.mark([String(key)], showNow());
+    if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
     if (rideFlush.current) return;
     const wait = Math.max(0, rideMark.current + RIDE_VIEW_MS - performance.now());
     rideFlush.current = setTimeout(() => { rideFlush.current = null; flushRide(); }, wait);
