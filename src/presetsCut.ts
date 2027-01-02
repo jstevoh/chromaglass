@@ -1,5 +1,6 @@
 import type { SceneMapping, VisualizerSettings } from './types';
 import type { Preset } from './presets';
+import { stirForDials } from './lib/stir';
 
 /**
  * The looks with something lying on the glass, and the ones filmed through a
@@ -215,6 +216,8 @@ export function laySlitLooks(looks: Preset[]): void {
     const from = looks.find(p => p.id === d.from);
     if (!filmed(d) || !from || looks.some(p => p.id === d.id)) continue;
     const kept = (from.settings.sceneMappings ?? []).filter(m => (m.source === 'sound' || m.role) && m.setting !== 'glassSmear' && m.setting !== 'melodyWalk');
-    looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...from.settings, ...d.settings, sceneMappings: [...kept, ...(d.settings.sceneMappings ?? [])] } });
+    const settings = { ...from.settings, ...d.settings };
+    // The house look's stir cord, at the depth this look's own Turbulence and Sound Drive call for (lib/stir.ts `stirForDials`).
+    looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...settings, sceneMappings: [...stirForDials(kept, settings), ...(d.settings.sceneMappings ?? [])] } });
   }
 }

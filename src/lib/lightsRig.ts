@@ -314,6 +314,24 @@ export function normalizeVenueRig(raw: unknown): VenueRig {
   };
 }
 
+/**
+ * The rig the show server says is in force, as this side keeps rigs.
+ *
+ * The server answers every change with the rig as its engine holds it, and the engine's
+ * groups are not the editor's: a slot there is `{ kind: 'r', value: 0 }`, here it is `'r'`.
+ * The answer used to be stored as it came (review 2026-12-27, B12), so the patch editor
+ * joined objects into its slots box, read "[object Object], [object Object]" back as six
+ * unknown tokens on the next keystroke, and sent the group to the server as six skipped
+ * channels: a group edited once went dark, and the saved rig went with it. Through this the
+ * answer is a `VenueRig` again, slots as words. `undefined` (an older server that does not
+ * say) keeps what was wanted; `null` is the server saying no rig.
+ */
+export function rigFromEcho(echo: unknown, wanted: VenueRig | null): VenueRig | null {
+  if (echo === undefined) return wanted;
+  if (!echo || typeof echo !== 'object' || !Array.isArray((echo as { fixtures?: unknown }).fixtures)) return null;
+  return normalizeVenueRig(echo);
+}
+
 /** Find the next free 1-based DMX channel on `universe` after existing groups. */
 export function nextFreeChannel(fixtures: readonly RigFixtureGroup[], universe = 0): number {
   let maxEnd = 0;

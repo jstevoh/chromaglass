@@ -21,6 +21,8 @@ export interface BuiltInPhysicsCartridge {
   readonly description: string;
   readonly usesFeedback: boolean;
   readonly defaultParams: readonly number[];
+  /** True when only slot 0 follows a look's Lens Detail dial and every later slot is sent as written (the tunnel's own dials). */
+  readonly detailOnly?: boolean;
   readonly palette: readonly [string, string, string];
   readonly wgsl: string;
 }

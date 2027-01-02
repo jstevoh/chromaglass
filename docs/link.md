@@ -429,7 +429,7 @@ only:
 | `{ "type": "device-mode", "id": "k3v9", "mode": "play" }` | Change what it may do. |
 | `{ "type": "device-forget", "id": "k3v9" }` | Its key stops working, and it is closed. |
 
-**What the app remembers of a maker** ("Who made it", above) *(not built yet: PLAN 61b-10,
+**What the app remembers of a maker** ("Who made it", above) *(PLAN 61b-10,
 `npm run makermemory`)*. Today the sheet asks for `by` and `terms` again at every save, and nothing but a text editor can
 write an `id` or a `version`. The app is to do four things about that:
 

@@ -1,0 +1,30 @@
+{
+  "schema": "chromaglass-cartridge",
+  "version": 2,
+  "id": "kept-level-one",
+  "name": "Kept from 2027-01-02",
+  "description": "A cartridge file in the format of 2027-01-02. It must always open, and read the same.",
+  "author": "ChromaGlass",
+  "renderer": "wgsl",
+  "palette": ["#f59e0b", "#38bdf8", "#f43f5e"],
+  "capabilities": { "gpuTier": "base", "feedback": true, "audioTex": true, "noiseTex": true, "fluid": true },
+  "panels": [
+    {
+      "id": "main",
+      "title": "Main",
+      "controls": [
+        { "key": "depth", "label": "Depth", "type": "knob", "min": 0, "max": 1, "value": 0.5, "mod": { "source": "bass", "amount": 0.5 } },
+        { "key": "drift", "label": "Drift", "type": "slider", "min": 0, "max": 2, "value": 1 },
+        { "key": "lean", "label": "Lean", "type": "tilt", "value": 0 },
+        { "key": "place", "label": "Place", "type": "xy" },
+        { "key": "mirror", "label": "Mirror", "type": "toggle", "value": false },
+        { "key": "burst", "label": "Burst", "type": "button" },
+        { "key": "kind", "label": "Kind", "type": "choice", "options": ["soft", "hard"], "value": "soft" },
+        { "key": "tint", "label": "Tint", "type": "color", "value": "#38bdf8" },
+        { "key": "inks", "label": "Inks", "type": "palette" }
+      ]
+    }
+  ],
+  "looks": [{ "id": "first", "name": "First", "values": { "depth": 0.8, "kind": "hard", "mirror": true } }],
+  "code": "fn cartridge(uv: vec2f) -> vec4f {\n  let plate = textureSample(plateTex, samp, uv);\n  return vec4f(mix(plate.rgb, U.col0.rgb, param(0u) * U.mixAmount), 1.0);\n}"
+}
