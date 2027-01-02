@@ -65,7 +65,9 @@ Software WebGPU, 128² edge lens:
 Check changes: `rimflux` adds up what the solve drives from the oil's open share `s_o` the solve used, where
 it took all of `c`. With `s_o = c` and `b = 0` the two sums are the same. The 10% bar did not move. A new line halves the
 time step over the same time and holds the oil lost to 5% (it read −0.904%). 4/4 in software WebGPU;
-the Metal readings wait in `docs/plan/needs/18g-8i-mac.md`.
+the Metal readings wait in `docs/plan/needs/18g-8i-mac.md`. Each fault put back alone turns it red
+(both are in `scripts/mutants.json`): the oil's share back at `c` reads 0.866 (3/4), the trough's water not
+counted reads 0.359 and −6.778% at half the step (2/4).
 
 **Tried and failed:**
 - Halving `dt` alone runs twice the steps of the same size: `magnetSeconds` has to halve with it.
