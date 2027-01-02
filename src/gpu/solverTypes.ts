@@ -115,6 +115,8 @@ export interface GpuStepParams {
   stickSlip?: number;
   /** Active Nematic, 0..1: lazy 2D Beris–Edwards Q-tensor active nematics pass docked to oil menisci; 0 off (PLAN 34a-18). */
   activeNematic?: number;
+  /** The nematic lens is on: the liquid crystal is there to be seen with Active Nematic at 0, still but for what moves it (PLAN 34a-22-nematics). */
+  nematicSeen?: boolean;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;

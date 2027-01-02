@@ -5,7 +5,7 @@
   "max": 1,
   "section": "squish",
   "learnable": true,
-  "help": "Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off."
+  "help": "Fills the liquid with tiny self-driven rods that buckle, tear and stir the dye. Under 0.15 they lie still. 0 is off."
  },
  "advection": {
   "label": "Advection",

@@ -167,7 +167,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
   {
     id: 'living-silk',
     name: 'Living Silk',
-    description: 'Solver-coupled 2D Beris–Edwards active nematic liquid crystal: velvety dark four-brush extinction crosses and live ±1/2 topological defects dock to oil menisci, annihilate and re-ignite continuously.',
+    description: 'A living liquid crystal between crossed polarizers: violet and gold silk with dark brushes running through it, two to each defect. The rods drive their own currents, buckle, tear and heal, and stir the dye as they go.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.019,
