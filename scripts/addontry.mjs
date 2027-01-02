@@ -246,7 +246,10 @@ const drumSong = (ms) => {
 };
 
 const SWIRLS = ['spinRpm', 'vorticityConfinement'], TILTS = ['plateTiltX', 'plateTiltY'];
-const SPAN = Object.fromEntries(Object.entries(JSON.parse(readFileSync('kit/dials.json', 'utf8'))).map(([k, d]) => [k, d.max - d.min]));
+const DIAL_TABLE = Object.entries(JSON.parse(readFileSync('kit/dials.json', 'utf8')));
+const SPAN = Object.fromEntries(DIAL_TABLE.map(([k, d]) => [k, d.max - d.min]));
+/** Where each dial stands when the app opens. */
+const OPENS = Object.fromEntries(DIAL_TABLE.map(([k, d]) => [k, d.default]));
 const laid = (moves, type) => moves.filter((m) => m.answer.ok && m.say.type === type);
 const turnedDials = (moves) => new Set(laid(moves, 'dial').flatMap((m) => Object.keys(m.say.dials)));
 const sec = (ms) => (ms / 1000).toFixed(1);
@@ -265,6 +268,10 @@ async function noteRows(play, row) {
   row('a plucked one does not, nor do drums or a loud band', most(0, HELD[0][0]) < 0.005 && !spins(0, HELD[0][0]), `${(most(0, HELD[0][0]) * 100).toFixed(1)}% and ${spins(0, HELD[0][0])} before the first held note`);
   const after = HELD.map(([, b], i) => [most(b + 5000, HELD[i + 1]?.[0] ?? NOTES_MS), spins(b + 5000, HELD[i + 1]?.[0] ?? NOTES_MS)]);
   row('let go, it is where the performer has it, within five seconds', after.every(([far, n]) => far < 0.005 && !n), after.map(([far, n]) => `${(far * 100).toFixed(1)}% off, ${n} turns`).join('; then '));
+  // The first held note starter moved `spinRpm` and passed every line above, and nothing on the plate moved: that dial is the speed
+  // of Auto Spin's motor, and the motor is off as the app opens. So what it moves has to be something a show as it opens will show.
+  const live = [...turnedDials(moves)].filter((k) => SWIRLS.includes(k) && !(k === 'spinRpm' && !OPENS.spinAuto)), hand = laid(moves, 'spin').length;
+  row('and what it moves does something in a show as it opens', live.length > 0 || hand > 0, live.join(', ') || (hand ? `${hand} turns of a finger` : 'only spinRpm, and Auto Spin opens off'));
   const other = [...turnedDials(moves)].filter((k) => !SWIRLS.includes(k)), hands = moves.filter((m) => !['dial', 'read', 'spin'].includes(m.say.type)).map((m) => m.say.type);
   row('and it touches nothing else', !other.length && !hands.length, [...other, ...new Set(hands)].join(', ') || 'nothing');
 }

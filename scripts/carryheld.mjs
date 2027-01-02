@@ -547,7 +547,7 @@ try {
           crosses one of them and never two, and an even count ends the
           answer in the first texture, as solveDonor's does.
         */
-        let give = null, airWas = null, airNow = null, inflow = null, donor = null, donorOdd = null;
+        let airTiles = null, give = null, airWas = null, airNow = null, inflow = null, donor = null, donorOdd = null;
         if (kind.air) {
           const air = new Float32Array(N * N);
           // C: lone cells almost all air (its liquid 0.01, holding the colour of 0.01 of a cell), each with a full cell west.
@@ -557,7 +557,18 @@ try {
           inflow = tex('rgba32float', new Float32Array(N * N * 4));
           donor = tex('rgba32float', new Float32Array(N * N * 4));
           donorOdd = tex('rgba32float', new Float32Array(N * N * 4));
-          entries.push(airWas, airNow, donor);
+          /*
+            The step's mark of which 8 by 8 tiles hold air (PLAN 52-13a-9), which
+            every kernel of the air binds last since it skips the rest. The mark's
+            own pass does not run here, so every tile is on: these kernels
+            then work every cell they worked before there was a mark. The first
+            word is the solver's `airAllTiles`, off here as it is in a show.
+          */
+          const marks = new Uint32Array(1 + Math.ceil(N / 8) ** 2).fill(1);
+          marks[0] = 0;
+          airTiles = device.createBuffer({ size: marks.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(airTiles, 0, marks);
+          entries.push(airWas, airNow, donor, airTiles);
         }
         let givePipe = null, donorStart = null, donorStep = null;
         if (made === 'C') {
@@ -602,7 +613,7 @@ try {
         if (givePipe) {
           const g = device.createBindGroup({
             layout: givePipe.getBindGroupLayout(0),
-            entries: [s.sim, argBuf, vel, give, facesBuf, ...(kind.plate === 'plan' ? [subBuf] : []), s.squeeze.read, s.hsMob, airWas, airNow, inflow]
+            entries: [s.sim, argBuf, vel, give, facesBuf, ...(kind.plate === 'plan' ? [subBuf] : []), s.squeeze.read, s.hsMob, airWas, airNow, inflow, airTiles]
               .map((res, binding) => ({ binding, resource: res instanceof GPUBuffer ? { buffer: res } : res.createView() })),
           });
           pass.setPipeline(givePipe);
@@ -616,9 +627,9 @@ try {
             }));
             pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
           };
-          solve(donorStart, [s.sim, argBuf, a, give, donor, donorOdd]);
+          solve(donorStart, [s.sim, argBuf, a, give, donor, donorOdd, airTiles]);
           for (const [from, to] of [[donor, donorOdd], [donorOdd, donor]]) {
-            solve(donorStep, [s.sim, argBuf, a, airWas, airNow, give, inflow, from, to, ...(kind.plate === 'plan' ? [subBuf] : [])]);
+            solve(donorStep, [s.sim, argBuf, a, airWas, airNow, give, inflow, from, to, ...(kind.plate === 'plan' ? [subBuf] : []), airTiles]);
           }
         }
         pass.setPipeline(pipe);

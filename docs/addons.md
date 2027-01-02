@@ -1,8 +1,8 @@
 # Add-ons: a script that plays along
 
 *In development (PLAN 61c). The Add-ons panel on the desk and the phone, live dials, MIDI learn for
-add-on dials, and set-list add-on lists are in the app (`npm run addonpanel`); "Trying one" and
-"Three to start from" (61c-4 and 61c-3, held by `npm run addontry`) are written and not yet built.*
+add-on dials, and set-list add-on lists are in the app (`npm run addonpanel`). "Trying one" and
+"Three to start from" are held by `npm run addontry`.*
 
 An add-on is a short script that runs beside a show. It hears what a gadget hears (the colours,
 the sound, the beat) and asks for what a gadget may ask for (a dial, a drop, a breath). It never
@@ -76,19 +76,23 @@ One JSON file, named `<something>.chromaglass-addon.json`:
   "name": "Slow swirl",
   "description": "Turns the swirl to where its dial stands.",
   "dials": [
-    { "key": "amount", "name": "How fast", "min": 2, "max": 20, "value": 8, "step": 0.5 }
+    { "key": "amount", "name": "How much", "min": 0.2, "max": 1.5, "value": 0.8, "step": 0.1 }
   ],
   "script": [
     "let last = -1e9;",
     "function tick(feed) {",
     "  if (feed.t - last < 500) return;",
     "  last = feed.t;",
-    "  send({ type: 'dial', dials: { spinRpm: dials.amount } });",
+    "  send({ type: 'dial', dials: { vorticityConfinement: dials.amount } });",
     "}"
   ],
   "made": { "id": "dye-works.slow-swirl", "by": "The Dye Works", "version": "1.0" }
 }
 ```
+
+A dial can wait on another. `spinRpm` is the speed of Auto Spin's motor, and the motor is off as the app
+opens, so a script that turns `spinRpm` alone moves a dial and nothing on the plate. Try yours on a show as
+it opens before you share it.
 
 | Field | |
 |---|---|
@@ -160,7 +164,7 @@ a good script was ended as slow whenever the machine was busy with something els
 
 In `kit/addons/`, each short enough to read in a minute and worth changing:
 
-- **`held-note.json`**: a held note turns the swirl for as long as it is held, and lets it go back within five
+- **`held-note.json`**: a held note turns the Swirl dial up for as long as it is held, and lets it go back within five
   seconds of the note ending, to where it was when the note began: the performer may have moved it since the
   last one. A plucked note does nothing, and nor do drums, or a loud band with no note held in it.
 - **`drum-drop.json`**: each hit of the drum lets one drop fall at one place, within a seventh of a second.
