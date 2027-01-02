@@ -246,9 +246,7 @@ export const SPARK_FIELD: Preset = {
     hueJourney: 0,
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3, attack: 0.03, release: 0.22 },
-      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.28, attack: 0.03, release: 0.22 },
-      { source: 'bands', feature: 'tonalMid', setting: 'vorticityConfinement', depth: 0.32 },
-      { source: 'bands', feature: 'note', setting: 'lumia', depth: 0.24 },
+      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.32, attack: 0.03, release: 0.22 },
       { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.25, attack: 0.04, release: 0.32 },
     ],
   },
