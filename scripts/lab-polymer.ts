@@ -30,7 +30,7 @@ const readTex = (device: GPUDevice, t: GPUTexture) => bytes(device, (enc, to) =>
 const readBuf = (device: GPUDevice, b: GPUBuffer) => bytes(device, (enc, to) => enc.copyBufferToBuffer(b, 0, to, 0, b.size), b.size);
 
 /** A plate of its own over a flow and a gap the check writes: no solver in the way of the model. */
-let own: { plate: PolymerPlate; vel: GPUTexture; gap: GPUTexture; device: GPUDevice } | null = null;
+let own: { plate: PolymerPlate; vel: GPUTexture; gap: GPUTexture; ferro: GPUTexture; oil: GPUTexture; device: GPUDevice } | null = null;
 const FLOW_N = 256;
 
 const half = (() => {
@@ -52,11 +52,11 @@ const api = {
   retardance: (n1: number, depth: number) => polymerRetardance(n1, depth),
   colour: (g: number) => retarderColour(g),
 
-  /** A stress plate alone, over the speed `flow(x, y)` in metres a second (plate units in) and a level gap of `depth` metres. `flow` is a function's text. */
-  async alone(flow: string, depth: number) {
+  /** A stress plate alone, over the speed `flow(x, y)` in metres a second (plate units in) and a level gap of `depth` metres. `flow` is a function's text, and so is `other`, the shares of ferrofluid and of oil at a place. */
+  async alone(flow: string, depth: number, other = '[0, 0]') {
     const device = inner().device;
     device.pushErrorScope('validation');
-    own?.plate.dispose(); own?.vel.destroy(); own?.gap.destroy();
+    own?.plate.dispose(); own?.vel.destroy(); own?.gap.destroy(); own?.ferro.destroy(); own?.oil.destroy();
     const at = new Function('x', 'y', `return (${flow});`) as (x: number, y: number) => [number, number];
     const tex = (n: number) => device.createTexture({ size: [n, n], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     const vel = tex(FLOW_N), gap = tex(8);
@@ -67,7 +67,12 @@ const api = {
     }
     device.queue.writeTexture({ texture: vel }, v, { bytesPerRow: FLOW_N * 8 }, [FLOW_N, FLOW_N]);
     device.queue.writeTexture({ texture: gap }, new Uint16Array(8 * 8 * 4).fill(half(depth / DISH_GAP_FIELD_METRES)), { bytesPerRow: 64 }, [8, 8]);
-    own = { plate: new PolymerPlate(device, DISH_METRES), vel, gap, device };
+    const ferro = tex(FLOW_N), oil = tex(FLOW_N), share = new Function('x', 'y', `return (${other});`) as (x: number, y: number) => [number, number];
+    [ferro, oil].forEach((t, k) => {
+      for (let j = 0; j < FLOW_N; j++) for (let i = 0; i < FLOW_N; i++) v[(j * FLOW_N + i) * 4] = half(share((i + 0.5) / FLOW_N, (j + 0.5) / FLOW_N)[k]);
+      device.queue.writeTexture({ texture: t }, v, { bytesPerRow: FLOW_N * 8 }, [FLOW_N, FLOW_N]);
+    });
+    own = { plate: new PolymerPlate(device, DISH_METRES), vel, gap, ferro, oil, device };
     const err = await device.popErrorScope();
     return err ? err.message : null;
   },
@@ -78,7 +83,7 @@ const api = {
     for (let i = 0; i < n; i++) {
       const enc = o.device.createCommandEncoder();
       // The flow is written in metres a second, so a speed of 1 moves seconds / dish plate widths.
-      o.plate.step(enc, seconds, seconds / DISH_METRES, o.vel, o.gap);
+      o.plate.step(enc, seconds, seconds / DISH_METRES, o.vel, o.gap, o.ferro, o.oil);
       o.device.queue.submit([enc.finish()]);
     }
     const err = await o.device.popErrorScope();

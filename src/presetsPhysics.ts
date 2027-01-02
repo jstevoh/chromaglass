@@ -114,6 +114,11 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
     description: 'A liquid of long soap threads between crossed polarizers: black at rest, and wherever the music pushes it the threads pull taut, light up in the colours of their own stress, tug the liquid back and fade as they let go.',
     settings: {
       ...BASE_DARK_PLATE,
+      // The stir. At the base's pace the liquid went 1.3 mm a second with no music, too slow to
+      // pull the threads past the first pale colours before they let go (npm run polymerlook).
+      globalSpeed: 0.03,
+      surge: 0.50,
+      automateRate: 0.16,
       physicsLens: 0.90,
       physicsLensType: 2,
       physicsLensDetail: 0.5,

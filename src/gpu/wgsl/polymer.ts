@@ -82,6 +82,8 @@ export const POLYMER_KERNELS: Record<PolymerKernel, string> = {
 @group(0) @binding(4) var gap: texture_2d<f32>;
 @group(0) @binding(5) var planeOut: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var glassOut: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(7) var ferro: texture_2d<f32>;
+@group(0) @binding(8) var oil: texture_2d<f32>;
 
 fn bil(t: texture_2d<f32>, uv: vec2f) -> vec4f {
   let size = vec2i(textureDimensions(t));
@@ -184,6 +186,14 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // A number that is not one starts again at rest here, rather than spreading.
   let size = C[0][0] + C[1][1] + C[2][2];
   if (!(size > 0.0 && size < 1e6)) { C = one; }
+
+  // The soap is in the water. A cell that is mostly ferrofluid or mostly oil has no threads to
+  // stretch: it is at rest, so it shows no light and pulls on nothing, and the stress beside it
+  // ends at its edge, where it pulls the edge as it does in a dish. Carried into the ferrofluid,
+  // the threads a magnet's stir made there were a flat pale disc over the whole drop. Mostly, and
+  // not by share: a cell of both kept a share of its stress every step, and a share of a share, 60
+  // times a second, is none, in liquid that was nine parts in ten water.
+  if (bil(ferro, uv).x + bil(oil, uv).x > 0.5) { C = one; }
   textureStore(planeOut, at, vec4f(C[0][0], 0.5 * (C[0][1] + C[1][0]), C[1][1], C[2][2]));
   textureStore(glassOut, at, vec4f(0.5 * (C[0][2] + C[2][0]), 0.5 * (C[1][2] + C[2][1]), 0.0, 0.0));
 }`,

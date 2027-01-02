@@ -20,6 +20,13 @@ import { POLYMER_LAMBDA, POLYMER_LENS_TYPE, POLYMER_N } from '../lib/polymer';
 
 const FORMAT: GPUTextureFormat = 'rgba32float';
 let made = 0;
+/** The step's bind groups by the textures they are made over, so a frame makes none it has made before and a texture let go takes its own with it. */
+type Over<T> = WeakMap<GPUTexture, T>;
+const under = <T extends object>(map: Over<T>, key: GPUTexture, make: () => T): T => {
+  let v = map.get(key);
+  if (!v) map.set(key, v = make());
+  return v;
+};
 
 export class PolymerPlate {
   /** The speed the stress holds the liquid to, and which plate's it is (for the solver's kept bind groups). */
@@ -34,8 +41,8 @@ export class PolymerPlate {
   private readonly settlePipe: GPUComputePipeline | null;
   private readonly pushGroups: GPUBindGroup[] = [];
   private readonly settleGroups: GPUBindGroup[] = [];
-  /** The step's groups, one each way round, for the gap texture they were made over (the squeeze field is a pair too). */
-  private readonly stepGroups = new WeakMap<GPUTexture, [GPUBindGroup, GPUBindGroup]>();
+  /** The step's groups, one each way round, by the gap, the ferrofluid and the oil they were made over (each is a pair too). */
+  private readonly stepGroups: Over<Over<Over<[GPUBindGroup, GPUBindGroup]>>> = new WeakMap();
   private vel: GPUTexture | null = null;
   private rested = false;
 
@@ -90,22 +97,23 @@ export class PolymerPlate {
     this.rested = true;
   }
 
-  private groupsOver(gap: GPUTexture): [GPUBindGroup, GPUBindGroup] {
-    let pair = this.stepGroups.get(gap);
-    if (!pair) {
+  private groupsOver(gap: GPUTexture, ferro: GPUTexture, oil: GPUTexture): [GPUBindGroup, GPUBindGroup] {
+    const byFerro = under(this.stepGroups, gap, () => new WeakMap() as Over<Over<[GPUBindGroup, GPUBindGroup]>>);
+    const byOil = under(byFerro, ferro, () => new WeakMap() as Over<[GPUBindGroup, GPUBindGroup]>);
+    return under(byOil, oil, () => {
       const { plane, glass } = this;
-      const over = (c: GPUTexture, g: GPUTexture, c2: GPUTexture, g2: GPUTexture) => bindGroup(this.device, this.stepPipe!, [this.args, c, g, this.vel!, gap, c2, g2]);
-      pair = [over(plane.a, glass.a, plane.b, glass.b), over(plane.b, glass.b, plane.a, glass.a)];
-      this.stepGroups.set(gap, pair);
-    }
-    return pair;
+      const over = (c: GPUTexture, g: GPUTexture, c2: GPUTexture, g2: GPUTexture) => bindGroup(this.device, this.stepPipe!, [this.args, c, g, this.vel!, gap, c2, g2, ferro, oil]);
+      return [over(plane.a, glass.a, plane.b, glass.b), over(plane.b, glass.b, plane.a, glass.a)];
+    });
   }
 
   /**
    * One step: `seconds` of the liquid's time, in which the flow `vel` moves it
-   * `vel * travel` plate widths, over the gap field `gap`.
+   * `vel * travel` plate widths, over the gap field `gap`. `ferro` and `oil`
+   * are how much of each place is ferrofluid and how much is oil (their first
+   * channel, a blank where the plate has none): neither holds any threads.
    */
-  step(enc: GPUCommandEncoder, seconds: number, travel: number, vel: GPUTexture, gap: GPUTexture, timing?: PassTiming): void {
+  step(enc: GPUCommandEncoder, seconds: number, travel: number, vel: GPUTexture, gap: GPUTexture, ferro: GPUTexture, oil: GPUTexture, timing?: PassTiming): void {
     if (!this.stepPipe || !this.pushPipe || !this.settlePipe) return;
     if (!this.rested) this.rest();
     // The solver keeps one texture for its forced velocity for as long as it lives; the groups above count on it.
@@ -119,7 +127,7 @@ export class PolymerPlate {
     const w = POLYMER_N / 8;
     const pass = enc.beginComputePass({ label: 'polymer step', timestampWrites: timing?.('polymer step') });
     pass.setPipeline(this.stepPipe);
-    pass.setBindGroup(0, this.groupsOver(gap)[this.plane.parity]);
+    pass.setBindGroup(0, this.groupsOver(gap, ferro, oil)[this.plane.parity]);
     pass.dispatchWorkgroups(w, w);
     this.plane.swap();
     this.glass.swap();

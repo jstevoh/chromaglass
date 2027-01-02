@@ -12,6 +12,9 @@
  *           time step in it), and letting go against his equation integrated
  *           finely here
  *   carry   a stretched patch goes where the liquid goes, at its speed
+ *   apart   ferrofluid and oil hold no threads, and the soapy water between
+ *           and beside them holds what it would hold alone; in the app's own
+ *           step, a stirred drop of ferrofluid is at rest inside
  *   push    the speed the stress asks for, against the same balance solved
  *           exactly (a tridiagonal system) from the field as it stands; and in
  *           the app's own step, a patch stretched along x draws in along x and
@@ -25,7 +28,8 @@
  *           dye are equal to the bit, before the lens is ever on and after
  *
  * and each has a build with the fault it is there to find, which must fail
- * it: an unsplit step, liquid that leaves its stress behind, a push that is
+ * it: an unsplit step, liquid that leaves its stress behind, threads in every
+ * liquid alike, a push that is
  * never laid, a spring answered forward, plane sheets for round ones, and a
  * stress carried whatever the lens. `--part=flow,light` runs some of them,
  * `--keep` skips the faults.
@@ -120,6 +124,32 @@ const READ = {
     let m = 0, x = 0, y = 0;
     got.forEach((g, k) => { const s = Math.max(0, g.c[0] - 1.02); m += s; x += s * pts[k][0]; y += s * pts[k][1]; });
     return { errs, x: x / m, y: y / m, dish: P.numbers.dish };
+  }),
+
+  apart: (page) => page.evaluate(async () => {
+    await window.lab.create(64, 64, false);
+    const P = window.polymerLab, lab = window.lab, K = P.numbers;
+    // One steady shear along y at ten turns of the relaxation time, over five bands: ferrofluid, water, oil, water with a third of ferrofluid in it, and a third of each.
+    const u = 10 / K.lambda * K.gapM / K.rms;
+    const errs = [await P.alone(`[0, ${u}]`, K.gapM, '[[1, 0], [0, 0], [0, 1], [0.35, 0], [0.35, 0.35]][Math.min(4, Math.floor(x * 5))]')];
+    errs.push(await P.run(500, 1 / 40));
+    const held = await P.at([0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.5]));
+    // The app's own step: a drop of ferrofluid in the middle, or none, and a hand going round across its edge.
+    const app = async (drop) => {
+      await lab.create(64, 64, false);
+      if (drop) { lab.addPhase(0.5, 0.5, 0.22, 1); lab.solver().settlePhase(0.5); }
+      lab.flush();
+      for (let k = 0; k < 24; k++) {
+        const a = k / 24 * Math.PI * 2;
+        lab.finger(64 * (0.5 + 0.17 * Math.cos(a)), 64 * (0.5 + 0.17 * Math.sin(a)), 6, -Math.sin(a) * 1.5, Math.cos(a) * 1.5);
+        lab.flush(0.004);
+        await lab.step(1, { thinGap: 1, polymer: true }, true, false);
+      }
+      const ring = (r) => Array.from({ length: 16 }, (_, i) => [0.5 + r * Math.cos(i * Math.PI / 8), 0.5 + r * Math.sin(i * Math.PI / 8)]);
+      const apart = async (r) => { const g = await P.at(ring(r), true); return g.reduce((s, q) => s + Math.hypot(q.c[0] - q.c[2], 2 * q.c[1]), 0) / 16; };
+      return { inside: await apart(0.12), beside: await apart(0.26) };
+    };
+    return { errs, held, want: P.steady(10), drop: await app(true), none: await app(false) };
   }),
 
   push: (page) => page.evaluate(async () => {
@@ -241,6 +271,14 @@ const JUDGE = {
     const x = 0.35 + 0.06 * 0.5 / r.dish, y = 0.4 + 0.03 * 0.5 / r.dish;
     return [[r.errs.every((e) => e === null) && Math.hypot(r.x - x, r.y - y) < 0.002, 'a stretched patch goes where the liquid goes', `its middle is at ${n(r.x)}, ${n(r.y)} after half a second (${n(x)}, ${n(y)}), from 0.35, 0.4`]];
   },
+  apart(r) {
+    const n1 = r.held.map((g) => g.c[2] - g.c[0]), t = [], alone = (v) => near(v, r.want.n1, 0.004), none = (v) => Math.abs(v) < 1e-5;
+    t.push([r.errs.every((e) => e === null) && none(n1[0]) && none(n1[2]) && none(n1[4]), 'ferrofluid, oil, and a place mostly the two of them hold no threads', `stretch difference ${n(n1[0])}, ${n(n1[2])}, ${n(n1[4])}`]);
+    t.push([alone(n1[1]) && alone(n1[3]), 'the water beside them, and water with a third of ferrofluid in it, hold the steady stress', `${n(n1[1])}, ${n(n1[3])} (${n(r.want.n1)})`]);
+    t.push([r.drop.inside < 1e-5 && r.drop.beside > 0.1, 'in the app, a stirred drop of ferrofluid is at rest inside and the water beside it is not', `inside ${n(r.drop.inside, 3)}, beside ${n(r.drop.beside, 3)}`]);
+    t.push([r.none.inside > 1, 'control: with no drop there the same stir stretches that liquid', `${n(r.none.inside, 3)}`]);
+    return t;
+  },
   push(r) {
     const { K } = r, N = K.N, cell = K.dish / N, c = r.row.map((q) => q.c), t = [];
     // The same balance by a direct solve, in metres and pascals, from the field as read back.
@@ -322,6 +360,7 @@ const FAULT = {
     ['1.0 + 0.5 * gx.x, 0.5 * gx.y, 0.0,', '1.0 + gx.x, gx.y, 0.0,'], ['0.5 * gy.x, 1.0 + 0.5 * gy.y, 0.0,', 'gy.x, 1.0 + gy.y, 0.0,'],
     ['0.5 * lean.x, 0.5 * lean.y, 1.0 - 0.5 *', 'lean.x, lean.y, 1.0 -'], ['  C = F * C * Ft;\n\n  // A number', '\n  // A number']])],
   carry: ['a liquid that leaves its stress behind', patched('left', KERNELS, [['carried(uv - moved(uv - 0.5 * here))', 'carried(uv)']])],
+  apart: ['threads in every liquid alike', patched('alike', KERNELS, [['  if (bil(ferro, uv).x + bil(oil, uv).x > 0.5) { C = one; }\n', '']])],
   push: ['a push that is never laid', patched('nopush', COVER, [['    if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {', '    if (false) {']])],
   stir: ['the spring answered forward, in one step', patched('forward', KERNELS, [['* (held / max(stiff, 1e-9)), held, 0.0)', ', 0.0, 0.0)']])],
   light: ['plane sheets for round ones', patched('plane', LENS, [['apart = length(vec2f(c.x - c.z, 2.0 * c.y));', 'apart = abs(2.0 * c.y);']])],

@@ -16,13 +16,16 @@
  * So this opens the app itself on each look, lets it run, and reads the
  * stretch the solver carries and the gap it is carried in, which together are
  * the lag at every cell. The colour of a lag is the lens's own table. From
- * those, over the round dish:
+ * those, over the round dish, and of the soapy water in it (ferrofluid and oil hold no
+ * threads, so they are black whatever the stir, and are told apart by the solver's
+ * own count of them, not by their being dark):
  *
- *   coloured   the share of the dish whose colour has a chroma a person calls
+ *   coloured   the share of it whose colour has a chroma a person calls
  *              a colour (its primaries four tenths of full light apart: the pale blue
  *              and pale straw under 350 nm are not that)
  *   washed     the share past 1800 nm, where the orders overlap toward grey
  *   dark       the share under 90 nm, which reads as black
+ *   other      the share of the dish that is ferrofluid or oil, in none of the above
  *   moves      the mean change of a cell's light over one second
  */
 import { chromium } from 'playwright';
@@ -60,7 +63,7 @@ const read = async () => {
   const enc = d.createCommandEncoder();
   enc.copyTextureToBuffer({ texture: t }, { buffer: buf, bytesPerRow: n * 16 }, [n, n]);
   d.queue.submit([enc.finish()]);
-  const [sq, vel] = await Promise.all([g.readSqueeze(), g.readField('vel'), buf.mapAsync(1)]);
+  const [sq, vel, ferro, oil] = await Promise.all([g.readSqueeze(), g.readField('vel'), g.readPhase(), g.mixLive ? g.readField('mix') : null, buf.mapAsync(1)]);
   const c = new Float32Array(buf.getMappedRange().slice(0)); buf.destroy();
   const [travel, , seconds, dish] = P.nums, L = g.L;
   const out = [];
@@ -69,7 +72,7 @@ const read = async () => {
     if (r > 0.46) { out.push(null); continue; }
     const q = (m) => Math.min(m - 1, Math.floor(y * m)) * m + Math.min(m - 1, Math.floor(x * m));
     const v = q(L) * 4;
-    out.push([r, Math.hypot(c[k] - c[k + 2], 2 * c[k + 1]), sq.gap[q(sq.n)], Math.hypot(vel[v], vel[v + 1]) * travel * dish / Math.max(seconds, 1e-6)]);
+    out.push([r, Math.hypot(c[k] - c[k + 2], 2 * c[k + 1]), sq.gap[q(sq.n)], Math.hypot(vel[v], vel[v + 1]) * travel * dish / Math.max(seconds, 1e-6), (g.phaseIsLive ? ferro.data[q(ferro.n)] : 0) + (oil ? oil[v] : 0)]);
   }
   return { cells: out, detail: window.chromaglassSettings().physicsLensDetail, adapter: window.chromaglassDebug().status?.renderer, steps: window.chromaglassDebug().status?.stepsPerSec };
 };
@@ -89,7 +92,7 @@ try {
     if (patch) await page.evaluate((p) => window.chromaglassSettings(p), patch);
     if (music) { await page.mouse.click(480, 360); await page.evaluate(() => window.chromaglassMusic?.()); }
     await page.waitForTimeout(settle * 1000);
-    const rows = [], changes = [], names = [];
+    const all = [], changes = [], names = [];
     let last = null, told = null;
     for (let k = 0; k < samples; k++) {
       const r = await page.evaluate(read);
@@ -97,19 +100,20 @@ try {
       if (!r) { await page.waitForTimeout(1000); continue; }
       told = r;
       const scale = POLYMER_PASSES * (0.45 + 1.1 * (r.detail ?? 0.5));
-      const cells = r.cells.map((c) => c && { r: c[0], lag: scale * polymerRetardance(c[1], c[2] * DISH_GAP_FIELD_METRES), speed: c[3] * 1000, gap: c[2] * DISH_GAP_FIELD_METRES * 1000 });
+      const cells = r.cells.map((c) => c && { r: c[0], lag: scale * polymerRetardance(c[1], c[2] * DISH_GAP_FIELD_METRES), speed: c[3] * 1000, gap: c[2] * DISH_GAP_FIELD_METRES * 1000, other: c[4] > 0.5 });
       for (const c of cells) if (c) { c.rgb = retarderColour(Math.min(c.lag, 3000)); c.chroma = Math.max(...c.rgb) - Math.min(...c.rgb); }
-      rows.push(...cells.filter(Boolean));
-      if (last) changes.push(mean(cells.flatMap((c, i) => (c ? c.rgb.map((v, q) => Math.abs(v - last[i].rgb[q])) : []))));
+      all.push(...cells.filter(Boolean));
+      if (last) changes.push(mean(cells.flatMap((c, i) => (c && !c.other ? c.rgb.map((v, q) => Math.abs(v - last[i].rgb[q])) : []))));
       last = cells;
       await page.waitForTimeout(1000);
     }
     await page.close();
+    const rows = all.filter((c) => !c.other), other = 1 - rows.length / Math.max(1, all.length);
     if (!rows.length) { check(`${look}: the stress was read`, false, 'the plate was gone each time it was asked'); continue; }
     const share = (rs, f) => rs.filter(f).length / Math.max(1, rs.length);
     const tell = (rs) => `lag ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.lag), q).toFixed(0)).join('/')} nm, speed ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.speed), q).toFixed(2)).join('/')} mm/s, gap ${at(rs.map((c) => c.gap), 0.5).toFixed(2)} mm`;
     const coloured = share(rows, (c) => c.chroma > 0.4 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
-    console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s`);
+    console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s, ${(other * 100).toFixed(0)}% of the dish ferrofluid or oil`);
     console.log(`  whole   ${tell(rows)} (the tenth, the middle, the ninetieth)`);
     console.log(`  middle  ${tell(rows.filter((c) => c.r < 0.18))}`);
     console.log(`  outer   ${tell(rows.filter((c) => c.r > 0.32))}`);

@@ -522,7 +522,9 @@ export class FluidCover extends FluidReads {
     }
     if (!this.polymerPlate) this.polymerPlate = new PolymerPlate(this.device, this.dishMetres);
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
-    this.polymerPlate.step(enc, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, this.particleTiming);
+    const ferro = this.phaseLive ? this.phase.read : this.blank('r');
+    const oil = this.mix && this.mixLive ? this.mix.read : this.blank('rgba');
+    this.polymerPlate.step(enc, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, ferro, oil, this.particleTiming);
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {
