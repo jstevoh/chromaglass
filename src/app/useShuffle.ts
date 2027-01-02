@@ -5,7 +5,6 @@ import { callOffGo, goWaitNow } from '../lib/goWait';
 import { handFadeNow, handHolds } from '../lib/handFadeStore';
 import { favorites } from '../lib/favorites';
 import { showInterval, clearShowInterval, showNow } from '../lib/showClock';
-import { isPackLocked } from '../lib/tierGates';
 import { stream } from '../lib/rng';
 import { PRESETS } from '../presets';
 import { asPreset, type useUserPresets } from '../hooks/useUserPresets';
@@ -84,7 +83,7 @@ export function useShuffle(deps: ShuffleDeps): void {
         lookId: d.pinnedPresetId ?? d.activePresetId, lastDrop: song?.lastDrop ?? null, songTime: song?.time ?? 0,
       };
       if (mine && shuffleDropsWait(moment)) { callOffGo(); mine = null; }
-      const go = clock.step(moment, () => ({ all: [...PRESETS, ...d.userPresets.presets.map(asPreset)], starred: favorites(), rand: stream('show.shuffle').float, locked: isPackLocked }));
+      const go = clock.step(moment, () => ({ all: [...PRESETS, ...d.userPresets.presets.map(asPreset)], starred: favorites(), rand: stream('show.shuffle').float }));
       if (!go) return;
       d.goLookNow(go.id, go.seconds, go.on);
       mine = goWaitNow()?.lookId === go.id ? go.id : null;

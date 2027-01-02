@@ -3,7 +3,6 @@ import { User } from 'lucide-react';
 import { getCachedEmail } from '../lib/authFlag';
 import CloudSyncCard from './CloudSyncCard';
 import { MacAppCard } from './MacAppCard';
-import { MoirePackBuy } from './MoirePackBuy';
 import { BuyLink } from './BuyLink';
 import { TIER_LOCK_SPECS, TierLockBadge, clearTierLock, useTierLock } from './TierLock';
 import { isDesktopApp } from '../lib/platform';
@@ -319,8 +318,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                 activeLock.feature === 'live-show' ||
                 activeLock.feature === 'song-id' ||
                 activeLock.feature === 'phone-remote' ||
-                activeLock.feature === 'gadgets' ||
-                (activeLock.feature === 'moire' && licenseInfo.valid && licenseInfo.packs.includes('moire')));
+                activeLock.feature === 'gadgets');
             if (unlockedByHome) return null;
             return (
               <div
@@ -466,13 +464,12 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                   </BuyLink>
                 </div>
               )}
-              <MoirePackBuy tier={currentTier} email={checkoutEmail} />
             </div>
           )}
 
           {/* The key on this machine: a plain line when one is active, the box
               only when there is something to paste (no key yet, or Home with
-              room for Pro or a pack key). A placeholder that said "Pro key
+              room for Pro). A placeholder that said "Pro key
               active" inside an empty box, with Activate lit beside it, read as
               a key not yet entered. */}
           <div className={currentTier === 'pro' || licenseInfo.valid ? section : ''} data-cg-account-key="">
@@ -500,7 +497,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                   data-cg-license-input=""
                   value={keyInput}
                   onChange={(e) => setKeyInput(e.target.value)}
-                  placeholder={licenseInfo.valid ? 'Paste a Pro or pack key (cg1…)' : 'Paste a key (cg1…)'}
+                  placeholder={licenseInfo.valid ? 'Paste a Pro key (cg1…)' : 'Paste a key (cg1…)'}
                   aria-label="Licence key"
                   className="min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 rounded-lg border border-border-strong bg-bg px-3 font-mono text-[12px] text-text placeholder-dim focus:border-accent focus:outline-none"
                 />

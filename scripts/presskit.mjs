@@ -196,11 +196,13 @@ check('the page names who to write to', html.includes('href="mailto:support@chro
 // Nothing compared them with the landing page, so each drifted alone.
 //
 // The landing page stays where a price is set: its tier cards give Home and
-// Pro and name the checkout each Buy button opens, its Moiré card gives the
-// pack. The upgrade is not a number of its own but Pro less Home, and the
-// landing's "$170 difference" is held to that too. Then every dollar figure
-// on /pro, in index.html's meta tags and in the Terms must be one of those
-// four, not just the one spot a page first names a tier, because a stale
+// Pro and name the checkout each Buy button opens. The Moiré Pack has
+// no price: it is free on every plan (the owner, 2027-01-02, PLAN 45a-2), so the $15
+// it was to cost is a stray figure like any other, and its own line below holds the
+// landing card, /pro's table and the Terms to saying it is free. The upgrade
+// is not a number of its own but Pro less Home, and the landing's "$170 difference" is held to that too. Then every dollar figure
+// on the landing page, on /pro, in index.html's meta tags and in the Terms must be one of those
+// three, not just the one spot a page first names a tier, because a stale
 // "$35" in an FAQ or a second meta tag reads as the price to a buyer just the
 // same. The one figure that is not a price is the Terms' liability floor,
 // "THIRTY-FIVE US DOLLARS ($35.00)", a legal amount the owner set, taken out
@@ -223,18 +225,18 @@ const tierOf = (tier) => {
 };
 const homeTier = tierOf('home');
 const proTier = tierOf('pro');
-const moire = (landing.match(/Buy the Moiré Pack, (\$[\d,.]+)/) || [])[1];
 const upgrade = homeTier.price && proTier.price ? dollars(proTier.price) - dollars(homeTier.price) : NaN;
-check('the landing page gives Home, Pro, their checkouts and the Moiré Pack', !!(homeTier.url && proTier.url && moire && upgrade > 0), JSON.stringify({ home: homeTier.price, pro: proTier.price, homeBuy: homeTier.name, proBuy: proTier.name, moire }));
+check('the landing page gives Home, Pro and their checkouts', !!(homeTier.url && proTier.url && upgrade > 0), JSON.stringify({ home: homeTier.price, pro: proTier.price, homeBuy: homeTier.name, proBuy: proTier.name }));
 check('the landing page\'s upgrade is Pro less Home', new RegExp(`\\$${upgrade}(?![\\d.,]) difference`).test(landing), `$${upgrade}`);
-const allowed = new Set([homeTier.price, proTier.price, moire, `$${upgrade}`].filter(Boolean).map(dollars));
+const allowed = new Set([homeTier.price, proTier.price, `$${upgrade}`].filter(Boolean).map(dollars));
 const metaText = [...fs.readFileSync('index.html', 'utf8').matchAll(/<meta [^>]*content="([^"]*)"/g)].map((m) => m[1]).join(' ');
 const proPage = fs.readFileSync('public/pro.html', 'utf8');
 const terms = fs.readFileSync('public/terms.html', 'utf8').replace('THIRTY-FIVE US DOLLARS ($35.00)', 'THIRTY-FIVE US DOLLARS');
 for (const [where, text, needs] of [
-  ['/pro', proPage, [homeTier.price, proTier.price, moire, `$${upgrade}`]],
+  ['the landing page', landing, [homeTier.price, proTier.price, `$${upgrade}`]],
+  ['/pro', proPage, [homeTier.price, proTier.price, `$${upgrade}`]],
   ['the share text', metaText, [homeTier.price, proTier.price]],
-  ['the Terms', terms, [homeTier.price, proTier.price, moire, `$${upgrade}`]],
+  ['the Terms', terms, [homeTier.price, proTier.price, `$${upgrade}`]],
 ]) {
   const figures = text.match(/\$\d[\d,]*(?:\.\d+)?/g) || [];
   const stray = figures.filter((f) => !allowed.has(dollars(f)));
@@ -242,6 +244,14 @@ for (const [where, text, needs] of [
   const missing = needs.filter((n) => !n || n === '$NaN' || !new RegExp(`${escapeRe(n)}(?![\\d.,])`).test(text));
   check(`${where} names each price it sells (${needs.length})`, missing.length === 0, missing.join(', '));
 }
+const moireCard = (landing.match(/data-cg-landing-moire[\s\S]*?<\/p>/) || [''])[0];
+const moireRow = (proPage.match(/<tr><td>The Moiré Pack[\s\S]*?<\/tr>/) || [''])[0];
+const moireFree = {
+  landing: /Free on every plan/.test(moireCard) && !/\$|add-on|SALES_OPEN/.test(moireCard),
+  pro: (moireRow.match(/>✓<\/td>/g) || []).length === 3,
+  terms: /Free Website Tier:[^\n]*Moiré Pack/.test(terms) && (terms.match(/Moiré Pack/g) || []).length === 1,
+};
+check('the Moiré Pack is free on the landing page, on /pro and in the Terms', Object.values(moireFree).every(Boolean), JSON.stringify(moireFree));
 const anchors = [...proPage.matchAll(/<a [^>]*href="(https:\/\/[^"]*lemonsqueezy\.com\/checkout\/buy\/[^"]*)"[^>]*>([^<]*)</g)];
 const heroEnd = proPage.indexOf('<main>');
 const tiersAt = proPage.indexOf('id="tiers"');

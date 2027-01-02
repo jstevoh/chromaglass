@@ -64,13 +64,10 @@ import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
 import { PhoneLookControls } from './PhoneLookControls';
 import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
-import { findPreset } from '../../presets';
 import { PhoneRockStyle } from './PhoneRockStyle';
 import { STACK_PAIRING_NOTE } from '../../lib/stackedLook';
 import { LookChip, LookPicture } from '../ui/LookChip';
 import { FavMark } from './PhoneFavorites';
-import { isPackLocked } from '../../lib/tierGates';
-import { TierLockBadge, openTierLock } from '../TierLock';
 import { CrashReportButton } from '../CrashReportButton';
 import { PanelGuard } from '../PanelGuard';
 import { FeedbackPane } from '../settings/FeedbackPane';
@@ -1012,7 +1009,6 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                 {p.looks.filter(l => l.group === g).map(l => {
                   const on = l.id === p.activeLookId;
                   const own = p.userLookIds?.has(l.id);
-                  const locked = isPackLocked(findPreset(l.id)?.pack);
                   return (
                     <div key={l.id} className="flex w-full min-w-0 flex-col items-center gap-1">
                     <LookChip
@@ -1030,16 +1026,12 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                         // The switch is for one look: it goes back to Whole plate
                         // once that look is sent, so a pick an hour later is not
                         // sent to the back plate by a switch nobody remembers.
-                        // A pack's look without the pack opens the lock/account sheet (PLAN 45a, 49j).
-                        if (locked) openTierLock('moire', { itemName: l.name });
-                        else if (lookTo === 'back' && p.onBackLook) { p.onBackLook(l.id); setLookTo('all'); }
+                        if (lookTo === 'back' && p.onBackLook) { p.onBackLook(l.id); setLookTo('all'); }
                         else p.onLook(l.id);
                         close();
                       }}
                       testId={`phone-look-${l.id}`}
                     >
-                      {/* A pack's look without the pack wears the lock its row wore (PLAN 49j), over the chip's foot. */}
-                      {locked && <TierLockBadge label="Pro" className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 text-[11px]" />}
                       <FavMark of={l} />
                     </LookChip>
                       {own && (p.onExportLook || p.onDeleteLook) && (

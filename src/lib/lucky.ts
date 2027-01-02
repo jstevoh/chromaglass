@@ -48,8 +48,8 @@ export const paperPair = (rand: () => number): { paperA: string; paperB: string 
   The owner, 2026-11-11, after Randomise stopped keeping the sheets of the look
   before it: "for the sheets - now and then is fine". So a roll lays a pair
   one time in sixteen, the same share the pack has in the look pickers
-  (lib/lookPick.ts: the pack weighs two looks against thirty-one), and only on
-  a copy that has the pack: the caller asks tierGates, this lib does not.
+  (lib/lookPick.ts: the pack weighs two looks against thirty-one), and only
+  when the caller asks for them. The app always does: the pack is on every plan.
 
   The pair is never rolled sheet by sheet. Each is the whole stage of one of
   the pack's looks, its two designs, their pitch, turn, spin, slide, gap and
@@ -65,7 +65,7 @@ export const paperPair = (rand: () => number): { paperA: string; paperB: string 
   trap 45a found under Cell Bloom's violet ring), so the ring goes off, as it
   is in Classic, the look most of the pack is laid over.
 
-  Both draws are taken on every roll, owned or not, so having the pack does
+  Both draws are taken on every roll, asked for or not, so asking does
   not change any other setting a seeded roll lands on.
 */
 export const LUCKY_SHEETS_CHANCE = 1 / 16;
@@ -114,7 +114,7 @@ export function luckyLook(
   current: VisualizerSettings,
   ledColors: string[],
   rand: () => number = stream('show.lucky').float,
-  // Whether this copy has the moiré pack (canUseMoirePack): a roll may lay its sheets.
+  // Whether a roll may lay the moiré pack's sheets.
   moirePack = false,
 ): VisualizerSettings {
   const blendModes: ('screen' | 'lighter' | 'exclusion' | 'multiply' | 'overlay')[] = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay'];
@@ -165,8 +165,8 @@ export function luckyLook(
       ring draws black), and a rolled lamp and LED ring under them is the trap
       45a found. Taking the ink off leaves the designs and the turn where they
       were, so a hand that turns the Moiré Sheets fader up gets the same pair
-      back. And a copy without the pack can never keep sheets this way. A
-      copy with it gets a pair now and then, laid with their lamp (sheetsRoll).
+      back. A roll lays a pair of its own now and then, with their lamp
+      (sheetsRoll).
     */
     moireAmount: 0,
     // And no gels, card or slit-scan camera (PLAN 59-20): a roll is of the liquid, and any of them left over it would hide what was rolled.

@@ -11,7 +11,7 @@ export interface Preset {
   name: string;
   description: string;
   settings: Partial<VisualizerSettings>;
-  /** The art pack a look sells in, when it needs one beyond the app (PLAN 23, 45a). */
+  /** The art pack a look belongs to (PLAN 45a): free, and one choice among the looks for a random pick (lib/lookPick.ts). */
   pack?: 'moire';
 }
 
