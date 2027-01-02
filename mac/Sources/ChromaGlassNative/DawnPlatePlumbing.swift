@@ -142,11 +142,7 @@ extension DawnPlate {
     /// the wall from there, without a turn through the main thread; every other line is the
     /// main thread's.
     func heard(_ data: Data) {
-        if data.isEmpty { return }
-        pending.append(data)
-        while let nl = pending.firstIndex(of: 0x0a) {
-            let line = Data(pending[pending.startIndex..<nl])
-            pending.removeSubrange(pending.startIndex...nl)
+        for line in pending.take(data) {
             guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
             if m["drawn"] is Int, m["type"] == nil {
                 frames.async { [weak self] in self?.tookFrame(m) }

@@ -7,6 +7,7 @@
  *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14), its stage (1h-2) and its lowered rung (1h-2d; about three minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
  *   npm run enginehelper -- --reveal-only the lane's logic, then only the Reveal logo helpers and their controls (37x-12e)
+ *   npm run enginehelper -- --report-only the lane's logic, then only the whole debug report's size on the pipe (13-native-11; about a minute)
  *   npm run enginehelper -- --intro-only  the lane's logic, then only the two-engine helper's first-frame word (1h-13; about a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
@@ -78,6 +79,7 @@ import { pictureRuns, pictureLines } from './enginehelper-pictures.mjs';
 import { openFailRun, openFailBars, openThrowRun, openThrowBars, QUIET_SECS } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
 import { rungRun, RUNG } from './enginehelper-rung.mjs';
+import { reportWire, reportRun, reportOk, REPORT_BAR } from './enginehelper-report.mjs';
 import { cellsApart, SHOT_CELLS } from './dawnplate-shot.ts';
 import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
@@ -190,6 +192,8 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   line(lane.unserved['command:handoff'] === 1 && laid.every((l) => l.presetId !== undefined), 'another act (handoff) is counted under its op, not laid');
   line(gridOf({ simResolution: 256 }) === 256 && gridOf({ simResolution: 'auto' }) === 512, 'the grid is Simulation Resolution\'s when it names one, 512² on auto');
 }
+
+reportWire(line);
 
 // ─── The helper on Dawn ────────────────────────────────────────
 
@@ -603,6 +607,15 @@ if (!args.includes('--lane-only')) {
     const t = openThrowBars(await openThrowRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
     line(t.ok, `an open the engine itself refuses after it started leaves no engine running (${((performance.now() - tt) / 1000).toFixed(0)} s): refused for its canvas format ${t.refused} (bar true), then ${t.after.length} messages from it in ${QUIET_SECS} s (bar 0)${t.after.length ? `: ${JSON.stringify(t.after)}` : ''}; the closed engine then tried to post ${JSON.stringify(t.late)} (bar {}), its close threw ${t.threw} (bar false); the helper still answered ${t.outlived} (bar true), ended ${t.code} (bar 0)`);
   }
+  /** 13-native-11: the whole debug report on the pipe (enginehelper-report.mjs). At 512, the size the soak's plate runs. */
+  async function reportLine() {
+    const r = await reportRun({ root, cache, index, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: 512 }, desk } });
+    line(reportOk(r), `the whole debug report crosses the pipe as ${r.bytes} characters (bar under ${REPORT_BAR}; 103339219 before its long arrays were cut), ${r.keys} keys, the ear's ${r.heard} and the frame count ${r.frames} in it, the solver named ${r.solver}; ${r.drewAfter} frames drew after it (bar 4); faults ${JSON.stringify(r.faults)}; ended ${r.code} (bar 0)`);
+  }
+  if (args.includes('--report-only')) {
+    await reportLine();
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
   if (args.includes('--open-only')) {
     await openLine();
     console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
@@ -852,6 +865,7 @@ if (!args.includes('--lane-only')) {
   }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   await openLine();
+  await reportLine();
   const tg = performance.now();
   const grabImport = await grabRun('bgra8unorm', true, 'p3');
   const grabHdr = await grabRun('rgba16float', false);
