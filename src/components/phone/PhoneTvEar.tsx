@@ -5,10 +5,18 @@
  * `window.__tvNear` is installed for checks). Loads no engine and no plate:
  * `main.tsx` routes `?tvear` here before the show's gate, like `TvLink.tsx`.
  *
- * The phone is the TV's ear first: it sends eight numbers thirty times a
- * second while listening, never a sample of the sound. It may also pick the
- * look and change the TV's three settings (`songs`, `facts`, `lamp`). It never
- * touches the liquid and shows no prices, store links, or account controls.
+ * The phone is the TV's ear first: in the iPhone and Android apps the native
+ * `TvNear` plugin owns the microphone, runs the ear, and sends eight numbers
+ * thirty times a second over UDP plus the `still` heartbeat so listening carries
+ * on with the screen off. Never a sample of the sound leaves the phone. When a
+ * check seam (`window.__tvNear`) exposes no native listener, it falls back to
+ * `lib/tvEarListen.ts`. The room's profile (`lib/tvRoomCalib.ts`) is worked out
+ * here and kept here, but applied by whichever ear is listening: the page gives
+ * it to the app's own listener with Listen, takes it away for the ten seconds of
+ * a calibration run and builds the run from that listener's unshaped readings.
+ * It may also pick the look and change the TV's three
+ * settings (`songs`, `facts`, `lamp`). It never touches the liquid and shows no
+ * prices, store links, or account controls.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,6 +29,7 @@ import {
   TV_NEAR_LAMP_STEP,
   TV_NEAR_MESSAGES,
   TvNearClient,
+  getTvNearPlatform,
   getTvNearPlugin,
   type TvNearFacts,
   type TvNearFound,
@@ -63,14 +72,27 @@ function messageForNotice(notice: TvNearNotice): string {
   }
 }
 
-function messageForMicError(code: TvEarListenErrorCode): string {
+type TvEarUiError = TvEarListenErrorCode | 'interrupted' | 'not-foreground';
+
+function messageForMicError(code: TvEarUiError): string {
   switch (code) {
     case 'mic-refused': return TV_NEAR_MESSAGES.micRefused;
     case 'no-mic': return TV_NEAR_MESSAGES.noMic;
     case 'mic-busy': return TV_NEAR_MESSAGES.micBusy;
     case 'audio-blocked': return TV_NEAR_MESSAGES.audioBlocked;
+    case 'interrupted': return TV_NEAR_MESSAGES.interrupted;
+    case 'not-foreground': return TV_NEAR_MESSAGES.notForeground;
     case 'not-https': return TV_NEAR_MESSAGES.notHttps;
   }
+}
+
+function parseNativeListenError(err: unknown): TvEarUiError {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (msg.includes('mic-refused')) return 'mic-refused';
+  if (msg.includes('no-mic')) return 'no-mic';
+  if (msg.includes('not-foreground')) return 'not-foreground';
+  if (msg.includes('audio-blocked')) return 'audio-blocked';
+  return 'mic-busy';
 }
 
 export default function PhoneTvEar(): React.ReactElement {
@@ -92,8 +114,9 @@ export default function PhoneTvEar(): React.ReactElement {
     noneAfterWait: false,
   });
   const [listening, setListening] = useState(false);
-  const [micError, setMicError] = useState<TvEarListenErrorCode | null>(null);
+  const [micError, setMicError] = useState<TvEarUiError | null>(null);
   const [meter, setMeter] = useState<TvEarReading>(EMPTY_LEVEL);
+  const platform = getTvNearPlatform();
   const [calib, setCalib] = useState<RoomCalibrationProfile | null>(() => loadRoomCalibration());
   const [calibSynced, setCalibSynced] = useState(false);
   const [calibState, setCalibState] = useState<{ active: boolean; phase: 'quiet' | 'sweep'; progress: number; remainingSec: number }>({
@@ -102,6 +125,9 @@ export default function PhoneTvEar(): React.ReactElement {
     progress: 0,
     remainingSec: TV_CALIB_DURATION_MS / 1000,
   });
+  // A run that gathered nothing saves nothing, and says so until the next run
+  // or Reset (see `handleStartCalibration`).
+  const [calibEmpty, setCalibEmpty] = useState(false);
   const calibRef = useRef<RoomCalibrationProfile | null>(calib);
   calibRef.current = calib;
   const calibRunRef = useRef<{
@@ -124,15 +150,33 @@ export default function PhoneTvEar(): React.ReactElement {
     setCalibState({ active: false, phase: 'quiet', progress: 0, remainingSec: TV_CALIB_DURATION_MS / 1000 });
   }, []);
 
+  // One reading of the room, before any profile shaped it, into the run that is
+  // on: the first part of the ten seconds is the quiet room, the rest the music.
+  // Both ears end here, the page's own through `onRawMeasure` and the app's
+  // listener through the `raw` of each level it tells.
+  const addCalibSample = useCallback((raw: RoomCalibrationSample) => {
+    const run = calibRunRef.current;
+    if (!run.active) return;
+    const progress = Math.min(1, (Date.now() - run.startedAt) / TV_CALIB_DURATION_MS);
+    const sample = { level: raw.level, bass: raw.bass, mid: raw.mid, treble: raw.treble };
+    if (progress < TV_CALIB_QUIET_RATIO) run.quiet.push(sample);
+    else run.music.push(sample);
+  }, []);
+
   const stopListening = useCallback(() => {
     cancelCalibration();
     listeningRef.current = false;
     const active = listenerRef.current;
     listenerRef.current = null;
     active?.stop();
+    const client = clientRef.current;
+    if (client?.hasNativeListening()) {
+      void client.stopNativeListening();
+    } else {
+      void client?.setAwake(false);
+    }
     setListening(false);
     setMeter(EMPTY_LEVEL);
-    void clientRef.current?.setAwake(false);
   }, [cancelCalibration]);
 
   useEffect(() => {
@@ -155,17 +199,84 @@ export default function PhoneTvEar(): React.ReactElement {
         setMeter(EMPTY_LEVEL);
       }
     });
+    const unsubLevel = client.subscribeLevel((reading) => {
+      if (!listeningRef.current) return;
+      setMeter(reading);
+      // The app's own listener is the only ear that hears in the apps, so a
+      // calibration run there is made of what it tells, ten times a second
+      // (about thirty-five readings of the quiet room and sixty-five of the
+      // music; the profile is made of medians, which that is plenty for). Only
+      // the unshaped reading counts: the four numbers beside it have been
+      // through the profile whenever one was still on its way out.
+      if (reading.raw) addCalibSample(reading.raw);
+    });
+    const unsubListening = client.subscribeListening((ev) => {
+      if (ev.active) {
+        listeningRef.current = true;
+        setListening(true);
+        return;
+      }
+      // A run cannot outlive the ear it is made from: one that a phone call
+      // cut short would otherwise end on its timer and save a profile made of
+      // the part it heard.
+      cancelCalibration();
+      if (listeningRef.current) {
+        listeningRef.current = false;
+        setListening(false);
+        setMeter(EMPTY_LEVEL);
+      }
+      if (ev.reason === 'interrupted') {
+        setMicError('interrupted');
+      }
+    });
+    // When returning from a locked screen or another app, ask the native
+    // plugin directly in case an interruption happened while the web view slept.
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible' || !client.hasNativeListening()) return;
+      void client.getNativeListeningState().then((state) => {
+        if (!state || clientRef.current !== client) return;
+        if (state.active) {
+          listeningRef.current = true;
+          setListening(true);
+        } else {
+          cancelCalibration();
+          if (listeningRef.current) {
+            listeningRef.current = false;
+            setListening(false);
+            setMeter(EMPTY_LEVEL);
+          }
+          if (state.reason === 'interrupted') {
+            setMicError('interrupted');
+          }
+        }
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     void client.startFinding();
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       cancelCalibration();
       listeningRef.current = false;
       listenerRef.current?.stop();
       listenerRef.current = null;
+      unsubLevel();
+      unsubListening();
       unsub();
       clientRef.current = null;
       void client.dispose();
     };
-  }, [cancelCalibration]);
+  }, [cancelCalibration, addCalibSample]);
+
+  // The app's own listener sends measures to the TV by itself, so the profile
+  // has to be with it, not here: whenever it listens, it holds the saved profile,
+  // or none while a calibration run is on (a run made of readings the last
+  // profile had gated would measure that profile, not the room). This one place
+  // covers a run's start, its end, Cancel, Reset and a new profile. The page's
+  // own ear asks for the same thing each measure (`getCalibration` below).
+  useEffect(() => {
+    if (!listening) return;
+    clientRef.current?.setNativeCalibration(calibState.active ? null : calib);
+  }, [listening, calib, calibState.active]);
 
   const startListening = useCallback(() => {
     const client = clientRef.current;
@@ -173,25 +284,38 @@ export default function PhoneTvEar(): React.ReactElement {
     setMicError(null);
     listeningRef.current = true;
     // Remember which Listen tap started this request so a late answer cannot
-    // overwrite a newer listener handle.
+    // overwrite or stop a newer listener handle.
     const gen = ++genRef.current;
     setListening(true);
-    void client.setAwake(true);
 
-    // Call startTvEarListening synchronously from the tap so AudioContext is unlocked on iOS.
+    if (client.hasNativeListening()) {
+      // The profile goes with the call, so the first measure the TV is sent is
+      // already shaped; none when Calibrate is what started the listener.
+      void client.startNativeListening(snap.linkedTv?.name, calibRunRef.current.active ? null : calibRef.current)
+        .then(() => {
+          // There is one native listener: a stale resolution must stop it only
+          // when nobody is listening (or the link is gone), never over a newer tap.
+          if (!listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
+            void client.stopNativeListening();
+          }
+        })
+        .catch((err: unknown) => {
+          if (gen !== genRef.current || !listeningRef.current) return;
+          stopListening();
+          setMicError(parseNativeListenError(err));
+        });
+      return;
+    }
+
+    // Web check seam fallback: call startTvEarListening synchronously from the tap.
+    // A web view's microphone ends when the screen sleeps, so keep the screen awake here.
+    void client.setAwake(true);
     let lastDraw = 0;
     void startTvEarListening({
       send: (eightBytes) => {
         clientRef.current?.sendMeasure(eightBytes);
       },
-      onRawMeasure: (raw) => {
-        const run = calibRunRef.current;
-        if (!run.active) return;
-        const progress = Math.min(1, (Date.now() - run.startedAt) / TV_CALIB_DURATION_MS);
-        const sample = { level: raw.level, bass: raw.bass, mid: raw.mid, treble: raw.treble };
-        if (progress < TV_CALIB_QUIET_RATIO) run.quiet.push(sample);
-        else run.music.push(sample);
-      },
+      onRawMeasure: addCalibSample,
       getCalibration: () => (calibRunRef.current.active ? null : calibRef.current),
       onMeasure: (reading) => {
         const now = performance.now();
@@ -214,12 +338,12 @@ export default function PhoneTvEar(): React.ReactElement {
         listenerRef.current = handle;
       })
       .catch((err: unknown) => {
-        if (!listeningRef.current) return;
+        if (gen !== genRef.current || !listeningRef.current) return;
         stopListening();
         const code = err instanceof TvEarListenError ? err.code : 'mic-busy';
         setMicError(code);
       });
-  }, [snap.phase, stopListening]);
+  }, [snap.phase, snap.linkedTv?.name, stopListening, addCalibSample]);
 
   const handleToggleListen = () => {
     const client = clientRef.current;
@@ -262,7 +386,7 @@ export default function PhoneTvEar(): React.ReactElement {
   const handleStartCalibration = () => {
     if (snap.phase !== 'linked') return;
     clearCalibSyncFlag();
-    if (!listeningRef.current) startListening();
+    setCalibEmpty(false);
     cancelCalibration();
     const run = calibRunRef.current;
     run.active = true;
@@ -270,13 +394,29 @@ export default function PhoneTvEar(): React.ReactElement {
     run.quiet = [];
     run.music = [];
     setCalibState({ active: true, phase: 'quiet', progress: 0, remainingSec: TV_CALIB_DURATION_MS / 1000 });
+    // The run is on before the listener is started, so a listener that
+    // Calibrate itself starts is given no profile from its first measure.
+    if (!listeningRef.current) startListening();
     run.timer = setInterval(() => {
       if (!run.active) return;
       const elapsed = Date.now() - run.startedAt;
       const progress = Math.min(1, elapsed / TV_CALIB_DURATION_MS);
       if (progress >= 1) {
-        const result = computeRoomCalibration(run.quiet, run.music);
+        const quiet = run.quiet;
+        const music = run.music;
         cancelCalibration();
+        // A run that heard nothing of the quiet room, or nothing of the music,
+        // has measured nothing, and `computeRoomCalibration` answers it with a
+        // floor of 2% and a neutral EQ all the same. Saved, that replaced a
+        // good profile with an empty one (the second review of the screen-off
+        // listener: in the apps the page's own ear gathered no readings at
+        // all). So nothing is saved, the profile from before stays, and the
+        // page says why.
+        if (quiet.length === 0 || music.length === 0) {
+          setCalibEmpty(true);
+          return;
+        }
+        const result = computeRoomCalibration(quiet, music);
         saveRoomCalibration(result);
         setCalib(result);
         return;
@@ -292,6 +432,7 @@ export default function PhoneTvEar(): React.ReactElement {
 
   const handleResetCalibration = () => {
     clearCalibSyncFlag();
+    setCalibEmpty(false);
     cancelCalibration();
     clearRoomCalibration();
     setCalib(null);
@@ -473,7 +614,9 @@ export default function PhoneTvEar(): React.ReactElement {
               </p>
               {listening && (
                 <p className="text-xs font-medium text-amber-200/90">
-                  {TV_NEAR_MESSAGES.keepOpen}
+                  {!clientRef.current?.hasNativeListening()
+                    ? TV_NEAR_MESSAGES.keepOpen
+                    : platform === 'android' ? TV_NEAR_MESSAGES.screenOffAndroid : TV_NEAR_MESSAGES.screenOffIos}
                 </p>
               )}
 
@@ -527,10 +670,15 @@ export default function PhoneTvEar(): React.ReactElement {
                     )}
                   </div>
                 </div>
+                {calibEmpty && !calibState.active && (
+                  <p data-testid="tv-ear-calib-empty" className="text-[11px] leading-snug text-amber-200/90">
+                    {TV_NEAR_MESSAGES.calibHeardNothing}
+                  </p>
+                )}
                 {calibState.active && (
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px] text-amber-200">
-                      <span>
+                      <span data-testid="tv-ear-calib-phase">
                         {calibState.phase === 'quiet'
                           ? '1/2 · Keep room quiet…'
                           : '2/2 · Play music at normal volume…'}
