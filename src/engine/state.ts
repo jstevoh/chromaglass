@@ -76,6 +76,7 @@ import { makeNoteVoices, type VoiceDrop } from '../lib/noteVoices';
 import { BarGrid, Accent } from '../lib/barGrid';
 import { RoomStir } from '../lib/roomStir';
 import type { Handoff } from './paletteRecolour';
+import type { HandFade } from './handBlend';
 import type { AudioData } from '../lib/audioData';
 import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
@@ -642,6 +643,8 @@ export function makeEngineState() {
   const ferroToldRef = box(-Infinity);
   /** A look handing over to the next, or a recolour (`paletteRecolour.ts` says why). */
   const handoffRef = box<Handoff | null>(null);
+  /** A look being faded in by hand (`handBlend.ts`, PLAN 10-go-t). */
+  const handFadeRef = box<HandFade | null>(null);
   /**
    * The live frames, and how many of them heard a reading the frame before
    * had not, for `npm run renders`: with the ear reading once a frame, nearly
@@ -676,7 +679,7 @@ export function makeEngineState() {
     renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef, drawnRectRef, plateAtRef,
     wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef, magnetWalkRef,
     magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, laidPresetRef,
-    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
+    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, handFadeRef, hearingRef,
   };
 }
 

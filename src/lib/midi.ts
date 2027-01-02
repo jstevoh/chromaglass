@@ -143,14 +143,15 @@ export type MidiTarget =
    */
   | PadFamilyTarget
   | AddonDialTarget
-  /** Live Stage Lights rig faders (PLAN 63-3): Rig Ceiling and Rig Energy (0..1). */
+  /** Stage Lights' ceiling and energy (PLAN 63-3), the look fade (10-go-t); 0..1. */
   | { kind: 'rig'; param: RigMidiParam };
 
-export type RigMidiParam = 'ceiling' | 'energy';
-export const RIG_MIDI_PARAMS: readonly RigMidiParam[] = ['ceiling', 'energy'];
+export type RigMidiParam = 'ceiling' | 'energy' | 'fade';
+export const RIG_MIDI_PARAMS: readonly RigMidiParam[] = ['ceiling', 'energy', 'fade'];
 export const RIG_MIDI_LABELS: Record<RigMidiParam, string> = {
   ceiling: 'Rig Ceiling',
   energy: 'Rig Energy',
+  fade: 'Look Fade',
 };
 
 export interface MidiBinding {
@@ -1302,7 +1303,7 @@ function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
     case 'addon':
       return cleanAddonTarget(t);
     case 'rig':
-      return t.param === 'ceiling' || t.param === 'energy' ? { kind: 'rig', param: t.param } : null;
+      return RIG_MIDI_PARAMS.includes(t.param as RigMidiParam) ? { kind: 'rig', param: t.param as RigMidiParam } : null;
     default:
       return null;
   }
