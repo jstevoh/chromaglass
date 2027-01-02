@@ -152,7 +152,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   // it to the ear (src/app/soundDoor.ts), and null while no look finds such a node with its context running: with the ear silent it
   // says on which side of that stream the sound was lost (54r-1n-s6).
   const soundState = () => { try { return window.chromaglassSound ? window.chromaglassSound() : null; } catch (e) { return { error: String(e) }; } };
-  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, road: null, level: null, frames: lastFrames, at: performance.now() };
+  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, unread: 0, road: null, level: null, frames: lastFrames, at: performance.now() };
   (async () => {
     while (watch.on) {
       await sleep(500);
@@ -165,6 +165,11 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       const v = d && d.heard && typeof d.heard.volume === 'number' ? d.heard.volume : null;
       watch.reads++;
       if (v === null) watch.deaf++;
+      // A look that found no report at all, counted apart from one whose report held no level (54r-1n-s2a): on the
+      // Metal plate the page's debug state is the helper's answer, and a helper launched without its debug switch
+      // answers null for the whole run. The trial of 2027-01-01 read 119 of 119 looks with no level every minute and
+      // could not say whether the helper was deaf or had simply never been asked; this count says which.
+      if (!d || typeof d !== 'object') watch.unread++;
       else { if (watch.level !== null && v !== watch.level) watch.moved++; if (v > watch.peak) watch.peak = v; }
       watch.level = v;
       const s = soundState();
@@ -224,7 +229,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       // what the WebKit leak hunt of 12-24 needed to see per minute (PLAN 54r-1n-h).
       gpuN: d && d.gpuN, gridMoves: d && d.gridMoves, rung: d && d.rung,
       stall: Math.round(watch.stall) / 1000,
-      heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf },
+      heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf, unread: watch.unread },
       // Each stage of the song's road as it stands at the minute, so a silent minute names the stage that
       // stopped: the three-hour soak of 12-24 had only a moving clock and a level of 0, and its clock ran
       // to 10,864 s on a song of 386 s, which the length beside it would have shown on the seventh row.
@@ -264,7 +269,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       }
     }
     // The minute's counts start again; the frame last seen and its time stay, so a stall across the turn of a minute is still one stall.
-    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0; watch.road = null;
+    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0; watch.unread = 0; watch.road = null;
     if (!STREAM) { out.rows.push(shown); continue; }
     const st = await live.state().catch((e) => ({ error: e.message }));
     if (!st) { out.rows.push({ ...shown, error: 'state() said nothing is live' }); continue; }
@@ -415,7 +420,42 @@ export function soundMark(rows, warmup) {
   const bad = judged.filter((r) => !heardIt(r.heard));
   const ok = judged.length > 0 && bad.length === 0;
   const least = judged.reduce((m, r) => (r.heard && r.heard.moved / r.heard.reads < (m ? m.heard.moved / m.heard.reads : Infinity) ? r : m), null);
-  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}${r.heard.unread > 0 ? ` (${r.heard.unread} of them found no debug report to read, so the plate's ear was never asked)` : ''}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
+}
+
+/*
+  What the app is launched with for the Metal plate, beside CG_METAL_PLATE=1:
+  the Dawn build, the plate's bundle, and the helper's own query.
+
+  The query is here because of what the first Metal trial found (2027-01-01,
+  3 minutes, --show --metal at 3d58be6 on the show Mac, PLAN 54r-1n-s2a). The
+  sound mark failed every minute: 119 looks of 119 found no level, while the
+  song's own node peaked at 0.18 to 0.30 and the ear's context ran. The level
+  is read from the page's debug state, and on the Metal plate that state is the
+  helper's answer to an ask (src/components/plateWorker.ts). The helper's
+  engine makes a debug report only when its own query carries `debug`, and its
+  query is CG_HELPER_QUERY (scripts/dawnplate-host.mjs), not the page's
+  CHROMAGLASS_QUERY. The soak set the page's and not the helper's, so every
+  answer was null: the rows' plate, grid and rung were null beside the level.
+  The mark had failed for want of a report, and said nothing of the ear.
+
+  Dropping the mark on the Metal plate was the obvious way out and the wrong
+  one: the helper hears only what the page sends it as `ear` lines
+  (src/engine/macEar.ts), a road the page plate does not have, so a deaf
+  helper is a fault this soak alone would see. So the helper is asked for its
+  report, as scripts/sleepwake.mjs and scripts/helperlives.mjs ask it. `debug`
+  alone: `lockstep` would step the engine once a frame, which is a check's
+  pace and not a show's.
+
+  What it costs is not measured here. With the switch the helper builds its
+  pass list ten times a second for the status line (src/engine/debug.ts) and
+  its whole report twice a second for the watch, which a show's helper never
+  does; the page plate's soak has always paid the same on the page. A short
+  run on the Mac reads the pace with it on before a long one is started.
+*/
+export const HELPER_QUERY = '?debug';
+export function metalEnv({ dawnNode, plateBundle }) {
+  return { CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: plateBundle, CG_HELPER_QUERY: HELPER_QUERY };
 }
 
 /*

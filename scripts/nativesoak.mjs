@@ -197,7 +197,7 @@ import { framesShort, gapsRead, plateSlow, probeMark, probeReport, probeWatcher,
 import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
-import { looksMark, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
+import { looksMark, metalEnv, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
 import { appWebKit, askFootprint, domainListing, footprintAsk, footprintReading, goneProcesses, memoryMark, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -478,7 +478,7 @@ if (METAL) {
   plateBundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
   await buildPlateBundle(plateBundle);
 }
-const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: METAL ? '1' : '0', ...(METAL ? { CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: plateBundle } : {}), ...(WALL ? { CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1' } : {}) };
+const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: METAL ? '1' : '0', ...(METAL ? metalEnv({ dawnNode, plateBundle }) : {}), ...(WALL ? { CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1' } : {}) };
 // A projector choice left in the shell would open a wall the run did not ask for.
 // CHROMAGLASS_WALL is the word the app's WallPermit asks for (PLAN 13-native-1i): a launch
 // that carries a check's question keeps off the projector unless the command sets it, and

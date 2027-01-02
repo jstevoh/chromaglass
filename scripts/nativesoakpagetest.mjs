@@ -30,7 +30,8 @@
  * few frames, links slow, draws small for twenty seconds, changes mode,
  * closes, or never opens) must fail the one mark that is about it.
  */
-import { looksMark, looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { looksMark, looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalEnv, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { readFileSync } from 'node:fs';
 import { macDisplays } from './display.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
@@ -54,7 +55,9 @@ const check = (what, ok, why) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}
   every read), 'silent' (0, a paused track or a dead ear), 'held' (one level
   for ever, an analyser that stopped being fed), 'gap' (music with ten silent
   seconds a minute, as between two songs: the mark must let that pass), or
-  'none' (a page with no `heard` in its debug state). `blind: [from, to]` is a
+  'none' (a page with no `heard` in its debug state), or 'noreport' (a page
+  whose debug state answers null, as the Metal plate's page does while its
+  helper makes no report: 54r-1n-s2a). `blind: [from, to]` is a
   page whose debug state cannot be read between those times, though it draws.
 */
 function standIn({ stall = null, heard = 'music', live = true, blind = null, still = false, sound = null, deadGo = false } = {}) {
@@ -77,7 +80,7 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
   const window = {
     chromaglassMusic: (src) => { songAt = now; audio.currentSrc = `https://x${src}`; return { src }; },
     chromaglassGo: (id) => { if (!deadGo) plate = id; },
-    chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); return ({ webgpu: { frames: still ? 0 : Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' ? {} : { heard: { volume: level(), energy: 0 } }) }); },
+    chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); if (heard === 'noreport') return null; return ({ webgpu: { frames: still ? 0 : Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' ? {} : { heard: { volume: level(), energy: 0 } }) }); },
   };
   // The door on the song's road (src/app/soundDoor.ts): a level on the element's node that is there one second in thirty, and the states a test names.
   let asked = 0;
@@ -338,6 +341,36 @@ for (const [heard, what] of [['silent', 'a silent page'], ['held', 'a page whose
   const { out } = await ask({ stream: false, page: { heard } });
   const sound = soundMark(out.rows, W), stall = stallMark(out.rows, W);
   check(`show, ${what}: the sound mark fails, and the stall mark does not`, sound.ok === false && stall.ok === true, sound.why);
+}
+{
+  /*
+    The Metal trial of 2027-01-01 (54r-1n-s2a): the helper made no debug
+    report, so every look found no level, and the mark's words could not tell
+    that from a deaf ear. A page with no report and a page whose report holds
+    no level must both fail, and only the first may say nobody asked the ear.
+  */
+  const none = (await ask({ stream: false, page: { heard: 'none' } })).out, blank = (await ask({ stream: false, metal: true, page: { heard: 'noreport' } })).out;
+  const a = soundMark(none.rows, W), b = soundMark(blank.rows, W);
+  const judged = (o) => o.rows.filter((r) => r.t > W * 60);
+  check('the Metal plate, a helper that makes no debug report: the sound mark fails and every look is counted as unread', b.ok === false && judged(blank).length >= 3 && judged(blank).every((r) => r.heard.reads >= 110 && r.heard.unread === r.heard.reads && r.heard.deaf === r.heard.reads), JSON.stringify(blank.rows[1]?.heard));
+  check('show, a report with no level in it: the sound mark fails and no look is counted as unread', a.ok === false && judged(none).every((r) => r.heard.unread === 0 && r.heard.deaf === r.heard.reads), JSON.stringify(none.rows[1]?.heard));
+  check('the sound mark says the ear was never asked only where no report was found', /found no debug report to read/.test(b.why) && !/found no debug report/.test(a.why), `${b.why} | ${a.why}`);
+  const good = (await ask({ stream: false, metal: true })).out;
+  check('the Metal plate, a helper that reports what it hears: no look is counted as unread and the sound mark passes', soundMark(good.rows, W).ok === true && judged(good).length >= 3 && judged(good).every((r) => r.heard.unread === 0), JSON.stringify(good.rows[1]?.heard));
+}
+{
+  /*
+    The launch that gives the helper its report (metalEnv). Read as the helper
+    reads it: scripts/dawnplate-host.mjs puts CG_HELPER_QUERY on its location
+    before the engine's bundle loads, and the engine makes its report only
+    where that query has `debug`. `lockstep` there would step the engine once
+    a frame, which is a check's pace and not a show's, so it must be absent.
+  */
+  const env = metalEnv({ dawnNode: '/d/dawn.node', plateBundle: '/b/plate.mjs' });
+  const q = new URL(`http://localhost/${env.CG_HELPER_QUERY ?? ''}`).searchParams;
+  check("--metal: the helper is launched with its debug report on, at the show's own pace", q.has('debug') && !q.has('lockstep') && !q.has('steps') && !q.has('sim') && env.CG_DAWN_NODE === '/d/dawn.node' && env.CG_DAWNPLATE_BUNDLE === '/b/plate.mjs', JSON.stringify(env));
+  const host = readFileSync(new URL('./dawnplate-host.mjs', import.meta.url), 'utf8'), soak = readFileSync(new URL('./nativesoak.mjs', import.meta.url), 'utf8');
+  check("the helper's host still takes its query from CG_HELPER_QUERY, and the soak launches the Metal plate with metalEnv", host.includes('new URL(`http://localhost/${process.env.CG_HELPER_QUERY ?? \'\'}`)') && /\.\.\.\(METAL \? metalEnv\(\{ dawnNode, plateBundle \}\) : \{\}\)/.test(soak), '');
 }
 {
   const { out } = await ask({ stream: false, page: { heard: 'gap' } });
