@@ -333,7 +333,7 @@
     {
       "name": "Clear leaves bare glass until the next pour",
       "shard": "logic",
-      "run": "npm run clearoil -- --owed=off,stale,bare",
+      "run": "npm run clearoil",
       "why": [
         "With the Beads dial up a new carpet of oil beads was on the glass half a",
         "second after Clear, and the app itself poured a dose of dye on the empty",
@@ -350,6 +350,43 @@
         "A copy of a built-in opened on five plain pools and lost the pump,",
         "the melody's line and the rest keyed by the built-in's id (PLAN.md",
         "59-53). Every look's copy lays its original's plate, cell for cell."
+      ]
+    },
+    {
+      "name": "A mash-up of two looks is a liquid that could exist",
+      "shard": "logic",
+      "run": "npm run mashup -- --owed=remote,midi",
+      "why": [
+        "Mash-up takes parts of another look and Re-roll colours changes the",
+        "dyes alone (PLAN.md 10-mash). Settings that need each other travel",
+        "together: every look's setting is in one of five groups, the pairs the",
+        "help and the physics tie share one, and every pair of built-ins mixed",
+        "keeps each group whole, one look's dish and the other's dyes by hand."
+      ]
+    },
+    {
+      "name": "Mash-up and Re-roll colours, pressed on the desk and the phone",
+      "shard": "browser3",
+      "run": "npm run mashpress",
+      "why": [
+        "PLAN 10-mash (scripts/mashpress.mjs, apart from phone.mjs, which may not",
+        "grow): the first phone version passed every node line and sat 49 px below",
+        "the Play sheet's fold. In the built app, seed fixed: the settings hold",
+        "still unpressed (the control); Re-roll colours changes colour settings",
+        "only; Mash-up names another built-in and its parts, changes nothing",
+        "outside them and leaves them that look's own; Undo puts all 484 back;",
+        "and the phone's two sit beside Stage mode at 390x844, 44 px, no scroll."
+      ]
+    },
+    {
+      "name": "Randomise goes in as a look does, by one path from every button",
+      "shard": "logic",
+      "run": "npm run luckyfades",
+      "why": [
+        "Randomise fades in, stops a take on the gel and the lumia, and keeps a",
+        "held back plate, and the desk, the phone and the remote reach it through",
+        "luckyPlate alone. The script was in no entry here until PLAN.md 10-mash",
+        "changed that path and found it red with nothing to say so."
       ]
     },
     {
@@ -423,8 +460,8 @@
       "shard": "logic",
       "run": "npm run needle",
       "why": [
-        "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
-        "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
+        "PLAN 62-1: Glow Ink's needle cords on the real hands. One slow stroke at a time, over",
+        "in 1.9 s, which a beat that falls during it leans on; none in silence, on the other drum or with Sound Drive at nothing; the",
         "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
         "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
         "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame.",
@@ -3092,7 +3129,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,bind,georef,order,past512",
+      "run": "npm run reviewfaults -- --owed=holdzero,georef,past512",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -5025,9 +5062,10 @@
       "timeout": 12,
       "why": [
         "PLAN 62-2 (lib/fireLamp.ts, gpu/wgsl/plateFireLight.ts), the Embers look: a made song",
-        "played to the fire. It rises into the chorus in about two seconds and sinks in five, as",
+        "played to the fire. It rises into the chorus in about three seconds and sinks in six, as",
         "far for a quiet record; no thirtieth of a second moves the picture by 2% of white, next",
-        "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
+        "to nothing moves near ten a second, and a drum wakes one ember. Slow (62-2m): a flame",
+        "swells at most twice a second and a coal outlasts a beat. Its colour is Planck's.",
         "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
         "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
       ]
@@ -9242,6 +9280,20 @@
         "and 512 their third under 0.035 (0.011; 0.087 read in straight lines, the control). The stripes",
         "tell a 1024 film and no other width, so the film's own line is held at 2048 or more as well.",
         "About 2 minutes on SwiftShader: four films of forty frames at 1920."
+      ]
+    },
+    {
+      "name": "Embers' liquid goes at under half the speed it was called very fast at",
+      "shard": "fifth",
+      "run": "npm run embersflow",
+      "timeout": 15,
+      "why": [
+        "PLAN 62-2m (scripts/embersflow.mjs): the owner called Embers very fast, and turning its Speed",
+        "down by a third slowed the clock to 44% and the liquid not at all (filmed: 3.9% of the picture's",
+        "width a second before, 5.0 after). What moves it is the snare's breath on water, and a real push",
+        "goes as far whatever Speed says. The look is syrup now: 0.44% of the dish a second at the middle",
+        "cell for December's 1.30. The control is December's water at today's Speed, 92% as fast as it was.",
+        "On a Mac shard, since Linux runners have no Vulkan; about 3 minutes on Mesa's in a cloud session."
       ]
     },
     {

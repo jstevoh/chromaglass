@@ -159,7 +159,7 @@ export interface DeskHandlersDeps {
   setRecipeKeys: (keys: (keyof VisualizerSettings)[]) => void;
   drainPlate: () => void;
   clearPlate: () => void;
-  luckyPlate: () => void;
+  luckyPlate: (kind?: unknown) => void;
   showPanelClosedUndo: (panelTitle: string, restore: () => void) => void;
   liquidTypes: LiquidType[];
   selectedLiquidId: string;
@@ -324,7 +324,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onAutomate: (on: boolean) => latest.current.setIsAutomated(on),
     onRideKeys: (keys: (keyof VisualizerSettings)[]) => latest.current.setRideKeys(keys),
     onRecipeKeys: (keys: (keyof VisualizerSettings)[]) => latest.current.setRecipeKeys(keys),
-    onRandomise: () => latest.current.luckyPlate(),
+    // Randomise, or with a word one of its part rolls: a mash-up or the colours alone (usePlateUndo's luckyPlate).
+    onRandomise: (kind?: unknown) => latest.current.luckyPlate(kind),
     onPanelClosed: (title: string, restore: () => void) => latest.current.showPanelClosedUndo(title, restore),
     onBottle: (id: string) => latest.current.setSelectedLiquidId(id),
     onDye: (hex: string) => { const c = latest.current; c.updateLiquidColor(c.selectedLiquidId, hex); },

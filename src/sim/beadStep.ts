@@ -83,7 +83,7 @@ export function stepPlateBeads(
     beads.setPalette(paletteScratch);
   }
   const tickFrame = simStep === 0;
-  if (tickFrame && beadFrame % 30 === 0) {
+  if (tickFrame && beadFrame % 30 === 0 && !lead?.bare?.held) {
     beadPopulation(beadAmt, settings.macroMode, popScratch);
     const dens = lead?.readDensity;
     sampleDens = dens;
