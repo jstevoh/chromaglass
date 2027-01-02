@@ -234,6 +234,46 @@ try {
     told(r.tilted) && told(r.later) && hill(r.later) > 0.2 && hill(r.later) < 0.999 * hill(r.tilted) && Math.abs(r.later.mean / r.tilted.mean - 1) <= 0.001 && share(r.tilt) >= BUSY,
     r.tilted && r.later ? `${hill(r.tilted).toFixed(3)} then ${hill(r.later).toFixed(3)} pools from lowest to highest; ${works(r.tilt)}` : 'no pool is handed');
   check('Pool Depth turned to 0: the pool ends at once', r.off === 0 && !r.handed, r.off ? `still handed, ${r.off} m deep` : 'nothing is handed');
+
+  console.log('\nA level pool inside a round dish (thinGap: 1), on 1 mm');
+  const dish = await page.evaluate(async ([N, LONG, DEPTH]) => {
+    const RIM = 0.5;
+    const thinWork = async (steps, depth) => {
+      work.groups = 0; work.indirect = 0;
+      await lab.step(steps, { magnetSeconds: LONG, layerDepth: depth, thinGap: 1 });
+      return { groups: work.groups / steps, indirect: work.indirect / steps };
+    };
+    const dishPool = async () => {
+      const solver = lab.solver(), f = solver.fields;
+      if (!f.layer || !(f.layerMetres > 0)) return null;
+      const data = await solver.readTexR32(f.layer);
+      let sum = 0, count = 0, min = Infinity, max = -Infinity;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        if (Math.hypot((i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5) >= RIM) continue;
+        const v = data[j * N + i];
+        sum += v; count++;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      return { mean: sum / count, min, max, metres: f.layerMetres };
+    };
+    await lab.create(N, N);
+    await lab.step(10, { magnetSeconds: LONG, layerDepth: 0, thinGap: 1 });
+    const bare = await thinWork(10, 0);
+    await lab.create(N, N);
+    lab.setLayer(Array.from({ length: N * N }, (_, k) => (Math.hypot(((k % N) + 0.5) / N - 0.5, (Math.floor(k / N) + 0.5) / N - 0.5) < RIM ? 1.5 : 1)), DEPTH);
+    const first = await thinWork(10, DEPTH);
+    await lab.step(50, { magnetSeconds: LONG, layerDepth: DEPTH, thinGap: 1 });
+    const quiet = await thinWork(10, DEPTH);
+    const after = await dishPool();
+    return { bare, first, quiet, after };
+  }, [N, LONG, DEPTH]);
+  const dishSolve = dish.first.groups - dish.bare.groups, dishExtra = dish.quiet.groups - dish.bare.groups;
+  const dishHanded = !!dish.after && Math.abs(dish.after.metres / (DEPTH / 1000) - 1) < 1e-6 && Math.abs(dish.after.mean - 1.5) <= 0.002 && dish.after.max - dish.after.min <= 0.002;
+  check('a level pool inside the dish goes quiet, costs 0 extra workgroups, and is still handed to the plate',
+    dishSolve > 1000 && dishHanded && dish.quiet.indirect <= dish.bare.indirect && dishExtra === 0,
+    `${dishExtra.toFixed(0)} extra workgroups over bare (${dishSolve.toFixed(0)} is the solve, ${dish.bare.groups.toFixed(0)} bare)${dish.quiet.indirect > dish.bare.indirect ? `, ${dish.quiet.indirect - dish.bare.indirect} indirect` : ''}; `
+      + (dish.after ? `mean ${dish.after.mean.toFixed(4)} pools of ${(1000 * dish.after.metres).toFixed(3)} mm inside the dish, ${(dish.after.max - dish.after.min).toFixed(4)} span` : 'no pool is handed'));
 } finally {
   await close();
 }

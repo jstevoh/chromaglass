@@ -4644,7 +4644,7 @@
     {
       "name": "A shallow pool keeps what was poured on it when its levelling clock runs out",
       "shard": "lab",
-      "run": "npm run poolkeep -- --owed=hill,water,rest",
+      "run": "npm run poolkeep",
       "minutes": 7,
       "timeout": 20,
       "why": [
