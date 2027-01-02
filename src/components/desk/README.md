@@ -28,7 +28,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 
 - `AddToSetSheet.tsx`: add a look to a set list; shows plain-text `MadeCredits` from imported files (PLAN 61b-3).
 - `CommandPalette.tsx`: the Cmd-K box (`Command`).
-- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, `looks-view-all`, `looks-view-stack`, `looks-stack-page`, `looks-stack-note`, PLAN 34b-1, 16a-stacks-c; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
+- `LooksGrid.tsx`: the desk's Looks grid (each card wears `ui/FavStar.tsx`'s star, `fav-<id>`, a button beside the card's own in a shared wrapper, PLAN 14z-7; `LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, `looks-view-all`, `looks-view-stack`, `looks-stack-page`, `looks-stack-note`, PLAN 34b-1, 16a-stacks-c; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
 - `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`, `PanelWindow`, `loadReopenPanels`, `saveReopenPanels`): forwards show/desk keys (PLAN 8g-1) and persists open window ids across reloads (PLAN 8g-2).
 - `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, `destinationInTrouble`, `showInTrouble`, `formatDuration`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused, or the sound is silent (PLAN 13-native-9c-sound); clicking it opens the Live Show panel. The helpers are exported so the status strips' on-air slots, desk and phone, keep the same trouble rule and clock.

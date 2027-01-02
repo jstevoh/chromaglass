@@ -72,18 +72,25 @@ const DIALS = [
 ];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const base = (f) => f.replace(/^.*\//, '').replace(/\.ts$/, '');
+// fluidSimulation.ts wraps clamps in `c01(v, hi = 1)` (PLAN 47g, #1857); match it only while the helper holds its definition.
+const C01_DEF = /const c01 = \(v: number \| undefined, hi = 1\) => Math\.max\(0, Math\.min\(hi, v \?\? 0\)\);/;
 for (const d of DIALS) {
   const range = PIN_RANGE.get(d.key);
   const found = [], unread = [];
   for (const f of files) {
+    const hasC01 = C01_DEF.test(text[f]);
     text[f].split('\n').forEach((line, i) => {
       let parsed = 0;
       for (const n of d.names) {
         const re = new RegExp(`Math\\.min\\(\\s*([0-9.]+)\\s*,\\s*(?:Number\\.isFinite\\(\\s*)?${esc(n)}\\b`, 'g');
         for (const m of line.matchAll(re)) { found.push({ f: base(f), top: Number(m[1]) }); parsed++; }
+        if (hasC01) {
+          const c01Re = new RegExp(`\\bc01\\(\\s*${esc(n)}(?:\\s*,\\s*([0-9.]+))?\\s*\\)`, 'g');
+          for (const m of line.matchAll(c01Re)) { found.push({ f: base(f), top: m[1] === undefined ? 1 : Number(m[1]) }); parsed++; }
+        }
       }
       const named = d.names.some((n) => new RegExp(`${esc(n)}\\b`).test(line));
-      if (named && /\b(?:min|clamp)\(/.test(line) && !parsed) unread.push(`${base(f)}:${i + 1}`);
+      if (named && /\b(?:min|clamp|c01)\(/.test(line) && !parsed) unread.push(`${base(f)}:${i + 1}`);
     });
   }
   const per = {};
@@ -309,7 +316,14 @@ try {
     const k = Number(src('src/gpu/fluid/constants.ts').match(/export const DISPLACE_PUSH = ([0-9.]+)/)?.[1]);
     const d = Number(src('src/gpu/fluid/constants.ts').match(/export const DISPLACE_INSIDE = ([0-9.]+)/)?.[1]);
     const shader = src('src/gpu/wgsl/fluid/phase.ts');
-    const swap = /keep -= k \* max\(fh - fq, 0\.0\) \+ d \* min\(fh, fq\);/.test(shader);
+    const dropDye = src('src/gpu/wgsl/fluid/dropDye.ts');
+    const dropMax = Number(dropDye.match(/const DROP_MAX_FRAC = ([0-9.]+);/)?.[1]);
+    // PLAN 29b (#2223) rewrote the exchange over water column w = 1 - f with f clamped in [0, DROP_MAX_FRAC < 1],
+    // so wq / max(wp, wq) <= 1 and alpha = k*|fh-fq| + d*min(fh,fq) <= max(k, d)*max(fh,fq) <= max(k, d).
+    const boundedFrac = dropMax > 0 && dropMax < 1
+      && /const DROP_MAX_FRAC: f32 = \$\{DROP_MAX_FRAC\};[\s\S]*?let f = clamp\(h \/ g, 0\.0, DROP_MAX_FRAC\);\s*return select\(0\.0, f, f > 0\.001\);/.test(dropDye);
+    const swap = boundedFrac
+      && /let fh = dropFracAt\(p, phase, dropH, sq\);\s*let wp = 1\.0 - fh;\s*let k = A\.a\.x;\s*let d = A\.a\.y;\s*var keep = 1\.0;\s*var got = vec4f\(0\.0\);\s*let offs = array<vec2i, 4>\(vec2i\(1, 0\), vec2i\(-1, 0\), vec2i\(0, 1\), vec2i\(0, -1\)\);\s*for \(var i = 0; i < 4; i\+\+\) \{\s*let q = clampP\(p \+ offs\[i\], S\.n\);\s*let fq = dropFracAt\(q, phase, dropH, sq\);\s*let wq = 1\.0 - fq;\s*let denom = max\(wp, wq\);\s*let alpha = k \* abs\(fh - fq\) \+ d \* min\(fh, fq\);\s*let there = textureLoad\(dye, q, 0\);\s*keep -= alpha \* \(wq \/ denom\);\s*got \+= there \* \(alpha \* \(wp \/ denom\)\);\s*\}/.test(shader);
     const most = 4 * Math.max(k, d) * PIN_RANGE.get('phaseDisplace').max;
     check('Pushes Dye at its top gives away less than a cell holds in a pass, so it cannot overshoot',
       Number.isFinite(most) && swap && most < 1 && pd[1.2].least >= 0,

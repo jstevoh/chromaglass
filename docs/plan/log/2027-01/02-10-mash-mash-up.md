@@ -121,6 +121,10 @@ That is 10-mash-4.
   colour re-rolls on a real GPU, read them (reelreader), and find which pairs of parts make a dull
   or broken plate; those become rules in `rollMash` (a light that needs a dense liquid stays with
   it) with a line each in `npm run mashup`. No harness films a mash yet: it needs one.
+- **10-mash-6** (S, open): Shuffle (14z-8) starts a look's stay again when the look changes, and a
+  mash that keeps its own liquid keeps its look, so Shuffle can take the mix away at the old look's
+  time, seconds after it arrived. Say whether a mash starts the stay again, with a line in
+  `npm run shuffle`.
 - **10-mash-5** (S, open): Randomise ignores a locked palette's intent and never rolls the dyes.
   `luckyLook` leaves `lookDyes` alone, so a Randomise keeps the old look's dyes under every other
   setting new, and under a palette lock it still rolls the papers and the room's light. Say which

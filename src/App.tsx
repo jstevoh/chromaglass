@@ -1401,12 +1401,10 @@ export default function App() {
     setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, roll, rawNewLook: newLook, goLookNow, cutFade, showToast,
   });
 
-  const {
-    songChange,
-  } = useSongChangeFades({
+  const { songChange } = useSongChangeFades({
     ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
     followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
-    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset, wallRef, goLookNow,
   });
 
   const {
@@ -1599,9 +1597,7 @@ export default function App() {
     setDocDirty(true);
   };
 
-  const {
-    glidesRef, glideSetting,
-  } = useGlides({
+  const { glidesRef, glideSetting } = useGlides({
     handOnLevels, settingsRef, setSettings, laterWrites,
   });
 
@@ -1679,9 +1675,7 @@ export default function App() {
     runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,
   });
 
-  const {
-    songRuntime, songRuntimeRef, scoreProps,
-  } = useSongScore({
+  const { songRuntime, songRuntimeRef, scoreProps } = useSongScore({
     wallRef, goLookNow, runActionRef, setSettings, glideSetting, songShows, followSongs, designing,
     renderHold, musicIntel, isActive, currentSong, songShowsRef, setSongShows, activePresetId,
     pinnedPresetId, userPresets, tempoLabel,

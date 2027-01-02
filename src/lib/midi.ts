@@ -781,6 +781,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'kaleidoZoom',    label: 'Kaleido Zoom',     min: 0.2, max: 1.6 },
   { key: 'beatLead',        label: 'Beat Lead (ms)',   min: 0, max: 250 },
   { key: 'inputDelay',      label: 'Input Delay (ms)', min: 0, max: 80 },
+  { key: 'lookShuffleEvery', label: 'Shuffle Every (s)', min: 10, max: 600 },
   // The film as a force rather than a slide. Worth a fader for the same
   // reason Room Drive is: how hard the reel pushes the plate is something you
   // ride between a verse and a chorus.

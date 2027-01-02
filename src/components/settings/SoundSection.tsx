@@ -1,6 +1,7 @@
 import { Activity } from 'lucide-react';
 import { isMapping } from '../../lib/midi';
 import { groupOf } from '../../lib/settingsMap';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { Info } from '../Info';
 import { SwitchPill, Toggle, LIT } from '../ui';
 import { TapPad } from '../ui/Playful';
@@ -11,6 +12,7 @@ import { dawInstanceLabel } from '../../lib/dawBridge';
 import { followDawInstance } from '../../app/dawNow';
 import { Slider } from './controls';
 import { OtherProgramsFold, SetupFold, useSettingsSearchQuery } from './SoundFolds';
+import { ShuffleControls, shuffleSummary } from './ShuffleControls';
 import type { SectionCtx } from './props';
 import type { AudioData } from '../../hooks/useAudioAnalyzer';
 import { musicRouteOf, withMusicRoute } from '../../lib/musicCords';
@@ -94,7 +96,7 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
   const hasOtherPrograms = showLink || showDaw || showOsc;
   const newSongMode = settings.onNewSong ?? 'off';
   const newSongLabel = newSongMode === 'preset' ? 'New look' : newSongMode === 'random' ? 'Random look' : 'Keep';
-  const setupSummary = `${settings.inputDelay ?? 0} ms \u00b7 ${newSongLabel}`;
+  const setupSummary = `${settings.inputDelay ?? 0} ms \u00b7 ${newSongLabel}${shuffleSummary(settings)}`;
   /* The input: a USB interface fed from the desk, not the laptop's own microphone.
      Drawn under the Mic tile when the sources are here (PLAN 35c-7), else on its own. */
   // A chosen input that is not in the list still has its own line. Without it
@@ -463,6 +465,19 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
               A new song is heard as the last one falling away into the next, even a half-second gap, or named by song recognition when one song crossfades into another. The new look comes in on a beat: quickly after a gap, slowly under a crossfade. The sequencer keeps control while it is running.
             </Info>
           </div>
+          {/* Shuffle (PLAN 14z-8): the modes and the note are ShuffleControls'; the dial is drawn here, where `npm run panel` reads this sheet's ranges. */}
+          <ShuffleControls settings={settings} onUpdate={onUpdate}>
+            <Slider
+              label="Shuffle Every"
+              value={settings.lookShuffleEvery ?? 60}
+              min={10}
+              max={600}
+              step={5}
+              onChange={(v: number) => onUpdate({ lookShuffleEvery: v })}
+              disabled={settingDisabledReason('lookShuffleEvery', settings)}
+              settingKey="lookShuffleEvery"
+            />
+          </ShuffleControls>
         </SetupFold>
 
         {/* What each band of the sound moves: Sound Mappings, as was. */}
