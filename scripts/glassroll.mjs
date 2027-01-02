@@ -45,7 +45,7 @@
  *      for bit. A song render forgets the glass when it begins, and the hand
  *      kept its place round the dish and its count towards the turn, so the
  *      second render of one song and one seed pressed somewhere else from its
- *      first kick on: 232 of 240 frames differed on the Mac (PLAN 19ak-30f)
+ *      first kick on: 232 of 240 frames differed on the Mac (PLAN 19ak-30j)
  */
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';

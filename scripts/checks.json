@@ -344,7 +344,26 @@
         "own glass in a flow model of its own: straight, the liquid goes back where it",
         "was; rolled (Glass Roll), its own motion is three times that or more and under",
         "two fifths of what moves is the whole picture; at 0 the press is the old one",
-        "bit for bit, and the glass comes all the way up when the kicks stop."
+        "bit for bit, and the glass comes all the way up when the kicks stop. And a",
+        "forgotten hand is a new hand (19ak-30j): a song render forgets the glass when",
+        "it begins, the hand kept its place round the dish, and the same song and seed",
+        "drew 232 of 240 frames differently the second time."
+      ]
+    },
+    {
+      "name": "A question the engine's worker never answers ends, and says which it was",
+      "shard": "logic",
+      "run": "npm run engineside",
+      "timeout": 2,
+      "why": [
+        "PLAN 19ak-30p: the black box check with the engine in its worker stopped at its",
+        "12-minute timeout on the Mac, twice, with nothing printed for eleven minutes. A",
+        "wait in scripts/engineside.mjs read its timeout only between asks, so a worker",
+        "that took a question and never answered held the harness for the life of the",
+        "job, and the run could not say which question it was. On a stand-in page and",
+        "worker (no browser): a wait ends at its timeout, its error is not that of a",
+        "condition that stayed false, an evaluate given a limit names the question and",
+        "says whether the page still answers, and nothing that was only slow is failed."
       ]
     },
     {

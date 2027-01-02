@@ -48,9 +48,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * the engine's report to be there at all: on the worker path that is the
  * worker made and its `chromaglassDebug` installed, which on a slow software
  * adapter is a while after the page's own `load`.
+ *
+ * `limits.answerWithin` (ms) is how long one `evaluate` in the worker may go
+ * unanswered before it throws, for a harness whose questions are all quick
+ * ones; left out, an `evaluate` waits as Playwright's does (a question that is
+ * a long job is not given a limit it did not ask for). A `waitFor` needs none:
+ * its own timeout is the limit (see `unanswered` below).
  */
-export function engineSide(page, worker = onWorker()) {
-  const side = makeSide(page, worker);
+export function engineSide(page, worker = onWorker(), limits = {}) {
+  const side = makeSide(page, worker, limits);
   sides.set(page, side);
   return side;
 }
@@ -102,7 +108,33 @@ export function engineOf(page) {
 
 const sides = new WeakMap();
 
-function makeSide(page, worker) {
+/**
+ * A question the worker took and never answered, said as what it is (PLAN 19ak-30p).
+ *
+ * What was reported: the black box check with the engine in its worker stopped at
+ * its 12-minute timeout on the Mac, twice, a line apart, with nothing printed for
+ * eleven minutes. Every step there is a question to the worker with a timeout of
+ * 10 to 20 seconds beside it. Those timeouts were read only between asks: the
+ * poll asked, waited for the answer, and looked at the clock afterwards, so a
+ * worker whose thread was busy or stopped held the harness for as long as the job
+ * lived. `page.waitForFunction`, on the page path, ends at its timeout whatever
+ * the page is doing, which is why the same check on the page could not stop so.
+ *
+ * So an ask is raced against its limit, and the error says which question it was
+ * and whether the page was still answering then: a worker that is stuck beside a
+ * live page is the engine's fault to find, and a page stuck too is the browser's
+ * or the GPU process's. The late answer, if it ever comes, is dropped.
+ */
+async function unanswered(page, fn, ms, pageWithin) {
+  const alive = await Promise.race([
+    page.evaluate(() => true).then(() => true, () => false),
+    sleep(pageWithin).then(() => false),
+  ]);
+  const asked = String(fn).replace(/\s+/g, ' ').slice(0, 160);
+  return new Error(`engineSide: the engine's worker took a question and did not answer it in ${ms} ms; ${alive ? 'the page still answers' : 'the page does not answer either'}. The question: ${asked}`);
+}
+
+function makeSide(page, worker, { answerWithin = 0, pageWithin = 5000 } = {}) {
   if (!worker) {
     return {
       worker: false,
@@ -131,15 +163,30 @@ function makeSide(page, worker) {
   // read as "the engine never got there", and a caller that took a timeout as
   // "no GPU here" skipped its checks green.
   const GONE = ENGINE_GONE;
-  const attempt = async (fn, arg) => {
-    try { return await where().evaluate(fn, arg); } catch (e) { if (GONE.test(String(e?.message ?? e))) return undefined; throw e; }
+  // One ask, ended at `ms` if it is given one. `LATE` is the race's other runner, and the ask's own failure after it has lost is nobody's to catch.
+  const LATE = Symbol('late');
+  const ask = async (fn, arg, ms) => {
+    const asking = where().evaluate(fn, arg);
+    if (!(ms > 0)) return asking;
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(() => r(LATE), ms); });
+    try {
+      const v = await Promise.race([asking, late]);
+      if (v !== LATE) return v;
+    } finally { clearTimeout(timer); }
+    asking.catch(() => {});
+    throw await unanswered(page, fn, ms, pageWithin);
+  };
+  const attempt = async (fn, arg, ms) => {
+    try { return await ask(fn, arg, ms); } catch (e) { if (GONE.test(String(e?.message ?? e))) return undefined; throw e; }
   };
   const waitFor = async (fn, arg, { timeout = 30_000, polling = 250 } = {}) => {
     const every = typeof polling === 'number' ? polling : 250;
     const t0 = Date.now();
     for (;;) {
       if (latest) {
-        const v = await attempt(fn, arg);
+        // The time this wait has left is all an ask may take: its timeout is the whole wait's, as `page.waitForFunction`'s is.
+        const v = await attempt(fn, arg, Math.max(1, timeout - (Date.now() - t0)));
         if (v) return v;
       }
       if (Date.now() - t0 > timeout) throw new Error(`engineSide.waitFor: timed out after ${timeout} ms in the engine's worker`);
@@ -150,7 +197,7 @@ function makeSide(page, worker) {
     worker: true,
     // async, so a page with no worker yet is a rejected promise a caller can
     // `.catch`, not a throw before it has one (frame.mjs's `stepsNow`).
-    evaluate: async (fn, arg) => where().evaluate(fn, arg),
+    evaluate: async (fn, arg) => ask(fn, arg, answerWithin),
     waitFor,
     ready: (ms = 30_000) => waitFor(() => !!globalThis.chromaglassDebug?.(), undefined, { timeout: ms }).then(() => true),
   };
