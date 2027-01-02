@@ -147,10 +147,11 @@ try {
 
   console.log('\na cartridge with no pictures');
   {
-    const ONE = 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(uv, U.time, 1.0); }';
-    const { results: r, afterDispose } = await steps([undefined, null, []].map((pictures) => ({ wgsl: ONE, pictures, settle: 6 })));
-    const text = await call('wrapped', ONE);
-    check('is compiled from the text it is compiled from today', r.every((x) => plain(x) && same(x.shaders, [text])), r.map(why).find(Boolean) || `${r.flatMap((x) => x.shaders).length} shader modules for three`);
+    // A text each: one that has compiled is kept and not compiled again (34a-rev-3), and then there is nothing to hold against today's.
+    const TEXTS = ['uv', 'uv.yx', 'uv.xx'].map((v) => `fn cartridge(uv: vec2f) -> vec4f { return vec4f(${v}, U.time, 1.0); }`);
+    const { results: r, afterDispose } = await steps([undefined, null, []].map((pictures, i) => ({ wgsl: TEXTS[i], pictures, settle: 6 })));
+    const texts = await Promise.all(TEXTS.map((t) => call('wrapped', t)));
+    check('is compiled from the text it is compiled from today', r.every((x, i) => plain(x) && same(x.shaders, [texts[i]])), r.map(why).find(Boolean) || `${r.flatMap((x) => x.shaders).length} shader modules for three`);
     check('sits behind one group and has the same five textures', r.every((x) => same(x.pipelineGroups, [1]) && x.textures === 5 && x.held.length === 0), `${r.map((x) => x.pipelineGroups.join()).join(', ')} group(s), ${r.map((x) => x.textures).join(', ')} textures`);
     check('asks the device for nothing once it is running, and gives all of it back', r.every((x) => Object.values(x.settled).every((n) => n === 0)) && afterDispose === 0, `${JSON.stringify(r[0].settled)}, ${afterDispose} left`);
   }

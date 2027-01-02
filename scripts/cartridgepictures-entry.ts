@@ -190,7 +190,12 @@ async function steps(list: PictureStep[]): Promise<{ results: PictureResult[]; a
   }
   pass.dispose();
   dev.removeEventListener('uncapturederror', onErr);
-  return { results, afterDispose: w.alive.size };
+  // One small noise is made for the card and shared by every pass on it (34a-rev-3), so it outlives the
+  // pass that made it. That one is not counted as left behind. A second pass is made and let go first:
+  // a noise of each pass's own would be two by then, and the second is counted.
+  new WebGPUCartridgePass(device, FORMAT).dispose();
+  const noise = [...w.alive.keys()].filter((t) => t.label === 'cartridge noise' && t.width === 256 && t.height === 256).length;
+  return { results, afterDispose: w.alive.size - Math.min(1, noise) };
 }
 
 // ── A file picked ────────────────────────────────────────────────────

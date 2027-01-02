@@ -93,6 +93,3 @@ cartridge rows moved, unchanged, to `docs/checks-map-lens.md`: 102,488 bytes to 
 - **34a-22**: `sonoluminescence` is out of `lensreal`'s `--owed`; six lens types
   are still formula (mica, schlieren, opal, pilot wave, odd viscosity, pearls).
 - **34a-22j**: Star in a Jar joins the looks to film again.
-- **34a-22-polymer**: `npm run cartridgepasses` is red on main in one line, "one group of fifteen places":
-  the polymer's field made it sixteen, and this lens adds none. The thread that gives a cartridge its own
-  picture is taking that place back; the line is right again when it does, so it is left alone here.

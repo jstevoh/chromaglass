@@ -537,9 +537,11 @@ try {
     owing('swap', 'what plays keeps its own values while the next compiles, and when it will not', faults.length === 0, faults.join('; ') || 'its two values held beside two that would not compile', unbuilt(a) && unbuilt(bad) && unbuilt(b) && plain(none));
   }
   {
-    const r = await steps([{ wgsl: PLAIN }, { wgsl: PLAIN, values: [] }]);
-    const text = await lab.page.evaluate((w) => window.cartridgePasses.wrapped(w), PLAIN);
-    check('a cartridge with no values is compiled from today’s text behind one group', r.every((x) => plain(x) && same(x.shaders, [text])) && r.at(-1).pipelineGroups.every((n) => n === 1) && !/cg_values/.test(text), `${r.at(-1).pipelineGroups.join(', ')} group(s), ${r.at(-1).groupEntries.join(', ')} places`);
+    // A text each: one that has compiled is kept and not compiled again (34a-rev-3), and then there is nothing to hold against today's.
+    const TEXTS = [PLAIN, PLAIN.replace('0.5', '0.25')];
+    const r = await steps([{ wgsl: TEXTS[0] }, { wgsl: TEXTS[1], values: [] }]);
+    const texts = await lab.page.evaluate((all) => all.map((w) => window.cartridgePasses.wrapped(w)), TEXTS);
+    check('a cartridge with no values is compiled from today’s text behind one group', r.every((x, i) => plain(x) && same(x.shaders, [texts[i]])) && r.at(-1).pipelineGroups.every((n) => n === 1) && !texts.some((t) => /cg_values/.test(t)), `${r.at(-1).pipelineGroups.join(', ')} group(s), ${r.at(-1).groupEntries.join(', ')} places`);
   }
 
   console.log('\nfrom the file to the picture');

@@ -58,6 +58,8 @@ interface LensDraw {
   surface?: boolean;
   /** The dish has not been touched since this check's last draw: where the plate is also seen the same way, keep its picture and draw the lens alone. */
   again?: boolean;
+  /** Fields put in place of the plate's own for this draw, null for one the solver does not carry. */
+  fields?: Partial<PlateFluidFields>;
   /** Draw at once, without waiting for this lens's shader: the frame the app draws while a newly picked lens still compiles. */
   hurry?: boolean;
   /** With `hurry`: a number this page has not asked with before, which makes the lens's text one that was never built. A text built once is kept (PLAN 34a-rev-3) and drawn the moment it is asked for, so a repeated one has no frame before its shader. */
@@ -181,7 +183,7 @@ const api = {
     }
     const plate = lab.keptPlate();
     if (!plate) throw new Error('lensLab.draw: the lab kept no plate');
-    const fields: PlateFluidFields = laid ? { ...plate.leadFields, vel: laid.vel, dye: laid.dye, surface: laid.surface } : plate.leadFields;
+    const fields: PlateFluidFields = laid ? { ...plate.leadFields, vel: laid.vel, dye: laid.dye, surface: laid.surface, ...o.fields } : { ...plate.leadFields, ...o.fields };
     const sound = o.sound ?? 0;
     const params = new Float32Array(CARTRIDGE_MAX_PARAMS);
     (o.params ?? lens.defaultParams).forEach((v, i) => { params[i] = v; });
