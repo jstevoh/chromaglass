@@ -46,7 +46,7 @@
  * Node, each scene in an instance of its own, with a second instance standing for the engine's thread and
  * fed by JSON as that one is. Only `Worker` is ours: it holds the real sandbox in this process, or plays a
  * worker that has been taken over and says what it likes. What the real worker refuses is
- * `npm run addons` and `npm run addonshow`.
+ * `npm run addons` (its show half is scripts/addonshow.mjs).
  */
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { mkdtemp, writeFile } from 'node:fs/promises';
