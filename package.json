@@ -778,6 +778,7 @@
     "wallcard": "node scripts/wallcard.mjs",
     "helppage": "node scripts/helppage.mjs",
     "studiopage": "node scripts/studiopage.mjs",
+    "devsite": "node scripts/devsite.mjs",
     "presskit": "node --experimental-strip-types scripts/presskit.mjs",
     "tvfilms": "node --experimental-strip-types scripts/tvfilms.mjs",
     "loopseam": "node --experimental-strip-types scripts/loopseam.mjs",
