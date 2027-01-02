@@ -3112,6 +3112,26 @@
       ]
     },
     {
+      "name": "A cartridge is handed what its names say, and its passes remember the last frame",
+      "shard": "lab",
+      "run": "npm run cartridgepasses -- --owed=order,float,clear,reads,swap,plan,cost,file,studio,wired,level",
+      "minutes": 0.1,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-30, 34a-32b, 34a-32d (scripts/cartridgepasses.mjs, scripts/cartridgepasses-entry.ts). The app's",
+        "own pass is handed a different number in every field and a lens reads each one back, all 32 bits of it:",
+        "the numbers of U, 64 dials, every helper, every solver field, the noise, which way up uv runs, prevFrame.",
+        "The kept cartridge file opens by the app's own reader with its dials in their places. What is playing",
+        "plays on while the next one compiles and when that one will not. A cartridge with no passes is compiled",
+        "from the same text behind the same fourteen places and costs one render pass. The eleven owed lines are",
+        "the feature to build: up to four passes, each a float texture kept from frame to frame, read in the",
+        "order they are listed, cleared at a start and at a new size, capped at 256 MiB together, each timed",
+        "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
+        "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
+        "right builds written another way pass too, and 33 planted faults each fail."
+      ]
+    },
+    {
       "name": "The mapping",
       "shard": "logic",
       "run": "npm run map"
