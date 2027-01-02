@@ -432,13 +432,15 @@ const api = {
    * up as well, since that is when it tells the solver no dent is held. The
    * sheet stays `sheetStep`'s, so the one handed over here is idle. A plate
    * that has not stepped as a thin gap keeps no dent, and takes the change for
-   * the next flush beside the sheet's.
+   * the next flush beside the sheet's. `thickness` is the look's Thickness,
+   * which sets how fast a breath's dent forms (57-31g: water's is 22 times the
+   * default oil's); left out, the app's own default for a look that names none.
    */
-  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
+  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0, thickness?: number) {
     const l = lab!, gap = () => l.sheetGap ??= new Float32Array(l.L * l.L);
     if (!l.solver.thinGapLive) { if (l.glass?.live) l.glass.step(l.L, dt, spring, gap(), curve); return; }
     layGaps({
-      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve } as GpuStepParams,
+      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve, ...(thickness === undefined ? null : { gapThickness: thickness }) } as GpuStepParams,
       glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, airDents: l.airDents, sheet: new RhythmSheet(),
       pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'],
     }, new SheetGapSync(), gap);

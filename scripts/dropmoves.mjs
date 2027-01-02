@@ -45,6 +45,9 @@
  * scripts/checks.json and never edits a line or a bar.
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 import { labStack, openNodeLab } from './nodelab.mjs';
 import {
   DROP_MOVES, DROP_MOVE_IDS, HOLD_BARS, FLOOD_ML, FLOOD_ML_S, STIR_DIAL, DROP_FAINTEST,
@@ -55,6 +58,9 @@ import { thicknessViscosity } from '../src/lib/turntable.ts';
 import { stirOf } from '../src/lib/stir.ts';
 import { PRESETS } from '../src/presets.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { PatchBay } from '../src/lib/sceneMap.ts';
+import { makeDropMove } from '../src/engine/frame/dropMove.ts';
+import { makeDrain } from '../src/engine/frame/drain.ts';
 
 const NODE_ONLY = process.argv.includes('--node');
 /** `--only=flood` runs the solver's half for that move alone (the arithmetic always runs whole): each move is minutes on software Vulkan. */
@@ -254,7 +260,7 @@ const NU = thicknessViscosity(LOOK.gapThickness), SIGMA = carrierTension(NU);
 
 /* ------------------------------------------------------------- the wiring */
 
-console.log('\nThe wiring still to build (57-70): the settings, the frame, the picker, Lava Pop');
+console.log('\nThe wiring (57-70): the settings, the frame, the picker, Lava Pop');
 {
   const absent = !('dropMove' in DEFAULT_SETTINGS);
   line('wiring', 'the two settings exist and their defaults are today\'s picture: At the Drop None, amount 1', DEFAULT_SETTINGS.dropMove === 'none' && DEFAULT_SETTINGS.dropAmount === 1,
@@ -271,6 +277,168 @@ console.log('\nThe wiring still to build (57-70): the settings, the frame, the p
   const desk = uses('src/components/settings', ...PICK).concat(uses('src/components/desk', ...PICK)), phone = uses('src/components/phone', ...PICK);
   line('wiring', 'the At the Drop picker and its amount are on the desk and on the phone', desk.length > 0 && phone.length > 0,
     `desk: ${desk.join(', ') || 'none'}; phone: ${phone.join(', ') || 'none'}`, absent);
+
+  // Item 1: each plate reads dropMove and dropAmount from its own look, not the front look through PatchBay.
+  {
+    const runPair = (frontLook, backLook) => {
+      const dropMoveRef = { current: [] };
+      const shape = { time: 0, section: 'quiet', lastDrop: null };
+      const refs = {
+        dropMoveRef,
+        platesScratchRef: { current: [null, backLook] },
+        songShapeRef: { current: { now: shape } },
+        songEventsRef: { current: EVENTS },
+        barGridRef: { current: { now: { period: BEAT, beats: 4 } } },
+      };
+      const dm = makeDropMove(refs);
+      const bay = new PatchBay();
+      const ctx = { room: null, film: null, sound: null, shape: null, hits: null, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1 };
+      for (let k = 0; k < 60; k++) {
+        shape.time = (SONG.full + 0.5) * BAR + k * DT;
+        shape.section = 'steady';
+        shape.lastDrop = SONG.full * BAR;
+        bay.fold(frontLook, ctx, 2, shape.time * 1000, [], refs.platesScratchRef.current);
+        dm.step(2, bay, DT);
+      }
+      return [dropMoveRef.current[0]?.out.turbulenceScale ?? 0, dropMoveRef.current[1]?.out.turbulenceScale ?? 0];
+    };
+    const stirLook = { ...LOOK, dropMove: 'stir', dropAmount: 1 };
+    const noneLook = { ...LOOK, dropMove: 'none', dropAmount: 1 };
+    const [fStir, bNone] = runPair(stirLook, noneLook);
+    const [fNone, bStir] = runPair(noneLook, stirLook);
+    check('each plate reads its own look for At the Drop: Stir on one plate leaves the other at 0',
+      fStir > 0.1 && bNone === 0 && fNone === 0 && bStir > 0.1,
+      `front Stir/back None → (${f(fStir, 3)}, ${f(bNone, 3)}); front None/back Stir → (${f(fNone, 3)}, ${f(bStir, 3)})`);
+  }
+
+  // Item 2: applied stir slews on a move change, on a look fade, and on leaving Stir.
+  {
+    const STIR_PER_S = STIR_DIAL / BEAT;
+    const STIR_PER_FRAME = STIR_PER_S * DT;
+    const st = dropMoveNew();
+    const inp = { move: 'none', amount: 1, time: 0, dt: DT, barSeconds: BAR, section: 'steady', lastDrop: SONG.full * BAR, events: EVENTS, coverWeight: LOOK.coverWeight };
+    // Hold at 1 under None.
+    for (let k = 0; k < 90; k++) { inp.time = SONG.full * BAR + k * DT; dropMoveStep(st, inp); }
+    const holdBefore = st.hold;
+    // Switch to Stir mid-passage.
+    inp.move = 'stir';
+    let prev = st.out.turbulenceScale, firstOn = 0, maxRise = 0, reachedOn = 0;
+    for (let k = 0; k < 120; k++) {
+      inp.time += DT;
+      const o = dropMoveStep(st, inp);
+      if (k === 0) firstOn = o.turbulenceScale;
+      maxRise = Math.max(maxRise, (o.turbulenceScale - prev) / DT);
+      reachedOn = Math.max(reachedOn, o.turbulenceScale);
+      prev = o.turbulenceScale;
+    }
+    // Leave Stir back to None mid-passage.
+    inp.move = 'none';
+    let firstOff = 0, maxDrop = 0, endOff = 0;
+    for (let k = 0; k < 120; k++) {
+      inp.time += DT;
+      const o = dropMoveStep(st, inp);
+      if (k === 0) firstOff = o.turbulenceScale;
+      maxDrop = Math.max(maxDrop, (prev - o.turbulenceScale) / DT);
+      prev = o.turbulenceScale;
+      endOff = o.turbulenceScale;
+    }
+    // Look fade mid-passage: switches move at the halfway frame, in and back out.
+    let maxFade = 0;
+    for (let k = 0; k < 120; k++) {
+      inp.time += DT;
+      inp.move = k >= 30 && k < 90 ? 'stir' : 'none';
+      const o = dropMoveStep(st, inp);
+      maxFade = Math.max(maxFade, Math.abs(o.turbulenceScale - prev) / DT);
+      prev = o.turbulenceScale;
+    }
+    check('applied stir slews on move change, look fade and leaving Stir: first frame stays under the per-frame limit',
+      holdBefore > 0.99 && firstOn > 0 && firstOn <= STIR_PER_FRAME + 1e-9 && maxRise <= STIR_PER_S + 1e-6 && reachedOn > STIR_DIAL * 0.99
+      && firstOff > 0 && firstOff >= STIR_DIAL - STIR_PER_FRAME - 1e-9 && maxDrop <= STIR_PER_S + 1e-6 && endOff === 0 && maxFade <= STIR_PER_S + 1e-6,
+      `hold ${f(holdBefore, 2)}, firstOn ${f(firstOn, 4)} (limit ${f(STIR_PER_FRAME, 4)}), firstOff ${f(firstOff, 4)}, endOff ${endOff}, maxRise ${f(maxRise, 3)}/s, maxDrop ${f(maxDrop, 3)}/s, maxFade ${f(maxFade, 3)}/s`);
+  }
+
+  // Items 3 and 4: Undo snapshot round-trips dropMoveRef; Clear, Drain end and plate removal reset/trim it.
+  {
+    // Same WebGPU flag table idiom as scripts/enginestate.mjs so state/layers/acts load in plain Node without a GPU.
+    globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+    globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+    globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+    globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+    const engineFile = join(process.cwd(), 'node_modules/.cache/dropmoves-engine.mjs');
+    await build({
+      stdin: {
+        contents: [
+          "export { fitLayers } from './src/engine/layers.ts';",
+          "export { makeActs } from './src/engine/acts.ts';",
+          "export { makeEngineState } from './src/engine/state.ts';",
+        ].join('\n'),
+        resolveDir: process.cwd(),
+        loader: 'ts',
+      },
+      bundle: true, platform: 'node', format: 'esm', packages: 'external', logLevel: 'warning', outfile: engineFile,
+    });
+    const { fitLayers, makeActs, makeEngineState } = await import(pathToFileURL(engineFile).href);
+    const hadWin = 'window' in globalThis;
+    if (!hadWin) globalThis.window = {};
+    try {
+      const state = makeEngineState();
+      const box = (current) => ({ current });
+      const activeLayerRef = box(0), clearTriggerRef = box(0), lastClearTrigger = box(0);
+      const drainTriggerRef = box(0), lastDrainTrigger = box(0);
+      const settingsRef = box(LOOK), isActiveRef = box(true);
+      const seedCountRef = box(0), lastSeedCount = box(0), audioDataRef = box(null);
+      fitLayers(state, () => 0, { ...DEFAULT_SETTINGS, layerCount: 2 });
+      const inbox = { activeLayerRef, settingsRef, isActiveRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger, lastDrainTrigger, lastSeedCount, audioDataRef };
+      const noop = () => {};
+      const acts = makeActs(state, inbox, { clocks: {}, floodPour: noop, harmonyFromContract: () => [0, 1], harmonyOf: () => [0, 1], layPlateRef: box(noop), applyGestureAt: noop, actAt: (fn) => fn(), build: { fill: noop, take: () => ({}), retake: noop, partsOf: () => ({}) } }, { emit: noop, film: {} });
+      const drain = makeDrain({ ...state, harmonyFromContract: () => [0, 1], activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger });
+      const floodTo = (idx, target) => {
+        const st = (state.dropMoveRef.current[idx] ??= dropMoveNew());
+        const inp = { move: 'flood', amount: 1, time: SONG.full * BAR, dt: DT, barSeconds: BAR, section: 'steady', lastDrop: SONG.full * BAR, events: EVENTS, coverWeight: LOOK.coverWeight };
+        for (let k = 0; k < 240 && st.floodMl < target - 1e-6; k++) { inp.time += DT; dropMoveStep(st, inp); }
+        return st;
+      };
+      // Item 3: Undo before a Flood restores 0 mL; Undo back to mid-Flood restores the flood.
+      state.dropMoveRef.current[0] = dropMoveNew();
+      state.dropMoveRef.current[1] = dropMoveNew();
+      const snapBefore = acts.takeSnapshot();
+      floodTo(0, FLOOD_ML);
+      floodTo(1, FLOOD_ML);
+      const snapDuring = acts.takeSnapshot();
+      acts.restoreSnapshot(snapBefore);
+      const preRestored = state.dropMoveRef.current[0]?.floodMl ?? -1;
+      const inpNone = { move: 'none', amount: 1, time: SONG.full * BAR + 5, dt: DT, barSeconds: BAR, section: 'steady', lastDrop: SONG.full * BAR, events: EVENTS, coverWeight: LOOK.coverWeight };
+      const preStepDelta = Math.abs(dropMoveStep(state.dropMoveRef.current[0], inpNone).liquidMl - preRestored);
+      state.dropMoveRef.current[0] = dropMoveNew();
+      acts.restoreSnapshot(snapDuring);
+      const midRestored = state.dropMoveRef.current[0]?.floodMl ?? -1;
+      snapBefore.destroy();
+      snapDuring.destroy();
+      check('Undo restores dropMove floodMl with the plate snapshot so the next step never jumps across a Flood',
+        preRestored === 0 && preStepDelta <= FLOOD_ML_S * DT + 1e-6 && Math.abs(midRestored - FLOOD_ML) < 1e-6,
+        `after pre-flood undo ${f(preRestored, 2)} mL (next Δ ${f(preStepDelta, 4)} mL); after mid-flood undo ${f(midRestored, 2)} mL`);
+
+      // Item 4: Clear zeroes active plate only; Drain end zeroes all plates; removing a plate trims the array.
+      floodTo(0, FLOOD_ML);
+      floodTo(1, FLOOD_ML);
+      activeLayerRef.current = 0;
+      clearTriggerRef.current++;
+      drain(LOOK, 1);
+      const clear0 = state.dropMoveRef.current[0]?.floodMl ?? -1;
+      const clear1 = state.dropMoveRef.current[1]?.floodMl ?? -1;
+      floodTo(0, FLOOD_ML);
+      drainTriggerRef.current++;
+      for (let k = 0; k < 6; k++) drain(LOOK, 10);
+      const drainLeft = state.dropMoveRef.current.map((s) => s.floodMl);
+      fitLayers(state, () => 0, { ...DEFAULT_SETTINGS, layerCount: 1 });
+      const trimmedLen = state.dropMoveRef.current.length;
+      check('Clear, Drain end and plate removal reset and trim dropMoveRef',
+        clear0 === 0 && clear1 > 10 && drainLeft.every((v) => v === 0) && trimmedLen === 1,
+        `after Clear (${f(clear0, 2)}, ${f(clear1, 2)}) mL; after Drain [${drainLeft.map((v) => f(v, 2)).join(', ')}] mL; len after 2→1 plates: ${trimmedLen}`);
+    } finally {
+      if (!hadWin) delete globalThis.window;
+    }
+  }
 }
 
 /* -------------------------------------------------------------- the solver */

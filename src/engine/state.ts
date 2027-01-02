@@ -58,6 +58,7 @@ import { AutoSpin, SpinHand } from '../lib/turntable';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { makeHandTilt } from '../lib/handTilt';
 import { restingHand, type RockHand, type CoverGlass } from '../lib/plateRock';
+import type { DropMoveState } from '../lib/dropMoves';
 import { type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField } from '../lib/bubbles';
@@ -156,6 +157,7 @@ export function makeEngineState() {
   /** The plate's tilt: a damped spring kicked by the beat, plus a slow ambient sway. */
   const rockRef = box<RockHand & { lastBass: number }>({ ...restingHand(), lastBass: 0 });
   const coverRef = box<CoverGlass>({ x: 0, y: 0, vx: 0, vy: 0 });
+  const dropMoveRef = box<DropMoveState[]>([]);
   /** Where the projector lamp sits under the plate (fluid uv), and the second one. */
   const lampRef = box({ x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 });
   /** The camera pass, built the first time a frame asks for it. */
@@ -652,7 +654,7 @@ export function makeEngineState() {
     fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef,
     turingDriftRef, harmonyLockRef, presetContractRef, paletteWindowRef, journeyRef, backLookRef,
     backDyesRef, backHandoffRef, platesScratchRef, bubblesRef, bubbleDebugRef, beadsRef, rockRef,
-    coverRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
+    coverRef, dropMoveRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
     flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef, filmStirRef,
     lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
     markRef, videoPourRef, pourFrameRef, inkTitleRef, videoFlowCtxRef, videoFlowRef, filmRef, filmEndedRef,

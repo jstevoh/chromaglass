@@ -364,11 +364,18 @@ const check = (name, ok, detail = '') => {
     blk.get(0)[0] === 0 && blk.get(0)[59] === 0 && blk.get(1)[0] === Math.round(0.3 * 255),
     `wash=${blk.get(0)[0]} hazer=${blk.get(1)[0]}`);
 
-  // Capture 2026 reference rig Ch 1–120 framing.
-  const cap = synthesizeFrames(CAPTURE_REFERENCE_RIG, { layers: [{ colour: '#33aaff', fill: 1 }], master: 1, beat: 0.5 }, 1 / 30).universes.get(0);
+  // Capture 2026 reference rig Ch 1–120 framing. What this line holds is where the rig puts
+  // things: colour in its first channels, its hazer on 119 and 120, nothing on 121. It used to
+  // read the hazer at the level the rig ships it with (0.3, so 77), which tied the framing to a
+  // default the review of the week of 2026-12-27 wants gone: a built-in hazer starts at 0, and
+  // at 0 a hazer on 119 and no hazer at all read the same. So the hazer is raised to a half for
+  // the reading, which finds it at its address whatever it starts at. The level it starts at is
+  // held in one place, the `holdzero` line of `npm run reviewfaults`.
+  const capRig = { ...CAPTURE_REFERENCE_RIG, fixtures: CAPTURE_REFERENCE_RIG.fixtures.map((g) => (g.role === 'hold' ? { ...g, hold: 0.5 } : g)) };
+  const cap = synthesizeFrames(capRig, { layers: [{ colour: '#33aaff', fill: 1 }], master: 1, beat: 0.5 }, 1 / 30).universes.get(0);
   check('CAPTURE_REFERENCE_RIG populates Ch 1–120 with hazer hold at Ch 119',
-    cap && cap[118] === Math.round(0.3 * 255) && cap[120] === 0 && cap.slice(0, 24).some((v) => v > 0),
-    `ch119=${cap?.[118]} ch121=${cap?.[120]}`);
+    cap && cap[118] === 128 && cap[119] === 128 && cap[120] === 0 && cap.slice(0, 24).some((v) => v > 0),
+    `hazer raised to a half: ch119=${cap?.[118]} ch120=${cap?.[119]} ch121=${cap?.[120]}`);
 }
 
 // ── 9. Venue Rig files, MIDI Rig target & WS role scoping (PLAN 63-3) ─

@@ -73,6 +73,7 @@
  "dlaBranching": {"min":0,"max":1},
  "dlaGrowth": {"min":0,"max":1},
  "doubleDiffusion": {"min":0,"max":2},
+ "dropAmount": {"min":0,"max":2},
  "dropHeight": {"min":0,"max":2},
  "dropLight": {"min":0,"max":360},
  "dryTime": {"min":0,"max":120,"step":5},
