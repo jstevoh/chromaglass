@@ -13,7 +13,7 @@ import { DEFAULT_LIQUID_TYPES } from './types';
 import { lookOpening } from './lib/lookOrigin';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
-import { CUT_LOOKS } from './presetsCut';
+import { CUT_LOOKS, LOGO_STENCIL_LOOK } from './presetsCut';
 import { VIDEO_BASE } from './presetsVideo';
 import { STACK_BASE } from './presetsStacked';
 import { KIND_BASE } from './presetsKinds';
@@ -525,7 +525,7 @@ export const AUTO_DOSE = 0.35;
   PLAN 59-18) is a house look's dish with one machine in front of it or behind
   it, so its plate is its house look's too.
 */
-const MOIRE_BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...CUT_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]);
+const MOIRE_BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...CUT_LOOKS.map(m => [m.id, m.from] as const), [LOGO_STENCIL_LOOK.id, LOGO_STENCIL_LOOK.from] as const, ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]);
 /*
   28i-7: a pack look may name its own dyes above its house look's (the film of
   2026-11-11 found Star and Waves the same rainbow grid, both Classic's dyes):

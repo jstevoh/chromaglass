@@ -20,6 +20,7 @@
  * They stay boxes because the stages that call them take a box.
  */
 import { endLogoReveal } from '../lib/logoReveal';
+import { clearPourMap } from '../lib/pourMapBridge';
 import { melodyLine } from '../lib/melodyWalk';
 import { phasePour, phasePourLevel } from '../lib/phasePour';
 import { plateAreas, layAngle, OWN_SEED_AREAS } from '../lib/plateAreas';
@@ -92,6 +93,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
     for (const fluid of laid) fluid.clearAll();
     // A Logo Reveal held on the lead plate went with what was on it: end it without rods, which would only stir the new look (lib/logoReveal.ts, endLogoReveal).
     endLogoReveal(inkTitleRef.current.reveal);
+    clearPourMap();
     bubblesRef.current.clear();
     fluidsRef.current[0]?.gpu?.clearChemistry?.();
     rotationAnglesRef.current = rotationAnglesRef.current.map((a, i) => (i < laid.length ? layAngle(presetId, DICE.lay.angle()) : a));

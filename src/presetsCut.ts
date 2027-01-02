@@ -150,18 +150,41 @@ export const CUT_LOOKS: readonly {
   },
 ];
 
+/**
+ * General logo stencil cut-gel look: matte black card cut crisply to whatever
+ * logo is loaded in the Saved Logo Shelf, letting Soap Film's liquid glow
+ * through the cutout while saturated accents act as coloured lighting gels.
+ * Kept separate from `CUT_LOOKS` (which holds the six geometric cut-gel &
+ * slit-scan looks measured by `npm run cutgels`).
+ */
+export const LOGO_STENCIL_LOOK: {
+  id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
+} = {
+  id: 'logo-stencil',
+  name: 'Logo Stencil',
+  description: 'Matte black card cut cleanly to your loaded logo, letting live liquid flow through razor-sharp edges while coloured accents act as stained-gel windows. Pick any logo from Stage → Logo & Titles (School of Rock comes pre-loaded).',
+  from: 'soap-film',
+  settings: {
+    cutGels: 1, glassSmear: 0, cutKind: 'logo', cutSpeed: 0.25, cutCount: 0.5, cutSize: 0.72,
+    cutHue: 25, cutSpread: 0.8, cutLiquid: 1, cutLift: 0.02, markMix: 0,
+    sceneMappings: parts(0.38, 0.32, 0.25),
+  },
+};
+
 const filmed = (d: { settings: Partial<VisualizerSettings> }) => (d.settings.slitScan ?? 0) > 0;
 
-/** The ones that show their liquid, with the look it is: what a random pick counts them as (lib/lookPick.ts). Loose gels on a nearly clean glass are a look of their own. */
-export const CUT_BASE: readonly (readonly [string, string])[] = CUT_LOOKS.filter(d => (d.settings.cutLiquid ?? 1) > 0.25).map(d => [d.id, d.from] as const);
+/** The ones that show their liquid, with the look it is: what a random pick counts them as (lib/lookPick.ts). Loose gels on a nearly clean glass and Logo Stencil are looks of their own. */
+export const CUT_BASE: readonly (readonly [string, string])[] =
+  CUT_LOOKS.filter(d => (d.settings.cutLiquid ?? 1) > 0.25).map(d => [d.id, d.from] as const);
 
 /**
- * The three with pieces on the glass, each over the look it is copied from, as
- * that look was written: laid beside the moiré pack's, before the music's stir
- * and its hands (presetsLay.ts), so those are wired to them as to any other.
+ * The pieces-on-glass looks (plus Logo Stencil), each over the look it is copied
+ * from, as that look was written: laid beside the moiré pack's, before the
+ * music's stir and its hands (presetsLay.ts), so those are wired to them as to
+ * any other.
  */
 export function layCutLooks(looks: Preset[]): void {
-  for (const d of CUT_LOOKS) {
+  for (const d of [...CUT_LOOKS, LOGO_STENCIL_LOOK]) {
     const from = looks.find(p => p.id === d.from);
     if (filmed(d) || !from || looks.some(p => p.id === d.id)) continue;
     looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...from.settings, ...d.settings } });

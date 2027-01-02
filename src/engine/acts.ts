@@ -26,6 +26,7 @@
 import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { queueInkTitle } from '../lib/inkTitleRun';
+import { seedPourImage } from '../lib/pourMapBridge';
 import { rgbToHex } from '../lib/layerSwatch';
 import { stepDisplacement } from '../lib/detailFlow';
 import { motionFromGrid, motionOf, type LayerMotion, type PlateMotion } from '../lib/liquidMotion';
@@ -144,8 +145,12 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       };
     },
     injectImage: (imageData: ImageData) => {
-      const fluid = fluidsRef.current[activeLayerRef.current];
-      if (fluid) fluid.injectImage(imageData);
+      const layer = activeLayerRef.current;
+      const fluid = fluidsRef.current[layer];
+      if (fluid) {
+        fluid.injectImage(imageData);
+        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);
+      }
     },
     /*
       PLAN 14ab-1: the pour paused and played its video on every frame. The

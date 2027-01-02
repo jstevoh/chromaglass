@@ -103,24 +103,19 @@ const shownOf = (v: HTMLVideoElement) => {
 export type PictureWithout = 'the film\'s frames' | 'the poured video\'s frames' | 'the mark';
 
 /**
- * The most pixels of a mark sent as pixels (see the header): a square of 512
- * a side, or the same area in the logo's own shape. The reveal needs a
- * quarter of that (it lays the logo 0.6 of the plate across on a grid of 256
- * to 512 cells, 150 to 300 of them), and until 13-native-6c-4 a quarter was
- * what went. The watermark is drawn on the picture and not on the grid: at
- * its first size, 0.22 of a wall 3840 pixels wide, it is 845 of them across,
- * where a logo twice as wide as high came 362 and now comes 724. As base64
- * it is at most 1.4 MB, one line, once per logo.
+ * The most pixels of a mark sent as pixels (see the header): 1024² (1.05 MP)
+ * in the logo's own shape, so full-resolution logos like the 1026×489 School
+ * of Rock mark transfer pixel-for-pixel to the native Dawn helper for crisp
+ * Logo Stencil cut-gels and high-res Logo Reveals.
  */
-export const MARK_PIXELS = 512 * 512;
+export const MARK_PIXELS = 1024 * 1024;
 
 /**
- * The most pixels of a picture that is poured: a still, and the logo poured
- * with words. The pour lays one colour a cell, about 320 by 200 cells at the
- * finest grid, so a square of 256 a side holds as many as it reads. As
- * base64 at most 350 KB, one line, once a press.
+ * The most pixels of a picture that is poured: 1024² (1.05 MP) in the
+ * picture's own shape, feeding `WebGPUPourMapPass` pixel-for-pixel detail
+ * rather than downscaling to the 192²/256² solver grid.
  */
-export const POUR_PIXELS = 256 * 256;
+export const POUR_PIXELS = 1024 * 1024;
 
 /** Reads a picture's pixels at a size (RGBA rows, top first, colour not multiplied by its alpha), or null where it cannot. */
 export type PixelReader = (source: CanvasImageSource, width: number, height: number) => { width: number; height: number; data: Uint8ClampedArray | Uint8Array } | null;
