@@ -1727,7 +1727,12 @@
         "capped step steps the grid down at once and keeps sixty steps a second;",
         "slow or missing frames give up the rung, not the rate, where half the",
         "rate would cap the carries; a climb into a grid that would cap waits for",
-        "the press's peak to fade; and with nothing heard every move is main's."
+        "the press's peak to fade; and with nothing heard every move is main's.",
+        "And the oil's edge (PLAN 53-16r): its pull is stepped for a sixtieth, so at",
+        "thirty poured oil breaks into mist (the Air, 512²: 6.67% of the plate against",
+        "1.07% at sixty). With an edge heard, missing or slow frames give up the grid",
+        "or the rung and keep sixty, a plate found at thirty is taken back a grid down,",
+        "the last rung holds sixty, and ambient mode is left alone; each with a control."
       ]
     },
     {
@@ -3023,6 +3028,23 @@
         "and is sent whole with the account's token; a code that came in a link",
         "sends nothing on a tap or Enter until the player ticks that the TV in front",
         "of them shows it (the review found the one-tap phish). No GPU, so `browser`."
+      ]
+    },
+    {
+      "name": "The phone's page that listens for a TV",
+      "shard": "browser",
+      "run": "npm run tvear",
+      "why": [
+        "The phone app's page for a TV on the home's Wi-Fi (src/components/phone/PhoneTvEar.tsx,",
+        "src/lib/tvNear.ts, src/lib/tvEarListen.ts), rendered in Chromium at a phone's size and",
+        "pressed by its test ids. The native plugin is stood in for at `window.__tvNear` by one",
+        "that opens real sockets on loopback, and the TV by a small one that writes down every",
+        "line and datagram it gets: nothing links before a tap, the hello, each ask and its",
+        "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
+        "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
+        "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
+        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
+        "three lines in about twenty seconds. No GPU, so `browser`."
       ]
     },
     {
@@ -6402,7 +6424,7 @@
     {
       "name": "The add-on panel: one file, its dials, and every one off at the start",
       "shard": "browser2",
-      "run": "npm run addonpanel -- --owed=desk,phone,midi,opening,set",
+      "run": "npm run addonpanel -- --owed=midi,set",
       "why": [
         "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
         "file and what is refused in plain words, the panel on the desk and on the phone, a",
@@ -8373,9 +8395,13 @@
         "and across an edge it moved liquid out as film: Ferro Paint's film went from 38% to 50%",
         "of the plate in 40 steps, and drew black once 38j gave ferrofluid its real absorption.",
         "Both kernels alone on a pool's edge and three grains, then Ferro Paint itself. Fails on",
-        "the filter everywhere (3 of 12) and on no filter at all (6 of 12).",
-        "Its last line holds the clear part of the dish: it fails when that shrinks, as a",
-        "smearing carry makes it (minmod loses 14.6% of the plate, superbee 8.0%, bar 11%)."
+        "the filter everywhere (3 of the 12 lines it had) and on no filter at all (6 of those).",
+        "Two lines hold the clear part of the dish, which shrinks when the carry smears or",
+        "the separation leaks into empty cells (9aa-5: 8.0% of the plate lost with the leak, 3.4%",
+        "without, bar 5.5%), and the same with Thin Gap off, where the plain carry runs (9aa-7).",
+        "And one that six pours lift the glass and take none of the ferrofluid (9aa-6). And one",
+        "that the separation alone pulls a scalloped pool round: a mobility that stopped the leak",
+        "by slowing everything left both looks torn, and smooths 66% of it where 70% is asked."
       ]
     },
     {
@@ -8439,8 +8465,8 @@
         "The closeup's ferrofluid drop at rest on the thin gap (PLAN 29c):",
         "degenerate mobility in phaseCHVolume holds its half-full core and",
         "halo against Ostwald ripening into the clear oil, conserves Σc·h, and",
-        "does not move without a field, and sheds its half-full cells more",
-        "slowly in a second window (steps 200 to 380)."
+        "does not move without a field, and comes to rest: the area inside its",
+        "edge holds within one cell in a second window (steps 200 to 380)."
       ]
     },
     {
@@ -8570,6 +8596,25 @@
         "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
         "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
+      "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
+      "shard": "fifth",
+      "run": "npm run dropmoves -- --owed=wiring",
+      "timeout": 20,
+      "why": [
+        "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
+        "one level from the song's shape: a throw gone in a bar, a hold kept until the breakdown or eight",
+        "bars, both scaled by the drop's strength. Flood's liquid arrives and leaves at 6.5 mL a second",
+        "at most and on the cover glass's own model lets no air in and loses nothing off the dish, where",
+        "the same flood pressed out loses 7.7 mL. Then the real solver on a made plate of Lava Pop's",
+        "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
+        "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
+        "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
+        "frame, the picker, the preset) are owed until 57-70's build. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
+        "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
       ]
     },
     {

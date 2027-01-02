@@ -264,7 +264,7 @@ need the owner's rig sit at the end.
 | 54x-1 | **Rewind breath:** "Back 5 s" crossfades the plate to a snapshot kept at a low rate. Any accident dissolves in a phrase. | every performer | M |
 | 54x-3 | **A live tempo stage with a prior and a "how sure" value** (real-time PLP on spectral flux). | fewer half-tempo errors live | M |
 | 54x-4 | **A felt beat, and arm and fire confirmed without looking** (the phone, Pencil Pro). | eyes stay on the wall | S |
-| 54x-5 | **Protocol completions:** OSCQuery, Art-Net's ArtSync and sACN, MPE in. | VDMX, vvvv, lights, Seaboard and Push players | M |
+| 54x-5 | ~~**Protocol completions:** OSCQuery, Art-Net's ArtSync and sACN, MPE in.~~ **Shipped** (ArtSync & sACN in `63-5` #2675; OSCQuery 1.0 + `_oscjson._tcp.local` & MIDI MPE in #2680). | VDMX, vvvv, lights, Seaboard and Push players | M |
 | 54x-6 | **Apple Pencil as the pipette** on an iPad: pressure to depth, tilt to spread, roll to swirl, squeeze to drop. | iPad owners | M to L, owner |
 | 54x-7 | **A coupled press and a "craft surface" of four physical rides:** one gesture moves force, area and dwell together, the solver doing the coupling. | skill that lives in timing | M |
 | 54x-8 | **A look from a photo:** the palette from a poster, the grade matched. | delight | S to M |

@@ -1,5 +1,7 @@
-import { Waves, Zap, Hourglass, Aperture, RotateCw } from 'lucide-react';
-import { AudioFeature } from '../../types';
+import { Waves, Zap, Hourglass, Aperture, RotateCw, Sparkles } from 'lucide-react';
+import { AudioFeature, PHYSICS_LENS_TYPES } from '../../types';
+import { PHYSICS_LENS_HINTS } from '../../lib/physicsLens';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
 import { LIT, Segmented, Toggle } from '../ui';
@@ -701,6 +703,63 @@ export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ doubleDiffusion: v })}
           settingKey="doubleDiffusion"
         />
+        {/* Physics Lens — solver-driven liquid material optics (PLAN 34a-11). */}
+        <div className="col-span-full pt-3 mt-1 border-t border-white/[0.07]">
+          <h4 className={TITLE}>
+            <Sparkles size={12} /> Physics Lens
+          </h4>
+          <Info>
+            Ten solver-driven liquid-physics material worlds (6 proven + 4 frontier) reading the live fluid solver&apos;s velocity, shear, normals and optical height. Blend lightly over any house look (0.35–0.60) or drive to 1.0 as a full showcase. At 0, nothing runs and every existing look is untouched.
+          </Info>
+          <Slider
+            label="Physics Lens"
+            value={settings.physicsLens ?? 0}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ physicsLens: v })}
+            settingKey="physicsLens"
+          />
+          <div className={`flex flex-col gap-2 mb-4 ${settingDisabledReason('physicsLensDetail', settings) !== false ? 'opacity-65' : ''}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Material</span>
+              {settingDisabledReason('physicsLensDetail', settings) !== false && (
+                <span className="text-[12px] text-text-2" data-disabled-reason="">needs Physics Lens above 0</span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Physics Lens Material">
+              {PHYSICS_LENS_TYPES.map((name, i) => {
+                const activeType = Math.max(0, Math.min(PHYSICS_LENS_TYPES.length - 1, Math.round(settings.physicsLensType ?? 0)));
+                const lensOff = settingDisabledReason('physicsLensDetail', settings) !== false;
+                return (
+                  <button
+                    role="radio"
+                    aria-checked={activeType === i}
+                    disabled={lensOff}
+                    key={name}
+                    onClick={() => onUpdate({ physicsLensType: i })}
+                    className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors disabled:cursor-not-allowed ${
+                      activeType === i ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
+                    }`}
+                    title={lensOff ? 'needs Physics Lens above 0' : PHYSICS_LENS_HINTS[i]}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <Slider
+            label="Lens Detail"
+            disabled={settingDisabledReason('physicsLensDetail', settings)}
+            value={settings.physicsLensDetail ?? 0.5}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ physicsLensDetail: v })}
+            settingKey="physicsLensDetail"
+          />
+        </div>
       </section>
       )}
     </>

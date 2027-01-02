@@ -9,6 +9,7 @@
 
 import { Ear, type TvEarReading } from './tvEar.mjs';
 import { PER_SECOND, Sender } from './tvMeasures.mjs';
+import { applyRoomCalibration, type RoomCalibrationProfile } from './tvRoomCalib';
 import tvEarWorkletUrl from './tvEarWorklet.ts?worker&url';
 
 const MEASURE_MS = 1000 / (PER_SECOND * 2);
@@ -57,6 +58,8 @@ export interface TvEarListener {
 export interface StartTvEarListeningOptions {
   send: (eightBytes: Uint8Array) => void;
   onMeasure?: (reading: TvEarReading) => void;
+  onRawMeasure?: (reading: TvEarReading) => void;
+  getCalibration?: () => RoomCalibrationProfile | null;
   onStateError?: (code: TvEarListenErrorCode) => void;
 }
 
@@ -70,6 +73,8 @@ function classifyMicError(err: unknown): TvEarListenErrorCode {
 export async function startTvEarListening({
   send,
   onMeasure,
+  onRawMeasure,
+  getCalibration,
   onStateError,
 }: StartTvEarListeningOptions): Promise<TvEarListener> {
   if (!window.isSecureContext) throw new TvEarListenError('not-https');
@@ -158,7 +163,10 @@ export async function startTvEarListening({
     const pump = () => {
       if (stopped) return;
       const now = performance.now();
-      const m = ear.measure();
+      const raw = ear.measure();
+      onRawMeasure?.(raw);
+      const cal = getCalibration?.() ?? null;
+      const m = cal ? applyRoomCalibration(raw, cal) : raw;
       sender.hear(m);
       onMeasure?.(m);
       tick += 1;

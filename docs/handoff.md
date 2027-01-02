@@ -1,5 +1,7 @@
 # Two tools on one repo: handing work across
 
+> **Latest session handover (2027-01-01):** See [`docs/handoff-2027-01-01.md`](handoff-2027-01-01.md) for current PR/release state (PRs #2715, #2717, #2716), Web/Mac releases, and this week's Claude Code ↔ Antigravity work split ahead of the 2027-01-13 Native Metal go/no-go and 2027-01-19 live show.
+
 Sessions on this repo come from two tools: Claude Code (branches `claude/…`) and
 Antigravity (branches `antigravity/…`). Whichever one has credit carries on with the plan,
 and when both do, they split it by what each job needs. Everything in `CLAUDE.md` applies to both.

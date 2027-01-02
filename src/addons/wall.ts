@@ -28,6 +28,8 @@ export type WallOptions = {
   source: string;
   seed: number;
   dials?: Record<string, number>;
+  /** Each declared dial's `[min, max]`, enforced before any value crosses into the worker. */
+  dialBounds?: Record<string, readonly [number, number]>;
   /** One message the script sent, as text, for the guard. */
   say: (raw: string) => void;
   /** It has read its script and is running. */
@@ -37,6 +39,7 @@ export type WallOptions = {
 };
 export type Wall = {
   feed: (json: string) => void; beat: (json: string) => void; answer: (json: string) => void;
+  dials: (patch: Record<string, number>) => void;
   stop: () => void;
 };
 
@@ -66,11 +69,34 @@ function readReply(data: unknown, n: number): AddonReply | null {
   return [...m.out].every((s) => typeof s === 'string' && s.length <= MESSAGE_CHARS) ? m : null;
 }
 
-export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOptions): Wall {
+/** Build the declared-dial map once, clamping to `[min, max]` when bounds are supplied. */
+function allowedDials(dials: Record<string, number>, dialBounds?: Record<string, readonly [number, number]>): Map<string, readonly [number, number]> {
+  const allowed = new Map<string, readonly [number, number]>();
+  if (dialBounds) {
+    for (const [k, b] of Object.entries(dialBounds)) {
+      if (Array.isArray(b) && b.length === 2 && Number.isFinite(b[0]) && Number.isFinite(b[1]) && b[0] <= b[1]) allowed.set(k, [b[0], b[1]]);
+    }
+    return allowed;
+  }
+  for (const [k, v] of Object.entries(dials)) {
+    if (typeof v === 'number' && Number.isFinite(v)) allowed.set(k, [-Infinity, Infinity]);
+  }
+  return allowed;
+}
+
+export function raiseWall({ source, seed, dials = {}, dialBounds, say, up, ended }: WallOptions): Wall {
   let worker: Worker | null = null;
   let over = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const sent: number[] = [];
+  const allowed = allowedDials(dials, dialBounds);
+  const bootDials = new Map<string, number>();
+  for (const [k, [lo, hi]] of allowed) {
+    const raw = Object.hasOwn(dials, k) ? dials[k] : undefined;
+    const clamped = typeof raw === 'number' && Number.isFinite(raw) ? Math.min(hi, Math.max(lo, raw)) : lo;
+    if (Number.isFinite(clamped)) bootDials.set(k, clamped);
+  }
+  const bootBounds = dialBounds ? Object.fromEntries(allowed) : undefined;
 
   const end = (reason: AddonEnd, detail = '') => {
     if (over) return;
@@ -82,6 +108,7 @@ export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOpti
     clearTimeout(timer);
     if (worker) { worker.onmessage = worker.onerror = worker.onmessageerror = null; worker.terminate(); worker = null; }
     next.answer.length = 0;
+    next.dials.clear();
   }
 
   /** Steps this page was awake for with no answer. Each is set when the last has run, so a page held up for two seconds counts one and not eight. */
@@ -93,11 +120,12 @@ export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOpti
   };
 
   let n = -1, waiting = true;
-  const next = { feed: null as string | null, beat: null as string | null, answer: [] as string[] };
+  const next = { feed: null as string | null, beat: null as string | null, answer: [] as string[], dials: new Map<string, number>() };
   const give = () => {
     if (over || waiting) return;
     let kind: AddonTurn['kind'], json: string;
-    if (next.answer.length) { kind = 'answer'; json = next.answer.shift()!; }
+    if (next.dials.size) { kind = 'dials'; json = JSON.stringify(Object.fromEntries(next.dials)); next.dials.clear(); }
+    else if (next.answer.length) { kind = 'answer'; json = next.answer.shift()!; }
     else if (next.beat !== null) { kind = 'beat'; json = next.beat; next.beat = null; }
     else if (next.feed !== null) { kind = 'tick'; json = next.feed; next.feed = null; }
     else return;
@@ -135,7 +163,7 @@ export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOpti
       worker.onmessageerror = () => end('broke');
       worker.onerror = (e) => { e.preventDefault(); end(n < 0 ? 'engine' : 'broke'); };
       wait(LOAD_STEPS);
-      worker.postMessage({ engine: module, source, seed, dials } satisfies AddonBoot);
+      worker.postMessage({ engine: module, source, seed, dials: Object.fromEntries(bootDials), ...(bootBounds ? { dialBounds: bootBounds } : {}) } satisfies AddonBoot);
     }, () => end('engine'));
   }
 
@@ -148,6 +176,17 @@ export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOpti
       if (next.answer.length >= MESSAGES_PER_S) return end('flood');
       next.answer.push(json);
       give();
+    },
+    dials(patch) {
+      if (over) return;
+      let changed = false;
+      for (const [k, v] of Object.entries(patch)) {
+        const b = allowed.get(k);
+        if (!b || typeof v !== 'number' || !Number.isFinite(v)) continue;
+        next.dials.set(k, Math.min(b[1], Math.max(b[0], v)));
+        changed = true;
+      }
+      if (changed) give();
     },
     stop,
   };

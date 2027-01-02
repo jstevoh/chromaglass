@@ -55,9 +55,9 @@ export const LAMP_OUT = 0.62, LAMP_UP = 0.42;
  * its own part adds, radians a second. The voice's goes the other way round.
  */
 const LAMPS = [
-  { rgb: [0.10, 0.55, 1.00], from: 2.2, idle: 0.07, push: 0.42 },
-  { rgb: [0.85, 0.12, 0.80], from: 4.5, idle: -0.05, push: -0.36 },
-  { rgb: [1.00, 0.50, 0.14], from: 0.3, idle: 0.06, push: 0.30 },
+  { rgb: [0.06, 0.88, 1.00], from: 2.2, idle: 0.07, push: 0.42 },
+  { rgb: [0.85, 0.08, 0.78], from: 4.5, idle: -0.05, push: -0.36 },
+  { rgb: [1.00, 0.44, 0.06], from: 0.3, idle: 0.06, push: 0.30 },
 ] as const;
 /**
  * How bright the lamps are, against ones that just light a steep wall to white.

@@ -100,6 +100,38 @@ export const TV_LOOPS: readonly TvLoop[] = [
   { id: 'jellyfish-bloom', look: 'jellyfish-bloom', title: 'Jellyfish Bloom', seed: 1104 },
   { id: 'velvet-underground', look: 'velvet-underground', title: 'Velvet Underground', seed: 1105 },
   { id: 'lava-lamp', look: 'lava-lamp', title: 'Lava Lamp', seed: 1106 },
+  { id: 'cell-bloom', look: 'cell-bloom', title: 'Cell Bloom', seed: 1107 },
+  { id: 'oil-and-water', look: 'oil-and-water', title: 'Oil & Water', seed: 1108 },
+  { id: 'soap-film', look: 'soap-film', title: 'Soap Film', seed: 1109 },
+  { id: 'neon-coral-reef', look: 'neon-coral-reef', title: 'Neon Coral Reef', seed: 1110 },
+];
+
+/** Still images of the broader ChromaGlass look library shown in the TV Lookbook gallery. */
+export interface TvLookbookItem {
+  id: string;
+  title: string;
+  caption: string;
+}
+
+export const TV_LOOKBOOK_ORIGIN = 'https://chromaglass.art/landing/looks/';
+
+export const TV_LOOKBOOK: readonly TvLookbookItem[] = [
+  { id: 'poster-1969', title: 'Poster, 1969', caption: 'Two opaque dyes on one plate — live on Mac & ChromaGlass Lamp' },
+  { id: 'chemical-garden', title: 'Chemical Garden', caption: 'Crystalline plumes growing across the glass — live on Mac & Lamp' },
+  { id: 'ferro-paint', title: 'Ferro Paint', caption: 'Magnetic ferrofluid ridges pulsing to bass — live on Mac & Lamp' },
+  { id: 'magnet-garden', title: 'Magnet Garden', caption: 'Steered magnetic fields sculpting dark oil — live on Mac & Lamp' },
+  { id: 'macro-bead', title: 'Macro Bead', caption: 'High-magnification tracking camera on a single bead — live on Mac & Lamp' },
+  { id: 'foam-light', title: 'Foam Light', caption: 'Refracted soap-bubble rafts catching the projector — live on Mac & Lamp' },
+  { id: 'polarised-light', title: 'Polarised Light', caption: 'Crossed-polariser birefringent color shifts — live on Mac & Lamp' },
+  { id: 'splodascope', title: 'Splodascope', caption: 'Overhead-projector kaleidoscopic symmetry — live on Mac & Lamp' },
+  { id: 'lace-run', title: 'Lace Run', caption: 'Delicate oil filaments tearing into bright lace — live on Mac & Lamp' },
+  { id: 'picture-palette', title: 'Picture Palette', caption: 'Liquid dyed straight from album artwork — live on Mac & Lamp' },
+  { id: 'cell-bloom', title: 'Cell Bloom', caption: 'Expanding cellular oil pockets — free calm loop + live on Mac & Lamp' },
+  { id: 'neon-coral-reef', title: 'Neon Coral Reef', caption: 'Luminous reef ripples on deep black — free calm loop + live on Mac & Lamp' },
+  { id: 'aurora-borealis', title: 'Aurora Borealis', caption: 'Slow curtains of projected light — free calm loop + live on Mac & Lamp' },
+  { id: 'chemical-clock', title: 'Chemical Clock', caption: 'Self-oscillating reaction waves — free calm loop + live on Mac & Lamp' },
+  { id: 'jellyfish-bloom', title: 'Jellyfish Bloom', caption: 'Translucent bells drifting in dark ink — free calm loop + live on Mac & Lamp' },
+  { id: 'lava-lamp', title: 'Lava Lamp', caption: 'Warm buoyant oil rising and folding — free calm loop + live on Mac & Lamp' },
 ];
 
 /** Where a TV fetches a loop. */

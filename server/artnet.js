@@ -19,10 +19,23 @@
  * and the high 7 (net).
  */
 
+import {
+  ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig,
+} from './lightsEngine.js';
+import {
+  SACN_PORT, encodeSacnDmx, sacnMulticastAddress, sacnUniverse,
+} from './sacn.js';
+
 export const ARTNET_PORT = 6454;
+export const ARTNET_POLL_REPLY_SIZE = 239;
+export const LIGHTS_PROTOCOLS = ['artnet', 'sacn'];
 /** "Art-Net" and its terminator: the first eight bytes of every packet. */
 const ID = Buffer.from('Art-Net\0', 'ascii');
+const OP_POLL = 0x2000;
+const OP_POLL_REPLY = 0x2100;
 const OP_DMX = 0x5000;
+/** ArtSync opcode (0x5200, Art-Net 4): latches all previously received ArtDmx universes together. */
+const OP_SYNC = 0x5200;
 /** Protocol 14, the current revision, high byte first — the one field that is not little-endian. */
 const PROTOCOL = 14;
 /** A universe is 512 channels and a packet must carry an even number of them. */
@@ -58,6 +71,91 @@ export function decodeArtDmx(buf) {
     universe: (buf.readUInt8(14) & 0xff) | ((buf.readUInt8(15) & 0x7f) << 8),
     sequence: buf.readUInt8(12),
     data: buf.subarray(18, 18 + len),
+  };
+}
+
+/** Pack a 14-byte ArtSync packet (OpSync 0x5200, Art-Net 4, PLAN 63-5) to latch multi-fixture frames without tearing. */
+export function encodeArtSync() {
+  const out = Buffer.alloc(14);
+  ID.copy(out, 0);
+  out.writeUInt16LE(OP_SYNC, 8);
+  out.writeUInt8(PROTOCOL >> 8, 10);
+  out.writeUInt8(PROTOCOL & 0xff, 11);
+  // Aux1 (byte 12) and Aux2 (byte 13) are 0x00 per Art-Net 4 spec.
+  return out;
+}
+
+/** Return true if `buf` is a valid 14-byte Art-Net ArtSync packet. */
+export function decodeArtSync(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 14) return false;
+  if (!buf.subarray(0, 8).equals(ID)) return false;
+  return buf.readUInt16LE(8) === OP_SYNC;
+}
+
+/** Return true if `buf` is a valid Art-Net ArtPoll discovery request (OpPoll 0x2000). */
+export function decodeArtPoll(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 14) return false;
+  if (!buf.subarray(0, 8).equals(ID)) return false;
+  return buf.readUInt16LE(8) === OP_POLL;
+}
+
+/**
+ * Pack a 239-byte Art-Net 4 ArtPollReply packet (OpPollReply 0x2100) so
+ * Capture 2026, lighting consoles, and Art-Net nodes discover ChromaGlass by name.
+ */
+export function encodeArtPollReply({
+  ip = '127.0.0.1',
+  port = ARTNET_PORT,
+  shortName = 'ChromaGlass',
+  longName = 'ChromaGlass Stage Lights',
+  universes = [0],
+} = {}) {
+  const out = Buffer.alloc(ARTNET_POLL_REPLY_SIZE);
+  ID.copy(out, 0);
+  out.writeUInt16LE(OP_POLL_REPLY, 8);
+  const octets = String(lightsHost(ip) ?? '127.0.0.1').split('.').map((n) => Number(n) & 0xff);
+  for (let i = 0; i < 4; i++) out[10 + i] = octets[i];
+  out.writeUInt16LE(port & 0xffff, 14);
+  out[16] = 0; out[17] = PROTOCOL;
+  const list = Array.isArray(universes) && universes.length ? universes.slice(0, 4) : [0];
+  const primary = Math.max(0, Math.min(32767, Math.round(Number(list[0]) || 0)));
+  out[18] = (primary >> 8) & 0x7f;      // NetSwitch
+  out[19] = (primary >> 4) & 0x0f;      // SubSwitch
+  out[20] = 0x00; out[21] = 0xff;       // Oem (unknown / generic)
+  out[23] = 0xd0;                       // Status1: normal indicator + network programmed
+  Buffer.from(String(shortName).slice(0, 17), 'ascii').copy(out, 26);
+  Buffer.from(String(longName).slice(0, 63), 'ascii').copy(out, 44);
+  Buffer.from('#0001 [0000] ChromaGlass Art-Net OK', 'ascii').copy(out, 108);
+  out.writeUInt16BE(list.length, 172);  // NumPorts
+  for (let i = 0; i < list.length; i++) {
+    out[174 + i] = 0x40;                // PortTypes: originates Art-Net DMX
+    out[186 + i] = Math.max(0, Math.min(32767, Math.round(Number(list[i]) || 0))) & 0x0f; // SwIn
+  }
+  out[200] = 0x01;                      // Style: StController
+  for (let i = 0; i < 4; i++) out[212 + i] = octets[i]; // BindIp
+  out[216] = 1;                         // BindIndex
+  return out;
+}
+
+/** Decode an Art-Net ArtPollReply packet, or null if invalid. */
+export function decodeArtPollReply(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < ARTNET_POLL_REPLY_SIZE) return null;
+  if (!buf.subarray(0, 8).equals(ID)) return null;
+  if (buf.readUInt16LE(8) !== OP_POLL_REPLY) return null;
+  const readStr = (start, len) => {
+    const slice = buf.subarray(start, start + len);
+    const z = slice.indexOf(0);
+    return (z >= 0 ? slice.subarray(0, z) : slice).toString('ascii');
+  };
+  return {
+    ip: `${buf[10]}.${buf[11]}.${buf[12]}.${buf[13]}`,
+    port: buf.readUInt16LE(14),
+    netSwitch: buf[18],
+    subSwitch: buf[19],
+    shortName: readStr(26, 18),
+    longName: readStr(44, 64),
+    numPorts: buf.readUInt16BE(172),
+    style: buf[200],
   };
 }
 
@@ -213,3 +311,284 @@ export function patchFromUniverse(data, map, last) {
   }
   return patch;
 }
+
+/** Local Capture / loopback default when Lights Out is switched on from Settings → Stage (PLAN 63-1). */
+export const LIGHTS_DEFAULT_HOST = '127.0.0.1';
+/** Default Rig Ceiling when switched on from Settings: protects the projection screen from wash-out. */
+export const LIGHTS_DEFAULT_CEILING = 0.75;
+/** How long a Locate flash holds the patched rig at soft 50% white so load-in patching can see which lights answer. */
+export const LOCATE_MS = 2000;
+
+/**
+ * Validate an Art-Net destination host: IPv4 unicast/broadcast (e.g. 2.0.0.20,
+ * 192.168.1.255) or `localhost` (normalised to 127.0.0.1). Names are refused
+ * rather than looked up: a venue with no DNS would stall the UDP loop.
+ */
+export function lightsHost(text) {
+  const m = /^\s*(localhost|\d{1,3}(?:\.\d{1,3}){3})\s*$/.exec(String(text ?? ''));
+  if (!m) return null;
+  const host = m[1] === 'localhost' ? '127.0.0.1' : m[1];
+  return host.split('.').some((o) => Number(o) > 255) ? null : host;
+}
+
+const unit = (v, fallback) => {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+};
+
+/**
+ * Live Art-Net out controller for the show server (PLAN 63-1).
+ *
+ * Replaces the launch-only `ARTNET_HOST` socket so the performer can switch
+ * stage lights on, change the node IP / universe / fixture patch, cap the
+ * room's brightness (`ceiling`) and flash `locate` live from Settings → Stage
+ * or the phone without restarting the show server. Legacy `ARTNET_*` env vars
+ * still seed the initial state (with `ceiling: 1` so env-only launches behave
+ * identically to before).
+ */
+export function createLightsOut({ initial = null, proLinks, getPlate, onState, createUdp }) {
+  let cfg = {
+    on: Boolean(initial),
+    protocol: initial?.protocol === 'sacn' ? 'sacn' : 'artnet',
+    artSync: initial ? Boolean(initial.artSync) : true,
+    sacnMulticast: Boolean(initial?.sacnMulticast),
+    host: initial?.host ?? LIGHTS_DEFAULT_HOST,
+    port: initial?.port ?? (initial?.protocol === 'sacn' ? SACN_PORT : ARTNET_PORT),
+    universe: initial?.universe ?? 0,
+    count: initial?.count ?? 4,
+    start: initial?.start ?? 1,
+    order: initial?.order ?? 'rgbw',
+    rate: initial?.rate ?? 30,
+    ceiling: initial ? 1 : LIGHTS_DEFAULT_CEILING,
+    energy: ENGINE_DEFAULT_ENERGY,
+    flashLimit: true,
+    fadeMs: 0,
+    rig: null,
+  };
+  let stopped = false;
+  let error = null;
+  let locating = false;
+  let locateGroupId = null;
+  let locateTimer = null;
+  let socket = null;
+  let tick = null;
+  const seqByUniverse = new Map();
+  const engine = createLightsEngine();
+  let lastTickMs = 0;
+
+  const says = () => {
+    if (error) return `off (${error})`;
+    if (!cfg.on) return 'off';
+    if (cfg.protocol === 'sacn') {
+      const u = sacnUniverse(cfg.universe);
+      const dest = cfg.sacnMulticast ? sacnMulticastAddress(u) : cfg.host;
+      return `sACN ${dest}:${cfg.port} universe ${u}`;
+    }
+    return `${cfg.host}:${cfg.port} universe ${cfg.universe}`;
+  };
+
+  const state = () => ({
+    type: 'lights-out',
+    on: cfg.on,
+    protocol: cfg.protocol,
+    artSync: cfg.artSync,
+    sacnMulticast: cfg.sacnMulticast,
+    host: cfg.host,
+    port: cfg.port,
+    universe: cfg.universe,
+    count: cfg.count,
+    start: cfg.start,
+    order: cfg.order,
+    rate: cfg.rate,
+    ceiling: cfg.ceiling,
+    energy: cfg.energy,
+    flashLimit: cfg.flashLimit,
+    fadeMs: cfg.fadeMs,
+    rig: cfg.rig,
+    locating,
+    locatingGroupId: locateGroupId,
+    pro: Boolean(proLinks()),
+    says: says(),
+    stopped,
+  });
+  const message = () => JSON.stringify(state());
+  const emit = () => onState?.(message());
+
+  const clearLocate = () => {
+    if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
+    locating = false;
+    locateGroupId = null;
+  };
+
+  const closeSocket = () => {
+    if (tick) { clearInterval(tick); tick = null; }
+    lastTickMs = 0;
+    if (socket) { const s = socket; socket = null; try { s.close(); } catch { /* already */ } }
+  };
+
+  const activeRig = () => (cfg.rig
+    ? normalizeRig({ ...cfg.rig, ceiling: cfg.ceiling, energy: cfg.energy, flashLimit: cfg.flashLimit, fadeMs: cfg.fadeMs })
+    : rigFromArtnetConfig(cfg));
+
+  const nextSeq = (u) => {
+    const s = ((seqByUniverse.get(u) ?? 0) % 255) + 1;
+    seqByUniverse.set(u, s);
+    return s;
+  };
+
+  const sendFrame = () => {
+    if (!socket || !proLinks()) return;
+    const now = Date.now();
+    const dt = lastTickMs > 0 ? Math.max(0.001, Math.min(0.25, (now - lastTickMs) / 1000)) : 1 / cfg.rate;
+    lastTickMs = now;
+    const p = getPlate?.() ?? { layers: [], master: 0 };
+    const frames = engine.step(activeRig(), { ...p, locating, locateGroupId }, dt);
+    if (cfg.protocol === 'sacn') {
+      for (const [universe, frame] of frames) {
+        const u = sacnUniverse(universe);
+        const packet = encodeSacnDmx({ universe: u, sequence: nextSeq(u), data: frame });
+        const dest = cfg.sacnMulticast ? sacnMulticastAddress(u) : cfg.host;
+        socket.send(packet, cfg.port, dest, () => { /* a rig that is not there is not an error */ });
+      }
+      return;
+    }
+    for (const [universe, frame] of frames) {
+      const packet = encodeArtDmx(universe, nextSeq(universe), frame);
+      socket.send(packet, cfg.port, cfg.host, () => { /* a rig that is not there is not an error */ });
+    }
+    // Emit ArtSync after multi-fixture / multi-universe frames so LED pixel bars latch simultaneously without tearing (PLAN 63-5).
+    if (cfg.artSync && frames.size > 0 && (cfg.rig || frames.size > 1)) {
+      socket.send(encodeArtSync(), cfg.port, cfg.host, () => { /* ignore */ });
+    }
+  };
+
+  const openSocket = () => {
+    closeSocket();
+    error = null;
+    const s = createUdp();
+    socket = s;
+    s.on('error', (err) => {
+      if (socket !== s) return;
+      error = err.code ?? err.message ?? 'socket error';
+      cfg = { ...cfg, on: false };
+      clearLocate();
+      closeSocket();
+      emit();
+    });
+    s.on('message', (buf, rinfo) => {
+      if (socket !== s || cfg.protocol !== 'artnet' || !proLinks()) return;
+      if (!decodeArtPoll(buf)) return;
+      const universes = cfg.rig
+        ? [...new Set(cfg.rig.fixtures.map((g) => g.universe))]
+        : [cfg.universe];
+      const reply = encodeArtPollReply({
+        ip: s.address?.()?.address || '127.0.0.1',
+        port: cfg.port,
+        universes,
+      });
+      s.send(reply, rinfo?.port || ARTNET_PORT, rinfo?.address || cfg.host, () => { /* ignore */ });
+    });
+    // Broadcast needs asking for, and a lighting network is very often reached
+    // that way — 2.255.255.255 and 10.255.255.255 are both conventional here.
+    s.bind(() => {
+      try { s.setBroadcast(true); } catch { /* unicast only, which is fine */ }
+      try { s.setMulticastTTL?.(1); } catch { /* unicast / mock socket */ }
+    });
+    tick = setInterval(sendFrame, Math.round(1000 / cfg.rate));
+    tick.unref?.();
+  };
+
+  if (cfg.on) openSocket();
+
+  const configure = (patch = {}) => {
+    const prevOn = cfg.on;
+    const prevRate = cfg.rate;
+    const next = { ...cfg };
+    if (patch.protocol === 'artnet' || patch.protocol === 'sacn') {
+      const changed = patch.protocol !== next.protocol;
+      next.protocol = patch.protocol;
+      if (changed && patch.port === undefined) {
+        if (next.protocol === 'sacn' && next.port === ARTNET_PORT) next.port = SACN_PORT;
+        if (next.protocol === 'artnet' && next.port === SACN_PORT) next.port = ARTNET_PORT;
+      }
+    }
+    if (typeof patch.artSync === 'boolean') next.artSync = patch.artSync;
+    if (typeof patch.sacnMulticast === 'boolean') next.sacnMulticast = patch.sacnMulticast;
+    if (typeof patch.host === 'string') {
+      const h = lightsHost(patch.host);
+      if (h) next.host = h;
+    }
+    if (patch.port !== undefined) next.port = within(patch.port, next.port, 1, 65535);
+    if (patch.universe !== undefined) next.universe = within(patch.universe, next.universe, 0, 32767);
+    if (patch.count !== undefined) next.count = within(patch.count, next.count, 1, 170);
+    if (patch.start !== undefined) next.start = within(patch.start, next.start, 1, UNIVERSE_SIZE);
+    if (typeof patch.order === 'string') {
+      const o = patch.order.toLowerCase();
+      if (o in ORDERS) next.order = o;
+    }
+    if (patch.rate !== undefined) next.rate = within(patch.rate, next.rate, 1, 44);
+    if (patch.ceiling !== undefined) next.ceiling = Math.round(unit(patch.ceiling, next.ceiling) * 100) / 100;
+    if (patch.energy !== undefined) next.energy = Math.round(unit(patch.energy, next.energy) * 100) / 100;
+    if (typeof patch.flashLimit === 'boolean') next.flashLimit = patch.flashLimit;
+    if (patch.fadeMs !== undefined) next.fadeMs = within(patch.fadeMs, next.fadeMs, 0, 5000);
+    if (patch.rig === null) {
+      next.rig = null;
+    } else if (patch.rig && typeof patch.rig === 'object' && Array.isArray(patch.rig.fixtures)) {
+      next.rig = normalizeRig(patch.rig);
+    }
+    if (typeof patch.on === 'boolean') {
+      next.on = patch.on;
+      stopped = !patch.on;
+    }
+    cfg = next;
+    if (!cfg.on) {
+      error = null;
+      clearLocate();
+      closeSocket();
+    } else if (!prevOn || !socket || cfg.rate !== prevRate) {
+      openSocket();
+    }
+    emit();
+    return state();
+  };
+
+  const locate = (want = true, ms = LOCATE_MS, groupId = null) => {
+    if (!cfg.on || !proLinks() || want === false) {
+      const was = locating;
+      clearLocate();
+      if (was) emit();
+      return locating;
+    }
+    clearLocate();
+    locating = true;
+    locateGroupId = typeof groupId === 'string' && groupId.trim() ? groupId.trim() : null;
+    sendFrame();
+    emit();
+    locateTimer = setTimeout(() => {
+      locateTimer = null;
+      locating = false;
+      locateGroupId = null;
+      emit();
+    }, Math.max(200, Math.min(10000, Number(ms) || LOCATE_MS)));
+    locateTimer.unref?.();
+    return locating;
+  };
+
+  const beat = () => { engine.beat(); };
+
+  const stop = () => { clearLocate(); closeSocket(); engine.reset(); };
+
+  return {
+    configure,
+    locate,
+    beat,
+    state,
+    message,
+    status: () => says(),
+    config: () => ({ ...cfg }),
+    activeUniverse: () => (cfg.on ? cfg.universe : null),
+    onTierChange: () => emit(),
+    stop,
+  };
+}
+

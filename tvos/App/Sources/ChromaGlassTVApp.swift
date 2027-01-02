@@ -11,14 +11,16 @@ struct ChromaGlassTVApp: App {
     @Environment(\.scenePhase) private var phase
     /// The calm loops (CalmLoops.swift) over whatever screen opened them; Menu closes them.
     @State private var loops = false
+    /// The look gallery (LookGalleryView) over whatever screen opened it; Menu closes it.
+    @State private var gallery = false
 
     var body: some Scene {
         WindowGroup {
             Group {
                 switch model.stage {
                 case .starting: Color.black
-                case .signIn(let code, let problem): SignInView(code: code, problem: problem, onLoops: { loops = true })
-                case .address(let problem): AddressView(problem: problem, submit: { model.useAddress($0) }, onLoops: { loops = true })
+                case .signIn(let code, let problem): SignInView(code: code, problem: problem, onLoops: { loops = true }, onGallery: { gallery = true })
+                case .address(let problem): AddressView(problem: problem, submit: { model.useAddress($0) }, onLoops: { loops = true }, onGallery: { gallery = true })
                 case .show:
                     if let address = model.address {
                         ShowView(address: address, onDenied: { model.addressRefused() })
@@ -29,6 +31,7 @@ struct ChromaGlassTVApp: App {
             .ignoresSafeArea()
             .onAppear { model.launch() }
             .fullScreenCover(isPresented: $loops) { CalmLoopsView(onClose: { loops = false }) }
+            .fullScreenCover(isPresented: $gallery) { LookGalleryView(onClose: { gallery = false }) }
         }
     }
 }
@@ -39,6 +42,7 @@ struct SignInView: View {
     let code: TvCode?
     let problem: String?
     let onLoops: () -> Void
+    let onGallery: () -> Void
 
     var body: some View {
         VStack(spacing: 48) {
@@ -56,32 +60,36 @@ struct SignInView: View {
                             .frame(width: 360, height: 360)
                     }
                 }
-                Text("Needs a Home or Pro licence.").font(.callout).foregroundStyle(.secondary)
+                Text("Cast live from ChromaGlass on Mac or ChromaGlass Lamp.").font(.callout).foregroundStyle(.secondary)
             } else if problem == nil {
                 ProgressView()
             }
             if let problem { Text(problem).font(.title3).foregroundStyle(.orange) }
-            // Free, with no account (CalmLoops.swift): the one thing a TV with no licence can play.
-            Button("Watch a calm loop", action: onLoops)
+            // Free, with no account (CalmLoops.swift): 10 playable calm visuals + full lookbook gallery.
+            HStack(spacing: 32) {
+                Button("Watch 10 calm loops", action: onLoops)
+                Button("Browse look gallery", action: onGallery)
+            }
         }
         .foregroundStyle(.white)
         .padding(80)
     }
 }
 
-/// Where the Mac is. tvOS has no camera to read the Mac's QR, so the address is typed
+/// Where the Mac or ChromaGlass Lamp is. tvOS has no camera to read the QR, so the address is typed
 /// (with the remote, or from a phone's keyboard through the Apple TV Remote). Bonjour, so
 /// nobody types anything, is PLAN.md 12-tv-apple-1.
 struct AddressView: View {
     let problem: String?
     let submit: (String) -> Void
     let onLoops: () -> Void
+    let onGallery: () -> Void
     @State private var typed = ""
 
     var body: some View {
         VStack(spacing: 40) {
-            Text("Find your Mac").font(.largeTitle).bold()
-            Text("On the Mac, open Show Server Details and type the TV address it shows.")
+            Text("Find your Mac or Lamp").font(.largeTitle).bold()
+            Text("On your Mac (Show Server Details) or ChromaGlass Lamp, enter the TV cast address it shows.")
                 .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             TextField("192.168.1.20:8787/tv?key=ABCDE", text: $typed)
                 .textInputAutocapitalization(.never)
@@ -90,7 +98,10 @@ struct AddressView: View {
                 .frame(maxWidth: 1100)
             Button("Connect") { submit(typed) }
             if let problem { Text(problem).font(.title3).foregroundStyle(.orange) }
-            Button("Watch a calm loop", action: onLoops)
+            HStack(spacing: 32) {
+                Button("Watch 10 calm loops", action: onLoops)
+                Button("Browse look gallery", action: onGallery)
+            }
         }
         .foregroundStyle(.white)
         .padding(80)
