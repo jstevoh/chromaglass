@@ -1829,6 +1829,22 @@
       ]
     },
     {
+      "name": "The new effects' passes are in the GPU total",
+      "shard": "lab2",
+      "run": "npm run posttimed",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "The 2027-01-02 review of the week's merges, item A9 (scripts/posttimed.mjs). The lens, Living Matter,",
+        "the optics, the pour map and the nematic field began 22 passes that never asked a profiler for a",
+        "place, so the frame cost the Auto quality governor steers on was short by them. It watches every",
+        "pass the real app begins on four page loads: each of those passes writes its times into its",
+        "profiler's set at places of its own, none of their families is begun untimed, and the fullest frame",
+        "fits the profiler. The lens's run is judged on a Mac only: software WebGPU drops its GPU when the",
+        "lens is turned on. Lab2 beside glowtimed, which needs the same page on software WebGPU."
+      ]
+    },
+    {
       "name": "The liquids",
       "shard": "logic",
       "run": "npm run liquids",

@@ -11,7 +11,7 @@
  *   3. 65,536-ray energy-conserving forward chromatic photon splatting (when caustics on).
  *   4. Full-screen HDR composite (SSFR + Dipole SSS + Caustics + Spatial Falloff).
  */
-import { Disposer, PipelineCache, layoutFromWgsl } from './kit';
+import { Disposer, PipelineCache, type PassTiming, layoutFromWgsl } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { PlateFluidFields } from './cartridgePass';
 import {
@@ -42,6 +42,12 @@ export interface OpticsFrameInput {
 }
 
 const UNIFORM_FLOATS = 20;
+/**
+ * The two curvature-flow passes' labels, written out: they were built from a
+ * template each frame, a new string twice a frame for a name that never
+ * changes, and the profiler keys its times by the label it is handed.
+ */
+const CURVATURE_LABELS = ['opticsFX curvature 0', 'opticsFX curvature 1'] as const;
 
 export class WebGPUOpticsPass {
   private readonly disposer = new Disposer();
@@ -124,6 +130,7 @@ export class WebGPUOpticsPass {
     cur: number,
     fields: PlateFluidFields | null,
     frame: OpticsFrameInput,
+    timing?: PassTiming,
   ): number {
     if (!this.compPipe || !this.extractPipe || !this.flowPipe || targets.length !== 2) return cur;
     const srcTex = targets[cur];
@@ -162,9 +169,10 @@ export class WebGPUOpticsPass {
     const mix = fields?.mix ?? this.blankTex;
     const surf = fields?.surfaceHeight ?? this.blankTex;
 
+    // Each pass below asks `timing` for its place in the stage's profiler (kit.ts `PassTiming`): up to six compute passes and the composite the governor could not see.
     // 1. Extract physical height, thickness, turbidity & meniscus edge onto 256×256 grid.
     {
-      const pass = encoder.beginComputePass({ label: 'opticsFX extract' });
+      const pass = encoder.beginComputePass({ label: 'opticsFX extract', timestampWrites: timing?.('opticsFX extract') });
       pass.setPipeline(this.extractPipe);
       pass.setBindGroup(0, groupOf(this.device, this.extractPipe, [
         this.ubo, this.samp, derived, dye, mix, surf, this.depthA,
@@ -179,7 +187,7 @@ export class WebGPUOpticsPass {
       for (let iter = 0; iter < 2; iter++) {
         const fromTex = (iter % 2 === 0) ? this.depthA : this.depthB;
         const toTex = (iter % 2 === 0) ? this.depthB : this.depthA;
-        const pass = encoder.beginComputePass({ label: `opticsFX curvature ${iter}` });
+        const pass = encoder.beginComputePass({ label: CURVATURE_LABELS[iter], timestampWrites: timing?.(CURVATURE_LABELS[iter]) });
         pass.setPipeline(this.flowPipe);
         pass.setBindGroup(0, groupOf(this.device, this.flowPipe, [this.ubo, fromTex, toTex]));
         pass.dispatchWorkgroups(wg, wg);
@@ -191,13 +199,13 @@ export class WebGPUOpticsPass {
     // 3. Forward chromatic photon-splatted caustics -> hardware-filtered causticTex (only when photonCaustics > 0).
     let causticSrc = this.blankTex;
     if (frame.photonCaustics > 0.001 && this.clearPipe && this.splatPipe && this.resolvePipe) {
-      const clearPass = encoder.beginComputePass({ label: 'opticsFX photon clear' });
+      const clearPass = encoder.beginComputePass({ label: 'opticsFX photon clear', timestampWrites: timing?.('opticsFX photon clear') });
       clearPass.setPipeline(this.clearPipe);
       clearPass.setBindGroup(0, groupOf(this.device, this.clearPipe, [this.photonBuf]));
       clearPass.dispatchWorkgroups(Math.ceil((OPTICS_GRID * OPTICS_GRID * 3) / 64));
       clearPass.end();
 
-      const splatPass = encoder.beginComputePass({ label: 'opticsFX photon splat' });
+      const splatPass = encoder.beginComputePass({ label: 'opticsFX photon splat', timestampWrites: timing?.('opticsFX photon splat') });
       splatPass.setPipeline(this.splatPipe);
       splatPass.setBindGroup(0, groupOf(this.device, this.splatPipe, [
         this.ubo, this.samp, smoothDepth, derived, dye, this.photonBuf,
@@ -205,7 +213,7 @@ export class WebGPUOpticsPass {
       splatPass.dispatchWorkgroups(wg, wg);
       splatPass.end();
 
-      const resolvePass = encoder.beginComputePass({ label: 'opticsFX photon resolve' });
+      const resolvePass = encoder.beginComputePass({ label: 'opticsFX photon resolve', timestampWrites: timing?.('opticsFX photon resolve') });
       resolvePass.setPipeline(this.resolvePipe);
       resolvePass.setBindGroup(0, groupOf(this.device, this.resolvePipe, [this.photonBuf, this.causticTex]));
       resolvePass.dispatchWorkgroups(wg, wg);
@@ -217,6 +225,7 @@ export class WebGPUOpticsPass {
     {
       const pass = encoder.beginRenderPass({
         label: 'opticsFX composite',
+        timestampWrites: timing?.('opticsFX composite'),
         colorAttachments: [{
           view: viewOf(dstTex),
           loadOp: 'clear',

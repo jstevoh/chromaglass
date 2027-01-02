@@ -1,0 +1,231 @@
+/**
+ * The lens, Living Matter, the optics, the pour map and the nematic field are in the
+ * app's GPU total (the 2027-01-02 review of the week's merges, item A9).
+ *
+ *   npm run posttimed
+ *
+ * What was found. The week's new effects brought about twenty GPU passes with them: the
+ * lens's one draw ('cartridge', gpu/cartridgePass.ts), Living Matter's ten compute passes
+ * and its composite (gpu/livingMatterPass.ts), the optics' six compute passes and their
+ * composite (gpu/opticsPass.ts), the pour map's two compute passes and its composite
+ * (gpu/pourMapPass.ts) and, inside a solver step, the nematic field's two
+ * (gpu/nematicPlate.ts). None of them asked a profiler for a place. The app's frame cost
+ * is the sum of what the profilers hold (lib/gpuPasses.ts, `frameGpuMs`), so on every look
+ * that runs one of these the `?debug` list, its total and the Auto quality governor that
+ * reads the total were all short by the most expensive thing in the frame: a lens that
+ * marches 68 steps a pixel at the wall's full size read as free, and the governor held a
+ * grid the GPU could not afford.
+ *
+ * What a pass took is the GPU's to say and a software one's answer is no guide, so this
+ * asks the thing that is either so or not, the way `npm run glowtimed` does for Bubble
+ * Glow: every pass the app begins is watched as it is begun, and a pass is in the total
+ * when it writes its two times into the query set its profiler owns, at two places nobody
+ * else in that frame or step has. For a pass of the drawing that set is the one the
+ * plate's own pass writes into (the stage's); for the nematic field it is the one the
+ * solver's step pass writes into. The set also says how many places it has
+ * (`GPUQuerySet.count`), so the fullest frame is held against that: a profiler with no
+ * place left hands back nothing and the pass goes untimed without a word, which is the
+ * same fault by another road.
+ *
+ * Each effect is turned on the way a person would: by opening a look that carries it
+ * (Slime Veins, Frost Garden), by its dial through the app's own settings handle on a plain
+ * plate (the lens, the nematic field), and the pour map by pouring a picture through the
+ * wall's handle. A line first says the effect's passes were begun at all: a look that lost
+ * its effect would otherwise leave nothing to find untimed and pass.
+ *
+ * The lens is judged on a real GPU only (a Mac). On software WebGPU the lens never draws:
+ * within a second of the lens being turned on the GPU process drops and the app asks for a
+ * new device, over and over (one device request about every ten seconds for as long as it
+ * was watched, on Fractal Tunnel, on Schlieren Plume and with a one-line lens loaded
+ * through `__cgCartridge`; its shader alone, compiled on the app's device inside an error
+ * scope, and the pass's own buffers and textures made there, drop nothing). A line that
+ * waited for its pass here would be red for a reason that is not the one it names, so the
+ * run says it was not judged and why, and does not count. What is open is in
+ * docs/plan/needs/19ak-a9-lens-on-software-webgpu.md.
+ *
+ * Not caught here: two places given under one name. The profiler's list is kept by name
+ * (`GpuProfiler.ms`), so the second would stand on the first; the names are only read when
+ * the times come back, and on software WebGPU none do in the time this waits
+ * (`npm run passtimesapp` says the same). Every pass here is given its own label as its
+ * name, and a label is begun once a frame. And what the passes cost: that is
+ * `npm run framecost` on a Mac.
+ *
+ * At the end it lists, without failing, the older passes of the frame that are still
+ * untimed, so the next one to time is not a search.
+ *
+ * The real app, on software WebGPU, four page loads (five on a Mac). About three minutes.
+ */
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { launchChromium, port } from './chromium.mjs';
+
+let passed = 0; let failed = 0;
+const check = (name, ok, detail) => {
+  if (ok) passed += 1; else failed += 1;
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`);
+};
+
+const PORT = port(4348);
+const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: ['ignore', 'ignore', 'inherit'] });
+const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
+process.on('exit', stop);
+await new Promise((r) => setTimeout(r, 2500));
+
+/** A GPU whose lens draws: the launcher uses the Mac's own unless it is told not to (chromium.mjs). */
+const REAL_GPU = process.platform === 'darwin' && !process.env.PW_SOFTWARE;
+
+/** The labels the new passes are begun with: anything of these families has to be timed. */
+const FAMILY = /^(cartridge|livingMatter |living |opticsFX |pourMap |nematic )/;
+
+const LIVING_TRACERS = ['living tracer clear', 'living tracer step', 'living tracer resolve'];
+const OPTICS_ALL = ['opticsFX extract', 'opticsFX curvature 0', 'opticsFX curvature 1', 'opticsFX photon clear', 'opticsFX photon splat', 'opticsFX photon resolve', 'opticsFX composite'];
+
+/**
+ * Each run: the look that carries the effect, and the passes it has to begin. `anchor` is
+ * the pass whose query set is the right profiler's: the plate's for the drawing (encoder
+ * 'frame'), the solver's step for what a step encodes (encoder 'step').
+ */
+const RUNS = [
+  { name: 'the lens', look: 'classic', set: { physicsLens: 1, physicsLensType: 1 }, encoder: 'frame', anchor: 'plate', want: ['cartridge'], realGpu: true },
+  {
+    name: 'Living Matter (tracers, slime mould)', look: 'slime-veins', encoder: 'frame', anchor: 'plate',
+    want: ['livingMatter init', ...LIVING_TRACERS, 'living physarum clear', 'living physarum step', 'living physarum diffuse', 'livingMatter composite', 'opticsFX extract', 'opticsFX composite'],
+  },
+  {
+    name: 'Living Matter (crystal walkers) and the optics', look: 'frost-garden', encoder: 'frame', anchor: 'plate',
+    want: [...LIVING_TRACERS, 'living dla clear', 'living dla walk', 'living dla evolve', 'livingMatter composite', ...OPTICS_ALL],
+  },
+  { name: 'the nematic field', look: 'classic', set: { activeNematic: 0.92 }, encoder: 'step', anchor: 'step', want: ['nematic init', 'nematic step'] },
+  { name: 'the pour map', look: 'classic', encoder: 'frame', anchor: 'plate', want: ['pourMap init', 'pourMap advect', 'pourMap composite'], pour: true },
+];
+
+// `--only=<part of a run's name>` runs that one alone, for the rerun while fixing it; CI runs them all.
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const runs = only ? RUNS.filter((r) => r.name.includes(only)) : RUNS;
+if (!runs.length) { console.error(`no run is named like "${only}": ${RUNS.map((r) => r.name).join('; ')}`); process.exit(2); }
+
+/** Older passes found untimed on the way, by label: printed, not judged. */
+const olderUntimed = new Set();
+
+const browser = await launchChromium(chromium);
+try {
+  for (const run of runs) {
+    if (run.realGpu && !REAL_GPU) {
+      console.log(`\n${run.name}\n  not judged here: on software WebGPU the GPU drops out when the lens is turned on and its pass is never begun; run this on a Mac (docs/plan/needs/19ak-a9-lens-on-software-webgpu.md)`);
+      continue;
+    }
+    const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
+    // Every pass, compute or render, by the command encoder it was begun on: a frame's is labelled 'frame' (gpu/stage.ts), a solver step's 'step' (gpu/fluid.ts).
+    await page.addInitScript(() => {
+      if (!('GPUCommandEncoder' in window)) return;
+      const groups = []; window.passGroups = groups;
+      const sets = new Map();
+      for (const kind of ['beginRenderPass', 'beginComputePass']) {
+        const begin = GPUCommandEncoder.prototype[kind];
+        GPUCommandEncoder.prototype[kind] = function (desc) {
+          let g = groups[groups.length - 1];
+          if (!g || g.encoder !== this) {
+            g = groups.findLast((x) => x.encoder === this);
+            if (!g) { g = { encoder: this, label: this.label, passes: [] }; groups.push(g); if (groups.length > 2000) groups.shift(); }
+          }
+          const t = desc?.timestampWrites;
+          if (t && !sets.has(t.querySet)) sets.set(t.querySet, { id: sets.size, count: t.querySet.count });
+          const s = t ? sets.get(t.querySet) : null;
+          g.passes.push({ label: desc?.label ?? '', set: s ? s.id : null, places: s ? s.count : null, from: t?.beginningOfPassWriteIndex ?? null, to: t?.endOfPassWriteIndex ?? null });
+          return begin.call(this, desc);
+        };
+      }
+    });
+    await page.goto(`http://localhost:${PORT}/?debug&look=${run.look}&dpr=0.35&play=0`, { waitUntil: 'load' });
+    let engine = '';
+    for (let i = 0; i < 240 && !engine.startsWith('WebGPU ·'); i++) {
+      await page.waitForTimeout(250);
+      engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? '').catch(() => '');
+    }
+    if (run.set) {
+      // Turned on once the plate is drawing, through the app's own settings handle, as a desk's dial would.
+      for (let i = 0; i < 120 && !(await page.evaluate(() => (window.passGroups ?? []).filter((g) => g.label === 'frame').length > 5)); i++) await page.waitForTimeout(250);
+      await page.evaluate((patch) => { window.chromaglassSettings?.(patch); }, run.set);
+    }
+    if (run.pour) {
+      // A picture poured through the wall's own handle, as the desk's Pour does: a grey card with a bright square, so there is something to carry.
+      await page.evaluate(() => {
+        const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+        const g = c.getContext('2d');
+        g.fillStyle = '#334'; g.fillRect(0, 0, 128, 128);
+        g.fillStyle = '#fc6'; g.fillRect(40, 40, 48, 48);
+        window.chromaglassWall?.()?.injectImage(g.getImageData(0, 0, 128, 128));
+      });
+    }
+    // The newest group (a frame, or a step) in which each wanted pass was begun, and every pass of the families seen untimed anywhere.
+    const read = () => page.evaluate(({ want, encoder }) => {
+      const groups = window.passGroups ?? [];
+      const found = {};
+      for (const label of want) {
+        const g = groups.findLast((x) => x.label === encoder && x.passes.some((p) => p.label === label));
+        found[label] = g ? g.passes : null;
+      }
+      const all = new Map();
+      let fullest = null;
+      for (const g of groups) {
+        for (const p of g.passes) {
+          const was = all.get(p.label);
+          all.set(p.label, { label: p.label, encoder: g.label, untimed: (was?.untimed ?? 0) + (p.set === null ? 1 : 0), seen: (was?.seen ?? 0) + 1 });
+        }
+        if (g.label !== encoder) continue;
+        const timed = g.passes.filter((p) => p.set !== null);
+        if (timed.length && (!fullest || timed.length > fullest.used)) fullest = { used: timed.length, places: timed[0].places / 2 };
+      }
+      return { found, all: [...all.values()], fullest, groups: groups.length };
+    }, { want: run.want, encoder: run.encoder });
+    let got = null;
+    for (let i = 0; i < 360; i++) {
+      await page.waitForTimeout(500);
+      got = await read();
+      if (run.want.every((l) => got.found[l])) break;
+    }
+    // A few more frames, so a pass that is only untimed now and then is seen.
+    await page.waitForTimeout(3000);
+    got = await read();
+    const missing = run.want.filter((l) => !got.found[l]);
+    console.log(`\n${run.name} (look ${run.look}${run.set ? `, with ${Object.entries(run.set).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}${run.pour ? ', a picture poured' : ''})`);
+    check(`the app begins ${run.want.length === 1 ? 'its pass' : `its ${run.want.length} passes`}`, engine.startsWith('WebGPU ·') && missing.length === 0,
+      `${engine || 'no engine'}; ${got.groups} frames and steps watched${missing.length ? `; never begun: ${missing.join(', ')}` : ''}`);
+
+    // In the total: each wanted pass writes both its times into the anchor's set, and no place in its frame is written twice.
+    const bad = [];
+    for (const label of run.want) {
+      const passes = got.found[label];
+      if (!passes) continue;
+      const anchor = passes.find((p) => p.label === run.anchor);
+      const mine = passes.find((p) => p.label === label);
+      if (!anchor || anchor.set === null) { bad.push(`${label}: its ${run.encoder} has no timed '${run.anchor}' pass to share a set with`); continue; }
+      if (mine.set === null) { bad.push(`${label}: not timed`); continue; }
+      if (mine.set !== anchor.set) { bad.push(`${label}: timed into a set of its own, not the one '${run.anchor}' writes into`); continue; }
+      if (mine.from === null || mine.to === null) { bad.push(`${label}: only ${mine.from === null ? 'its end' : 'its start'} is written`); continue; }
+      const taken = new Map();
+      for (const p of passes) if (p.set === anchor.set) for (const at of [p.from, p.to]) if (at !== null) taken.set(at, (taken.get(at) ?? 0) + 1);
+      if (taken.get(mine.from) > 1 || taken.get(mine.to) > 1) bad.push(`${label}: its places (${mine.from}, ${mine.to}) are written by another pass too`);
+    }
+    const timedCount = run.want.filter((l) => got.found[l]).length - bad.length;
+    check('each is in the GPU total, at a place of its own', missing.length === 0 && bad.length === 0,
+      `${timedCount} of ${run.want.length} write their times where '${run.anchor}' does${bad.length ? `; ${bad.join('; ')}` : ''}`);
+
+    const family = got.all.filter((p) => FAMILY.test(p.label));
+    const familyUntimed = family.filter((p) => p.untimed > 0);
+    check('no pass of the new effects is begun untimed', family.length > 0 && familyUntimed.length === 0,
+      family.length ? `${family.length} kinds begun, ${familyUntimed.length} untimed${familyUntimed.length ? ` (${familyUntimed.map((p) => `${p.label} ${p.untimed} of ${p.seen}`).join(', ')})` : ''}` : 'none of them was begun');
+
+    check('the profiler has a place for every pass of the fullest frame', !!got.fullest && got.fullest.used < got.fullest.places,
+      got.fullest ? `${got.fullest.used} timed passes in the fullest ${run.encoder}, ${got.fullest.places} places` : `no timed ${run.encoder} seen`);
+
+    for (const p of got.all) if (p.untimed > 0 && !FAMILY.test(p.label) && (p.encoder === 'frame' || p.encoder === 'step')) olderUntimed.add(`${p.label || 'no label'} (${p.encoder})`);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  stop();
+}
+if (olderUntimed.size) console.log(`\nnot judged here, older passes still untimed: ${[...olderUntimed].sort().join(', ')}`);
+console.log(`\n${passed} ok, ${failed} failed${failed ? ', FAILED' : ''}`);
+process.exit(failed ? 1 : 0);
