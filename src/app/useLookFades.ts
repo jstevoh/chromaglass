@@ -6,7 +6,7 @@ import { rideSlot, type SettingRide } from '../lib/ride';
 import { lookFadeStep, targetLook, type LaterWrites } from '../lib/lookFade';
 import { extrasOf, isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { findPreset } from '../presets';
-import { FADE_LEVEL_KEYS, type RowFades, type FadeWay } from '../lib/mixFade';
+import { FADE_LEVEL_KEYS, LOOK_LEVEL_KEYS, type RowFades, type FadeWay } from '../lib/mixFade';
 import type { ArmedLook } from './shared';
 import type { SetItem, SetList } from '../lib/setList';
 import type { ShowSequence } from '../lib/sequencer';
@@ -180,8 +180,26 @@ export function useLookFades({
     flushRide();
     evolveLetsGo();
     // From where a fader or an interrupted Go fade has the plate now, not where React last heard it.
+    // The slot is the desk's kind: a Send to wall still fading has its own overlay up, which is the
+    // wall's look on its way and not this plate's, and a slot that was not the desk's laid it into
+    // `from`, so a Go pressed during one began from the wall's half-faded look.
     const liveBase = (ride.fadeOverlay as VisualizerSettings | null) ?? settingsRef.current;
-    const from = ride.lay(liveBase as unknown as Record<string, unknown>, () => true, rideSlot()) as unknown as VisualizerSettings;
+    const from = ride.lay(liveBase as unknown as Record<string, unknown>, () => true, { ...rideSlot(), desk: true }) as unknown as VisualizerSettings;
+    /*
+      The levels the look also sets (the gel's, the lumia's) may have been in
+      a row fade, which `lookTakesLevels` has just stopped. Its timer wrote a
+      per-key overlay, and that is laid above the look fade's (lib/ride.ts,
+      `over`), so a stopped row fade held its level where it stood for the
+      whole Go and let go at the last tick, when React's value changed under
+      it: the gel sat still for four seconds and then jumped. `from` has the
+      level as it stood, which is where the Go should start it from, so the
+      overlay has done its work and is dropped. The Go's own overlay goes up
+      first, at its starting point, so there is no tick between the two in
+      which the plate would show React's older value for the level. A take
+      pressed after this (during the Go) lays its overlay again and is left
+      to its button, as before.
+    */
+    const dropStoppedLevels = () => { for (const k of LOOK_LEVEL_KEYS) ride.clearKeyOverlay(k); };
     // `swapsRing`: the caller ran the visualizer's handoff, which swaps the
     // ferrofluid ring in one frame at the middle; the amount dips to nothing there (lib/lookFade's ringDip).
     // The handoff never runs shorter than a second, so a fade under a second would dip and come
@@ -189,10 +207,10 @@ export function useLookFades({
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
     if (seconds <= 0) {
       fadeRingTargetRef.current = null;
-      clearLookFadeRing();
-      if (ride.readsFadeOverlay) {
-        ride.setFadeOverlay(step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown>, true);
-      }
+      // The finished look goes up before the ring is cleared, here and at a fade's last tick below:
+      // `ride.endFade` holds that order, and says what the other one showed.
+      if (ride.readsFadeOverlay) dropStoppedLevels();
+      ride.endFade(ride.readsFadeOverlay ? step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown> : null, clearLookFadeRing);
       setSettings(prev => step(from, to, 1, prev, hold));
       setFading(0);
       return;
@@ -201,7 +219,11 @@ export function useLookFades({
     const ms = seconds * 1000;
     const bypassReact = ride.readsFadeOverlay;
     let switchedLayers = from.layerCount === to.layerCount;
-    if (bypassReact) setFading(1);
+    if (bypassReact) {
+      setFading(1);
+      ride.setFadeOverlay(step(from, to, 0, settingsRef.current, back ? hold : []) as unknown as Record<string, unknown>);
+      dropStoppedLevels();
+    }
     lookFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
       // A take pressed since the Go began (the gel's or the lumia's, whose
@@ -212,10 +234,7 @@ export function useLookFades({
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
         fadeRingTargetRef.current = null;
-        clearLookFadeRing();
-        if (bypassReact) {
-          ride.setFadeOverlay(step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown>, true);
-        }
+        ride.endFade(bypassReact ? step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown> : null, clearLookFadeRing);
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;

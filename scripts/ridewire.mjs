@@ -531,8 +531,10 @@ console.log('\n7. the wiring');
 {
   const src = (p) => readFileSync(p, 'utf8');
   const wall = src('src/app/useWallLook.ts');
-  check('useWallLook hands `news` with the desk\'s and the wall\'s ride, the two a plate is laid by',
-    /return \{ desk: Object\.assign\(laid\.desk, \{ news: ride\.news \}\), wall: Object\.assign\(laid\.wall, \{ news: ride\.news \}\), cast: laid\.cast \};/.test(wall)
+  // The cast's view carries `news` as well since 53-13-4e: a fade laid on the ride is told there and
+  // nowhere in React, and the cast feed sends on it (`npm run fadeoverlay`, `npm run castfades`).
+  check('useWallLook hands `news` with the desk\'s and the wall\'s ride, the two a plate is laid by, and with the cast\'s',
+    /return \{ desk: Object\.assign\(laid\.desk, \{ news: ride\.news \}\), wall: Object\.assign\(laid\.wall, \{ news: ride\.news \}\), cast: Object\.assign\(laid\.cast, \{ news: ride\.news \}\) \};/.test(wall)
     && /const laid = \{\s*desk: \(base: VisualizerSettings\) => capBlackout\(base, ride\.lay\(/.test(wall));
   // Whole statements, read with the comments taken out and the white space made one space,
   // so a line that is commented out, or stands behind an `if (false)`, is not the wiring.
