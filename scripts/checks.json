@@ -800,9 +800,10 @@
       "run": "npm run soaklooks",
       "why": [
         "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
-        "arrived when one came and was then replaced by another. Owed until built: the row is marked with",
-        "the look, what replaced it and when. Held today: a look that never came is marked, and a run",
-        "where each came and stayed is not. No Mac, instant."
+        "arrived when one came and was then replaced by another. Held (PR 2632): the row is marked with",
+        "the look, what replaced it and when (including a third look on the next ask); a look's own id",
+        "on the next ask counts as a reading; a look that never came is marked, and a run where each",
+        "came and stayed is not. No Mac, instant."
       ]
     },
     {
