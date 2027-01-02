@@ -39,9 +39,11 @@ export interface BuiltInPhysicsCartridge {
    * The solver field only this lens reads, by its name in `PlateFluidFields`. The pass binds it at 13, where `nematicQTex`
    * is, while this lens is the one drawn. It has no place of its own because a shader may read sixteen textures: the ten
    * in the cartridges' group, four passes (PLAN 34a-30) and two pictures (34a-33) are all of them, and the elastic
-   * liquid's, given an eleventh, left a cartridge with the rest of those unable to build.
+   * liquid's, given an eleventh, left a cartridge with the rest of those unable to build. The walking drops are a buffer
+   * and not a texture, and stand at 10, where `faradayEta` is, in the same way: their lens reads the shaken dish's waves
+   * from the plate's surface, and nothing has to be added to what every cartridge is given.
    */
-  readonly ownField?: 'polymerC';
+  readonly ownField?: 'polymerC' | 'walkers';
   readonly palette: readonly [string, string, string];
   readonly wgsl: string;
 }

@@ -23,6 +23,7 @@ import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheolog
 import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
 import { NematicPlate } from '../nematicPlate';
 import { type PolymerCarry, PolymerPlate } from '../polymerPlate';
+import { type FaradayCarry, FaradayPlate } from '../faraday';
 import { type SonoCarry, SonoPlate } from '../sonoPlate';
 import { type CornCarry, CornstarchPlate } from '../cornstarchPlate';
 import { CORN_BOWL, CORN_PUFF_FULL, CORN_PUFF_RADIUS, cornOn } from '../../lib/cornstarch';
@@ -176,7 +177,7 @@ export class FluidCover extends FluidReads {
    * that is 42a-9b.
    */
   handOver(at = 0): FieldCarry | null {
-    const carry = this.handOverCorn(this.handOverSono(this.handOverPolymer(super.handOver(at), at), at), at);
+    const carry = this.handOverCorn(this.handOverFaraday(this.handOverSono(this.handOverPolymer(super.handOver(at), at), at), at), at);
     if (!carry || at > 0 || this.lastCurve === null) return carry;
     const [w, h] = this.squeeze.size;
     const t = this.device.createTexture({
@@ -211,6 +212,16 @@ export class FluidCover extends FluidReads {
     return { ...carry, polymer, destroy: () => { destroy(); polymer.plane.destroy(); polymer.glass.destroy(); } } as FieldCarry;
   }
 
+  /** And the shaken dish, its wave and its walking drops (PLAN 34a-22-pilotwave). */
+  private handOverFaraday(carry: FieldCarry | null, at: number): FieldCarry | null {
+    if (!carry || at > 0 || !this.faradayPlate) return carry;
+    const enc = this.device.createCommandEncoder({ label: 'hand over faraday' });
+    const faraday = this.faradayPlate.keep(enc);
+    this.submit(enc);
+    const destroy = carry.destroy;
+    return { ...carry, faraday, destroy: () => { destroy(); faraday.destroy(); } } as FieldCarry;
+  }
+
   /** And the sound and its bubbles (PLAN 34a-22-sonoluminescence): a dish does not fall quiet because the grid moved. */
   private handOverSono(carry: FieldCarry | null, at: number): FieldCarry | null {
     if (!carry || at > 0 || !this.sonoPlate) return carry;
@@ -235,11 +246,17 @@ export class FluidCover extends FluidReads {
 
   /** Lay the carried gap first, so the mix's bead oil (mixBeadLay, in super) is laid back over the gap it was folded from. */
   takeOver(c: SolverCarry): boolean {
-    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry; sono?: SonoCarry; corn?: CornCarry };
+    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry; sono?: SonoCarry; faraday?: FaradayCarry; corn?: CornCarry };
     if (carry.polymer && carry.device === this.device && !this.disposed) {
       this.polymerPlate ??= new PolymerPlate(this.device, this.dishMetres);
       const enc = this.device.createCommandEncoder({ label: 'take over polymer' });
       this.polymerPlate.take(enc, carry.polymer);
+      this.submit(enc);
+    }
+    if (carry.faraday && carry.device === this.device && !this.disposed) {
+      this.faradayPlate ??= new FaradayPlate(this.device, this.dishMetres);
+      const enc = this.device.createCommandEncoder({ label: 'take over faraday' });
+      this.faradayPlate.take(enc, carry.faraday);
       this.submit(enc);
     }
     if (carry.sono && carry.device === this.device && !this.disposed) {

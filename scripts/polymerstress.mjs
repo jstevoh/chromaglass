@@ -441,7 +441,7 @@ const FAULT = {
   light: ['plane sheets for round ones', patched('plane', LENS, [['apart = length(vec2f(c.x - c.z, 2.0 * c.y));', 'apart = abs(2.0 * c.y);']])],
   edge: ['the rest inside a drop spread over the water beside it', patched('seam', LENS, [['if (c.w <= 0.5) {', 'if (true) {']])],
   move: ['a stretch left behind by the grid', patched('behind', COVER, [['this.polymerPlate.take(enc, carry.polymer);', 'this.polymerPlate.reset();']])],
-  share: ['the nematic\'s field handed to every lens', patched('handed', PASS, [['    const lensField = ownField ? fields?.[ownField] ?? null : nematicQ;', '    const lensField = fields?.nematicQ ?? null;']])],
+  share: ['the nematic\'s field handed to every lens', patched('handed', PASS, [['    const lensField = ownField === \'polymerC\' ? fields?.polymerC ?? null : nematicQ;', '    const lensField = fields?.nematicQ ?? null;']])],
   off: ['a stress carried whatever the lens', patched('always', COVER, [['    if (!p.polymer) {', '    if (false) {']])],
 };
 

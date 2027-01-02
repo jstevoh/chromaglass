@@ -32,6 +32,8 @@ export interface PlateFluidFields {
   readonly nematicQ?: GPUTexture | null;
   /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (gpu/polymerPlate.ts), for Physics Lens 2. */
   readonly polymerC?: GPUTexture | null;
+  /** The walking drops (gpu/walkers.ts), for Physics Lens 6. */
+  readonly walkers?: GPUBuffer | null;
   /** The bubbles' own light, and that light loose in the liquid (gpu/sonoPlate.ts), for Physics Lens 9. */
   readonly sonoLight?: GPUTexture | null;
   readonly sonoGlow?: GPUTexture | null;
@@ -236,7 +238,8 @@ const LAYOUTS = new WeakMap<GPUDevice, CartridgeLayouts>();
   layout, so a binding added to it (the plate's surface at 14 was the last)
   is added in one place. No texture is: the ten here, a cartridge's four
   passes and its two pictures are the sixteen a shader may read, used or not.
-  A lens with a field of its own takes place 13 (`ownField`).
+  A lens with a field of its own takes place 13 for a texture, place 10 for
+  a buffer (`ownField`).
 */
 function cartridgeLayouts(device: GPUDevice): CartridgeLayouts {
   let made = LAYOUTS.get(device);
@@ -313,7 +316,7 @@ export class WebGPUCartridgePass {
   /** Where the drawn lens keeps its own fields, or none: a person's cartridge and most built-in lenses. */
   private pipelinePlaces: BuiltInPhysicsCartridge['ownPlaces'];
   private pipelineRebuilt = false;
-  /** The field of the drawn lens's own, which takes the nematic's place in the group; undefined for a lens without one and for every cartridge that is not ours. */
+  /** The field of the drawn lens's own, which takes the nematic's place in the group, or the shaken dish's for a buffer; undefined for a lens without one and for every cartridge that is not ours. */
   private pipelineOwnField: BuiltInPhysicsCartridge['ownField'];
   private compilingRevision = -1;
   /*
@@ -359,7 +362,7 @@ export class WebGPUCartridgePass {
   private cachedDye: GPUTexture | null = null;
   private cachedDerived: GPUTexture | null = null;
   private cachedPrev: GPUTexture | null = null;
-  private cachedFaraday: GPUBuffer | null = null;
+  private cachedLensStore: GPUBuffer | null = null;
   private cachedSurface: GPUTexture | null = null;
   private cachedMix: GPUTexture | null = null;
   private cachedLensField: GPUTexture | null = null;
@@ -655,7 +658,7 @@ export class WebGPUCartridgePass {
     dye: GPUTexture,
     derived: GPUTexture,
     prev: GPUTexture,
-    faradayEta: GPUBuffer,
+    lensStore: GPUBuffer,
     surfaceHeight: GPUTexture,
     mixTex: GPUTexture,
     lensField: GPUTexture,
@@ -669,7 +672,7 @@ export class WebGPUCartridgePass {
       && this.cachedDye === dye
       && this.cachedDerived === derived
       && this.cachedPrev === prev
-      && this.cachedFaraday === faradayEta
+      && this.cachedLensStore === lensStore
       && this.cachedSurface === surfaceHeight
       && this.cachedMix === mixTex
       && this.cachedLensField === lensField
@@ -683,7 +686,7 @@ export class WebGPUCartridgePass {
     this.cachedDye = dye;
     this.cachedDerived = derived;
     this.cachedPrev = prev;
-    this.cachedFaraday = faradayEta;
+    this.cachedLensStore = lensStore;
     this.cachedSurface = surfaceHeight;
     this.cachedMix = mixTex;
     this.cachedLensField = lensField;
@@ -703,7 +706,7 @@ export class WebGPUCartridgePass {
         { binding: 7, resource: viewOf(prev) },
         { binding: 8, resource: viewOf(this.audioTex) },
         { binding: 9, resource: viewOf(noise) },
-        { binding: 10, resource: { buffer: faradayEta } },
+        { binding: 10, resource: { buffer: lensStore } },
         { binding: 11, resource: viewOf(surfaceHeight) },
         { binding: 12, resource: viewOf(mixTex) },
         { binding: 13, resource: viewOf(lensField) },
@@ -768,16 +771,18 @@ export class WebGPUCartridgePass {
     u[15] = frame.speed;
     u[16] = frame.lamp;
     u[17] = frame.night;
-    const faradayEta = fields?.faradayEta ?? null;
     const surfaceHeight = fields?.surfaceHeight ?? null;
     const mixTex = fields?.mix ?? null;
     // By the lens that is drawn, not the one picked: both fields can be live at once, and one lens goes on drawing while the next compiles.
     const ownField = this.pipelineOwnField;
-    const nematicQ = ownField ? null : fields?.nematicQ ?? null;
-    const lensField = ownField ? fields?.[ownField] ?? null : nematicQ;
+    const drawnOwn = ownField ? fields?.[ownField] ?? null : null;
+    const nematicQ = ownField === 'polymerC' ? null : fields?.nematicQ ?? null;
+    const lensField = ownField === 'polymerC' ? fields?.polymerC ?? null : nematicQ;
+    const faradayEta = ownField === 'walkers' ? null : fields?.faradayEta ?? null;
+    const lensStore = ownField === 'walkers' ? fields?.walkers ?? null : faradayEta;
     const plateSurface = fields?.surface ?? null;
     const sonoLight = fields?.sonoLight ?? null;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (ownField && lensField ? 128 : 0) + (sonoLight ? 256 : 0);
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (drawnOwn ? 128 : 0) + (sonoLight ? 256 : 0);
     // The mix, dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
     if (this.pipelineRevision === frame.revision || this.failedRevision === frame.revision) {
       if (this.pipelineRevision === frame.revision) this.pipelineFeedback = frame.usesFeedback;
@@ -826,7 +831,7 @@ export class WebGPUCartridgePass {
       dyeTex,
       derivedTex,
       prev,
-      faradayEta ?? this.blankStore,
+      lensStore ?? this.blankStore,
       surfaceHeight ?? this.blankSurface,
       mixTex ?? this.blankTex,
       lensField ?? this.blankNematic,

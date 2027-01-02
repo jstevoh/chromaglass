@@ -553,6 +553,7 @@
     "densedye": "node scripts/densedye.mjs",
     "derive": "node scripts/derive.mjs",
     "rimshadow": "node scripts/rimshadow.mjs",
+    "walkers": "node scripts/walkers.mjs",
     "lensreal": "node scripts/lensreal.mjs",
     "polymerstress": "node scripts/polymerstress.mjs",
     "sonofield": "node scripts/sonofield.mjs",

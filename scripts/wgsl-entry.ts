@@ -21,6 +21,7 @@ import { TANK_KERNELS } from '../src/gpu/wgsl/tank';
 import { TANK_DRAW_WGSL } from '../src/gpu/tankDraw';
 import { RING_DRAW_WGSL } from '../src/gpu/ringDraw';
 import { FARADAY_KERNELS } from '../src/gpu/wgsl/faraday';
+import { WALKER_KERNELS } from '../src/gpu/wgsl/walkers';
 import { SURFACE_KERNELS } from '../src/gpu/wgsl/surfaceHeight';
 import { CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL } from '../src/gpu/wgsl/caustic';
 import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
@@ -384,6 +385,8 @@ Object.assign(window, {
   await check('rings.draw', RING_DRAW_WGSL);
   // The dish on a shaker (PLAN 48f): its standing wave's step, built behind the show unless the look opens shaken.
   for (const [name, code] of Object.entries(FARADAY_KERNELS)) await check(`faraday.${name}`, code);
+  // The drops walking on it, while Physics Lens 6 is up (PLAN 34a-22-pilotwave).
+  for (const [name, code] of Object.entries(WALKER_KERNELS)) await check(`walkers.${name}`, code);
   for (const [name, code] of Object.entries(SURFACE_KERNELS)) await check(`surface.${name}`, code);
   // The lamp's light traced through the liquid (PLAN 31s-2), built behind the show.
   for (const [name, code] of Object.entries(CAUSTIC_KERNELS)) await check(`caustic.${name}`, code);
@@ -423,6 +426,6 @@ Object.assign(window, {
   const reported = await checkInto(over, 'control.limit', limitCode);
   if (reported) out.push(`control.limit: the module report refused it (${over[0]}), so the pipeline was never the test`);
   else out.push(over.length && /storage/i.test(over[0]) ? `control ok: over-limit storage textures refused by the pipeline only (${over[0].slice(0, 90)})` : over.length ? `control.limit: refused, but not for the storage textures (${over[0]})` : 'control.limit: five storage textures were accepted');
-  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_ELASTIC_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1 + leanCount} shaders`);
+  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_ELASTIC_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(WALKER_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1 + leanCount} shaders`);
   return out;
 };
