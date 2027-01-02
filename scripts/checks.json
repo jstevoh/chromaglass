@@ -4775,6 +4775,25 @@
       ]
     },
     {
+      "name": "The clock by its own light is thin blue rings on black",
+      "shard": "lab",
+      "run": "npm run nightrings -- --owed=look,plate,hit",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-5 (scripts/nightrings.mjs), Night Rings: the chemical clock with the lamp out, lit",
+        "as luminol in the gel would light it, only where the activator is. Held today: a touch is a",
+        "ring a sixth of the plate out twelve seconds on with nothing ahead of it, and under the lamp",
+        "that dish is a lit plate (51% of white). Owed until built, each word taken out by the build:",
+        "look (a Night look named Night Rings, a kick and a snare each dropping activator at a place",
+        "of its own, nothing pressing the glass), plate (the dial at 0 is the plate to the byte; a",
+        "dish at rest exactly black; the light on the activator's crest, blue, black ahead and dark",
+        "behind; three places left to run 3 to 10% of white; a thirtieth of a second under 2%), hit",
+        "(every cord the look has under a loud song lights the two places and next to nothing else).",
+        "About 2 min 40 s on SwiftShader here alone."
+      ]
+    },
+    {
       "name": "Night is a gel and a grey glass over the lens",
       "shard": "lab50",
       "run": "npm run nightlamp",
