@@ -49,7 +49,7 @@ export function walk({ hz, nu, sigma, rho, h, R, sin2, skid, share, side, cells,
   for (let y = 0; y <= top; y++) for (let x = -top; x <= top; x++) {
     if (y === 0 && x <= 0) continue;
     const kx = TAU * x / side, ky = TAU * y / side, k = Math.hypot(kx, ky);
-    if (k > 3 * D.k) continue; // a tenth of a percent of a dent is in shorter waves, gone in a hundredth of a second
+    if (k > 5 * D.k) continue; // stopped at 3 a walker came out a tenth faster; 9 is the same as 5 to a hundredth of a mm/s
     const w = D.omega(k), c = D.damp(k), d = w - half, f = accel * k * Math.tanh(k * h) / (4 * w), q2 = f * f - d * d, q = Math.sqrt(Math.abs(q2));
     const grow = (t) => { const e = Math.exp(-c * t); return q * t < 1e-4 ? [e, e * t] : q2 > 0 ? [e * Math.cosh(q * t), e * Math.sinh(q * t) / q] : [e * Math.cos(q * t), e * Math.sin(q * t) / q]; };
     const [c0, s1] = grow(dt);

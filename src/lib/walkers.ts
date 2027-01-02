@@ -100,6 +100,17 @@ export function walkerDrag(R: number): { skid: number; air: number } {
   };
 }
 
+/**
+ * How hard two drops of radius R that meet push each other apart, 1/s² (a
+ * force over the distance they are pressed together, over the mass): each is a
+ * ball held round by its surface, so sigma over its mass. At a sixteenth of
+ * this, the first try, two laid side by side sat a fifth of their width into
+ * each other, pulled together by their own dents.
+ */
+export function walkerSpring(R: number): number {
+  return WALKER_SIGMA / (((4 * Math.PI) / 3) * R ** 3 * WALKER_RHO);
+}
+
 /** The sine and cosine of the landing's phase. */
 export function walkerPhase(sin2 = WALKER_SIN_PHASE): { sin: number; cos: number } {
   const a = Math.asin(sin2) / 2;

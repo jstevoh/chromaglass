@@ -15,10 +15,7 @@
  */
 import { PipelineCache, bindGroup, Disposer, type Prep } from './kit';
 import { WALKER_DENT_GROUPS, WALKER_KERNELS } from './wgsl/walkers';
-import { WALKERS, WALKER_RIM, walkerDrag, walkerPhase, walkerPlaces, walkerRadius } from '../lib/walkers';
-
-/** The film of air between two drops as a spring, 1/s²: stiff enough that two meeting at a walk part within a tenth of their size, and a 1/40 s step holds it. */
-export const WALKER_FILM = 900;
+import { WALKERS, WALKER_RIM, walkerDrag, walkerPhase, walkerPlaces, walkerRadius, walkerSpring } from '../lib/walkers';
 
 /** What a walker plate borrows from the dish it stands on (gpu/faraday.ts). */
 export interface WalkerDish {
@@ -82,7 +79,7 @@ export class WalkerPlate {
       const R = walkerRadius(hz), drag = walkerDrag(R), phase = walkerPhase(), a = this.a, m = this.dish.metres;
       a[0] = WALKERS; a[1] = R; a[2] = Math.max(R, (0.9 * m) / this.dish.n); a[3] = drag.skid;
       a[4] = phase.sin; a[5] = phase.cos; a[6] = ((4 * Math.PI) / 3) * R ** 3; a[7] = WALKER_RIM * m;
-      a[8] = drag.air; a[9] = WALKER_FILM;
+      a[8] = drag.air; a[9] = walkerSpring(R);
       this.device.queue.writeBuffer(this.args, 0, a);
       this.head[0] = R; this.head[1] = WALKERS; this.head[2] = m; this.head[3] = 1;
       this.device.queue.writeBuffer(this.drops, 0, this.head);

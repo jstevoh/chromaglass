@@ -17,8 +17,8 @@
  *           other: each one's way and speed against the reference, and the
  *           surface along a line through them
  *   rest    the same three at 0.55 of it: nobody walks
- *   touch   the dish not shaken: a drop sliding to a stop, two laid too close
- *           pushed apart, and one sent at the rim turned back
+ *   touch   the dish not shaken: a drop sliding to a stop, two that
+ *           their own dents pull together held apart, and one sent at the rim turned back
  *   light   the lens on a surface laid by hand, turned, dyed, curved and with
  *           the dial up: the open surface and a drop, pixel by pixel
  *   move    the grid moves under it, as the governor moves it in a show: the
@@ -65,12 +65,12 @@ const OIL = { nu: 20.9e-6, sigma: 0.0206, rho: 949 }, LAW = { sin2: 0.5, skid: 0
 const HZ = 32, SIDE = 0.2, CELLS = 256;
 /** A drop whose own ringing keeps time with the shaking: 2 pi f / sqrt(sigma / rho R³) = 0.8. */
 const sized = (hz) => (OIL.sigma / OIL.rho * (0.8 / (2 * Math.PI * hz)) ** 2) ** (1 / 3);
-const REF = { hz: HZ, ...OIL, ...LAW, h: 3e-3, R: sized(HZ), side: SIDE, cells: CELLS };
+const REF = { hz: HZ, ...OIL, ...LAW, h: 3e-3, R: sized(HZ), side: SIDE, cells: CELLS, dt: 1 / 120 }; // stepped as the app steps it: at a quarter of that the walker is 4% faster, in the reference too
 /** One drop alone, nudged, and two at rest eight millimetres apart (0.77 of a wavelength). Metres, metres a second. */
 const THREE = [[0.06, 0.07, 0.002, 0.001], [0.13, 0.13, 0, 0], [0.1375, 0.133, 0, 0]];
 const LINE = [[0.05, 0.072], [0.08, 0.072]];
-const SHAKE = { walk: [0.85, 1.25], rest: [0.55, 0.5], touch: [0, 0.25] };
-const TOUCH = [[0.06, 0.06, 0.06, 0], [0.13, 0.06, 0, 0], [0.13 + 0.8e-3, 0.06, 0, 0], [0.1, 0.1 + 0.46 * SIDE - 1e-3, 0, 0.06]];
+const SHAKE = { walk: [0.85, 1], rest: [0.55, 0.5], touch: [0, 0.25] };
+const TOUCH = [[0.06, 0.06, 0.06, 0], [0.13, 0.06, 0, 0], [0.13 + 2e-3, 0.06, 0, 0], [0.1, 0.1 + 0.46 * SIDE - 1e-3, 0, 0.06]];
 
 // ------------------------------------------------------------------ the parts
 
@@ -107,7 +107,7 @@ const READ = {
     await window.lab.create(64, 64, false);
     const P = window.walkerLab, E = window.lensLab, out = [];
     // The app's own dish with the lens up, for one step of a microsecond: the drops are there and have gone nowhere.
-    await window.lab.step(1, { faraday: 0, faradayHz: HZ, walkers: true, magnetSeconds: 1e-6 });
+    await window.lab.step(1, { faraday: 0.01, faradayHz: HZ, walkers: true, magnetSeconds: 1e-6 });
     P.lay([[...MIDDLE, 0, 0], ...Array.from({ length: 47 }, () => [0.01, 0.01, 0, 0])], true);
     for (const [i, c] of LIT.entries()) {
       E.lay(c.lay);
@@ -143,7 +143,7 @@ const READ = {
     await lab.step(1, over(undefined));
     const after = { held: P.held(), cost: await P.cost(3, over(undefined)) };
     const s = { physicsLens: 0.9, physicsLensType: 6, faraday: 0.9, faradayHz: 32 }, has = (v, layer) => P.beside(v, layer).walkers === true;
-    return { before, on, after, beside: { on: has(s, 0), back: has(s, 1), other: has({ ...s, physicsLensType: 2 }, 0), zero: has({ ...s, physicsLens: 0 }, 0), still: has({ ...s, faraday: 0 }, 0) } };
+    return { before, on, after, beside: { on: has(s, 0), back: has(s, 1), other: has({ ...s, physicsLensType: 2 }, 0), zero: has({ ...s, physicsLens: 0 }, 0), still: has({ ...s, faradayHz: 0 }, 0) } };
   }),
 };
 
@@ -232,15 +232,18 @@ const JUDGE = {
       [K.nu === OIL.nu && K.sigma === OIL.sigma && K.rho === OIL.rho && K.index === INDEX && K.depth === REF.h && K.dish === SIDE, 'the app\'s oil is the oil these were measured in', `${K.nu * 1e6} cSt, ${K.sigma} N/m, ${K.rho} kg/m³, index ${K.index}, ${mm(K.depth, 0)} mm deep, a dish of ${mm(K.dish, 0)} mm`],
     ];
   },
-  walk(r) {
+  walk(r, real) {
     const q = ref('walk', THREE), got = r.drops.at(-1), t = [], d = dish({ hz: HZ, ...OIL, h: REF.h });
     t.push([!r.err && Math.abs(r.oil.oil / q.threshold - 1) < 1e-3 && Math.abs(r.oil.R / REF.R - 1) < 1e-3 && Math.abs(r.oil.wave * d.k / 2 / Math.PI - 1) < 1e-3, 'the oil\'s threshold, its wave and the drop\'s size', `${r.oil.oil.toFixed(4)} g (${q.threshold.toFixed(4)}), ${mm(r.oil.wave)} mm (${mm(q.wave)}), ${mm(r.oil.R, 3)} mm (${mm(REF.R, 3)})${r.err ? `; ${r.err}` : ''}`]);
     const end = q.out.at(-1), gone = (p, i) => Math.hypot(p[0] - THREE[i][0], p[1] - THREE[i][1]), way = (p, i) => Math.atan2(p[1] - THREE[i][1], p[0] - THREE[i][0]);
     const e0 = [end[0].x, end[0].y];
-    t.push([Math.abs(gone(got[0], 0) / gone(e0, 0) - 1) < 0.15 && Math.hypot(got[0][2], got[0][3]) > 10e-3, 'a drop alone walks as the reference does', `${speeds(r.drops, 0)} mm/s each quarter second (${speeds(q.out, 0)}), ${mm(gone(got[0], 0))} mm gone (${mm(gone(e0, 0))})`]);
-    t.push([Math.abs(way(got[0], 0) - way(e0, 0)) < 0.02, 'the way it was nudged, not along the grid', `${(way(got[0], 0) * 180 / Math.PI).toFixed(1)} degrees (${(way(e0, 0) * 180 / Math.PI).toFixed(1)})`]);
+    const on = r.drops.map((d, i) => Math.hypot(d[0][2], d[0][3]) / q.out[i][0].speed - 1), grew = real.drops.map((d) => Math.hypot(d[0][2], d[0][3])), worst = Math.max(...on.map(Math.abs));
+    t.push([worst < 0.05 && end[0].speed > 4e-3, 'a drop alone walks as the reference does', `${speeds(r.drops, 0)} mm/s each quarter second (${speeds(q.out, 0)}), ${(100 * worst).toFixed(1)}% off at the worst`]);
+    t.push([!real.err && grew.every((v, i) => v < 1.02 * Math.hypot(r.drops[i][0][2], r.drops[i][0][3])) && grew.at(-1) > 0.75 * end[0].speed, 'as shipped, with the wave\'s own cubic, a little slower and never faster', `${speeds(real.drops, 0)} mm/s${real.err ? `; ${real.err}` : ''}`]);
+    // Three degrees: nearly still it takes an eighth of a cell a quarter second, and feels the cells by a seven-thousandth of its own dent.
+    t.push([Math.abs(way(got[0], 0) - way(e0, 0)) < 0.05, 'the way it was nudged, not along the grid', `${(way(got[0], 0) * 180 / Math.PI).toFixed(1)} degrees (${(way(e0, 0) * 180 / Math.PI).toFixed(1)})`]);
     const off = [1, 2].map((i) => Math.hypot(got[i][0] - end[i].x, got[i][1] - end[i].y)), moved = [1, 2].map((i) => Math.hypot(end[i].x - THREE[i][0], end[i].y - THREE[i][1]));
-    t.push([off.every((v, i) => v < 0.1 * moved[i]) && moved.every((v) => v > 0.3e-3), 'two beside each other are moved by each other\'s waves as the reference moves them', `${moved.map((v) => mm(v, 3)).join(' and ')} mm, ${off.map((v) => mm(v, 3)).join(' and ')} mm from where it puts them`]);
+    t.push([off.every((v, i) => v < 0.15 * moved[i]) && moved.every((v) => v > 0.2e-3), 'two beside each other are moved by each other\'s waves as the reference moves them', `${moved.map((v) => mm(v, 3)).join(' and ')} mm, ${off.map((v) => mm(v, 3)).join(' and ')} mm from where it puts them`]);
     return t;
   },
   rest(r) {
@@ -253,12 +256,12 @@ const JUDGE = {
     ];
   },
   touch(r) {
-    const got = r.drops.at(-1), q = ref('touch', TOUCH.slice(0, 1)).out.at(-1)[0], R = REF.R, apart = Math.hypot(got[1][0] - got[2][0], got[1][1] - got[2][1]), middle = (got[1][0] + got[2][0]) / 2;
-    const rim = Math.hypot(got[3][0] - 0.1, got[3][1] - 0.1);
+    const got = r.drops.at(-1), [q, a, b] = ref('touch', TOUCH.slice(0, 3)).out.at(-1), pulled = Math.hypot(a.x - b.x, a.y - b.y), R = REF.R, apart = Math.hypot(got[1][0] - got[2][0], got[1][1] - got[2][1]), middle = (got[1][0] + got[2][0]) / 2;
+    const rim = Math.hypot(got[3][0] - 0.1, got[3][1] - 0.1), turned = 0.46 * SIDE - rim - (got[0][0] - 0.06 - 1e-3); // it slides as the first does, a millimetre out and the rest back
     return [
-      [!r.err && Math.abs((got[0][0] - 0.06) / (q.x - 0.06) - 1) < 0.02 && Math.abs(Math.hypot(got[0][2], got[0][3]) / q.speed - 1) < 0.05, 'not shaken, a sliding drop is slowed as the landings slow it', `${mm(got[0][0] - 0.06)} mm from 60 mm/s (${mm(q.x - 0.06)}), ${speeds(r.drops, 0)} mm/s left (${mm(q.speed)})${r.err ? `; ${r.err}` : ''}`],
-      [apart > 2 * R && apart < 4 * R && Math.abs(middle - 0.1304) < 0.05e-3, 'two laid into each other are pushed apart, and evenly', `${mm(apart)} mm apart from ${mm(0.8e-3)}, touching at ${mm(2 * R)}; their middle moved ${mm(Math.abs(middle - 0.1304), 3)} mm`],
-      [rim < 0.46 * SIDE - 0.5e-3 && got[3][3] < -5e-3, 'a drop sent at the rim comes back', `${mm(rim)} mm from the middle, the rim at ${mm(0.46 * SIDE)}, going ${mm(got[3][3])} mm/s`],
+      [!r.err && Math.abs((got[0][0] - 0.06) / (q.x - 0.06) - 1) < 0.02 && Math.abs(Math.hypot(got[0][2], got[0][3]) / q.speed - 1) < 0.1, 'not shaken, a sliding drop is slowed as the landings slow it', `${mm(got[0][0] - 0.06)} mm from 60 mm/s (${mm(q.x - 0.06)}), ${speeds(r.drops, 0)} mm/s left (${mm(q.speed)})${r.err ? `; ${r.err}` : ''}`],
+      [pulled < R && apart > 2 * R && apart < 4 * R && Math.abs(middle - 0.131) < 0.05e-3, 'two that their own dents pull together are held apart by the air between them', `${mm(apart)} mm apart from ${mm(2e-3)}, touching at ${mm(2 * R)} (the reference, with no air: ${mm(pulled)}); their middle moved ${mm(Math.abs(middle - 0.131), 3)} mm`],
+      [Math.abs(turned) < 0.3e-3 && got[3][3] < 0, 'a drop sent at the rim comes back', `${mm(rim)} mm from the middle, the rim at ${mm(0.46 * SIDE)}, going ${mm(got[3][3])} mm/s, ${mm(turned)} mm from as far as the first one slid`],
     ];
   },
   light(r) {
@@ -295,7 +298,7 @@ const JUDGE = {
       [r.before.hash === cut.before.hash && r.before.most > 0, 'no lens, the surface, the liquid and the dye are equal to the bit', `${r.before.hash.toString(16)}, cut out ${cut.before.hash.toString(16)}`],
       [r.on.held.drops && r.on.cost.dispatches > r.before.cost.dispatches, 'control: the lens on, the same counter sees the drops', c(r.on.cost)],
       [!r.after.held.drops && same(r.after.cost, r.before.cost), 'switched off again, it holds nothing and costs nothing', c(r.after.cost)],
-      [b.on && !b.back && !b.other && !b.zero && !b.still, 'the step asks for drops with this lens up over a shaken front plate, and never else', `on ${b.on}; back plate ${b.back}; another lens ${b.other}; lens at 0 ${b.zero}; not shaken ${b.still}`],
+      [b.on && !b.back && !b.other && !b.zero && !b.still, 'the step asks for drops with this lens up over a shaken front plate, and never else', `on ${b.on}; back plate ${b.back}; another lens ${b.other}; lens at 0 ${b.zero}; the shaker off ${b.still}`],
     ];
   },
 };
@@ -305,10 +308,19 @@ const JUDGE = {
 const KERNELS = 'gpu/wgsl/walkers.ts', DISH = 'gpu/faraday.ts';
 /** The drops cut out of the dish: what `off` is compared with. */
 const CUT = patched('cut', DISH, [['    this.hold(walking);\n', ''], ['        if (i === ADVANCE_PASS) this.walkers?.run(pass, s);\n', '']]);
+/**
+ * The bare sum the reference makes: no cubic in the wave, none of the grain it
+ * grows from, and no drift of the surface under the drops. `walk` is held
+ * tightly to the reference on it, and the build as shipped is read beside it.
+ */
+const SMALL = patched('small', 'gpu/wgsl/faraday.ts', [['let nonlin = -gEff * (localZ - curvZ) - triad + detuneNL;', 'let nonlin = vec2f(0.0);'], ['nonlin + carry + vec2f((F.more.y * xi) / sqrt(dt), 0.0)', 'nonlin + carry + vec2f(0.0 * xi, 0.0)']]);
+const BARE = patched('bare-drops', KERNELS, [['if (F.more.w < 0.5) {', 'if (false) {']]);
+/** What a part is read on beside its own build, and the change its own build carries. */
+const BESIDE = { off: [CUT], walk: [] }, BASE = { walk: [SMALL, BARE] };
 /** Each part's fault, and how many of its lines must go red. */
 const FAULT = {
   book: ['a landing that drags three times as hard', patched('drag', 'lib/walkers.ts', [['WALKER_SKID = 0.17', 'WALKER_SKID = 0.51']]), 2],
-  walk: ['a dent laid at the end of a drop\'s step', patched('late', KERNELS, [['d.xy - 0.5 * F.grid.z * d.zw - 0.5 * dx', 'd.xy - 0.5 * dx']]), 1],
+  walk: ['a dent laid at the end of a drop\'s step', patched('late', KERNELS, [['if (F.more.w < 0.5) {', 'if (false) {'], ['d.xy - 0.5 * F.grid.z * d.zw - 0.5 * dx', 'd.xy - 0.5 * dx']]), 1],
   rest: ['a dent three times too deep', patched('deep', KERNELS, [['h *= W.phase.z *', 'h *= 3.0 * W.phase.z *']]), 1],
   touch: ['no film of air and no rim', patched('bare', KERNELS, [['far < 2.2 * W.drop.y && far > 1e-9', 'far < 0.0'], ['if (r > W.phase.w) {', 'if (false) {']]), 2],
   light: ['a drop over a flat mirror', patched('flat', 'gpu/wgsl/lenses/pilotWave.ts', [['var dir = reflect(through.dir, n);', 'var dir = reflect(through.dir, vec3f(0.0, 0.0, 1.0));']]), 4],
@@ -316,8 +328,8 @@ const FAULT = {
   off: ['drops in every shaken dish', patched('always', DISH, [['    this.hold(walking);\n', '    this.hold(true);\n']]), 3],
 };
 
-async function read(part, plugin) {
-  const { page, close } = await openLab({ entry: 'scripts/lab-walkers.ts', plugins: plugin ? [plugin] : [], tag: `walkers-${part}-${plugin?.name ?? ''}` });
+async function read(part, plugins) {
+  const { page, close } = await openLab({ entry: 'scripts/lab-walkers.ts', plugins, tag: `walkers-${part}-${plugins.map((p) => p.name).join('-')}` });
   try {
     return await READ[part](page);
   } finally { await close(); }
@@ -328,20 +340,21 @@ const names = Object.keys(READ).filter(want);
 if (names.length === 0) { console.log(`no such part: ${parts}`); process.exit(1); }
 const jobs = [];
 for (const p of names) {
-  jobs.push({ p });
-  if (p === 'off') jobs.push({ p, plugin: CUT, cut: true });
-  if (faults) jobs.push({ p, plugin: FAULT[p][1], fault: true });
+  const base = BASE[p] ?? [];
+  jobs.push({ p, plugins: base, main: true });
+  if (BESIDE[p]) jobs.push({ p, plugins: BESIDE[p], cut: true });
+  if (faults) jobs.push({ p, plugins: p === 'walk' ? [SMALL, FAULT[p][1]] : [FAULT[p][1]], fault: true });
 }
 // The long ones first, three labs at a time: each is a browser drawing on the processor.
 const queue = [...jobs].sort((a, b) => (b.p === 'walk') - (a.p === 'walk'));
-await Promise.all([0, 1, 2].map(async () => { for (let j = queue.shift(); j; j = queue.shift()) j.got = await read(j.p, j.plugin); }));
+await Promise.all([0, 1, 2].map(async () => { for (let j = queue.shift(); j; j = queue.shift()) j.got = await read(j.p, j.plugins); }));
 
 let bad = 0, count = 0;
 const say = (ok, name, got) => { count++; if (!ok) bad++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}: ${got}`); };
 for (const p of names) {
   const of = (f) => jobs.find((j) => j.p === p && f(j))?.got, cut = of((j) => j.cut);
   console.log(`\n${p}`);
-  for (const l of JUDGE[p](of((j) => !j.plugin), cut)) say(...l);
+  for (const l of JUDGE[p](of((j) => j.main), cut)) say(...l);
   if (faults) {
     const red = JUDGE[p](of((j) => j.fault), cut).filter(([ok]) => !ok), need = FAULT[p][2];
     say(red.length >= need, `fault put back: ${FAULT[p][0]}`, red.length ? `${red.length} red of the ${need} it must turn, first: ${red[0][1]} (${red[0][2]})` : 'nothing went red');

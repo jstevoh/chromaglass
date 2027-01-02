@@ -72,7 +72,9 @@ fn main(@builtin(local_invocation_index) t: u32) {
   var v = drops[t + 1u].zw;
   // The slope the landing meets, over the drop's own width: the gradient of the two amplitudes under a Gaussian.
   let s2 = W.drop.z * W.drop.z;
-  let reach = min(i32(ceil(4.0 * W.drop.z / dx)), 12);
+  // Five widths out. At four the window, whole cells round a drop between two, was lopsided by a two-thousandth, and a deep dent's
+  // own depth then read as a slope: a drop nudged at 27 degrees to the grid went off at 24 (npm run walkers, "the way it was nudged").
+  let reach = min(i32(ceil(5.0 * W.drop.z / dx)), 18);
   let c = vec2i(floor(p / dx));
   var gx = vec2f(0.0);
   var gy = vec2f(0.0);
@@ -90,11 +92,13 @@ fn main(@builtin(local_invocation_index) t: u32) {
   let land = vec2f(W.phase.y, -W.phase.x);
   let slope = vec2f(dot(gx, land), dot(gy, land)) / (sum * s2);
   var push = -F.layer.x * slope;
-  // Two drops that would touch are held apart by the film of air between them.
+  // Two drops that would touch are held apart by the film of air between them. Each is a drop of
+  // oil, so what it pushes back with is its own surface, a spring of sigma a metre on its mass; taken at the step's end, so that
+  // a step longer than that spring's swing still holds.
   for (var k = 0u; k < u32(W.drop.x); k++) {
     let d = p - was[k];
     let far = length(d);
-    if (k != t && far < 2.2 * W.drop.y && far > 1e-9) { push += d * ((2.2 * W.drop.y / far - 1.0) * W.air.y); }
+    if (k != t && far < 2.2 * W.drop.y && far > 1e-9) { push += d * ((2.2 * W.drop.y / far - 1.0) * W.air.y / (1.0 + 2.0 * W.air.y * dt * dt)); }
   }
   var liquid = plateFlow(p / side);
   if (F.more.w < 0.5) { let q = vec2i(floor(p / dx)); liquid += zu[wrap(q.x, q.y, n)]; }
