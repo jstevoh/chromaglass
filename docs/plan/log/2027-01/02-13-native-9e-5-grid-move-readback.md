@@ -1,0 +1,79 @@
+# The engine's own way into the helper's exit 11 is named and closed: a read asked at a grid move and destroyed in the same call
+
+Ships: 13-native-9e-5
+
+What was open. The Mac app's plate helper ended with exit 11 from 12-21 to 12-25. The fault is in
+Dawn's Node binding (13-native-9e): a buffer destroyed or unmapped before its `mapAsync` is answered,
+then a garbage collection, then Dawn's answer read from a freed record. `mac/dawn/apply.mjs` mends
+the binding and every native release since 1.3.3864 carries the mended `dawn.node`. What stayed
+unnamed was the engine's part: which buffer it lets go of that way. About 43 grid changes in the
+cloud and three watched launches on the MacBook Pro had seen none.
+
+What was found. Read from Dawn's binding at the pinned commit (`GPUBuffer.cpp`, `Core.h`), only two
+calls can start it: a JavaScript `destroy()` or `unmap()` on a buffer whose map is unanswered. A
+buffer wrapper collected mid-map is the other fault the repair covers, and it lands after the
+reject, not in it. So the helper was run with a stand-in for its Dawn that writes down every
+`destroy` and `unmap` that meets an unanswered map, with the stack that did it.
+
+It is the plate being carried off a solver at a grid move. `FluidSimulation.releaseGpu` asks the
+solver for its readback and disposes of it in the same call. `readback()` (`src/gpu/fluid/reads.ts`)
+began with `askRead(false)`: when a step had written since the last read was asked, it encoded two
+downsamples and two 590 KB copies, submitted them and mapped the ring's two slots, then returned the
+copy it already held. Six milliseconds later in one trace, `gpu.dispose()` destroyed both slots with
+those maps waiting. The read could never land: nothing is left to take it.
+
+Why the earlier search missed it. A helper sent one frame at a time has, at the moment of the move,
+always asked its read after its last step, so the gate wants nothing and nothing is asked. With
+frames in flight, as the app keeps them, a step has been written since.
+
+| the helper on the published `webgpu` 0.6.2, software Vulkan, a grid move every N frames | frames at a time | buffers let go of with a map waiting, before | after |
+|---|---|---|---|
+| 144 frames, a move every 24 | 1 | 0 | 0 |
+| 144 frames, a move every 24 | 2 | 0 | 0 |
+| 144 frames, a move every 24 | 4 | 8 | 0 |
+| 144 frames, a move every 24 | 6 | 10 | 0 |
+| 144 frames, a move every 12 | 3 | 10 | 0 |
+| 160 frames, a move every 16 | 4 | 16 | 0 |
+| `npm run mapsheld` (240 frames, nine moves, two look changes, a grab, a close and reopen) | 4 | 14 in 792 maps | 0 in 785 |
+
+Every one of them was `dye readback 0` or `vel readback 0`, in pairs, from
+`Disposer.dispose < WebGPUFluid.dispose < FluidSimulation.releaseGpu < detachGpu < move`. A look
+change and a grab let go of nothing, before or after. A close says little: the helper's close
+destroys its device, never the solver's buffers, so the check counts it and does not judge it.
+
+What changed. `readback()` takes what has landed and asks for nothing. Its one caller is
+`pullStateFromGpu`, always a line before the solver goes, so the plate carried across is the same
+copy as before, and each grid move no longer pays for a read nobody can have.
+
+The check. `npm run mapsheld` (`scripts/mapsheld.mjs`, its stand-in `scripts/mapsheld-trace.cjs`),
+on the Mac's `fifth` shard beside `dawnmaps`. The trace is first shown eight buffers destroyed
+mid-map on purpose beside eight ordinary readbacks and must count exactly the eight. With the old
+line written back it is red: 14 let go of, seven of each buffer. `scripts/mutants.json` holds that
+fault as `readback-asks-a-read-it-destroys`.
+
+What is not shown. That this call is what killed the launches on the MacBook Pro. In the cloud the
+old helper let go of 16 buffers this way with a collection forced after each and lived: on Linux
+the freed record is read back intact and the binding returns. The deaths need the Mac's allocator,
+and the reading that pairs a dying launch with its last let-go is in
+`docs/plan/needs/13-native-9e-5-mbp.md`.
+
+## Found
+
+- **A ring's slot whose map is a frame old at disposal.** On software Vulkan a map is answered
+  within the turn it is asked in, so the cloud cannot see a `ReadbackRing` slot (the stats, the
+  phase, the gap, the motion, the carry plan, the probe) still out when its owner's `Disposer`
+  runs. On Metal a map is out for a frame or more, so a solver let go of at a grid move may
+  destroy those too. `npm run mapsheld` on the Mac is what reads it. If it shows any, the ring
+  should hold a busy slot until its map is answered and destroy it then.
+- **`WebGPUPadGrab.dispose()` destroys busy slots** (`src/gpu/padGrab.ts`): a grab let go of
+  mid-read does the same thing. Not seen in the run (no pad picture in it), read from the code.
+- **`readKept` destroys the buffers of a keep whose maps are still out** when one of them rejects
+  (`src/gpu/fluid/keep.ts`, its `finally`). Read from the code, not run.
+
+## Notes
+
+- 13-native-9e: the repair stays. The engine no longer does this at a grid move, but the items
+  under Found can, and a page or an add-on may let go of a buffer as WebGPU allows.
+- 13-native-9e-3: the report to Dawn is drafted for the owner and is not sent.
+- 13-native-9e-4 is answered by the release thread's entry: a take without `--from-page` is
+  H.264 by design.
