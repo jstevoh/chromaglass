@@ -75,12 +75,14 @@ export const MOIRE_LOOKS: readonly {
     */
     id: 'moire-ripple',
     name: 'Moiré Ripple',
-    description: 'Two ring sheets slid apart: rings roll in from the edge like a pond after a stone, over vibrant oil blobs. The bass slides the top sheet.',
+    description: 'Two ring sheets slid apart: rings roll in from the edge like a pond after a stone, over vibrant blue and cobalt oil blobs contrasting against a deep red base. The bass slides the top sheet.',
     from: 'clock-glass',
     settings: {
-      lampGround: 1, moireAmount: 0.68, exposure: 0.35, moireSheetA: 'rings', moireSheetB: 'rings', moireFlip: false,
-      moireDensity: 16, moireAngle: 0, moireSlide: 0.08, moireGap: 4,
-      saturationBoost: 1.85, dyeBudget: 0.78, boundaryContrast: 0.78, crispEdges: 0.75,
+      lampGround: 1, moireAmount: 0.54, exposure: 0.32, moireSheetA: 'rings', moireSheetB: 'rings', moireFlip: false,
+      moireDensity: 20, moireAngle: 0, moireSlide: 0.09, moireGap: 4,
+      globalSpeed: 0.038, surge: 0.74, advection: 0.78, vorticityConfinement: 0.68, automateRate: 0.42,
+      oilTension: 0.55, oilBodies: 0.92, surfactantFlow: 0.45, beads: 0.72, beadDrops: 0.85, bubbles: 0.65,
+      saturationBoost: 1.82, dyeBudget: 0.88, boundaryContrast: 0.72, crispEdges: 0.62,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'moireSlide', depth: 0.05, mode: 'gate', threshold: 0.35, attack: 0.12, release: 0.85 }],
     },
   },

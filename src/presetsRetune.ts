@@ -35,8 +35,8 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
   'turing-print': { dyeBudget: 0.52, exposure: 0.9, boundaryContrast: 0.62, edgeRelief: 0.48, crispEdges: 0.6, globalSpeed: 0.028, surge: 0.45 },
   // Lava Lamp (59-37): backlit wax glow against deep plum liquid.
   'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024, hueJourney: 0, beads: 0, oilTension: 0.18 },
-  // Lacing Run: hold lacing edges without macro camera blinking, with subtle jewel iridescence.
-  'lace-run': { turbulenceScale: 0, macroHold: 5.5, postBlurRadius: 0, crispEdges: 0.72, edgeRelief: 0.58, exposure: 0.18, saturationBoost: 1.72, iridescence: 0.32, hueJourney: 4 },
+  // Lacing Run: hold lacing edges without macro camera blinking, with richer multi-hue jewel iridescence.
+  'lace-run': { turbulenceScale: 0, macroHold: 5.5, postBlurRadius: 0.02, gooeyEffect: 0.10, crispEdges: 0.62, edgeRelief: 0.56, exposure: 0.20, saturationBoost: 1.78, iridescence: 0.48, hueJourney: 6 },
   // Cyberpunk Neon: sharpen glowing neon dye interfaces and lift momentum.
   cyberpunk: { postBlurRadius: 0.02, crispEdges: 0.75, edgeRelief: 0.55, boundaryContrast: 0.8, bloom: 0.35, surge: 0.65 },
   // Acid Trip (also inherited by Worn Tape): full psychedelic liquid-light redo with gel wheel, iridescent oil veins and swirling motion.
@@ -62,11 +62,14 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
   'fractal-dream': { exposure: 0, dyeBudget: 0.85, gooeyEffect: 0.08, postBlurRadius: 0, crispEdges: 0.72, boundaryContrast: 0.72, edgeRelief: 0.58, bloom: 0.32, saturationBoost: 1.65, transmission: 0.6, dishVignette: 0.15 },
   // Velvet Underground (black ground): lower black-floor exposure (0.78 -> 0.12) to reveal rich flowing velvet pools.
   'velvet-underground': { exposure: 0.12, dyeBudget: 0.72, gooeyEffect: 0.22, boundaryContrast: 0.62, edgeRelief: 0.58, globalSpeed: 0.018, surge: 0.45, saturationBoost: 1.55, bloom: 0.22 },
-  // Stardust Collapse: zero blur, crisp sparkling starfield filaments and glitter shimmer.
+  // Stardust Collapse: cosmic gravitational swirl with smooth neon filaments, glitter, and sparkling starfield tracers.
   'stardust-collapse': {
-    postBlurRadius: 0, gooeyEffect: 0, crispEdges: 0.92, sharpness: 0.85, edgeRelief: 0.68, boundaryContrast: 0.85,
-    diffusionRate: 0, bloom: 0.18, particles: 0.95, particleMix: 0.85, particleTracers: 0.65, tracerShimmer: 0.92,
-    glitter: 0.55, sideLight: 0.45, dyeBudget: 0.44, saturationBoost: 1.65,
+    globalSpeed: 0.032, surge: 0.62, centerGravity: 0.36, rotationSpeed: 0.44,
+    advection: 0.88, vorticityConfinement: 0.80,
+    postBlurRadius: 0.02, gooeyEffect: 0.08, crispEdges: 0.55, sharpness: 0, edgeRelief: 0.54, boundaryContrast: 0.68,
+    diffusionRate: 0, bloom: 0.34, photonCaustics: 0,
+    particles: 0.96, particleMix: 0.88, particleTracers: 0.88, tracerShimmer: 0.98,
+    glitter: 0.82, sideLight: 0.56, dyeBudget: 0.34, saturationBoost: 1.72,
   },
   // Macro Bead: longer macroHold eliminates 2.5s BLINK jump cuts while keeping glossy bead optics.
   'macro-bead': { macroHold: 5.5, postBlurRadius: 0.03, crispEdges: 0.65, edgeRelief: 0.55, macroRelief: 0.85, glossiness: 0.55 },
@@ -74,15 +77,15 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
   'red-cabbage': { gooeyEffect: 0.16, postBlurRadius: 0.02, crispEdges: 0.62, boundaryContrast: 0.68, edgeRelief: 0.52, exposure: 0.25 },
   // Saffron Lace (also inherited by Lace Mandala): lower lampGround & exposure 0 eliminates yellow blowout.
   'saffron-lace': { exposure: 0, lampGround: 0.62, gooeyEffect: 0.15, postBlurRadius: 0.02, crispEdges: 0.55, boundaryContrast: 0.65, edgeRelief: 0.52, saturationBoost: 1.45 },
-  // Milk Marbling: restore vibrant warm dynamic lighting without white blowout.
+  // Milk Marbling: vibrant warm dynamic lighting with controlled white highlight range (no white washout).
   'milk-marble': {
-    lampGround: 0.88, exposure: 0.45, lampHotspot: 0.48, lightPlay: 0.42, saturationBoost: 1.75, dyeBudget: 1.15,
+    lampGround: 0.74, exposure: 0.22, lampHotspot: 0.32, lightPlay: 0.42, saturationBoost: 1.75, dyeBudget: 1.15,
     boundaryContrast: 0.68, crispEdges: 0.55, edgeRelief: 0.48, gooeyEffect: 0.32, postBlurRadius: 0.02, surfactantFlow: 0.92,
   },
-  // Cell Bloom: razor-sharp botanical oil cells (macroDepth 0 removes bokeh blur).
+  // Cell Bloom: crisp botanical oil cells with smooth anti-aliased rims and steady macro camera hold (no beat zoom jitter).
   'cell-bloom': {
-    macroDepth: 0, postBlurRadius: 0, gooeyEffect: 0.02, sharpness: 0.85, crispEdges: 0.92, edgeRelief: 0.78,
-    macroRelief: 0.95, boundaryContrast: 0.92, oilTension: 0.88, oilBodies: 0.92, meniscus: 0.68, glossiness: 0.58, saturationBoost: 1.65,
+    macroHold: 6.5, macroSync: 0, macroDepth: 0.15, postBlurRadius: 0.05, gooeyEffect: 0.18, sharpness: 0, crispEdges: 0.45, edgeRelief: 0.52,
+    macroRelief: 0.72, boundaryContrast: 0.64, oilTension: 0.72, oilBodies: 0.78, meniscus: 0.56, glossiness: 0.58, saturationBoost: 1.65,
   },
   // Crowd Plate: exposure 0 + gentler lampGround (0.72) eliminates white blowout cleanly with smooth edges.
   'crowd-plate': { exposure: 0, lampGround: 0.72, gooeyEffect: 0.32, crispEdges: 0.25, boundaryContrast: 0.45, edgeRelief: 0.38, saturationBoost: 1.55 },

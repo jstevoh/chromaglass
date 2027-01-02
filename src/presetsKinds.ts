@@ -74,11 +74,13 @@ export const KIND_LOOKS: readonly {
   {
     id: 'lace-mandala',
     name: 'Lace Mandala',
-    description: 'Saffron Lace through an eight-way mirror: a jewel-toned lace film over ultramarine, magenta and teal opens as a slow sunflower. The quiet one of the four.',
+    description: 'An eight-way mirror over amber-coral filigree lace tearing open across ultramarine, magenta, teal, gold and cyan pools.',
     from: 'saffron-lace',
     settings: {
-      kaleidoscope: 8, rockDepth: 0, kaleidoSpin: -0.006, kaleidoZoom: 0.95, dishVignette: 0,
-      saturationBoost: 1.65, lampGround: 0.48, exposure: 0.12, crispEdges: 0.75, boundaryContrast: 0.78, postBlurRadius: 0,
+      kaleidoscope: 8, rockDepth: 0, kaleidoSpin: -0.015, kaleidoZoom: 1.05, dishVignette: 0,
+      clearFilm: 0.34, clearFilmDye: 0.30, clearFilmDyeColor: '#fb923c',
+      automateRate: 0.10, hueJourney: 4, dyeBudget: 0.85,
+      saturationBoost: 1.55, lampGround: 0.85, exposure: 0.0, crispEdges: 0.55, boundaryContrast: 0.58, postBlurRadius: 0.03,
     },
     still: true,
     /*

@@ -75,7 +75,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'fractal-dream':      [18, 10, 20, 7, 16, 23],  // cohesive cosmic jewel family: ultramarine, purple, magenta, icy blue, teal, lavender
   'velvet-underground': [18, 20, 11, 23, 21, 10],   // ultramarine, magenta, raspberry; then each pool's second: lavender, coral, purple (PLAN 25h)
   'neon-coral-reef':    [21, 2, 17, 0, 16, 7],
-  'stardust-collapse':  [17, 21, 20, 7, 16, 2],
+  'stardust-collapse':  [18, 10, 7, 20, 16, 17],  // deep-space cosmic indigo, royal violet, icy cyan, magenta, teal and starlight gold
   'turing-print':       [16, 17, 20, 8, 2],       // teal, amber, magenta, blue and hot pink pools for the print to carve through
   'poster-1969':        [1, 21, 17, 18, 10],
   'fillmore-wash':      [5, 10, 9],
@@ -89,7 +89,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'chemical-clock':     [16, 20, 19, 8, 3],   // teal, magenta, emerald, ultramarine and red indicator pools under the ferroin waves
   'magnet-garden':      [17, 1, 0],           // one warm family: a bright gold for the dark ferrofluid to stand on
   'ferro-paint':        [0, 1, 21, 7, 9],     // yellow, orange, coral, icy blue, cobalt: warm and cool kept in separate cells (PLAN 9ag; 28i-7 took cool out because alternating warm/cool cells went brown)
-  'ferro-drop':         [7, 17, 20],          // icy blue, amber, magenta: vivid jewel contrast for one spiky black drop (PLAN 29e)
+  'ferro-drop':         [7, 23, 20],          // icy blue, lavender, magenta: clean jewel contrast for one spiky black drop (PLAN 29e)
   'lava-lamp':          [4, 1, 20, 17, 21, 11],  // the wax: crimson, orange, magenta, amber, coral, raspberry
   'roy':                [3, 0, 9],            // red, yellow, cobalt: the three a comic was printed in (the print snaps to them anyway)
   'home-movie':         [1, 21, 17, 0, 16, 19], // the colours a Super 8 cartridge loved
@@ -99,23 +99,23 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
-  'mica-silk':          [18, 16, 17, 20, 7],       // ultramarine, teal, molten amber, magenta and icy cyan jewel silk (34a-11)
+  'mica-silk':          [18, 20, 7, 16, 23],       // royal sapphire, electric magenta, icy cyan, jewel teal and luminous lavender silk (34a-11)
   'schlieren-plume':    [1, 16, 20, 18, 0],        // vivid rainbow knife-edge Schlieren: orange, teal, magenta, ultramarine, yellow (34a-11)
   'polymer-whip':       [7, 20, 17, 6, 18],        // electric cyan, magenta, amber, emerald and ultramarine polymer webs (34a-11)
-  'oobleck-drop':       [17, 21, 18, 20, 7],       // molten gold, coral, ultramarine, magenta and icy cyan shear-thickening ridges (34a-11)
+  'oobleck-drop':       [17, 2, 7, 18, 20],        // molten gold, hot magenta-coral, electric cyan, ultramarine and magenta speaker-cone ridges (34a-11)
   'living-silk':        [18, 17, 2, 16, 20, 6],    // rich multi-order Michel-Lévy birefringence: ultramarine, amber, hot pink, teal, magenta, emerald (34a-11)
-  'black-opal':         [16, 10, 17, 6, 20],       // Australian black-opal fire: teal, violet, gold, emerald, magenta (34a-11)
-  'opal-lava':          [20, 16, 17, 18, 2, 6],    // vivid oil cells dusted with cholesteric opal iridescence (34a-11)
+  'black-opal':         [6, 10, 7, 20, 17],        // Australian Lightning Ridge black-opal fire: emerald, royal violet, cyan, magenta, molten gold (34a-11)
+  'opal-lava':          [16, 20, 17, 6, 10, 7],    // vivid oil cells ignited with faceted emerald, magenta, gold, violet and cyan opal fire (34a-11)
   'mica-tide':          [16, 7, 20, 18, 17],       // jewel ocean teal, bioluminescent cyan, magenta, ultramarine and amber mica (34a-11)
   'schlieren-cinema':   [2, 7, 17, 18, 6],         // vibrant color-slide Schlieren thermal plumes: hot pink, icy cyan, amber, ultramarine, emerald (34a-11)
-  'velvet-whip':        [20, 17, 16, 11, 18],      // dark-field ferrofluid labyrinth with electric magenta, amber, teal, raspberry and ultramarine (34a-11)
-  'quantum-walkers':    [7, 17, 20, 18, 16],       // glowing cyan, gold, magenta, ultramarine and teal pilot-wave corrals (34a-12)
-  'chiral-edge':        [6, 17, 16, 20, 18],       // emerald, molten gold, teal, magenta and ultramarine chiral edge waves (34a-12)
+  'velvet-whip':        [7, 20, 17, 6, 18],        // dark-field ferrofluid labyrinth with electric cyan, hot magenta, molten gold, emerald and ultramarine (34a-11)
+  'quantum-walkers':    [7, 17, 2, 18, 16],        // glowing cyan, molten gold, hot pink, ultramarine and teal pilot-wave corrals (34a-12)
+  'chiral-edge':        [16, 20, 17, 18, 2, 7],    // multi-spectral jewel chiral edge waves: teal, magenta, gold, ultramarine, hot pink, cyan (34a-12)
   'glass-pearls':       [7, 20, 17, 16, 23],       // prismatic cyan, magenta, amber, teal and lavender refracting pearls (34a-12)
   'star-in-a-jar':      [7, 20, 18, 17, 10],       // electric cyan, magenta plasma, ultramarine, amber spark and violet sonoluminescence (34a-12)
   'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
-  'glass-slip':         [18, 20, 17, 16, 11],      // rich sapphire, magenta, amber, teal and raspberry stick-slip glass ribbons (34a-17)
-  'magnetic-lattice':   [7, 17, 20, 18, 16],       // electric cyan, molten gold, magenta, ultramarine and teal magneto-acoustic labyrinth (34a-18)
+  'glass-slip':         [18, 20, 17, 7, 16],       // rich sapphire, magenta, molten gold, icy cyan and teal stick-slip glass ribbons (34a-17)
+  'magnetic-lattice':   [7, 20, 17, 18, 16],       // electric cyan, vivid magenta, molten gold, ultramarine and teal magneto-acoustic labyrinth (34a-18)
   'mercury-dew':        [18, 7, 22, 16, 23],       // abyssal indigo, chrome cyan, midnight, teal and lavender for 3D SSFR mercury droplets (34a-20)
   'xenon-caustics':     [15, 7, 17, 2, 16],        // xenon white, cyan, amber, hot pink and teal for forward chromatic photon caustics (34a-20)
   'opal-milk':          [21, 17, 23, 15, 11],      // warm coral, amber, lavender, pearl white and raspberry for dipole SSS emulsion (34a-20)
@@ -143,7 +143,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // ground and its own family, so the three read as three.
   'macro-bead':         [16, 17, 20, 1, 18, 2],
   'cell-bloom':         [20, 23, 18, 17],
-  'lace-run':           [17, 1, 20, 4, 0, 16],     // warm molten amber, orange, crimson, gold with magenta and teal lacing accents
+  'lace-run':           [17, 20, 16, 1, 7, 18],    // molten amber, magenta, teal, orange, icy cyan and ultramarine lacing veins
   // Six dyes of six families rather than one: the point of this one is that
   // a person gets a colour of their own.
   'crowd-plate':        [17, 20, 16, 21, 18, 6],
@@ -153,9 +153,9 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'soap-film':          [21, 17, 20, 2, 23, 16], // 28i-7: warmer until 28i-4 (was violet strands on black)
   // Derived looks with bespoke palettes so each reads with its own vivid identity:
   'moire-waves':        [16, 20, 17, 18, 7, 2],  // jewel teal, magenta, amber, ultramarine, cyan, hot pink
-  'moire-ripple':       [2, 0, 16, 18, 20, 1],   // vibrant blobs: hot pink, yellow, teal, ultramarine, magenta, orange
+  'moire-ripple':       [3, 9, 7, 18, 16, 20],   // vivid red water base contrasted with abundant cobalt, icy blue, ultramarine, teal and magenta blobs
   'moire-groove':       [17, 2, 16, 18, 21, 0],  // high-contrast amber, hot pink, teal, ultramarine, coral, gold
-  'lace-mandala':       [18, 20, 16, 17, 23],    // jewel-toned sunflower mandala independent of Saffron Lace
+  'lace-mandala':       [18, 20, 16, 17, 2, 7],  // jewel-toned orchid-lace mandala over ultramarine, magenta, teal, amber, hot pink and cyan
   'gel-tiles':          [2, 16, 17, 18, 6, 20],  // rich multi-hue liquid under the turning gel tiles
   'slit-gate':          [20, 7, 17, 18, 2, 16],  // electric psychedelic star-gate streaks
   'slit-tunnel':        [18, 2, 17, 16, 7, 20],  // fast neon liquid streaks rushing down the tunnel
@@ -447,6 +447,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'classical-vibe':     ['water'],
   'mushy-mushy':        ['syrup', 'water', 'activator'],
   'soapy-mess':         ['soap', 'water', 'water'],
+  'moire-ripple':       ['oil', 'oil', 'silicone', 'water'],
 };
 
 /*
