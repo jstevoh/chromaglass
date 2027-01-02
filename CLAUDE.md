@@ -78,7 +78,7 @@ pays for on every tool call since. Measured 2026-09-27 on the busiest threads: a
 Every change: `npm run lint` (typecheck) and `npm run sizes`. Then `npm run quick` runs,
 side by side, the checks your diff from `origin/main` reaches and a cloud session can run
 (`-- --dry` says which and why). The full table, with what `quick` cannot see (agents,
-pictures, the Mac), is `docs/checks-map.md` and, for the Mac apps, `docs/checks-map-mac.md`:
+pictures, the Mac), is `docs/checks-map.md`, with `-mac.md` (the Mac apps) and `-lens.md` (lenses, cartridges) beside it:
 `grep -n '<path>' docs/checks-map*.md` for the paths you touched.
 A PR's CI is one job, `Measure`: the typecheck, the build and the quick node harnesses (19ak-20b); the
 slow ones, the browser, lab and Mac checks run on main only (19ak-20): `Main checks` runs the few a batch of merges reaches, the nightly

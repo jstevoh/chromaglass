@@ -18,6 +18,7 @@
  * fixed seed and the dice are thrown from a bubble's place in the list and
  * the step's own count, so the same show comes out the same twice.
  */
+import { hypot } from '../lib/hypot';
 import { Disposer, type PassTiming, PipelineCache, type RenderRecipe, bindGroup, layoutFromWgsl, type Prep } from './kit';
 import type { Opening } from './opening';
 import { SONO_FADE_WGSL, SONO_GLOW_SWEEPS, SONO_KERNELS, SONO_STREAK_WGSL, SONO_TURNS, type SonoKernel } from './wgsl/sono';
@@ -43,7 +44,7 @@ export function sonoSites(): Float32Array<ArrayBuffer> {
   const roll = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < SONO_SITES;) {
     const x = (roll() * 2 - 1) * SONO_RIM_M, y = (roll() * 2 - 1) * SONO_RIM_M;
-    if (Math.hypot(x, y) < SONO_RIM_M - 0.001) { out[i * 2] = x; out[i * 2 + 1] = y; i++; }
+    if (hypot(x, y) < SONO_RIM_M - 0.001) { out[i * 2] = x; out[i * 2 + 1] = y; i++; }
   }
   return out;
 }

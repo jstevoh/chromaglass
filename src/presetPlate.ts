@@ -112,7 +112,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'quantum-walkers':    [16, 10, 2, 18, 0],        // jewel teal, royal purple, hot magenta, ultramarine and gold pilot-wave corrals (34a-12)
   'chiral-edge':        [16, 20, 17, 18, 2, 7],    // multi-spectral jewel chiral edge waves: teal, magenta, gold, ultramarine, hot pink, cyan (34a-12)
   'glass-pearls':       [7, 20, 17, 16, 23],       // prismatic cyan, magenta, amber, teal and lavender refracting pearls (34a-12)
-  'star-in-a-jar':      [7, 20, 18, 17, 10],       // electric cyan, magenta plasma, ultramarine, amber spark and violet sonoluminescence (34a-12)
+  'star-in-a-jar':      [7, 20, 18, 17, 10],       // electric cyan, magenta, ultramarine, amber and violet dyes, each a filter on the bubbles' white light (34a-12)
   'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
   'glass-slip':         [9, 20, 1, 16, 18],        // deep cobalt, vivid magenta, molten orange, jewel teal and ultramarine stick-slip ribbons (34a-17)
   'magnetic-lattice':   [16, 2, 0, 18, 10],        // vibrant multi-hue crystal superlattice: electric teal, hot pink, sunshine yellow, ultramarine and royal purple (34a-18)
