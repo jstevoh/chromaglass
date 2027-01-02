@@ -164,12 +164,12 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       if (f !== null && f !== watch.frames) { watch.frames = f; watch.at = t; }
       const v = d && d.heard && typeof d.heard.volume === 'number' ? d.heard.volume : null;
       watch.reads++;
-      if (v === null) watch.deaf++;
-      // A look that found no report at all, counted apart from one whose report held no level (54r-1n-s2a): on the
+      // A look that found no report at all is counted apart from one whose report held no level (54r-1n-s2a): on the
       // Metal plate the page's debug state is the helper's answer, and a helper launched without its debug switch
       // answers null for the whole run. The trial of 2027-01-01 read 119 of 119 looks with no level every minute and
-      // could not say whether the helper was deaf or had simply never been asked; this count says which.
-      if (!d || typeof d !== 'object') watch.unread++;
+      // could not say whether the helper was deaf or had simply never been asked; this count says which. It is counted
+      // inside the no-level arm and changes nothing else: a level followed by no level is not a level that moved.
+      if (v === null) { watch.deaf++; if (!d || typeof d !== 'object') watch.unread++; }
       else { if (watch.level !== null && v !== watch.level) watch.moved++; if (v > watch.peak) watch.peak = v; }
       watch.level = v;
       const s = soundState();
@@ -420,7 +420,7 @@ export function soundMark(rows, warmup) {
   const bad = judged.filter((r) => !heardIt(r.heard));
   const ok = judged.length > 0 && bad.length === 0;
   const least = judged.reduce((m, r) => (r.heard && r.heard.moved / r.heard.reads < (m ? m.heard.moved / m.heard.reads : Infinity) ? r : m), null);
-  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}${r.heard.unread > 0 ? ` (${r.heard.unread} of them found no debug report to read, so the plate's ear was never asked)` : ''}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}${r.heard.unread > 0 ? ` (${r.heard.unread} of them found no debug report to read, so they say nothing of the ear)` : ''}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
 }
 
 /*
@@ -456,6 +456,27 @@ export function soundMark(rows, warmup) {
 export const HELPER_QUERY = '?debug';
 export function metalEnv({ dawnNode, plateBundle }) {
   return { CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: plateBundle, CG_HELPER_QUERY: HELPER_QUERY };
+}
+
+/*
+  Everything the app is launched with, made here and not in nativesoak.mjs so
+  that the test reads the very object the app gets: a line there that set the
+  helper's query and a later one that took it away would both have passed a
+  test of metalEnv alone. `shell` is the environment the soak was started in.
+  What is taken out of it is what would change the show the app opens on: a
+  projector choice left in the shell would open a wall the run did not ask
+  for (CHROMAGLASS_WALL is the word the app's WallPermit asks for, PLAN
+  13-native-1i: a launch that carries a check's question keeps off the
+  projector unless the command sets it, and a --wall run is such a launch
+  that wants the wall); and, as macshell's ask, a show key, port or assistant.
+  A helper query left in the shell by a check, with its lockstep, is replaced
+  by the soak's own on the Metal plate; the page plate launches no helper.
+*/
+export function appEnv({ shell, root, data, query, metal, wall, dawnNode = '', plateBundle = '' }) {
+  const env = { ...shell, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: query, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: metal ? '1' : '0', ...(metal ? metalEnv({ dawnNode, plateBundle }) : {}), ...(wall ? { CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1' } : {}) };
+  if (!wall) { delete env.CG_METAL_PROJECTOR; delete env.CHROMAGLASS_WALL; }
+  for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
+  return env;
 }
 
 /*

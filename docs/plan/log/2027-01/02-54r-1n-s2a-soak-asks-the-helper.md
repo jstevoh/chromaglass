@@ -17,16 +17,25 @@ saved rows say so: `plate`, `gpuN`, `gridMoves` and `rung` are null beside the l
 
 `--metal` now launches the helper with `CG_HELPER_QUERY=?debug` (`metalEnv` in
 `scripts/nativesoakPage.mjs`), as `npm run sleepwake` and `npm run helperlives` already do, and never
-with `lockstep`. The watch counts the looks that found no report at all (`heard.unread`) apart from
-the looks whose report held no level, and the sound mark's words say which, so the next such run
-reads "found no debug report to read, so the plate's ear was never asked" instead of looking deaf.
-The mark's bar is unchanged and nothing is let off: a run with no report still fails.
+with `lockstep`. The whole launch is one object now, made by `appEnv` in that file, a move of the
+lines that built it in `nativesoak.mjs` with nothing else changed, so the test reads what the app
+gets. The watch counts the looks that found no report at all (`heard.unread`) apart from the looks
+whose report held no level, and the sound mark's words say which, so the next such run reads "found
+no debug report to read, so they say nothing of the ear" instead of looking deaf. The mark's bar is
+unchanged and nothing is let off: a run with no report still fails.
 
-Checked in the cloud: `npm run nativesoakpage`, 121 lines (115 before). New: a Metal stand-in whose
+Checked in the cloud: `npm run nativesoakpage`, 123 lines (115 before). New: a Metal stand-in whose
 debug state answers null fails the sound mark with every look counted unread; a report with no level
-fails with none unread; only the first is told the ear was never asked; a helper that reports what it
-hears passes; the launch's query reads as `debug` the way the host reads it, without `lockstep`,
-`steps` or `sim`; and the host still takes its query from `CG_HELPER_QUERY`.
+fails with none unread; only the first is told its looks found no report; a helper that reports what
+it hears passes; the launch's query reads as `debug` the way the host reads it, without `lockstep`,
+`steps` or `sim`, whatever query the shell held; what the launch takes out of the shell stays out;
+and the host still takes its query from `CG_HELPER_QUERY`.
+
+The reviewing pass found a fault in the first writing of this change: the unread count sat between
+the watch's no-level test and its `else`, so a level followed by a missing one counted as a level
+that moved, and a page with one stuck level missing at every other look passed the sound mark (60 of
+120 looks "moved"; 0 on main). It is fixed, and a stand-in of that page now fails the mark with
+nothing moved; with the fault put back, that line fails.
 
 On the Mac: see Notes. The trial with this change, and the three hours after it, are 13-native-11's
 reading (`docs/plan/needs/54r-1n-u-mbp.md`).

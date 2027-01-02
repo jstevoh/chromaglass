@@ -197,7 +197,7 @@ import { framesShort, gapsRead, plateSlow, probeMark, probeReport, probeWatcher,
 import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
-import { looksMark, metalEnv, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
+import { appEnv, looksMark, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
 import { appWebKit, askFootprint, domainListing, footprintAsk, footprintReading, goneProcesses, memoryMark, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -478,14 +478,8 @@ if (METAL) {
   plateBundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
   await buildPlateBundle(plateBundle);
 }
-const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: METAL ? '1' : '0', ...(METAL ? metalEnv({ dawnNode, plateBundle }) : {}), ...(WALL ? { CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1' } : {}) };
-// A projector choice left in the shell would open a wall the run did not ask for.
-// CHROMAGLASS_WALL is the word the app's WallPermit asks for (PLAN 13-native-1i): a launch
-// that carries a check's question keeps off the projector unless the command sets it, and
-// this run is such a launch that wants the wall.
-if (!WALL) { delete env.CG_METAL_PROJECTOR; delete env.CHROMAGLASS_WALL; }
-// As macshell's ask: a show key, port or assistant from the shell would change what the app opens on.
-for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
+// What the app is launched with, and what is taken out of the shell's environment first: appEnv (nativesoakPage.mjs) says why, and the test reads the object it makes.
+const env = appEnv({ shell: process.env, root, data, query: QUERY, metal: METAL, wall: WALL, dawnNode, plateBundle });
 // Online, unlike macshell's offline stream: the soak is the show as played, and the songs load from the app's own server either way.
 writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', plate: METAL ? 'Metal (CG_METAL_PLATE=1, the Dawn helper)' : 'page (CG_METAL_PLATE=0)', wall: WALL ? { display: wallAt.display?.name ?? null, pixels: wallAt.display?.pixels ?? null, hz: wallAt.display?.hz ?? null, found: wallAt.why, sizeBar: wallSize, hzBar: wallHz ?? 'the highest refresh the display reports in the run' } : null, started: new Date().toISOString() }, null, 2));
 
