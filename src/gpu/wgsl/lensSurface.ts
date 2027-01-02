@@ -61,9 +61,9 @@ struct LensCell { slope: vec2f, height: f32, liquid: f32, film: f32, ior: f32, k
 
 // The surface grid's side, or 0 when the buffer bound is not a surface (the 16-byte stand-in, or one still being built).
 fn lensSurfaceN() -> u32 {
-  let words = arrayLength(&plateSurface);
-  if (words < 8u || plateSurface[0] != bitcast<u32>(${SURFACE_TAG.toExponential()})) { return 0u; }
-  let n = plateSurface[1];
+  let words = arrayLength(&cg_plateSurface);
+  if (words < 8u || cg_plateSurface[0] != bitcast<u32>(${SURFACE_TAG.toExponential()})) { return 0u; }
+  let n = cg_plateSurface[1];
   if (n < 2u || words < ${SURFACE_WORDS}u * (1u + n * n)) { return 0u; }
   return n;
 }
@@ -71,10 +71,10 @@ fn lensSurfaceN() -> u32 {
 fn lensCellAt(n: u32, c: vec2i) -> LensCell {
   let q = vec2u(clamp(c, vec2i(0), vec2i(i32(n) - 1)));
   let i = ${SURFACE_WORDS}u * (1u + q.y * n + q.x);
-  let s = unpack2x16float(plateSurface[i]);
-  let h = unpack2x16float(plateSurface[i + 1u]);
-  let m = unpack2x16float(plateSurface[i + 2u]);
-  let k = unpack2x16float(plateSurface[i + 3u]);
+  let s = unpack2x16float(cg_plateSurface[i]);
+  let h = unpack2x16float(cg_plateSurface[i + 1u]);
+  let m = unpack2x16float(cg_plateSurface[i + 2u]);
+  let k = unpack2x16float(cg_plateSurface[i + 3u]);
   return LensCell(s, h.x, h.y, m.x, m.y + 1.333, k.x, k.y, 1.0);
 }
 

@@ -72,7 +72,7 @@ struct CartridgeUniforms {
 @group(0) @binding(12) var mixTex: texture_2d<f32>;
 @group(0) @binding(13) var nematicQTex: texture_2d<f32>;
 // The plate's real surface, layer 0 then layer 1 (wgsl/plateSurface.ts packs it; wgsl/lensSurface.ts reads it). 16 bytes of zeros when the plate wrote none.
-@group(0) @binding(14) var<storage, read> plateSurface: array<u32>;
+@group(0) @binding(14) var<storage, read> cg_plateSurface: array<u32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,
