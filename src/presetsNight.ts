@@ -249,8 +249,68 @@ export const EDGE_LIGHT: Preset = {
   },
 };
 
+/**
+ * Night Rings (62-5). The chemical clock with the lamp out and luminol in the
+ * gel: light comes only from where bromous acid (the activator) is oxidising
+ * luminol, a wave front a few cells wide in blue on black. Chemical Clock's
+ * broad red and blue catalyst wash is dimmed away completely at Clock Glow 1.
+ *
+ * The kick and the snare each drop activator at a place of their own, gated
+ * and apart in the frame, so a beat starts a ring without pressing the glass
+ * or blooming dye over the dish.
+ */
+export const NIGHT_RINGS: Preset = {
+  id: 'night-rings',
+  name: 'Night Rings',
+  description: 'For a dark room: the Belousov-Zhabotinsky chemical clock with the lamp out and luminol in the gel. Only thin blue wave fronts shine on black; each kick and snare drops activator at its own place to start a new ring.',
+  settings: {
+    clockGlow: 1,
+    bzReaction: 0.78,
+    globalSpeed: 0.02679,
+    surge: 0,
+    layerCount: 1,
+    blendMode: 'screen',
+    gooeyEffect: 0.4,
+    rotationSpeed: 0,
+    centerGravity: 0,
+    ledPlatform: false,
+    ledMode: 'single',
+    ledColor: '#000000',
+    ledSpeed: 0.0,
+    lampGround: 0,
+    dyeBudget: 0.36,
+    bubbles: 0,
+    beads: 0,
+    diffusionRate: 0,
+    buoyancy: 0.1,
+    advection: 0.18,
+    damping: 0.985,
+    heatDecay: 0.99,
+    automateRate: 0,
+    platePressure: 0.2,
+    beatSqueeze: 0,
+    glassSmear: 0,
+    rainDrip: 0,
+    viscosity: 'thick',
+    gapThickness: 0,
+    evaporationRate: 0,
+    airVelocity: 0.01,
+    vibrationFrequency: 0,
+    audioImpact: 0.6,
+    kickBloom: 0,
+    boundaryContrast: 0,
+    saturationBoost: 1,
+    dishVignette: 0,
+    sceneMappings: [],
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
+  },
+};
+
 /** The night looks, in the order they are listed. */
-export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK, EMBERS, EDGE_LIGHT];
+export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK, EMBERS, EDGE_LIGHT, NIGHT_RINGS];
+
+/** A night look that is another look's liquid in the dark: Night Rings is Chemical Clock's gel, and a random pick counts the two as one dish (lib/lookPick.ts). */
+export const NIGHT_BASE: ReadonlyMap<string, string> = new Map([[NIGHT_RINGS.id, 'chemical-clock']]);
 
 /** Set the night looks among the house looks, after Night Sea (or at the end, if that look is gone). */
 export function layNightLooks(looks: Preset[]): void {
@@ -316,6 +376,10 @@ const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
     breath(0.3, 0.3, 0.5),
     { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+  ],
+  'night-rings': [
+    { source: 'hits', feature: 'kickHit', setting: 'areaPour', area: 0, depth: 0.25, mode: 'gate', threshold: 0.35, attack: 0.01, release: 0.25 },
+    { source: 'hits', feature: 'snareHit', setting: 'areaPour', area: 1, depth: 0.25, mode: 'gate', threshold: 0.35, attack: 0.01, release: 0.25 },
   ],
 };
 
