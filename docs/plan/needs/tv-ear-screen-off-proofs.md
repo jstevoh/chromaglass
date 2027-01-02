@@ -58,3 +58,26 @@ worst difference `3.3e-16`, every drum on the same measure (42, 42, 44, 0, 0,
    Confirm how App Review evaluates declaring `UIBackgroundModes: audio` for
    room audio analysis that sends eight numbers per measure to a TV on the home
    network (without playing audio back or saving recordings).
+5. **Room calibration on the apps' own listeners (real iPhone and Android phone, added 2027-01-02):**
+   The rule is proven equal to the page's offline and the page's side by
+   `npm run tvear`, but the two bridges (`setCalibration`, the profile given
+   with `listen`, `raw` in the `level` event) were compiled only by CI and
+   never run. On each phone, linked to a TV or the pretend TV:
+   - Press **Calibrate** with the room quiet, then music: the run ends with a
+     saved profile that is not "Floor 2% · Neutral EQ", gathered from about
+     35 quiet and 65 music readings (ten a second for ten seconds).
+   - With that profile saved, the pretend TV's measures in a quiet room read
+     lower than with **Reset** pressed (the floor is taken off), and the
+     page's meter and the TV agree.
+   - Stop, Listen again, lock the screen: the profile still shapes what the TV
+     gets.
+   - Press **Calibrate** with listening interrupted (a call, or the microphone
+     refused): the page says nothing was saved and the profile from before
+     stays.
+6. **Android ends the listening service by itself (emulator, added 2027-01-02):**
+   `TvEarService.onDestroy()` stops its session without telling the plugin.
+   Force the service to end (`adb shell am stopservice`, or take the
+   microphone permission away in Settings while listening) and read whether
+   the page learns that listening ended and whether `FLAG_KEEP_SCREEN_ON` is
+   put back before the page is next opened. If not, `onDestroy` should report
+   an ending the way Stop does.

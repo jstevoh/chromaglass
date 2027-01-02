@@ -22,6 +22,71 @@ struct TvEarReading: Equatable {
     static let zero = TvEarReading(level: 0, bass: 0, mid: 0, treble: 0, hit: 0)
 }
 
+/**
+ A room's profile, applied to a reading before the sender hears it: the same
+ arithmetic, in the same order, as `applyRoomCalibration` in
+ `src/lib/tvRoomCalib.ts`.
+
+ Why it is here and not only in the page: the page's own ear (the one the profile
+ was first written for) is not the ear that runs in the app. This file's ear is,
+ and it sends measures to the TV by itself, with the screen off and the page
+ asleep, so a profile that lived only in the page never reached a measure. It
+ sits beside `TvEarReading` and needs only Foundation so that the check can
+ compile this one file and hold every number it gives against the page's rule,
+ as it does for the ear.
+
+ The limits are the page's limits, applied to whatever arrives, so a profile
+ that was stored wrongly (a number missing, or not a number) is treated here
+ exactly as the page treats it: a missing floor is no floor, a missing gain is
+ the lowest gain, a missing band is left as it is.
+ */
+struct TvRoomCalibration: Equatable {
+    let floor: Double
+    let gain: Double
+    let eqB: Double
+    let eqM: Double
+    let eqT: Double
+
+    init(noiseFloor: Double, inputGain: Double, bass: Double, mid: Double, treble: Double) {
+        floor = TvRoomCalibration.clamp(noiseFloor, 0.0, 0.45)
+        gain = TvRoomCalibration.clamp(inputGain, 0.35, 3.0)
+        eqB = TvRoomCalibration.clamp(bass, 0.5, 2.0)
+        eqM = TvRoomCalibration.clamp(mid, 0.5, 2.0)
+        eqT = TvRoomCalibration.clamp(treble, 0.5, 2.0)
+    }
+
+    /// JavaScript's `Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo`.
+    private static func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double {
+        if !v.isFinite { return lo }
+        return max(lo, min(hi, v))
+    }
+
+    private func shape(_ v: Double, _ bandGate: Double, _ mult: Double) -> Double {
+        let raw = TvRoomCalibration.clamp(v, 0.0, 1.0)
+        let g = raw <= bandGate ? 0.0 : (raw - bandGate) / max(0.15, 1.0 - bandGate)
+        return TvRoomCalibration.clamp(g * gain * mult, 0.0, 1.0)
+    }
+
+    func apply(_ reading: TvEarReading) -> TvEarReading {
+        let rawLevel = TvRoomCalibration.clamp(reading.level, 0.0, 1.0)
+        let gateDenom = max(0.15, 1.0 - floor)
+        let gatedLevel = rawLevel <= floor ? 0.0 : (rawLevel - floor) / gateDenom
+        let level = TvRoomCalibration.clamp(gatedLevel * gain, 0.0, 1.0)
+        // Below the room's own noise the TV is told of silence in every number,
+        // a drum included: a hit with no level under it is the room.
+        if level <= 0.001 { return .zero }
+        let bandGate = floor * 0.72
+        return TvEarReading(
+            level: level,
+            bass: shape(reading.bass, bandGate, eqB),
+            mid: shape(reading.mid, bandGate, eqM),
+            treble: shape(reading.treble, bandGate, eqT),
+            hit: TvRoomCalibration.clamp(
+                TvRoomCalibration.clamp(reading.hit, 0.0, 1.0) * (gain * eqB).squareRoot(), 0.0, 1.0)
+        )
+    }
+}
+
 private struct FftPlan {
     let size: Int
     let rev: [UInt16]

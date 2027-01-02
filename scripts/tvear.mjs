@@ -47,7 +47,15 @@
 // `listening` when it starts and when it is stopped, and says `level` or an interruption
 // only when the scenario tells it to. What those lines read is what the page asks of the
 // listener and what it shows; that the listener hears, sends and stops by itself is the
-// plugins' own, and stays in docs/plan/needs/ with the rest. One more thing is unread
+// plugins' own, and stays in docs/plan/needs/ with the rest. The room's profile
+// (src/lib/tvRoomCalib.ts) is read in this pass too, since on a phone the listener is the
+// only ear there is: a saved profile goes to it with `listen`, is taken away for the ten
+// seconds of a calibration run and the run's own given after (`setCalibration`), the run
+// is made of the unshaped readings the listener tells beside each level (`raw`), and a
+// run that heard nothing saves nothing. That the two apps then shape each measure as the
+// page's rule does is not a browser's to show: their two ports of that rule are compiled
+// by themselves and held against it, number for number, by the review's harness, and a
+// real phone proves the rest. One more thing is unread
 // here: the stand-in is put at `window.__tvNear`, the seam the page looks at first, so the
 // few lines of src/lib/tvNear.ts that hand `listen` and `listeningState` to the real
 // bridge of a phone app are never run by this check. A phone is what reads them.
@@ -90,6 +98,11 @@ const workletUrl = {
   },
 };
 const bundle = async (options) => (await build({ bundle: true, format: 'iife', write: false, logLevel: 'silent', ...options })).outputFiles[0].text;
+// The page's own rule for what a run's readings make, so a line can say what profile the
+// readings it told should have made without a second copy of the arithmetic here.
+const { computeRoomCalibration } = await import(`data:text/javascript;base64,${Buffer.from(
+  await bundle({ entryPoints: [resolve(root, 'src/lib/tvRoomCalib.ts')], format: 'esm' })).toString('base64')}`);
+const ROOM_KEY = 'chromaglass:tv-ear-calib:v1';
 const script = await bundle({
   stdin: {
     contents: `import React from 'react'; import { createRoot } from 'react-dom/client';
@@ -242,8 +255,11 @@ const opened = [];
  * `plugin.active` whether the listener is running, and `plugin.interrupt()` ends it as a
  * phone call does (`{ silent: true }` without telling the page, as when the web view is
  * asleep behind a locked screen and only `listeningState` can say what happened).
+ * `plugin.calibrations` is the profile of every `setCalibration`, in order ('not said'
+ * where the call carried none, which is not the same as a null). `room` is a profile
+ * that was saved on the phone before the page opened.
  */
-async function open({ found = [], lateFail = 0, micDelay = 0, native = '', listenDelay = 0 } = {}) {
+async function open({ found = [], lateFail = 0, micDelay = 0, native = '', listenDelay = 0, room = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, permissions: ['microphone'] });
   opened.push(ctx);
   const page = await ctx.newPage();
@@ -251,7 +267,7 @@ async function open({ found = [], lateFail = 0, micDelay = 0, native = '', liste
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   const plugin = {
     found, links: 0, awake: [], refused: 0, linkAt: [], failAt: 0, socket: null, port: 0, udp: dgram.createSocket('udp4'), errors,
-    order: [], listens: [], answered: 0, active: false, why: '',
+    order: [], listens: [], answered: 0, active: false, why: '', calibrations: [],
   };
   const tell = (name, data) => page.evaluate(([n, d]) => window.__tvNearTell?.(n, d), [name, data]).catch(() => {});
   plugin.tell = tell;
@@ -326,6 +342,7 @@ async function open({ found = [], lateFail = 0, micDelay = 0, native = '', liste
       plugin.why = 'stopped';
       await tell('listening', { active: false, reason: 'stopped' });
     };
+    calls.setCalibration = async (asked) => { plugin.calibrations.push('calibration' in asked ? asked.calibration : 'not said'); };
     calls.listeningState = async () => (plugin.why ? { active: plugin.active, reason: plugin.why } : { active: plugin.active });
     plugin.interrupt = async ({ silent = false } = {}) => {
       plugin.active = false;
@@ -334,6 +351,7 @@ async function open({ found = [], lateFail = 0, micDelay = 0, native = '', liste
     };
   }
   await ctx.exposeFunction('__tvNearCall', (name, arg) => calls[name](arg ?? {}));
+  if (room) await ctx.addInitScript(([key, text]) => { localStorage.setItem(key, text); }, [ROOM_KEY, JSON.stringify(room)]);
   await ctx.addInitScript(([hold, phone]) => {
     const heard = { found: new Set(), line: new Set(), closed: new Set(), level: new Set(), listening: new Set() };
     window.__tvNearTell = (name, data) => { for (const f of [...heard[name]]) f(data); };
@@ -355,7 +373,7 @@ async function open({ found = [], lateFail = 0, micDelay = 0, native = '', liste
       addListener: (name, f) => { heard[name].add(f); return Promise.resolve({ remove: async () => { heard[name].delete(f); } }); },
     };
     if (phone) {
-      Object.assign(window.__tvNear, { listen: call('listen'), stopListening: call('stopListening'), listeningState: call('listeningState') });
+      Object.assign(window.__tvNear, { listen: call('listen'), stopListening: call('stopListening'), listeningState: call('listeningState'), setCalibration: call('setCalibration') });
       window.Capacitor = { getPlatform: () => phone };
     }
     window.__mic = { asked: [], tracks: [], hold };
@@ -389,6 +407,17 @@ const micAsked = (page) => page.evaluate(() => window.__mic.asked.length);
 const meter = (page) => page.$eval(at('tv-ear-level'), (el) => el.getAttribute('aria-valuenow')).catch(() => null);
 /** Whether the page says, anywhere on it, that it keeps listening with the screen off. */
 const saysScreenOff = (page) => page.evaluate(() => /keeps? listening[^.]*screen (is )?off/i.test(document.body.innerText));
+/** A profile's five numbers as one word, or what stood in its place (`null`, `not said`). */
+const five = (c) => (c && typeof c === 'object' ? [c.noiseFloor, c.inputGain, c.bandEq?.bass, c.bandEq?.mid, c.bandEq?.treble].join('/') : String(c));
+/** The profile the phone has saved, as its five numbers, and the sentence the page shows for it. */
+const savedRoom = async (page) => {
+  const text = await page.evaluate((key) => localStorage.getItem(key), ROOM_KEY);
+  let profile = null;
+  try { profile = JSON.parse(text); } catch { /* not a profile */ }
+  return { text, profile, five: five(profile), shown: (await texts(page, 'tv-ear-calib-summary'))[0] ?? '' };
+};
+/** Whether a calibration run is on, and which of its two parts the page shows. */
+const runPart = async (page) => ((await texts(page, 'tv-ear-calib-phase'))[0] ?? '').slice(0, 3);
 /** The slider moved as a finger moves it: the value set, then the event React listens for. */
 const slide = (page, v) => page.$eval(at('tv-ear-lamp'), (el, value) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(value));
@@ -843,9 +872,78 @@ async function ownListenerTwoStarts(out) {
   await tv.close();
 }
 
+/**
+ * The room's profile with the app's own listener: given with Listen, taken away for a run,
+ * and the run made of what the listener heard before any profile.
+ */
+async function ownListenerRoom(out) {
+  const tv = await standInTv();
+  const before = { calibratedAt: 1, noiseFloor: 0.11, inputGain: 1.4, bandEq: { bass: 0.8, mid: 1.1, treble: 1.3 }, summary: 'Saved before' };
+  const { page, plugin } = await open({ found: [{ id: 'tv-1', name: 'Living Room', tv }], native: 'ios', room: before });
+  await link(page);
+  await page.click(at('tv-ear-listen'));
+  await until(() => plugin.listens.length > 0, 3000);
+  await sleep(300);
+  const given = five(plugin.listens[0]?.calibration ?? ('calibration' in (plugin.listens[0] ?? {}) ? null : 'not said'));
+
+  await page.click(at('tv-ear-calibrate'));
+  // The listener has to be without a profile before the run's first reading: the second
+  // review found the run made of nothing at all, and a run made of readings the old
+  // profile had gated would be the next wrong thing.
+  const taken = await until(() => plugin.calibrations.at(-1) === null, 2000);
+  // Ten readings of a quiet room, then, once the page asks for music, twenty of music.
+  // Beside each is what the old profile would have made of it (the quiet room gated to
+  // nothing, the music pushed up): a page that builds the run from those four numbers,
+  // and not from `raw`, saves a profile these lines can tell from the right one.
+  const quiet = Array.from({ length: 10 }, (_, i) => ({ level: 0.04 + 0.002 * i, bass: 0.05, mid: 0.03, treble: 0.02 }));
+  const music = Array.from({ length: 20 }, (_, i) => ({ level: 0.5 + 0.01 * i, bass: 0.7 + 0.005 * i, mid: 0.45, treble: 0.2 + 0.004 * i }));
+  for (const raw of quiet) await plugin.tell('level', { level: 0, bass: 0, mid: 0, treble: 0, hit: 0, raw });
+  const quietInTime = (await runPart(page)) === '1/2';
+  const second = await until(async () => (await runPart(page)) === '2/2', 8000);
+  for (const raw of music) await plugin.tell('level', { level: 1, bass: 1, mid: 1, treble: 1, hit: 0.5, raw });
+  const musicInTime = (await runPart(page)) === '2/2';
+  const ended = await until(async () => (await runPart(page)) === '' && (await savedRoom(page)).five !== five(before), 12_000);
+  await sleep(300);
+  const after = await savedRoom(page);
+  const right = computeRoomCalibration(quiet, music);
+  const late = quietInTime && second && musicInTime ? '' : ', but the readings were not told within their part of the run (a slow machine), so nothing was read';
+
+  out.push(['a saved room profile goes to the app\'s own listener with Listen, is taken away from it for a calibration run, and the run\'s own profile is given to it after',
+    given === five(before) && taken === true && Boolean(ended) && plugin.calibrations.at(-1) !== null && five(plugin.calibrations.at(-1)) === after.five && after.five !== five(before),
+    `saved before ${five(before)}; given with Listen: ${given}; then told the listener, in order: ${plugin.calibrations.map(five).join(', ') || 'nothing'}; saved after the run: ${after.five}`]);
+  out.push(['a calibration run with the app\'s own listener is made of the unshaped readings the listener tells: the profile saved, and shown, is the one those readings make',
+    !late && Boolean(ended) && after.five === five(right) && after.shown === right.summary,
+    `saved ${after.five}, the readings make ${five(right)}; shown "${after.shown}"${late}`]);
+  await tv.close();
+}
+
+/** A calibration run that hears nothing: the ten seconds pass with a listener that tells no level. */
+async function ownListenerEmptyRun(out) {
+  const tv = await standInTv();
+  const before = { calibratedAt: 1, noiseFloor: 0.11, inputGain: 1.4, bandEq: { bass: 0.8, mid: 1.1, treble: 1.3 }, summary: 'Saved before' };
+  const { page, plugin } = await open({ found: [{ id: 'tv-1', name: 'Living Room', tv }], native: 'android', room: before });
+  await link(page);
+  const was = await savedRoom(page);
+  // Calibrate is tapped with nobody listening, so it starts the listener itself.
+  await page.click(at('tv-ear-calibrate'));
+  const began = await until(async () => (await runPart(page)) === '1/2' && plugin.listens.length === 1, 3000);
+  const ended = await until(async () => (await runPart(page)) === '', 14_000);
+  await sleep(400);
+  const after = await savedRoom(page);
+  const said = (await texts(page, 'tv-ear-calib-empty'))[0] ?? '';
+  // What the second review found: the run gathered nothing and a floor of 2% with a
+  // neutral EQ was saved over the profile the person had. Nothing may be saved, so the
+  // stored words are the same to the letter, and the listener is given the old one back.
+  out.push(['a calibration run that heard nothing saves nothing: the profile from before is still the saved one, letter for letter, is given back to the listener, and the page says that nothing was saved',
+    began === true && Boolean(ended) && was.text === JSON.stringify(before) && after.text === was.text && after.shown === 'Saved before'
+      && five(plugin.calibrations.at(-1)) === five(before) && /nothing was saved/i.test(said),
+    `saved before ${was.five} "${was.shown}", after ${after.five} "${after.shown}"; the run began: ${Boolean(began)}, ended: ${Boolean(ended)}; the listener was started with ${five(plugin.listens[0]?.calibration ?? null)} and last given ${five(plugin.calibrations.at(-1) ?? 'nothing')}; said: "${said}"`]);
+  await tv.close();
+}
+
 // ---------------------------------------------------------------- run
 
-const scenarios = [evening, nobody, oneLookOpen, replaced, otherVersion, silence, switchedOff, lateFailure, twoStarts, ownListener, ownListenerTwoStarts];
+const scenarios = [evening, nobody, oneLookOpen, replaced, otherVersion, silence, switchedOff, lateFailure, twoStarts, ownListener, ownListenerTwoStarts, ownListenerRoom, ownListenerEmptyRun];
 let failed = 0;
 let total = 0;
 try {

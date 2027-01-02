@@ -40,7 +40,8 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "unlink", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "listen", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopListening", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "listeningState", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "listeningState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setCalibration", returnType: CAPPluginReturnPromise)
     ]
 
     private static let serviceType = "_chromaglass-tv._tcp"
@@ -90,6 +91,20 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
     private var samplesPerMeasure = 800.0
     private var measureCount = 0
     private var meterPeak = TvEarReading.zero
+    /// The last reading before the room's profile shaped it, for the page's
+    /// calibration run (see `processSamplesLocked`).
+    private var meterRaw = TvEarReading.zero
+
+    // The room's profile, or nil for none. It has its own lock and is not one
+    // more piece of the queue's state, because `listen` has to set it the
+    // moment the call arrives, before its hops to the main thread and back for
+    // the microphone's permission: a change the page makes while that question
+    // is on the screen (a calibration run begun by the same tap) arrives after
+    // `listen` and has to win, and it would not if `listen` set the profile
+    // only when it got back to the queue. Capacitor hands a plugin its calls
+    // one at a time, in the order the page made them.
+    private let calibrationLock = NSLock()
+    private var calibrationValue: TvRoomCalibration?
     private var lastHeardMs: UInt64 = 0
     private var lastSaidMs: UInt64 = 0
     private var heartbeatTimer: DispatchSourceTimer?
@@ -355,11 +370,55 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private func setRoomCalibration(_ next: TvRoomCalibration?) {
+        calibrationLock.lock()
+        calibrationValue = next
+        calibrationLock.unlock()
+    }
+
+    private func roomCalibration() -> TvRoomCalibration? {
+        calibrationLock.lock()
+        defer { calibrationLock.unlock() }
+        return calibrationValue
+    }
+
+    /// The profile in a call, or nil when it carries none. A number that is
+    /// missing is read as the page reads it (`applyRoomCalibration` in
+    /// `src/lib/tvRoomCalib.ts`): no floor, the lowest gain, a band left as it
+    /// is; `TvRoomCalibration` holds the limits.
+    private static func readCalibration(_ call: CAPPluginCall) -> TvRoomCalibration? {
+        guard let cal = call.getObject("calibration") else { return nil }
+        func number(_ value: Any?, _ missing: Double) -> Double {
+            (value as? NSNumber)?.doubleValue ?? missing
+        }
+        let eq = cal["bandEq"] as? [String: Any]
+        return TvRoomCalibration(
+            noiseFloor: number(cal["noiseFloor"], .nan),
+            inputGain: number(cal["inputGain"], .nan),
+            bass: number(eq?["bass"], 1.0),
+            mid: number(eq?["mid"], 1.0),
+            treble: number(eq?["treble"], 1.0)
+        )
+    }
+
+    /// The room's profile for the listener, changeable while it listens: the
+    /// page sends none (`calibration: null`) for the ten seconds of a
+    /// calibration run, so the run is made of what the room sounds like and not
+    /// of what the last profile let through, then sends the profile the run
+    /// made. Also how Reset and a new profile reach a listener already running.
+    @objc func setCalibration(_ call: CAPPluginCall) {
+        setRoomCalibration(Self.readCalibration(call))
+        call.resolve()
+    }
+
     @objc func listen(_ call: CAPPluginCall) {
         guard let tokenHex = call.getString("token"), let token = Self.parseTokenHex(tokenHex) else {
             call.reject("not-linked")
             return
         }
+        // Set here, at once (see `calibrationLock`). No profile given is no
+        // profile: a person who pressed Reset must not be left with the last one.
+        setRoomCalibration(Self.readCalibration(call))
         DispatchQueue.main.async { [weak self] in
             guard let self else {
                 call.reject("mic-busy")
@@ -564,6 +623,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         self.nextMeasureAt = self.samplesPerMeasure
         self.measureCount = 0
         self.meterPeak = .zero
+        self.meterRaw = .zero
         self.lastStopReason = nil
 
         inputNode.removeTap(onBus: 0)
@@ -607,8 +667,16 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
             sampleCursor += Double(take)
             if sampleCursor + 1e-6 >= nextMeasureAt {
                 nextMeasureAt += samplesPerMeasure
-                let m = ear.measure()
+                // The room's profile shapes the reading before the sender hears
+                // it, so what the TV is sent is what the page's own ear would
+                // have sent (`tvEarListen.ts` does the same two steps). It is
+                // read once a measure: the page takes the profile away for a
+                // calibration run and gives the new one back after, while the
+                // microphone keeps running.
+                let raw = ear.measure()
+                let m = roomCalibration()?.apply(raw) ?? raw
                 sender.hear(m)
+                meterRaw = raw
                 meterPeak.level = m.level
                 meterPeak.bass = m.bass
                 meterPeak.mid = m.mid
@@ -630,7 +698,17 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                         "bass": meterPeak.bass,
                         "mid": meterPeak.mid,
                         "treble": meterPeak.treble,
-                        "hit": meterPeak.hit
+                        "hit": meterPeak.hit,
+                        // Before the profile: a calibration run on the page is
+                        // made of these four, since a profile worked out from
+                        // readings a profile had already shaped would measure
+                        // its own gate, not the room.
+                        "raw": [
+                            "level": meterRaw.level,
+                            "bass": meterRaw.bass,
+                            "mid": meterRaw.mid,
+                            "treble": meterRaw.treble
+                        ]
                     ])
                     meterPeak.hit = 0
                 }
@@ -733,6 +811,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         listenToken = []
         listenActive = false
         meterPeak = .zero
+        meterRaw = .zero
         if let reason {
             lastStopReason = reason
         }

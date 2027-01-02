@@ -31,6 +31,70 @@ public final class TvEar {
         }
     }
 
+    /**
+     * A room's profile, applied to a reading before the sender hears it: the same
+     * arithmetic, in the same order, as `applyRoomCalibration` in
+     * `src/lib/tvRoomCalib.ts`.
+     *
+     * Why it is here and not only in the page: the page's own ear (the one the
+     * profile was first written for) is not the ear that runs in the app. This
+     * class's listener is, and it sends measures to the TV by itself, with the
+     * screen off and the page asleep, so a profile that lived only in the page
+     * never reached a measure. It sits beside {@link Reading} with no Android in
+     * it so that the check can compile this one file and hold every number it
+     * gives against the page's rule, as it does for the ear.
+     *
+     * The limits below are the page's limits, applied to whatever arrives, so a
+     * profile that was stored wrongly (a number missing, or not a number) is
+     * treated here exactly as the page treats it: a missing floor is no floor, a
+     * missing gain is the lowest gain, a missing band is left as it is.
+     */
+    public static final class Calibration {
+        private final double floor;
+        private final double gain;
+        private final double eqB;
+        private final double eqM;
+        private final double eqT;
+
+        public Calibration(double noiseFloor, double inputGain, double bass, double mid, double treble) {
+            this.floor = clamp(noiseFloor, 0.0, 0.45);
+            this.gain = clamp(inputGain, 0.35, 3.0);
+            this.eqB = clamp(bass, 0.5, 2.0);
+            this.eqM = clamp(mid, 0.5, 2.0);
+            this.eqT = clamp(treble, 0.5, 2.0);
+        }
+
+        /** JavaScript's `Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo`. */
+        private static double clamp(double v, double lo, double hi) {
+            if (Double.isNaN(v) || Double.isInfinite(v)) return lo;
+            return Math.max(lo, Math.min(hi, v));
+        }
+
+        private double shape(double v, double bandGate, double mult) {
+            double raw = clamp(v, 0.0, 1.0);
+            double g = raw <= bandGate ? 0.0 : (raw - bandGate) / Math.max(0.15, 1.0 - bandGate);
+            return clamp(g * gain * mult, 0.0, 1.0);
+        }
+
+        public Reading apply(Reading reading) {
+            double rawLevel = clamp(reading.level, 0.0, 1.0);
+            double gateDenom = Math.max(0.15, 1.0 - floor);
+            double gatedLevel = rawLevel <= floor ? 0.0 : (rawLevel - floor) / gateDenom;
+            double level = clamp(gatedLevel * gain, 0.0, 1.0);
+            // Below the room's own noise the TV is told of silence in every
+            // number, a drum included: a hit with no level under it is the room.
+            if (level <= 0.001) return new Reading(0.0, 0.0, 0.0, 0.0, 0.0);
+            double bandGate = floor * 0.72;
+            return new Reading(
+                level,
+                shape(reading.bass, bandGate, eqB),
+                shape(reading.mid, bandGate, eqM),
+                shape(reading.treble, bandGate, eqT),
+                clamp(clamp(reading.hit, 0.0, 1.0) * Math.sqrt(gain * eqB), 0.0, 1.0)
+            );
+        }
+    }
+
     private static final class FftPlan {
         final int size;
         final int[] rev;

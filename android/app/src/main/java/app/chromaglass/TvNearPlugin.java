@@ -144,13 +144,24 @@ public class TvNearPlugin extends Plugin {
         }
 
         @Override
-        public void onLevel(double level, double bass, double mid, double treble, double hit) {
+        public void onLevel(
+            double level, double bass, double mid, double treble, double hit,
+            double rawLevel, double rawBass, double rawMid, double rawTreble
+        ) {
             JSObject data = new JSObject();
             data.put("level", level);
             data.put("bass", bass);
             data.put("mid", mid);
             data.put("treble", treble);
             data.put("hit", hit);
+            // What the ear measured before the room's profile: a calibration run
+            // on the page is made of these (see TvEarService.Transport.onLevel).
+            JSObject raw = new JSObject();
+            raw.put("level", rawLevel);
+            raw.put("bass", rawBass);
+            raw.put("mid", rawMid);
+            raw.put("treble", rawTreble);
+            data.put("raw", raw);
             notifyListeners("level", data);
         }
 
@@ -536,6 +547,15 @@ public class TvNearPlugin extends Plugin {
             return;
         }
 
+        // The profile given with Listen is set here, at once, and not when the
+        // service starts: the microphone may still have to be asked for, and a
+        // change the page makes while that question is on the screen (a
+        // calibration run begun by the same tap) arrives after this call and
+        // has to win. Capacitor hands a plugin its calls one at a time, in the
+        // order the page made them. No profile given is no profile: a person
+        // who pressed Reset must not be left with the last one.
+        TvEarService.setCalibration(readCalibration(call));
+
         pendingListenToken = token;
         String tvName = call.getString("tvName");
         pendingListenTvName = tvName != null ? tvName : "";
@@ -545,6 +565,38 @@ public class TvNearPlugin extends Plugin {
             return;
         }
         continueAfterMicrophonePermission(call);
+    }
+
+    /**
+     * The room's profile for the listener, changeable while it listens: the page
+     * sends none (`calibration: null`) for the ten seconds of a calibration run,
+     * so the run is made of what the room sounds like and not of what the last
+     * profile let through, then sends the profile the run made. Also how Reset
+     * and a new profile reach a listener that is already running.
+     */
+    @PluginMethod
+    public void setCalibration(PluginCall call) {
+        TvEarService.setCalibration(readCalibration(call));
+        call.resolve();
+    }
+
+    /**
+     * The profile in a call, or null when it carries none. A number that is
+     * missing is read as the page reads it (`applyRoomCalibration` in
+     * `src/lib/tvRoomCalib.ts`): no floor, the lowest gain, a band left as it is;
+     * TvEar.Calibration holds the limits.
+     */
+    private static TvEar.Calibration readCalibration(PluginCall call) {
+        JSObject cal = call.getObject("calibration", null);
+        if (cal == null) return null;
+        JSONObject eq = cal.optJSONObject("bandEq");
+        return new TvEar.Calibration(
+            cal.optDouble("noiseFloor", Double.NaN),
+            cal.optDouble("inputGain", Double.NaN),
+            eq != null ? eq.optDouble("bass", 1.0) : 1.0,
+            eq != null ? eq.optDouble("mid", 1.0) : 1.0,
+            eq != null ? eq.optDouble("treble", 1.0) : 1.0
+        );
     }
 
     @PermissionCallback

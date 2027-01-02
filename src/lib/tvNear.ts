@@ -70,6 +70,23 @@ export interface TvNearCalibrationPayload {
   summary?: string;
 }
 
+/**
+ * The five numbers of a profile and nothing else, for the app's own listener:
+ * the date and the sentence are the page's.
+ */
+function calibrationForListener(profile: TvNearCalibrationPayload | null): TvNearCalibrationPayload | null {
+  if (!profile) return null;
+  return {
+    noiseFloor: profile.noiseFloor,
+    inputGain: profile.inputGain,
+    bandEq: {
+      bass: profile.bandEq?.bass ?? 1,
+      mid: profile.bandEq?.mid ?? 1,
+      treble: profile.bandEq?.treble ?? 1,
+    },
+  };
+}
+
 export type TvNearPhase = 'idle' | 'hello' | 'linked';
 export type TvNearNotice = 'replaced' | 'version' | 'gone' | null;
 export type TvNearPlatform = 'ios' | 'android' | 'web';
@@ -90,6 +107,14 @@ export interface TvNearLevel {
   mid: number;
   treble: number;
   hit: number;
+  /**
+   * The same moment's reading before the room's profile shaped it, from the
+   * app's own listener. A calibration run is made of these and never of the
+   * four above: a profile worked out from readings that a profile had already
+   * gated and scaled would measure that profile, not the room. Absent when the
+   * listener sent none, and then the reading is no sample for a run.
+   */
+  raw?: { level: number; bass: number; mid: number; treble: number };
 }
 
 export interface TvNearListeningEvent {
@@ -120,7 +145,14 @@ export interface TvNearPlugin {
   measure(opts: { bytes: number[] }): Promise<void>;
   awake(opts: { on: boolean }): Promise<void>;
   unlink(): Promise<void>;
-  listen?(opts: { token: string; tvName?: string }): Promise<void>;
+  /**
+   * `calibration` is the room's profile the listener applies to each reading
+   * before it is sent (`applyRoomCalibration` in `tvRoomCalib.ts`, ported to
+   * both apps); null or absent is no profile.
+   */
+  listen?(opts: { token: string; tvName?: string; calibration?: TvNearCalibrationPayload | null }): Promise<void>;
+  /** Change, or with null take away, the listener's profile while it listens. */
+  setCalibration?(opts: { calibration: TvNearCalibrationPayload | null }): Promise<void>;
   stopListening?(): Promise<void>;
   listeningState?(): Promise<TvNearListeningEvent>;
   addListener(event: 'found', cb: (data: { tvs: TvNearFound[] }) => void): Promise<TvNearListenerHandle> | TvNearListenerHandle;
@@ -146,6 +178,7 @@ export const TV_NEAR_MESSAGES = {
   audioBlocked: 'Audio was paused by the phone. Tap Listen again.',
   interrupted: 'Listening stopped because a call or another app used the microphone. Tap Listen again.',
   notForeground: 'Open ChromaGlass to start listening.',
+  calibHeardNothing: 'That run heard nothing, so nothing was saved. Check that the phone is listening, then try again.',
   notHttps: 'This page needs a secure connection to use the microphone.',
 } as const;
 
@@ -402,6 +435,7 @@ export function getTvNearPlugin(): TvNearPlugin | null {
       awake: (opts) => call('awake', opts),
       unlink: () => call('unlink'),
       listen: (opts) => call('listen', opts),
+      setCalibration: (opts) => call('setCalibration', opts),
       stopListening: () => call('stopListening'),
       listeningState: () =>
         cap.nativePromise!('TvNear', 'listeningState', {}).then((res) => {
@@ -567,6 +601,14 @@ export class TvNearClient {
             treble: Number(data.treble) || 0,
             hit: Number(data.hit) || 0,
           };
+          if (isPlainObject(data.raw)) {
+            level.raw = {
+              level: Number(data.raw.level) || 0,
+              bass: Number(data.raw.bass) || 0,
+              mid: Number(data.raw.mid) || 0,
+              treble: Number(data.raw.treble) || 0,
+            };
+          }
           for (const fn of this.levelSubscribers) fn(level);
         }));
         extra.push(await this.plugin.addListener('listening', (data) => {
@@ -894,12 +936,30 @@ export class TvNearClient {
     void this.plugin.measure({ bytes }).catch(() => {});
   }
 
-  /** Start native microphone capture and background UDP/still sending. */
-  async startNativeListening(tvName?: string): Promise<void> {
+  /**
+   * Start native microphone capture and background UDP/still sending.
+   *
+   * The room's profile goes with the call, and is always said, null included:
+   * the listener sends measures to the TV by itself, so a profile the page
+   * kept to itself shaped nothing (the second review of the screen-off
+   * listener found exactly that), and a listener told nothing would be free to
+   * keep the last session's.
+   */
+  async startNativeListening(tvName?: string, calibration: TvNearCalibrationPayload | null = null): Promise<void> {
     if (!this.hasNativeListening() || this.phase !== 'linked' || !this.tokenHexValue) {
       throw new Error('not-linked');
     }
-    await this.plugin.listen!({ token: this.tokenHexValue, tvName });
+    await this.plugin.listen!({ token: this.tokenHexValue, tvName, calibration: calibrationForListener(calibration) });
+  }
+
+  /**
+   * Give the app's own listener a new profile, or with null take it away,
+   * while it listens. The page takes it away for a calibration run so the run
+   * is made of the room, and gives the run's profile back after.
+   */
+  setNativeCalibration(calibration: TvNearCalibrationPayload | null): void {
+    if (!this.hasNativeListening() || typeof this.plugin.setCalibration !== 'function') return;
+    void this.plugin.setCalibration({ calibration: calibrationForListener(calibration) }).catch(() => {});
   }
 
   /** Stop native microphone capture and release the audio session/service. */

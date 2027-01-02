@@ -65,7 +65,16 @@ public class TvEarService extends Service {
         void sendStill();
         long getLastHeardMs();
         long getLastSaidMs();
-        void onLevel(double level, double bass, double mid, double treble, double hit);
+        /**
+         * The reading the TV was sent, then the same moment's reading before the
+         * room's profile shaped it. A calibration run on the page is made of the
+         * second four: a profile worked out from readings a profile had already
+         * shaped would measure its own gate, not the room.
+         */
+        void onLevel(
+            double level, double bass, double mid, double treble, double hit,
+            double rawLevel, double rawBass, double rawMid, double rawTreble
+        );
         void onListeningChanged(boolean active, String reason);
         void onQuietTimeout();
     }
@@ -75,6 +84,20 @@ public class TvEarService extends Service {
     private static TvEarService runningInstance;
     private static volatile boolean running = false;
     private static long latestStartToken = 0L;
+
+    /**
+     * The room's profile, or null for none. It is the plugin's to set and this
+     * service's capture thread's to read, once a measure, so it is one volatile
+     * reference to an object that never changes: a change made while listening
+     * is heard by the very next measure, with no lock taken sixty times a second.
+     * It is static, like the transport, because the plugin sets it before it
+     * asks for the service to start, and the service object does not exist yet.
+     */
+    private static volatile TvEar.Calibration calibration;
+
+    static void setCalibration(TvEar.Calibration next) {
+        calibration = next;
+    }
 
     static void setTransport(Transport transport) {
         synchronized (STATIC_LOCK) {
@@ -438,7 +461,15 @@ public class TvEarService extends Service {
 
                     if (sampleCursor + 1e-6 >= nextMeasureAt) {
                         nextMeasureAt += samplesPerMeasure;
-                        TvEar.Reading m = ear.measure();
+                        // The room's profile shapes the reading before the sender
+                        // hears it, so what the TV is sent is what the page's own
+                        // ear would have sent (`tvEarListen.ts` does the same two
+                        // steps). The reference is read once a measure: the page
+                        // takes the profile away for a calibration run and gives
+                        // the new one back after, while this loop keeps running.
+                        TvEar.Reading raw = ear.measure();
+                        TvEar.Calibration room = calibration;
+                        TvEar.Reading m = room != null ? room.apply(raw) : raw;
                         sender.hear(m);
                         if (m.hit > peakHit) peakHit = m.hit;
                         measureCount++;
@@ -451,7 +482,10 @@ public class TvEarService extends Service {
                             transport.sendMeasure(packetCopy);
                         }
                         if (measureCount % LEVEL_EVERY_MEASURES == 0) {
-                            transport.onLevel(m.level, m.bass, m.mid, m.treble, peakHit);
+                            transport.onLevel(
+                                m.level, m.bass, m.mid, m.treble, peakHit,
+                                raw.level, raw.bass, raw.mid, raw.treble
+                            );
                             peakHit = 0.0;
                         }
                     }
