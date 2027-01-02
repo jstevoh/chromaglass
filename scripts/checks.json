@@ -246,7 +246,7 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink -- --owed=hand",
+      "run": "npm run devicelink",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
@@ -1756,6 +1756,22 @@
         "the ears not built yet (five-fast of 57-91, and 57-92 to 57-94); a group comes out of the list",
         "in the pull request that builds it, and the run fails if it is left in.",
         "About twenty seconds."
+      ]
+    },
+    {
+      "name": "The off-beat hand comes back after a skip",
+      "shard": "sound2",
+      "run": "npm run countjump",
+      "why": [
+        "The hand on the off-beat after a jump in the song (PLAN 57-96b): a chop",
+        "on every and, a rock beat, a one-drop, a funk beat and a waltz, each",
+        "whole, with one, two, a half and 1.4 beats cut out at two places in the",
+        "bar, one and two cut out twice, and with the sound gone for 4.5 s. From seven seconds after a cut",
+        "of whole beats, or once the beat is found and four bars heard after any",
+        "other, nine in ten of the song's answers are met again",
+        "(or all but one of a few), at most one hit is on anything else, the one is the",
+        "song's own, and nothing plays in the silence. The song with nothing cut",
+        "is the control. 82 of 224 lines were red before. Half a minute."
       ]
     },
     {
@@ -6944,7 +6960,7 @@
     {
       "name": "A slider put somewhere on a gadget's glide stays where it was put",
       "shard": "browser2",
-      "run": "npm run handglide -- --owed=desk,phone",
+      "run": "npm run handglide",
       "why": [
         "PLAN 61a-10 and 44d-4 (scripts/handglide.mjs, docs/link.md), written before the",
         "page says it: the built app with a paired gadget gliding its dials, and a slider",

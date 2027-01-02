@@ -93,6 +93,13 @@ export class OffbeatEar {
     this.lastHalf = -Infinity;
   }
 
+  /** What another learned of the same bar, in the same numbers, in place of this one's. */
+  take(from: OffbeatEar): void {
+    this.rise4.set(from.rise4); this.heard4.set(from.heard4); this.rise3.set(from.rise3); this.heard3.set(from.heard3);
+    this.places = this.stood = 0;
+    this.lastHalf = -Infinity;
+  }
+
   reset(): void {
     this.forget();
     this.hit.at = null; this.hit.last = 0;
