@@ -259,6 +259,29 @@ export function useLookFades({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /*
+    Stop the look change on its way and leave the plate reading `back`: for an
+    Undo, which puts whole settings back at once (usePlateUndo). Without it
+    the fade's timer ran on under the restore and its last tick wrote the new
+    look over it: Undo pressed 0.3 s after a mash-up put everything back, and
+    five seconds later six settings were the mash's again, the dyes among
+    them, over a plate restored to the old liquid (PLAN 10-mash; Randomise and
+    the phone's random look had the same path). A change still waiting inside
+    a rack (`dissolve`) has not begun, and is called off too. `back` stands in
+    the fade's overlay only until React has the same settings.
+  */
+  const cutFade = useCallback((back: VisualizerSettings) => {
+    stopWait(frontWait);
+    if (!lookFadeRef.current) return;
+    clearShowInterval(lookFadeRef.current);
+    lookFadeRef.current = null;
+    fadeRingTargetRef.current = null;
+    ride.endFade(ride.readsFadeOverlay ? { ...back } as unknown as Record<string, unknown> : null, clearLookFadeRing);
+    setFading(0);
+    // Refs, the one ride and React's own setter: nothing here changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** A user look's dyes, for the back plate to register as the front's Go does. */
   const backExtras = (id: string) => {
     const up = isUserPresetId(id) ? userPresetsRef.current.find(p => p.id === id) : null;
@@ -696,7 +719,7 @@ export function useLookFades({
   useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); ride.setFadeOverlay(null); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
-    fadeSettingsTo, sendLook, landLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, landLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   };
 }
