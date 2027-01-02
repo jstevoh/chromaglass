@@ -251,8 +251,22 @@ export function makeStepDish(refs: StepRefs) {
         mb.impact = impactNow; mb.amount = bubbleAmt;
         const drops = musicDropsRef.current;
         const hasDrops = drops.length > 0;
-        if (currentAudioData && (hasDrops || air.fired || onset)) mb.drive = drive;
-        if (currentAudioData && room && (hasDrops || air.fired || (drive === 0 && onset))) mb.chances++;
+        /*
+          One chance a kick. The air is a cord's hit since 38x-1, so its drive
+          is above 0 on the one step it opens and 0 on every other. The kick's
+          own step and the step its drops land on are other steps, and the
+          count read that 0 as "Sound Drive is down": it booked a second
+          chance for the same kick and wrote the drive back to 0. `npm run
+          kickbubbles` read it on the Mac as 192 chances for 132 kicks with a
+          drive of 0, while the air itself was right (42 released). So a
+          chance is the air opening, and a kick with no air counts as one only
+          where Sound Drive really is 0, which is the case it was for.
+        */
+        const silenced = impactNow <= 0 && onset;
+        if (currentAudioData && (air.fired || silenced)) {
+          mb.drive = drive;
+          if (room) mb.chances++;
+        }
         // A chance a slug (its drops are this step's alone, stepMusic.ts), not a sixtieth's: 46e-7's sixtieth halved the air at 120 (sim/musicAir.ts, PLAN 46e-7c).
         const kickAir = !!currentAudioData && room && hasDrops && musicAirRolls(DICE.music, bubbleAmt, drive);
         const airNoDrop = !hasDrops && !!currentAudioData && room && air.fired && musicAirRolls(DICE.music, bubbleAmt, drive);

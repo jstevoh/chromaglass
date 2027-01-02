@@ -97,7 +97,11 @@ try {
     const overOf = (tension) => {
       const { settings: s } = lab.look('classic');
       const c01 = (v) => Math.max(0, Math.min(1, v));
-      const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
+      // The domed dish every look had when the five percent below was measured (Plate Shape 0.5, 42a-1). Lava Pop's
+      // own has been all but flat since the owner flattened it on 2026-12-26 (0.05, presetsCrowd.ts), and a flat dish
+      // has no deep middle for the stir to live in: 6.03% of it left at 0.5, 2.54% at 0.2, 1.39% at 0.05. What is asked
+      // here is how the thin gap scales with the dish's size, so the dish is named and no look can move it.
+      const over = { thinGap: 1, advection: s.advection, plateCurve: 0.5, depthDrag: s.depthDrag, platePressure: s.platePressure,
         oilTension: tension ? s.oilTension : 0, oilBodies: s.oilBodies, filmHold: c01(s.filmHold), meniscus: c01(s.meniscus),
         oilThickness: s.oilThickness, oilWeight: Math.max(-1, Math.min(1, s.oilWeight)), gapThickness: c01(s.gapThickness ?? 0.45),
         damping: s.damping || 0.99, diff: s.diffusionRate };
