@@ -571,6 +571,222 @@ function gdtfDefaultByte(raw: string | undefined): number | null {
   return Math.max(0, Math.min(255, Math.round(val)));
 }
 
+const MAX_GEOMETRY_DEPTH = 16;
+const MAX_GEOMETRY_STEPS = 4096;
+
+interface GdtfGeometryBreak {
+  dmxBreak: string;
+  dmxOffset: number;
+}
+
+interface GdtfGeometryNode {
+  tag: string;
+  name: string;
+  refTarget: string;
+  breaks: GdtfGeometryBreak[];
+  children: GdtfGeometryNode[];
+}
+
+interface GdtfGeometryIndex {
+  byName: Map<string, GdtfGeometryNode>;
+}
+
+interface GdtfModeShifts {
+  shiftsByGeometry: Map<string, Set<number>>;
+  skippedBreakGeometries: Set<string>;
+  overflow: boolean;
+}
+
+/**
+ * Scan the XML slice between `start` and `end`, invoking `onTag` for each
+ * opening, closing, or self-closing tag while skipping comments, processing
+ * instructions, and CDATA sections and ignoring `>` inside quoted attributes.
+ */
+function scanXmlTags(
+  xml: string,
+  start: number,
+  end: number,
+  onTag: (closing: boolean, selfClosing: boolean, tagName: string, rawAttrs: string) => boolean | void,
+): void {
+  let i = start;
+  while (i < end) {
+    const lt = xml.indexOf('<', i);
+    if (lt < 0 || lt >= end) break;
+    if (xml.startsWith('<!--', lt)) {
+      const close = xml.indexOf('-->', lt + 4);
+      i = close < 0 || close + 3 > end ? end : close + 3;
+      continue;
+    }
+    if (xml.startsWith('<![CDATA[', lt)) {
+      const close = xml.indexOf(']]>', lt + 9);
+      i = close < 0 || close + 3 > end ? end : close + 3;
+      continue;
+    }
+    if (xml.startsWith('<?', lt)) {
+      const close = xml.indexOf('?>', lt + 2);
+      i = close < 0 || close + 2 > end ? end : close + 2;
+      continue;
+    }
+    let gt = lt + 1;
+    let quote = '';
+    while (gt < end) {
+      const ch = xml[gt];
+      if (quote) {
+        if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        break;
+      }
+      gt++;
+    }
+    if (gt >= end) break;
+    let raw = xml.slice(lt + 1, gt).trim();
+    i = gt + 1;
+    if (!raw || raw.startsWith('!')) continue;
+    const closing = raw.startsWith('/');
+    if (closing) raw = raw.slice(1).trimStart();
+    const selfClosing = !closing && raw.endsWith('/');
+    if (selfClosing) raw = raw.slice(0, -1).trimEnd();
+    const nameMatch = /^([A-Za-z_][\w:.-]*)/.exec(raw);
+    if (!nameMatch) continue;
+    const tagName = nameMatch[1];
+    const rawAttrs = raw.slice(tagName.length);
+    if (onTag(closing, selfClosing, tagName, rawAttrs) === false) break;
+  }
+}
+
+/**
+ * Parse the `<Geometries>` section inside `<FixtureType>` into a name-indexed
+ * tree. Geometry definitions are keyed in a `Map` (never a plain object) so
+ * names like `constructor` or `__proto__` are safe, and `GeometryReference`
+ * nodes are never indexed as definitions so a reference cannot shadow its target.
+ */
+function parseGdtfGeometries(xml: string, ftBodyStart: number): GdtfGeometryIndex {
+  const byName = new Map<string, GdtfGeometryNode>();
+  const stack: GdtfGeometryNode[] = [];
+  let inGeometries = false;
+
+  scanXmlTags(xml, ftBodyStart, xml.length, (closing, selfClosing, tagName, rawAttrs) => {
+    const low = tagName.toLowerCase();
+    if (closing) {
+      if (low === 'fixturetype') return false;
+      if (inGeometries && low === 'geometries') return false;
+      if (inGeometries) {
+        for (let idx = stack.length - 1; idx >= 0; idx--) {
+          if (stack[idx].tag === low) { stack.length = idx; break; }
+        }
+      }
+      return;
+    }
+    if (!inGeometries) {
+      if (low === 'geometries') {
+        if (selfClosing) return false;
+        inGeometries = true;
+      }
+      return;
+    }
+    const attrs = parseXmlAttrs(rawAttrs);
+    const parent = stack[stack.length - 1];
+    if (low === 'break') {
+      if (parent && parent.tag === 'geometryreference') {
+        const dmxBreak = (attrs.DMXBreak ?? '').trim() || '1';
+        const rawOffset = (attrs.DMXOffset ?? '').trim();
+        const dmxOffset = rawOffset === '' ? 1 : Number(rawOffset);
+        if (Number.isInteger(dmxOffset) && dmxOffset >= 1) {
+          parent.breaks.push({ dmxBreak, dmxOffset });
+        }
+      }
+      return;
+    }
+    const node: GdtfGeometryNode = {
+      tag: low,
+      name: attrs.Name ?? '',
+      refTarget: low === 'geometryreference' ? (attrs.Geometry ?? '') : '',
+      breaks: [],
+      children: [],
+    };
+    if (low !== 'geometryreference' && node.name && !byName.has(node.name)) {
+      byName.set(node.name, node);
+    }
+    if (parent && parent.tag !== 'geometryreference') {
+      parent.children.push(node);
+    }
+    if (!selfClosing) stack.push(node);
+  });
+
+  return { byName };
+}
+
+/**
+ * Walk a mode's root geometry tree to collect the 0-based DMX offset shifts at
+ * which each geometry appears on break 1. Higher breaks (`DMXBreak="2"` etc.)
+ * are left out because `RigFixtureGroup` addresses one contiguous DMX start;
+ * a target reached only through a non-break-1 or breakless reference is marked
+ * skipped so its channels are not silently placed at offset 1.
+ */
+function collectGdtfGeometryShifts(geometries: GdtfGeometryIndex, rootName: string): GdtfModeShifts | null {
+  const root = geometries.byName.get(rootName);
+  if (!root) return null;
+
+  const shiftsByGeometry = new Map<string, Set<number>>();
+  const skippedBreakGeometries = new Set<string>();
+  const active = new Set<GdtfGeometryNode>();
+  let steps = 0;
+  let overflow = false;
+
+  const markSubtreeSkipped = (node: GdtfGeometryNode, depth: number, seen: Set<GdtfGeometryNode>) => {
+    if (depth > MAX_GEOMETRY_DEPTH || ++steps > MAX_GEOMETRY_STEPS) { overflow = true; return; }
+    if (seen.has(node)) return;
+    seen.add(node);
+    if (node.tag === 'geometryreference') {
+      const target = geometries.byName.get(node.refTarget);
+      if (target) markSubtreeSkipped(target, depth + 1, seen);
+      return;
+    }
+    if (node.name) skippedBreakGeometries.add(node.name);
+    for (const child of node.children) markSubtreeSkipped(child, depth + 1, seen);
+  };
+
+  const walk = (node: GdtfGeometryNode, shift: number, depth: number) => {
+    if (overflow) return;
+    if (depth > MAX_GEOMETRY_DEPTH || ++steps > MAX_GEOMETRY_STEPS) { overflow = true; return; }
+    if (active.has(node)) return;
+    active.add(node);
+
+    if (node.name) {
+      let shifts = shiftsByGeometry.get(node.name);
+      if (!shifts) { shifts = new Set<number>(); shiftsByGeometry.set(node.name, shifts); }
+      shifts.add(shift);
+    }
+
+    for (const child of node.children) {
+      if (child.tag === 'geometryreference') {
+        const target = geometries.byName.get(child.refTarget);
+        if (!target) continue;
+        // Take only the first break-1 offset on each reference; break 2+ belongs to a
+        // separate DMX patch start that our single-start RigFixtureGroup cannot express.
+        const breakOne = child.breaks.find((b) => b.dmxBreak === '1');
+        if (!breakOne) {
+          markSubtreeSkipped(target, depth + 1, new Set(active));
+          continue;
+        }
+        const nextShift = shift + (breakOne.dmxOffset - 1);
+        if (nextShift >= MAX_DMX_CHANNELS) { overflow = true; break; }
+        walk(target, nextShift, depth + 1);
+      } else {
+        walk(child, shift, depth + 1);
+      }
+      if (overflow) break;
+    }
+
+    active.delete(node);
+  };
+
+  walk(root, 0, 0);
+  return { shiftsByGeometry, skippedBreakGeometries, overflow };
+}
+
 /** Parse a GDTF `description.xml` string into selectable fixture modes. */
 export function parseGdtfXml(xml: string): ParsedFixtureProfile {
   if (xml.length > MAX_TEXT_BYTES) throw new Error('GDTF description.xml is too large (max 4 MB).');
@@ -579,6 +795,7 @@ export function parseGdtfXml(xml: string): ParsedFixtureProfile {
   const ftAttrs = parseXmlAttrs(ftMatch[1]);
   const name = words(ftAttrs.LongName || ftAttrs.Name || ftAttrs.ShortName, NAME_MOST) ?? 'GDTF Fixture';
   const manufacturer = words(ftAttrs.Manufacturer, 80) ?? 'GDTF';
+  const geometries = parseGdtfGeometries(xml, ftMatch.index + ftMatch[0].length);
 
   const modes: ParsedFixtureMode[] = [];
   const modeRe = /<DMXMode\b([^>]*)>([\s\S]*?)<\/DMXMode>/gi;
@@ -587,9 +804,14 @@ export function parseGdtfXml(xml: string): ParsedFixtureProfile {
     const modeAttrs = parseXmlAttrs(modeMatch[1]);
     const modeName = words(modeAttrs.Name, 80) ?? `Mode ${modes.length + 1}`;
     const body = modeMatch[2];
+    const geometryShifts = modeAttrs.Geometry
+      ? collectGdtfGeometryShifts(geometries, modeAttrs.Geometry)
+      : null;
+    if (geometryShifts?.overflow) continue;
 
     const slotByOffset = new Map<number, string>();
     let maxOffset = 0;
+    let overflow = false;
     let hasHaze = false;
     let shutterOpen: number | undefined;
 
@@ -597,12 +819,32 @@ export function parseGdtfXml(xml: string): ParsedFixtureProfile {
     let chMatch: RegExpExecArray | null;
     while ((chMatch = chRe.exec(body)) !== null) {
       const chAttrs = parseXmlAttrs(chMatch[1]);
+      // Stick to break 1 (or omitted / Overwrite, which inherits the referencing break);
+      // channels on break 2+ belong to a separate DMX patch start and would collide on offset 1.
+      const chBreak = (chAttrs.DMXBreak ?? '').trim().toLowerCase();
+      if (chBreak && chBreak !== '1' && chBreak !== 'overwrite') continue;
+
+      const chGeom = chAttrs.Geometry ?? '';
+      let shifts: Iterable<number>;
+      if (!geometryShifts || !chGeom) {
+        shifts = [0];
+      } else {
+        const mappedShifts = geometryShifts.shiftsByGeometry.get(chGeom);
+        if (mappedShifts && mappedShifts.size > 0) {
+          shifts = mappedShifts;
+        } else if (geometryShifts.skippedBreakGeometries.has(chGeom)) {
+          continue;
+        } else {
+          shifts = [0];
+        }
+      }
+
       const chBody = chMatch[2] ?? '';
       const offsetStr = chAttrs.Offset ?? '';
       const offsets = offsetStr
         .split(',')
         .map((s) => Number(s.trim()))
-        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 512);
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_DMX_CHANNELS);
       if (offsets.length === 0) continue;
 
       // Primary attribute: prefer first <ChannelFunction Attribute="..."> inside the channel, else InitialFunction.
@@ -630,17 +872,22 @@ export function parseGdtfXml(xml: string): ParsedFixtureProfile {
         ? `fixed:${defByte}`
         : mapped.slot;
 
-      const coarseOffset = offsets[0];
-      slotByOffset.set(coarseOffset, primarySlot);
-      if (coarseOffset > maxOffset) maxOffset = coarseOffset;
-      if (offsets.length >= 2) {
-        const fineOffset = offsets[1];
-        slotByOffset.set(fineOffset, mapped.fine ?? 'skip');
-        if (fineOffset > maxOffset) maxOffset = fineOffset;
+      for (const shift of shifts) {
+        const coarseOffset = offsets[0] + shift;
+        if (coarseOffset > MAX_DMX_CHANNELS) { overflow = true; break; }
+        slotByOffset.set(coarseOffset, primarySlot);
+        if (coarseOffset > maxOffset) maxOffset = coarseOffset;
+        if (offsets.length >= 2) {
+          const fineOffset = offsets[1] + shift;
+          if (fineOffset > MAX_DMX_CHANNELS) { overflow = true; break; }
+          slotByOffset.set(fineOffset, mapped.fine ?? 'skip');
+          if (fineOffset > maxOffset) maxOffset = fineOffset;
+        }
       }
+      if (overflow) break;
     }
 
-    if (maxOffset === 0 || maxOffset > 512) continue;
+    if (overflow || maxOffset === 0 || maxOffset > MAX_DMX_CHANNELS) continue;
     const slots: string[] = [];
     for (let i = 1; i <= maxOffset; i++) {
       slots.push(slotByOffset.get(i) ?? 'skip');

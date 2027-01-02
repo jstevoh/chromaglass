@@ -1,0 +1,12 @@
+# 63-rev-georef: expand GDTF GeometryReference offsets in parseGdtfXml
+
+Ships: 63-rev-georef
+
+`parseGdtfXml` in `src/lib/fixtureLibrary.ts` previously ignored `<Geometries>` and `<GeometryReference>` elements, reading each `<DMXChannel>` once at its raw offset. A pixel bar described as one RGB geometry repeated by four `GeometryReference`s imported as 3 channels (stride 3) instead of 12 (or 15 with gaps between references).
+
+`parseGdtfXml` now parses the `<Geometries>` tree inside `<FixtureType>` with a linear tag scanner (`scanXmlTags`, skipping comments, CDATA and processing instructions, respecting quoted `>` and storing definitions in a `Map` keyed by `Name` so `GeometryReference` nodes cannot shadow targets and names like `constructor` or `__proto__` are safe). For each `<DMXMode>`, `collectGdtfGeometryShifts` walks from `DMXMode/@Geometry` (supporting nested references, cycle detection, and bounded recursion depth 16 / 4096 steps), accumulates 0-based shifts from each reference's break-1 `<Break DMXOffset="..."/>` (`dmxOffset - 1`), and expands matching `<DMXChannel>` coarse and fine offsets across every break-1 placement. Modes with no `<Geometries>`, no matching mode root, or no repeated geometry keep their exact existing single-copy offsets; shifted channels past 512 drop the mode instead of truncating it. Removed `georef` from `--owed=` in `scripts/checks.json` (`npm run reviewfaults`).
+
+Measured with `node scripts/reviewfaults.mjs`: before, `georef` failed (`back to back: stride 3, cells none, slots r g b; with gaps: stride 3, slots r g b`; `25 passed, 7 failed`, or `25 passed, 0 failed, 7 owed` with `main`'s owed list); after, `georef` passed (`back to back: stride 12, cells 4, slots r g b; with gaps: stride 15, slots r g b skip r g b skip r g b skip r g b`; `26 passed, 6 failed`, or `26 passed, 0 failed, 6 owed` with `--owed=holdzero,bind,order,past512,oscroot,oscrange`). Controls stayed `ok`: flat bar `stride 12, cells 4, slots r g b`, single geometry `stride 3, slots r g b`.
+
+## Notes
+- **63-rev-georef**: only DMX break 1 (`DMXBreak` omitted or `"1"`, plus `DMXChannel/@DMXBreak="Overwrite"` inheriting the referencing break 1) is expanded, because `RigFixtureGroup` addresses one contiguous DMX start; `<Break>` entries and `<DMXChannel>` elements on break 2 or higher are skipped, and geometries reached only through a break-2-only or breakless `<GeometryReference>` are marked skipped rather than placed at offset 1.
