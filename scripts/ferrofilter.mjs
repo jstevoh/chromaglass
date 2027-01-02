@@ -56,8 +56,8 @@
 //     is carried by phaseAdvectPlan for every step but the first, so 3 says next to
 //     nothing about phaseAdvect, the plain copy a deep plate runs: put minmod back
 //     in that copy alone and 3 reads 33.9% clear where it read 34.0%. A deep plate
-//     loses more of its clear dish than a thin one, because its separation still
-//     has one mobility everywhere (phaseCH, PLAN 29c-1), so it has its own bar.
+//     loses more of its clear dish than a thin one, because its separation
+//     had one mobility everywhere (phaseCH, until PLAN 9aa-13), so it has its own bar.
 //  5. Six clear pours onto 3's plate (PLAN 9aa-6). The glass must rise by what was
 //     poured, and the ferrofluid's amount, its share times the gap, must not move
 //     though its mean share falls. A plate that kept the share instead would read
@@ -99,7 +99,8 @@
 // (phaseCHVolume, PLAN 9aa-5): 4m(1 - m) of the two cells' mean share, which is
 // not nothing beside an empty cell and so let the edge leak into one; the product
 // of the two cells' own, 16 p(1 - p) q(1 - q), which stops that and slows every
-// edge's rounding with it; and the smaller of the two cells' own, which ships.
+// edge's rounding with it; and the smaller of the two cells' own, which shipped. (Since PLAN 9aa-13 it is twice
+// that, held at 1, with the well that goes with it: PHASE_MOB in labyrinth.ts.)
 //
 //                                        mean         product       smaller of
 //                                        share                      the two

@@ -278,15 +278,19 @@ try {
     the same magnet held still over where it was poured, for the same 180
     steps: what the field alone does to its footprint. A drag that shears
     the drop apart still takes the dragged count to nothing against a held
-    count of tens, and the held drop has to be there (at least half its
-    poured cells; it keeps about two thirds, 64 of 100 in ferrohold's
+    count of tens, and the held drop has to be there (at least 49% of its
+    settled cells; it keeps about two thirds, 64 of 100 in ferrohold's
     held-still run) for the line to read anything: a magnet that shredded
-    the held drop too would take both counts down together. The bar is the one it
+    the held drop too would take both counts down together. The 49% was half until 9aa-13: the
+    film round the drop now gathers instead of spreading, so it settles at 112
+    cells where it was 110, and the magnet still leaves it the same 55. That is
+    49.1% against 50%, one cell short of half, and no drop was shredded. The
+    owner let it be 55 cells and not 56, 2027-01-02. The bar is the one it
     was, 15%. The poured count is printed beside it.
   */
   check(
     'the drop holds together: dragged, it keeps the half-full area it has held still under the same magnet, within 15%',
-    held1.halfCount >= held0.halfCount / 2 && areaChange <= 0.15,
+    held1.halfCount >= 0.49 * held0.halfCount && areaChange <= 0.15,
     `dragged ${s0.halfCount} → ${s1.halfCount} cells, held still under the magnet ${held0.halfCount} → ${held1.halfCount} (${(areaRatio * 100).toFixed(1)}% of the held drop's, limit ±15%)`,
   );
 
