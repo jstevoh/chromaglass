@@ -95,8 +95,9 @@ const POLYMER_DENSITY_SCALE: f32 = 8.0;
   rest was a pale seam, stepped like the cells, round every drop: so only the water's cells are asked, and where the
   water ends is the share's own half way, between cells.
 */
+// nematicQTex is the stretch here: this lens's own field stands in that place while it is drawn (ownField).
 fn polymerStretch(fuv: vec2f) -> vec4f {
-  let size = vec2i(textureDimensions(cg_polymer));
+  let size = vec2i(textureDimensions(nematicQTex));
   let p = fuv * vec2f(size) - 0.5;
   let i = vec2i(floor(p));
   let t = p - floor(p);
@@ -112,7 +113,7 @@ fn polymerStretch(fuv: vec2f) -> vec4f {
   for (var y = 0; y < 4; y++) {
     for (var x = 0; x < 4; x++) {
       let q = clamp(i + vec2i(x - 1, y - 1), vec2i(0), size - 1);
-      let c = textureLoad(cg_polymer, q, 0);
+      let c = textureLoad(nematicQTex, q, 0);
       if (c.w <= 0.5) { sum += wx[x] * wy[y] * vec4f(c.xyz, 1.0); }
       if ((x == 1 || x == 2) && (y == 1 || y == 2)) { other += select(s.x, t.x, x == 2) * select(s.y, t.y, y == 2) * c.w; }
     }
@@ -178,6 +179,7 @@ export const POLYMER_LENS: BuiltInPhysicsCartridge = {
   description: 'A liquid of long soap threads that the flow stretches and that pulls back, its stress carried by the solver and seen by its birefringence in a circular polariscope.',
   usesFeedback: false,
   defaultParams: [1],
+  ownField: 'polymerC',
   palette: ['#ffe9a8', '#d2459b', '#2f7fe0'],
   wgsl: `${LENS_SURFACE_WGSL}\n${polarTableWgsl()}\n${POLYMER_BODY_WGSL}`,
 };
