@@ -24,4 +24,4 @@ Not held: how any of it looks on Metal or on the wall (`docs/plan/needs/37x-12e-
 - **37x-12e-k**: done, as `showlogo`'s `pour` and `kept` parts.
 - **50l-1**: twenty-three more faults for the mutation run, all from PR 2716's features.
 - **37x-12e**: what the Mac still has to say is unchanged; nothing here stands for a reading on Metal.
-- **13-app** (storage by port, found building step 1): saved logos now belong to what goes missing. If port 3000 is taken when the app opens, it moves to 3001 and the shelf there is empty, a client's logo with it. Before doors: one copy of the app running and no `npm run show`, then look for the logo on the shelf.
+- **13.1** (storage by port, found building step 1, `13-vj-software-5.md`): saved logos now belong to what goes missing. If port 3000 is taken when the app opens, it moves to 3001 and the shelf there is empty, a client's logo with it. Before doors: one copy of the app running and no `npm run show`, then look for the logo on the shelf.

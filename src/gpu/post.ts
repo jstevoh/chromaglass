@@ -32,7 +32,7 @@ import { STOCK_TYPES } from '../types';
 import { SlitCamera } from './slitScan';
 import { type SlitSettings, slitOn } from '../lib/slitScan';
 import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
-import { WebGPUCartridgePass, type CartridgeFrameInput, type PlateFluidFields } from './cartridgePass';
+import { WebGPUCartridgePass, builtInLensKind, type CartridgeFrameInput, type PlateFluidFields } from './cartridgePass';
 import { WebGPULivingMatterPass, type LivingMatterFrameInput } from './livingMatterPass';
 import { WebGPUOpticsPass, type OpticsFrameInput } from './opticsPass';
 import { WebGPUPourMapPass, type PourMapFrameInput } from './pourMapPass';
@@ -193,7 +193,7 @@ export class WebGPUPostChain {
       ...VideoSignal.prepare(device, PICTURE_FORMAT, open.videoSignal),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics || open.physicsLens >= 0),
       ...prepareGels(device, cache, PICTURE_FORMAT, open.gels),
       ...SlitCamera.prepare(device, PICTURE_FORMAT, open.slit),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
@@ -201,6 +201,8 @@ export class WebGPUPostChain {
       ...WebGPULivingMatterPass.prepare(device, PICTURE_FORMAT, open.living),
       ...WebGPUOpticsPass.prepare(device, PICTURE_FORMAT, open.optics),
       ...WebGPUPourMapPass.prepare(device, PICTURE_FORMAT),
+      // The built-in lenses, which the chain's lens pass draws with: the one the look opens on now, the rest behind the show (its `prepare`).
+      ...WebGPUCartridgePass.prepare(device, PICTURE_FORMAT, open.physicsLens < 0 ? -1 : builtInLensKind(open.physicsLens)),
     ];
   }
 

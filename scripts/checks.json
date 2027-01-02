@@ -331,6 +331,18 @@
       ]
     },
     {
+      "name": "Clear leaves bare glass until the next pour",
+      "shard": "logic",
+      "run": "npm run clearoil -- --owed=off,stale,bare",
+      "why": [
+        "With the Beads dial up a new carpet of oil beads was on the glass half a",
+        "second after Clear, and the app itself poured a dose of dye on the empty",
+        "dish within five (PLAN 37x-12p), so a client's logo never landed on clean",
+        "glass. Runs the app's own clear, bead step and housekeeping for ten",
+        "seconds after the press. Owed until it is built."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -409,7 +421,7 @@
     {
       "name": "The needle draws one thread a drum, and Dye Fade keeps time",
       "shard": "logic",
-      "run": "npm run needle -- --owed=along,width,same,wired",
+      "run": "npm run needle",
       "why": [
         "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
         "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
@@ -788,9 +800,10 @@
       "run": "npm run soaklooks",
       "why": [
         "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
-        "arrived when one came and was then replaced by another. Owed until built: the row is marked with",
-        "the look, what replaced it and when. Held today: a look that never came is marked, and a run",
-        "where each came and stayed is not. No Mac, instant."
+        "arrived when one came and was then replaced by another. Held (PR 2632): the row is marked with",
+        "the look, what replaced it and when (including a third look on the next ask); a look's own id",
+        "on the next ask counts as a reading; a look that never came is marked, and a run where each",
+        "came and stayed is not. No Mac, instant."
       ]
     },
     {
@@ -1913,7 +1926,7 @@
     {
       "name": "Bubble Glow's own light is in the GPU total",
       "shard": "lab2",
-      "run": "npm run glowtimed -- --owed=timed",
+      "run": "npm run glowtimed",
       "minutes": 0.8,
       "timeout": 8,
       "why": [
@@ -3056,7 +3069,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,bind,georef,order,past512,oscroot,oscrange",
+      "run": "npm run reviewfaults -- --owed=holdzero,bind,georef,order,past512",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3097,6 +3110,26 @@
         "changes it, no pixel outside radius 0.9 moves by more than 1 of 255 with every sound at 1, and the old",
         "bass zoom put back is caught); a build the driver refused is tried again; and the file in",
         "public/cartridges/ is byte for byte what the app's own tunnel packs to. 96 rows, 1 control."
+      ]
+    },
+    {
+      "name": "A cartridge is handed what its names say, and its passes remember the last frame",
+      "shard": "lab",
+      "run": "npm run cartridgepasses -- --owed=order,float,clear,reads,swap,plan,cost,file,studio,wired,level",
+      "minutes": 0.1,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-30, 34a-32b, 34a-32d (scripts/cartridgepasses.mjs, scripts/cartridgepasses-entry.ts). The app's",
+        "own pass is handed a different number in every field and a lens reads each one back, all 32 bits of it:",
+        "the numbers of U, 64 dials, every helper, every solver field, the noise, which way up uv runs, prevFrame.",
+        "The kept cartridge file opens by the app's own reader with its dials in their places. What is playing",
+        "plays on while the next one compiles and when that one will not. A cartridge with no passes is compiled",
+        "from the same text behind the same fourteen places and costs one render pass. The eleven owed lines are",
+        "the feature to build: up to four passes, each a float texture kept from frame to frame, read in the",
+        "order they are listed, cleared at a start and at a new size, capped at 256 MiB together, each timed",
+        "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
+        "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
+        "right builds written another way pass too, and 33 planted faults each fail."
       ]
     },
     {
@@ -10021,8 +10054,16 @@
         "the three passes build nothing on a frame (eighteen with the list's lines",
         "out), every pipeline",
         "they ask for is listed, each kind of opening waits for its own and no",
-        "more, and the solver's ask for the oil's wall builds nothing. The lab,",
-        "half a minute."
+        "more, and the solver's ask for the oil's wall builds nothing. The chain's",
+        "fourth pass, the lens, is held here too (PLAN 19ak-30h): it built each",
+        "built-in lens on the frame that picked it, off the thread, and the plate",
+        "ran bare until it came back (five frames in the lab). Its eleven are on",
+        "the chain's list now, and built from it each is drawn in the frame that",
+        "picks it, with nothing built then; a look that opens on one waits for",
+        "that one, the finish and the display into the chain's picture. What is",
+        "built under a lens's name is read too, since the cache knows a pipeline",
+        "by name alone: it has to be that lens's own shader. The lab, half a",
+        "minute."
       ]
     },
     {
