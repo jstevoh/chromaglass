@@ -120,8 +120,31 @@ export function aheadAsked(search: string, native: boolean = nativeShow()): numb
   return Number.isInteger(n) && n >= 0 && n <= 8 ? n : native ? FRAMES_AHEAD : 0;
 }
 
+/**
+ * `?aheadwait=<ms>`: how long an unanswered frame goes on holding offers
+ * back, 1 s to 2 min, in place of `AHEAD_STALE_MS`. For the checks.
+ *
+ * Why a check needs it (PLAN 19ak-a9b). In a cloud session the whole app is
+ * drawn by the processor, at about a frame every two seconds, and the page
+ * hands over frames far faster than that before Chromium holds its clock
+ * back: measured with Classic at 256², 920 submits had been made before the
+ * pace fell to the renderer's, and a submit's answer then came 40 s late
+ * and later still each time. The browser answers
+ * `createRenderPipelineAsync` from the same process, so a lens turned on in
+ * that queue had still not been built 100 s later, where with at most three
+ * frames unfinished it was built in 12 s. A second's wait is shorter than
+ * one frame there, so `?ahead=2` alone would hold nothing. A show never asks
+ * for this: on a real GPU a frame a second late is a promise that is lost.
+ */
+export function aheadWaitAsked(search: string): number {
+  const ms = Number(new URLSearchParams(search).get('aheadwait') ?? NaN);
+  return ms >= AHEAD_STALE_MS && ms <= 120_000 ? ms : AHEAD_STALE_MS;
+}
+
 export class FramesAhead {
   cap: number;
+  /** A frame unanswered this long (ms) no longer holds offers back: `AHEAD_STALE_MS`, or what a check asked for. */
+  staleMs = AHEAD_STALE_MS;
   held = 0;
   private sentCount = 0;
   private waiting = 0;
@@ -154,9 +177,9 @@ export class FramesAhead {
     }
   }
 
-  /** Whether an offer at `now` must wait: `cap` frames are still on the GPU, the oldest sent within `AHEAD_STALE_MS`. */
+  /** Whether an offer at `now` must wait: `cap` frames are still on the GPU, the oldest sent within `staleMs`. */
   full(now: number): boolean {
-    return this.cap > 0 && !this.off && this.n >= this.cap && now - this.at[this.head] < AHEAD_STALE_MS;
+    return this.cap > 0 && !this.off && this.n >= this.cap && now - this.at[this.head] < this.staleMs;
   }
 
   report(): AheadReport {
