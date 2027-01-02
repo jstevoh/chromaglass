@@ -567,7 +567,7 @@ export function makeDraw(
           }
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
-        // A rebuilt Physics Lens lights the liquid's real surface, so the plate writes it this frame whatever the light model (PLAN 34a-20).
+        // A rebuilt Physics Lens lights the liquid's real surface, so the plate writes it this frame whatever the light model (PLAN 34a-22).
         plate.lensSurface = wantPhysicsLens && !wantLiveCartridge && !!REBUILT_LENSES[Math.round(Number(view.settings.physicsLensType) || 0)];
         plate.draw(
           encoder,

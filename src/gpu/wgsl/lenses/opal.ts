@@ -1,5 +1,5 @@
 /**
- * Physics Lens 5, Opal: not yet rebuilt on real physics (PLAN 34a-20, its own piece).
+ * Physics Lens 5, Opal: not yet rebuilt on real physics (PLAN 34a-22, its own piece).
  *
  * While this is null the lens draws by the formula shader `cholesteric-opal` in
  * wgsl/physicsCartridges.ts, and `npm run lensreal` carries it as an owed

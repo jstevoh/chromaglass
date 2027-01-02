@@ -1,5 +1,5 @@
 /**
- * Physics Lens 3, Oobleck, rebuilt on the plate's real surface (PLAN 34a-20a).
+ * Physics Lens 3, Oobleck, rebuilt on the plate's real surface (PLAN 34a-22a).
  *
  * What it was. `oobleck-fingers` in wgsl/physicsCartridges.ts (kept there,
  * out of use, in case the formula effects come back as an effects pack)
@@ -61,7 +61,7 @@
  * dial scales it (draw.ts: 0.45 to 1.55 times), so its middle is the liquid
  * as it is and its top is past real, as the owner's rule allows a dial to go.
  *
- * Shortcuts, each named in the plan to be replaced (PLAN 34a-20b, c, d):
+ * Shortcuts, each named in the plan to be replaced (PLAN 34a-22b, c, d):
  * a slope does not shade the liquid behind it (no cast shadow; that needs a
  * march along the height field toward the lamp); a jammed patch is as
  * glossy as a flowing one (real cornstarch turns matt where it jams, as the

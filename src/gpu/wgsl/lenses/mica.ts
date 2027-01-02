@@ -1,5 +1,5 @@
 /**
- * Physics Lens 0, Mica: not yet rebuilt on real physics (PLAN 34a-20, its own piece).
+ * Physics Lens 0, Mica: not yet rebuilt on real physics (PLAN 34a-22, its own piece).
  *
  * While this is null the lens draws by the formula shader `rheoscopic-mica` in
  * wgsl/physicsCartridges.ts, and `npm run lensreal` carries it as an owed

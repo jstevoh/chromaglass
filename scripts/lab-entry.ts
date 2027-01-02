@@ -1268,7 +1268,7 @@ const api = {
         attachment), and the render answers null.
       */
       into?: { texture: GPUTexture; format: GPUTextureFormat };
-      /** A Physics Lens rebuilt on the real surface is drawn after this plate (PLAN 34a-20): the plate writes its surface whatever the light. */
+      /** A Physics Lens rebuilt on the real surface is drawn after this plate (PLAN 34a-22): the plate writes its surface whatever the light. */
       lensSurface?: boolean;
     } = {}) {
     const l = lab!;

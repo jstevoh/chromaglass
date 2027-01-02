@@ -18,7 +18,7 @@
 
 /** Number of f32 scalars in `CartridgeUniforms` (384 bytes, 16-byte aligned). */
 /*
-  96 floats until 2027-01 (PLAN 34a-20): the last eight are the plate's own
+  96 floats until 2027-01 (PLAN 34a-22): the last eight are the plate's own
   view (its turn and its shot), laid after the 64 parameters so every offset
   an effect already reads stays where it was.
 */

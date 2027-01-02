@@ -519,6 +519,7 @@
     "densedye": "node scripts/densedye.mjs",
     "derive": "node scripts/derive.mjs",
     "rimshadow": "node scripts/rimshadow.mjs",
+    "lensreal": "node scripts/lensreal.mjs",
     "surface": "node scripts/surface.mjs",
     "flower": "node scripts/flower.mjs",
     "encode": "node scripts/encode.mjs",

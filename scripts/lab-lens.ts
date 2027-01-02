@@ -1,5 +1,5 @@
 // Bundled into a page by scripts/lab.mjs for `npm run lensreal` (PLAN.md
-// 34a-20): the lab, and the Physics Lens pass drawn after its plate as the
+// 34a-22): the lab, and the Physics Lens pass drawn after its plate as the
 // app's post chain draws it (gpu/post.ts, cartridge), into half floats that
 // are read back whole. Its own entry beside lab-entry.ts, as lab-chain.ts is,
 // so the lab's entry stays the size it was.
@@ -9,6 +9,7 @@ import { REBUILT_LENSES } from '../src/gpu/wgsl/lenses';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../src/gpu/wgsl/physicsCartridges';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS } from '../src/lib/cartridgeBridge';
 import * as oobleck from '../src/gpu/wgsl/lenses/oobleck';
+import { DISH_METRES } from '../src/lib/turntable';
 import type { VisualizerSettings } from '../src/types';
 
 type Cam = Record<string, unknown>;
@@ -34,6 +35,8 @@ interface LensDraw {
   mix?: number;
   /** The lens's dials; its defaults when left out. */
   params?: number[];
+  /** Draw the lab's own two-dial lens (below) in place of a lens type: a lens with no last frame, whose picture is its dials. */
+  dials?: boolean;
   lamp?: number;
   physical?: boolean;
   rotation?: number; zoom?: number; cx?: number; cy?: number;
@@ -41,7 +44,7 @@ interface LensDraw {
   surface?: boolean;
   /** Draw at once, without waiting for this lens's shader: the frame the app draws while a newly picked lens still compiles. */
   hurry?: boolean;
-  /** With `hurry`: hand the pass the new lens's dials as if its shader were already the one drawn, which is what the pass did before PLAN 34a-20. */
+  /** With `hurry`: hand the pass the new lens's dials as if its shader were already the one drawn, which is what the pass did before PLAN 34a-22. */
   stale?: boolean;
   /** The name the two pictures are kept under: `<as>.plate` and `<as>.lens`. */
   as: string;
@@ -80,6 +83,13 @@ const shot = (name: string) => {
   return s;
 };
 
+/**
+ * A lens that is nothing but its first two dials and the pixel's column. The
+ * formulas all keep a last frame, so none draws the same picture twice, and
+ * the check of which dials a frame is drawn with needs a lens that does.
+ */
+const DIALS_LENS = { id: 'lab-dials', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(param(0u), param(1u), uv.x, 1.0); }', usesFeedback: false, defaultParams: [0.5, 0.5] };
+
 const api = {
   /** What the check's own arithmetic needs of the rebuilt lenses: which types are rebuilt, each one's own source, and the Oobleck pool's numbers. */
   lenses() {
@@ -89,6 +99,7 @@ const api = {
       oobleck: {
         poolKs: oobleck.OOBLECK_POOL_KS, scatter: oobleck.OOBLECK_PIGMENT_SCATTER, absorb: oobleck.OOBLECK_PIGMENT_ABSORB,
         airDiffuse: oobleck.OOBLECK_AIR_DIFFUSE, lamp: { ...oobleck.OOBLECK_LAMP }, radiance: oobleck.OOBLECK_LAMP_RADIANCE,
+        glossRough: oobleck.OOBLECK_GLOSS_ROUGH, dishM: DISH_METRES,
       },
     };
   },
@@ -114,8 +125,8 @@ const api = {
     }
     pass ??= new WebGPUCartridgePass(device, 'rgba16float');
     const kind = o.kind;
-    const rebuilt = o.formula ? null : REBUILT_LENSES[kind];
-    const lens = rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
+    const rebuilt = o.formula || o.dials ? null : REBUILT_LENSES[kind];
+    const lens = o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
     device.pushErrorScope('validation');
     await lab.render(size, o.settings ?? {}, {
       keepPlate: true, flip: true, into: { texture: pair[0], format: 'rgba16float' }, lensSurface: o.surface ?? !!rebuilt,
@@ -129,7 +140,7 @@ const api = {
     (o.params ?? lens.defaultParams).forEach((v, i) => { params[i] = v; });
     const frame: CartridgeFrameInput = {
       // The painter's own numbering (engine/frame/draw.ts); a formula drawn where a rebuilt lens stands is another shader, so another revision.
-      revision: 100000 + kind + (o.formula ? 1000 : 0), id: lens.id, wgsl: lens.wgsl, usesFeedback: lens.usesFeedback,
+      revision: 100000 + kind + (o.formula ? 1000 : 0) + (o.dials ? 5000 : 0), id: lens.id, wgsl: lens.wgsl, usesFeedback: lens.usesFeedback,
       time: o.time ?? 0, frame: Math.round((o.time ?? 0) * 60), bpm: 120, beatPhase: sound * 7.3, barPhase: sound * 1.825,
       onset: sound, energy: sound, bass: sound, mid: sound, treble: sound, level: sound, hit: sound,
       gain: 1, speed: 1, lamp: o.lamp ?? 1, night: 0, mix: o.mix ?? 1, physical: !!o.physical,

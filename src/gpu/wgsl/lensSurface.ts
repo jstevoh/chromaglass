@@ -1,5 +1,5 @@
 /**
- * The plate's real surface, for a Physics Lens that is built on it (PLAN 34a-20).
+ * The plate's real surface, for a Physics Lens that is built on it (PLAN 34a-22).
  *
  * What was reported. The owner's rule is that the physics is real at the
  * core, and a review of the ten Physics Lens shaders (2027-01-02) found them
@@ -35,7 +35,7 @@
  * the turn and the shot the pass is handed (`U.plateView`, `U.plateCentre`),
  * and `npm run lensreal` holds it to the plate's picture. It does not follow
  * the kaleidoscope, the spread dish or a camera lens, which bend the picture
- * after the plate is drawn (PLAN 34a-20e).
+ * after the plate is drawn (PLAN 34a-22e).
  *
  * Absent. With no plate, or a plate that wrote no surface this frame (its
  * pipeline still building), `lensSurfaceN()` is 0 and a cell reads level,

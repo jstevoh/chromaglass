@@ -1,5 +1,5 @@
 /**
- * The Physics Lenses rebuilt on real physics, by lens type (PLAN 34a-20).
+ * The Physics Lenses rebuilt on real physics, by lens type (PLAN 34a-22).
  *
  * The owner asked (2027-01-01) for every Physics Lens to be rebuilt on the
  * liquid the solver simulates, after a review found the ten of them painted
