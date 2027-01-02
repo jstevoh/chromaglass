@@ -856,7 +856,7 @@
   "max": 2,
   "section": "tilt",
   "learnable": true,
-  "help": "How hard the speaker shakes the dish, in g. Past the water's threshold the waves grow; a cord from the bass shakes it."
+  "help": "How hard the speaker shakes the dish, in g. Past a threshold the water stands in waves. Cornstarch gets ten times as much."
  },
  "faraday2": {
   "label": "Second Shake",
@@ -2796,7 +2796,7 @@
   "max": 1,
   "section": "squish",
   "learnable": true,
-  "help": "Locks the liquid solid under fast shear, like cornstarch Oobleck. Calm drift stays runny; brisk presses jam and deflect flow."
+  "help": "Locks the liquid under fast shear, like cornstarch. With Shaker on, a kick or press opens a hole that stays while it shakes hard."
  },
  "shearThinning": {
   "label": "Shear Thinning",

@@ -208,7 +208,7 @@ export class GlowPlate {
     // The step's own seconds, for the flow's speed: a hitch clamps the cells' clocks, never how fast the water went.
     this.f32[10] = seconds;
     this.f32[11] = Number.isFinite(lnClear) ? lnClear : 0;
-    const shaken = wave !== null && hz > 0;
+    const shaken = !!wave?.h && hz > 0;
     if (shaken) {
       const f = faradayHzOf(hz);
       if (f !== this.hz) {
@@ -223,7 +223,7 @@ export class GlowPlate {
     this.f32[14] = FARADAY_DEPTH;
     this.f32[15] = FARADAY_NU;
     this.device.queue.writeBuffer(this.uni, 0, this.args);
-    const w8 = shaken ? wave.h : this.still;
+    const w8 = shaken ? wave.h! : this.still;
     const sp = species ?? this.noSpecies;
     // A plain loop, not find(): no closure made each step.
     let g: (typeof this.groups)[number] | undefined;

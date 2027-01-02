@@ -15,9 +15,11 @@
  * sees is its surface, lit. So this lens draws exactly that, from three
  * things the solver already has.
  *
- *   The shape is the plate's own surface (wgsl/lensSurface.ts): the gap the
- *   kick presses, the shaken dish's standing waves (gpu/faraday.ts, which is
- *   where this look's sound goes, through its cords), the oil's lenses. Its
+ *   The shape is the plate's own surface (wgsl/lensSurface.ts): where
+ *   the dish is shaken with Shear Thickening up, the height of the
+ *   cornstarch in it, holes and all (gpu/cornstarchPlate.ts, which is where
+ *   this look's kicks and bass go); over water the gap the kick presses and
+ *   the standing waves (gpu/faraday.ts); the oil's lenses. Its
  *   normal is that surface's slope and nothing else.
  *
  *   The body's colour is the dye in it, by Kubelka and Munk's law for a
@@ -61,13 +63,14 @@
  * dial scales it (draw.ts: 0.45 to 1.55 times), so its middle is the liquid
  * as it is and its top is past real, as the owner's rule allows a dial to go.
  *
- * Shortcuts, each named in the plan to be replaced (PLAN 34a-22b, c, d):
+ * Shortcuts, each named in the plan to be replaced (PLAN 34a-22b, c):
  * a slope does not shade the liquid behind it (no cast shadow; that needs a
- * march along the height field toward the lamp); a jammed patch is as
+ * march along the height field toward the lamp); and a jammed patch is as
  * glossy as a flowing one (real cornstarch turns matt where it jams, as the
- * grains poke through the water film); and the lasting fingers and holes a
- * real shaken suspension grows (Merkt 2004) are not here, because the
- * solver's surface does not yet carry the stress that holds them up.
+ * grains poke through the water film). The holes that stay open while the
+ * dish is shaken (Merkt 2004) are the liquid's own since 34a-22d; the
+ * fingers that stand up out of it are not in a height field's reach
+ * (PLAN 34a-22d-2).
  */
 import type { BuiltInPhysicsCartridge } from '../physicsCartridges';
 import { LENS_SURFACE_WGSL } from '../lensSurface';
