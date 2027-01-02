@@ -59,11 +59,8 @@ Measured against `main` (`8cbbfa4fd`):
 
 ## Found
 
-- **47g-21 (owner eyes)**: a pour on a shallow pool watched past two minutes on 0.1 mm and past
-  ten seconds on 1 mm on a real GPU (`docs/plan/needs/47g-21-pool-life-owner-eyes.md`).
+- **47g-21-eyes** (S, open): a pour on a shallow pool watched past two minutes on 0.1 mm and past ten seconds on 1 mm on a real GPU (`docs/plan/needs/47g-21-pool-life-owner-eyes.md`).
 
 ## Notes
 
-- Check move owed: `scripts/marangonidrop.mjs:416,418,452` pins `layerSettle > 0 && < 120 && clockAt === clock`; 47g-21 removes the settle clock and its carry.
-- Mutant for `scripts/mutants.json` is listed in the PR body under `Left:` (not edited here).
-- No new control was added, so there is no phone part.
+- **47g-21**: Check move owed: `scripts/marangonidrop.mjs:416,418,452` pins `layerSettle > 0 && < 120 && clockAt === clock`; 47g-21 removes the settle clock and its carry. Mutant for `scripts/mutants.json` is listed in the PR body under `Left:` (not edited here). No new control was added, so there is no phone part.
