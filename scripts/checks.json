@@ -792,6 +792,20 @@
       ]
     },
     {
+      "name": "OSC query answers where the OSC door listens",
+      "shard": "logic",
+      "run": "npm run oscdoor",
+      "why": [
+        "PLAN 63-rev-oscdoor (scripts/oscdoor.mjs, server/oscquery.js oscQueryAnswers, the OSCQuery",
+        "block in server/remote-server.js): the description of the OSC addresses is answered for a",
+        "Pro show with OSC In on, to a program on this machine or on the network the socket is open",
+        "to, with no cross-origin header; what the tunnel carried, a foreign Host, a web page at",
+        "another address, a show with OSC off and a free copy are turned away and told nothing of",
+        "the machine. Four real servers; an OSC message sent to each is heard exactly where the",
+        "description was answered. Node only, about three seconds."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "sound2",
       "run": "npm run spinslosh",
@@ -7011,8 +7025,10 @@
         "time. The TV's own pixels follow each change within 700 ms, sharp from",
         "the first two seconds, H.264 where both ends have it; three TVs and a",
         "fourth refused, free and wrong key refused, a TV never driving the",
-        "show, films with no show, a frozen plate, the phone. No GPU; dist/ is",
-        "the phone step's build. About forty seconds."
+        "show, films with no show, a frozen plate, the phone; the placard and",
+        "night level it takes by postMessage taken from its own origin alone",
+        "(PLAN 63-rev-tvmsg). No GPU; dist/ is the phone step's build. About",
+        "forty seconds."
       ]
     },
     {
