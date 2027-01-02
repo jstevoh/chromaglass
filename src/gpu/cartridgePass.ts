@@ -32,6 +32,8 @@ export interface PlateFluidFields {
   readonly nematicQ?: GPUTexture | null;
   /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (gpu/polymerPlate.ts), for Physics Lens 2. */
   readonly polymerC?: GPUTexture | null;
+  /** The walking drops (gpu/walkers.ts), for Physics Lens 6. */
+  readonly walkers?: GPUBuffer | null;
   /** The plate's real surface this frame (gpu/surface.ts), or null when it wrote none: what a rebuilt lens reads (wgsl/lensSurface.ts). */
   readonly surface?: GPUBuffer | null;
   /** The plate's view as its display maps a pixel: cos and sin of the turn, the shot's zoom, the shot's centre x and y. */
@@ -253,6 +255,7 @@ function cartridgeLayouts(device: GPUDevice): CartridgeLayouts {
         { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         { binding: 14, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         { binding: 15, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 16, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       ],
     });
     made = { bind, pipeline: device.createPipelineLayout({ label: 'cartridge pipeline layout', bindGroupLayouts: [bind] }) };
@@ -354,6 +357,7 @@ export class WebGPUCartridgePass {
   private cachedMix: GPUTexture | null = null;
   private cachedNematic: GPUTexture | null = null;
   private cachedPolymer: GPUTexture | null = null;
+  private cachedWalkers: GPUBuffer | null = null;
   private cachedPlateSurface: GPUBuffer | null = null;
 
   /**
@@ -645,6 +649,7 @@ export class WebGPUCartridgePass {
     nematicQ: GPUTexture,
     plateSurface: GPUBuffer,
     polymerC: GPUTexture,
+    walkers: GPUBuffer,
   ): GPUBindGroup {
     if (
       this.cachedBg
@@ -659,6 +664,7 @@ export class WebGPUCartridgePass {
       && this.cachedNematic === nematicQ
       && this.cachedPlateSurface === plateSurface
       && this.cachedPolymer === polymerC
+      && this.cachedWalkers === walkers
     ) {
       return this.cachedBg;
     }
@@ -673,6 +679,7 @@ export class WebGPUCartridgePass {
     this.cachedNematic = nematicQ;
     this.cachedPlateSurface = plateSurface;
     this.cachedPolymer = polymerC;
+    this.cachedWalkers = walkers;
     this.cachedBg = this.device.createBindGroup({
       label: 'cartridge bg',
       layout: this.bindGroupLayout,
@@ -693,6 +700,7 @@ export class WebGPUCartridgePass {
         { binding: 13, resource: viewOf(nematicQ) },
         { binding: 14, resource: { buffer: plateSurface } },
         { binding: 15, resource: viewOf(polymerC) },
+        { binding: 16, resource: { buffer: walkers } },
       ],
     });
     return this.cachedBg;
@@ -759,7 +767,8 @@ export class WebGPUCartridgePass {
     const nematicQ = fields?.nematicQ ?? null;
     const plateSurface = fields?.surface ?? null;
     const polymerC = fields?.polymerC ?? null;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (polymerC ? 128 : 0);
+    const walkers = fields?.walkers ?? null;
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (polymerC ? 128 : 0) + (walkers ? 256 : 0);
     // The mix, dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
     if (this.pipelineRevision === frame.revision || this.failedRevision === frame.revision) {
       if (this.pipelineRevision === frame.revision) this.pipelineFeedback = frame.usesFeedback;
@@ -812,6 +821,7 @@ export class WebGPUCartridgePass {
       nematicQ ?? this.blankNematic,
       plateSurface ?? this.blankPlateSurface,
       polymerC ?? this.blankNematic,
+      walkers ?? this.blankPlateSurface,
     );
 
     // Timed like the plate it is drawn over (kit.ts `PassTiming` says why): at full size the lens is the dearest pass of its frame.

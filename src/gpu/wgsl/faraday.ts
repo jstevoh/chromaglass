@@ -77,7 +77,7 @@ export const FARADAY_N = 256;
     rings:  k_1 (1/m), k_2 (1/m), the two rings' geometric growth rate √(L₁L₂) (1/s), unused
     tri:    progressive streaming share μ_p, α_NL (1/(s m²)), strobe sin φ, unused
 */
-const FP = /* wgsl */ `
+export const FARADAY_PARAMS_WGSL = /* wgsl */ `
 struct FP {
   grid: vec4f, drive: vec4f, layer: vec4f, more: vec4f,
   flow: vec4f, drive2: vec4f, rings: vec4f, tri: vec4f,
@@ -93,7 +93,7 @@ export const FARADAY_KERNELS = {
     columns (T.x), forward or back (T.y, the exponent's sign; back divides by
     N, so a forward and a back pass over both axes is the identity).
   */
-  faradayFft: /* wgsl */ `${FP}
+  faradayFft: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<uniform> T: vec4f;
 @group(0) @binding(2) var<storage, read_write> z: array<vec2f>;
 var<workgroup> line: array<vec2f, ${FARADAY_N}>;
@@ -141,7 +141,7 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) t: u3
     its phase φ: η = u cos φ − v sin φ, the real part of Z e^{iφ}. Resets the
     stiffness gauge stiff[0..2] for this substep.
   */
-  faradayHeight: /* wgsl */ `${FP}
+  faradayHeight: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<storage, read> z: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> h: array<f32>;
 @group(0) @binding(3) var<storage, read_write> stiff: array<atomic<u32>, 4>;
@@ -167,7 +167,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     Fourier space applied to Ẑ²: suppresses 60° hexagons via the near-2ω
     capillary-gravity triad while staying identically energy-dissipative.
   */
-  faradayTriad: /* wgsl */ `${FP}
+  faradayTriad: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<storage, read_write> zq: array<vec2f>;
 fn omegaOf(k: f32) -> f32 {
   return sqrt((F.layer.x * k + F.layer.y * k * k * k) * tanh(k * F.drive.z));
@@ -215,7 +215,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     progressive part (∇²v ∇u − ∇²u ∇v) that breaks locked defect equilibria.
     The plate wrapped, as the spectrum is (the dish's wall is PLAN 48f-3).
   */
-  faradayForce: /* wgsl */ `${FP}
+  faradayForce: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<storage, read> uv: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> zf: array<vec2f>;
 fn atIn(x: i32, y: i32, n: i32) -> vec2f { return uv[wrap(x, y, n)]; }
@@ -245,7 +245,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     in, the flow's spectrum out, for one back transform, balanced against VKM
     Poiseuille floor friction r = 3ν/h² and bulk viscosity ν k².
   */
-  faradayStream: /* wgsl */ `${FP}
+  faradayStream: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<storage, read> zf: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> zu: array<vec2f>;
 @compute @workgroup_size(64)
@@ -281,7 +281,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     curvature), Tadjbakhsh–Keller / Concus nonlinear frequency detuning, 3-wave
     2ω resonant triad (−zq·Z̄), streaming carry, and noise.
   */
-  faradayCubic: /* wgsl */ `${FP}
+  faradayCubic: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<storage, read> uv: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> z: array<vec2f>;
 @group(0) @binding(3) var<storage, read_write> stiff: array<atomic<u32>, 4>;
@@ -437,7 +437,7 @@ fn second(id: vec3u, n: i32) {
     dA/dt = (-γ_eff + i D) A + p B + N_k, dB/dt = (-γ_eff - i D) B + p A + N_{-k}*,
     where D = ω(k) - Ω/2 is linear detuning and p = ε ω / 4 is the parametric pump.
   */
-  faradayAdvance: /* wgsl */ `${FP}
+  faradayAdvance: /* wgsl */ `${FARADAY_PARAMS_WGSL}
 @group(0) @binding(1) var<storage, read_write> z: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> spec: array<vec2f>;
 @group(0) @binding(3) var<storage, read> stiff: array<u32, 4>;

@@ -24,11 +24,13 @@
  */
 import { PipelineCache, bindGroup, Disposer, type Prep } from './kit';
 import { FARADAY_KERNELS, FARADAY_N, type FaradayKernel } from './wgsl/faraday';
+import { WalkerPlate } from './walkers';
 import { PLATE_METRES, VEL } from './fluid/constants';
 import {
-  FARADAY_DEPTH, FARADAY_G, FARADAY_HZ_MAX, FARADAY_HZ_MIN, FARADAY_NU, FARADAY_RHO, FARADAY_ROCK_MAX, FARADAY_SHAKE_MAX, FARADAY_SIGMA,
+  FARADAY_DEPTH, FARADAY_G, FARADAY_HZ_MAX, FARADAY_HZ_MIN, FARADAY_ROCK_MAX, FARADAY_SHAKE_MAX, FARADAY_WATER, type FaradayBath,
   faradayCapillaryShare, faradayCubicScale, faradayDetuneNL, faradayFloorFriction, faradayGrowth, faradayK, faradayStreamingGamma,
 } from '../lib/faraday';
+import { WALKER_BATH, WALKER_LENS_TYPE } from '../lib/walkers';
 import type { Opening } from './opening';
 
 export { FARADAY_N };
@@ -95,6 +97,11 @@ const FARADAY_PROG_MUL = 1.0;
 
 /* Where the cubic sits in a slot's pass list (the constructor's order). */
 const CUBIC_PASS = 14;
+/* Where the wave's own step forward sits: walking drops go in just before it. */
+const ADVANCE_PASS = 17;
+
+/** A shaken dish kept over a grid move (`FaradayPlate.keep`): its wave, the strobe's place, and the walking drops if it holds any. */
+export interface FaradayCarry { readonly wave: readonly GPUBuffer[]; readonly drops: GPUBuffer | null; readonly phase: number; readonly seed: number; destroy(): void }
 
 export class FaradayPlate {
   readonly id = nextPlateId++;
@@ -131,11 +138,19 @@ export class FaradayPlate {
   private k2 = 0;
   private dual = false;
   private seed = 1;
+  /* The liquid in the dish: water, or the silicone oil that walking drops are kept on. */
+  private bath: FaradayBath = FARADAY_WATER;
+  private walkers: WalkerPlate | null = null;
+  /** The walking drops (gpu/walkers.ts), or null with Physics Lens 6 off. */
+  get drops(): GPUBuffer | null { return this.walkers?.drops ?? null; }
 
   /** The kernels, for the show to build before it opens (gpu/prepare.ts): ahead when the look opens with the shaker on. */
   static prepare(device: GPUDevice, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'faraday');
-    return Object.entries(FARADAY_KERNELS).map(([k, code]) => cache.computePrep(k, code, !open.faraday));
+    return [
+      ...Object.entries(FARADAY_KERNELS).map(([k, code]) => cache.computePrep(k, code, !open.faraday)),
+      ...WalkerPlate.prepare(device, !open.faraday || open.physicsLens !== WALKER_LENS_TYPE),
+    ];
   }
 
   /*
@@ -213,6 +228,23 @@ export class FaradayPlate {
     }
   }
 
+  /*
+    The dish with walking drops on it, or without (PLAN 34a-22-pilotwave). With
+    them the liquid is the experiments' silicone oil: on water the threshold
+    at 32 Hz is 0.085 g, a tenth of what it takes to lift a drop off the
+    surface at all, so a real one drowns before it can walk. What is standing
+    when the liquid changes rings on in the new one.
+  */
+  private hold(walking: boolean): void {
+    if (walking === !!this.walkers) return;
+    this.walkers?.dispose();
+    this.walkers = walking
+      ? new WalkerPlate(this.device, { uni: this.uni, uv: this.uv, z: this.z, zu: this.zu, still: this.still, n: FARADAY_N, metres: this.dishMetres })
+      : null;
+    this.bath = walking ? WALKER_BATH : FARADAY_WATER;
+    this.hz = this.hz2 = this.kw = -1;
+  }
+
   /**
    * One step of `seconds` on `enc`: the dish shaken at `shakeG` (its peak
    * acceleration in g, the Shake setting) and `hz` (the Shaker setting), the
@@ -220,7 +252,8 @@ export class FaradayPlate {
    * the plate's flow `vel` (the solver's velocity texture, none for a dish
    * on its own), whose unit moves the dye `travel` of the plate's width a
    * step of `seconds` (lib/detailFlow.ts stepDisplacement). `coupled` tells
-   * the cubic when the plate flow already includes this dish's `zu`.
+   * the cubic when the plate flow already includes this dish's `zu`, and
+   * `walking` puts drops on it (Physics Lens 6, gpu/walkers.ts).
    */
   step(
     enc: GPUCommandEncoder,
@@ -233,10 +266,13 @@ export class FaradayPlate {
     shakeG2 = 0,
     hz2 = 0,
     coupled = false,
+    walking = false,
   ): void {
     const total = Math.max(0, Math.min(0.1, Number.isFinite(seconds) ? seconds : 0));
     if (!(total > 0)) return;
+    this.hold(walking);
     this.bindFlow(vel);
+    const { nu, surface } = this.bath;
     const subs = Math.max(1, Math.min(FARADAY_SUBSTEPS, Math.ceil(total / FARADAY_SUBSTEP)));
     const dt = total / subs;
     const a = this.args;
@@ -244,11 +280,11 @@ export class FaradayPlate {
     const accel = FARADAY_G * Math.max(0, Math.min(FARADAY_SHAKE_MAX, Number.isFinite(shakeG) ? shakeG : 0));
     if (f !== this.hz) {
       this.hz = f;
-      this.kc = faradayK(f);
-      a[11] = faradayCapillaryShare(this.kc);
-      a[17] = faradayStreamingGamma(this.kc);
-      a[18] = faradayFloorFriction();
-      a[29] = faradayDetuneNL(this.kc);
+      this.kc = faradayK(f, FARADAY_DEPTH, surface);
+      a[11] = faradayCapillaryShare(this.kc, surface);
+      a[17] = faradayStreamingGamma(this.kc, FARADAY_DEPTH, nu, surface);
+      a[18] = faradayFloorFriction(FARADAY_DEPTH, nu);
+      a[29] = faradayDetuneNL(this.kc, FARADAY_DEPTH, surface);
     }
     /*
       The Second Tone (48f-5). Its drive, its ring k_2, the two rings' blend
@@ -269,17 +305,17 @@ export class FaradayPlate {
       const f2 = faradayHzOf(hz2);
       if (f2 !== this.hz2) {
         this.hz2 = f2;
-        this.k2 = faradayK(f2);
+        this.k2 = faradayK(f2, FARADAY_DEPTH, surface);
       }
       const a2 = FARADAY_G * Math.max(0, Math.min(FARADAY_SHAKE_MAX, shakeG2));
       const k2 = this.k2;
-      const l1 = Math.max(0, faradayGrowth(kc, accel, f));
-      const l2 = Math.max(0, faradayGrowth(k2, a2, f2));
+      const l1 = Math.max(0, faradayGrowth(kc, accel, f, FARADAY_DEPTH, nu, surface));
+      const l2 = Math.max(0, faradayGrowth(k2, a2, f2, FARADAY_DEPTH, nu, surface));
       const sep = 1 - Math.exp(-(((k2 - kc) / (0.15 * Math.sqrt(kc * k2))) ** 2));
       const lGeom = Math.sqrt(l1 * l2);
       w12 = sep * (l1 + l2 > 0 ? (2 * lGeom) / (l1 + l2) : 0);
       if (w12 > 0) kw = Math.sqrt(kc * k2);
-      a[20] = a2; a[21] = f2; a[22] = 1.05 * sep * Math.sqrt(faradayCubicScale(Math.sqrt(kc * k2)) * lGeom); a[23] = w12;
+      a[20] = a2; a[21] = f2; a[22] = 1.05 * sep * Math.sqrt(faradayCubicScale(Math.sqrt(kc * k2), FARADAY_DEPTH, nu, surface) * lGeom); a[23] = w12;
       a[24] = kc; a[25] = k2; a[26] = lGeom; a[27] = 0;
       this.dual = true;
     } else if (this.dual) {
@@ -288,17 +324,18 @@ export class FaradayPlate {
     }
     if (kw !== this.kw) {
       this.kw = kw;
-      a[10] = faradayCubicScale(kw);
+      a[10] = faradayCubicScale(kw, FARADAY_DEPTH, nu, surface);
     }
     const n = FARADAY_N;
     a[0] = n; a[1] = this.dishMetres; a[2] = dt; a[3] = Math.log2(n);
     a[4] = accel;
-    a[5] = f; a[6] = FARADAY_DEPTH; a[7] = FARADAY_NU; a[8] = FARADAY_G; a[9] = FARADAY_SIGMA / FARADAY_RHO;
+    a[5] = f; a[6] = FARADAY_DEPTH; a[7] = nu; a[8] = FARADAY_G; a[9] = surface;
     a[12] = kw; a[13] = FARADAY_NOISE; a[15] = coupled && vel ? 1 : 0;
     // The plate's flow in m/s a unit: what it moves the dye a step, over the step's seconds.
     a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * this.dishMetres) / total : 0;
     a[28] = FARADAY_PROG_MUL;
     const slip = 2 * Math.PI * Math.max(-FARADAY_ROCK_MAX, Math.min(FARADAY_ROCK_MAX, Number.isFinite(rock) ? rock : 0));
+    this.walkers?.ready(f, vel);
     const pass = enc.beginComputePass({ label: 'faraday' });
     for (let s = 0; s < subs; s++) {
       // A 24-bit linear congruence in 32-bit integers: in doubles its product passes 2^53 and the sequence falls into a short cycle.
@@ -310,6 +347,7 @@ export class FaradayPlate {
       this.device.queue.writeBuffer(this.uni[s], 0, a);
       const list = this.passes[s];
       for (let i = 0; i < list.length; i++) {
+        if (i === ADVANCE_PASS) this.walkers?.run(pass, s);
         const p = list[i];
         pass.setPipeline(p.pipe);
         pass.setBindGroup(0, p.group);
@@ -319,6 +357,34 @@ export class FaradayPlate {
     pass.end();
   }
 
+  /* What holds the wave from one step to the next, and what is drawn or carried before the next one works the rest out again. */
+  private get waves(): GPUBuffer[] { return [this.spec, this.z, this.zu, this.field.h, this.field.eta]; }
+
+  /*
+    The dish kept over a grid move (PLAN 34a-22-pilotwave). Its own grid is the
+    same whatever the plate's is, so the wave is copied, not resampled. Before
+    this the new solver made a still dish, and a pattern that had taken twenty
+    seconds to stand was gone, and the walking drops would have been back at
+    their first places, whenever the picture's size moved the grid.
+  */
+  keep(enc: GPUCommandEncoder): FaradayCarry {
+    const copy = (b: GPUBuffer): GPUBuffer => {
+      const c = this.device.createBuffer({ label: 'kept faraday', size: b.size, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      enc.copyBufferToBuffer(b, 0, c, 0, b.size);
+      return c;
+    };
+    const wave = this.waves.map(copy), drops = this.walkers ? copy(this.walkers.drops) : null;
+    return { wave, drops, phase: this.phase, seed: this.seed, destroy: () => { for (const b of wave) b.destroy(); drops?.destroy(); } };
+  }
+
+  /** Lay a kept dish on this one, which has not stepped yet. */
+  take(enc: GPUCommandEncoder, c: FaradayCarry): void {
+    this.waves.forEach((b, i) => enc.copyBufferToBuffer(c.wave[i], 0, b, 0, b.size));
+    this.phase = c.phase; this.seed = c.seed;
+    this.hold(!!c.drops);
+    if (c.drops && this.walkers) enc.copyBufferToBuffer(c.drops, 0, this.walkers.drops, 0, c.drops.size);
+  }
+
   /** Still water again (the plate's wipe). */
   reset(enc?: GPUCommandEncoder): void {
     const e = enc ?? this.device.createCommandEncoder({ label: 'faraday reset' });
@@ -326,10 +392,12 @@ export class FaradayPlate {
     e.clearBuffer(this.field.h); e.clearBuffer(this.field.eta); e.clearBuffer(this.stiff);
     e.clearBuffer(this.zf); e.clearBuffer(this.zu);
     this.phase = 0;
+    this.walkers?.lay();
     if (!enc) this.device.queue.submit([e.finish()]);
   }
 
   dispose(): void {
+    this.walkers?.dispose();
     this.disposer.dispose();
   }
 }
