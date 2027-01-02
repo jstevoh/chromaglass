@@ -130,7 +130,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       damping: 0.982,
       dishVignette: 0.12,
       sceneMappings: [
-        { source: 'bands', feature: 'bass', setting: 'advection', depth: 0.32 },
+        { source: 'bands', feature: 'bass', setting: 'advection', depth: 0.20 },
         { source: 'bands', feature: 'note', setting: 'vorticityConfinement', depth: 0.38 },
         { source: 'bands', feature: 'tonalMid', setting: 'platePressure', depth: 0.28 },
       ],
@@ -339,14 +339,17 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
     description: 'Intricate magnetic ferrofluid labyrinths in a liquid of long elastic threads, seen between crossed polarizers: each bass hit pulls the threads taut and their stress shows as colour, finished on deep velvet-black slide film stock.',
     settings: {
       ...BASE_DARK_PLATE,
-      globalSpeed: 0.024,
+      // A slow stir, and a magnet that reaches over the dish rather than gathering it all in the
+      // middle: at twice the pull the drop stood as one black disc, and the liquid going round its edge
+      // went at 30 mm a second, past the orders of colour into a flat grey ring (npm run polymerlook).
+      globalSpeed: 0.016,
       surge: 0.50,
       exposure: 0.14,
       ferroLabyrinth: 0.90,
       mazeDetail: 0.52,
       phaseAmount: 0.36,
       phaseSharp: 0.86,
-      magnetStrength: 0.70,
+      magnetStrength: 0.45,
       magnetHeight: 0.10,
       magnetWalk: 0.28,
       viscosity: 'thick',
@@ -354,7 +357,7 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
       dyeBudget: 0.62,
       advection: 0.72,
       vorticityConfinement: 0.68,
-      automateRate: 0.14,
+      automateRate: 0.10,
       saturationBoost: 1.72,
       dishVignette: 0.08,
       physicsLens: 0.86,
