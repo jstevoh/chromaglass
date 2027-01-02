@@ -613,7 +613,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   })}
                 </div>
               </div>
-              <TouchSlider glass label="Macro Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
+              <TouchSlider glass label="Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
                 display={readSetting('macroZoom', zoom, rangeOf('macroZoom').min, rangeOf('macroZoom').max)} onChange={p.onZoom} testId="play-slider-zoom" />
               <TouchSlider glass label="Evolve Speed" setting="automateRate" {...rangeOf('automateRate')} value={s.automateRate ?? 0}
                 display={readSetting('automateRate', s.automateRate ?? 0, rangeOf('automateRate').min, rangeOf('automateRate').max)} resetTo={p.lookValueOf?.('automateRate')} onChange={onEvolve} testId="play-slider-evolve" />

@@ -11,8 +11,8 @@
  */
 import { layOut, wgslStruct, type Field } from '../uniforms';
 
-/** Places along the slit, and rows of film kept: 16 MB at half floats. */
-export const SLIT_WIDE = 1024, SLIT_ROWS = 2048;
+/** Places along the slit, and rows of film kept: 32 MB at half floats (2× sharper horizontal dye resolution on gate & tunnel walls). */
+export const SLIT_WIDE = 2048, SLIT_ROWS = 2048;
 /**
  * Rows printed ahead of the newest, off the picture as it is now, for the next
  * frame to print over by degrees: at Slit Speed 4 and thirty frames a second,
@@ -98,14 +98,16 @@ fn seen(p: vec2f) -> vec3f {
     across = vec2f(1.0, 0.0);
   }
   /*
-    A slit has a width, and takes in all the light across it. It is two cells
-    of the solver's grid wide on the Mac app's 512 (0.004 of the short side):
-    the wall at the rim shows a row of film many pixels deep, and through a
-    slit narrower than a cell the liquid's own cells came out there as
-    saw-toothed edges on every curved streak (the app's films, 2026-12-24).
+    A slit has a width, and takes in all the light across it (2D supersampled
+    both across and softly along the slit tangent so the 512² fluid cells
+    never project saw-toothed or blocky texels onto magnified near walls).
   */
-  let w = across * 0.002;
-  let c = 0.3 * seen(p) + 0.25 * (seen(p - w) + seen(p + w)) + 0.1 * (seen(p - 2.0 * w) + seen(p + 2.0 * w));
+  let w = across * 0.0028;
+  let tang = vec2f(-across.y, across.x) * 0.0026;
+  let c0 = 0.5 * seen(p) + 0.25 * (seen(p - tang) + seen(p + tang));
+  let c = 0.34 * c0
+    + 0.23 * (seen(p - w) + seen(p + w))
+    + 0.10 * (seen(p - 2.0 * w) + seen(p + 2.0 * w));
   /*
     Film does not stop for a frame. The rows that ran since the last one saw
     every moment between the two pictures, so each is a mix of them: the last
@@ -129,18 +131,36 @@ export const SLIT_VIEW_WGSL = `${SLIT_HEAD}
 @group(0) @binding(3) var film: texture_2d<f32>;
 
 /**
- * The film at a place along the slit, some rows ago, averaged over the rows one
- * pixel covers: far down a tunnel that is thirty, and one of them picked out
- * of the thirty changed every frame and the far end crawled. Never fewer than
- * four, about a frame's worth: the near wall is the film held closest, a row is
- * several pixels there, and one alone showed its edge.
+ * Smooth cubic B-spline interpolation along the slit axis u
+ * (eliminates magnified bilinear texel stair-stepping on near walls) combined
+ * with 8-tap row averaging along the perspective depth axis.
  */
+fn sampleFilmCubicU(u: f32, v: f32) -> vec3f {
+  let x = u * WIDE - 0.5;
+  let f = fract(x);
+  let i = floor(x);
+  let f2 = f * f;
+  let f3 = f2 * f;
+  // Cubic B-spline weights (non-ringing, C² smooth across magnified slit walls)
+  let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  let w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+  let w3 = f3 / 6.0;
+  let s0 = w0 + w1;
+  let s1 = w2 + w3;
+  let u0 = (i - 0.5 + w1 / s0) / WIDE;
+  let u1 = (i + 1.5 + w3 / s1) / WIDE;
+  return s0 * textureSampleLevel(film, samp, vec2f(u0, v), 0.0).rgb
+       + s1 * textureSampleLevel(film, samp, vec2f(u1, v), 0.0).rgb;
+}
+
 fn printed(u: f32, ago: f32, span: f32) -> vec3f {
   var c = vec3f(0.0);
-  let w = clamp(span, 4.0, 48.0);
+  // Span at least one frame-step of rows so 30fps temporal blends stay smooth without saw-tooth notches.
+  let w = clamp(span, max(4.0, S.ran * 1.15), 48.0);
   for (var i = 0; i < 8; i++) {
     let row = S.at - clamp(ago + ((f32(i) + 0.5) / 8.0 - 0.5) * w, 1.0, ROWS - AHEAD - 3.0);
-    c += textureSampleLevel(film, samp, vec2f(u, (row + 0.5) / ROWS), 0.0).rgb;
+    c += sampleFilmCubicU(u, (row + 0.5) / ROWS);
   }
   return c / 8.0;
 }

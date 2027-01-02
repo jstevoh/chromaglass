@@ -90,6 +90,7 @@ export const DRUM_PLACE_LOOKS: ReadonlySet<string> = new Set([
   'opal-milk',
   'slime-veins',
   'frost-garden',
+  'fractal-tunnel',
 ]);
 
 /** Set `at` on each eligible drum hand of the listed looks with no areas. */

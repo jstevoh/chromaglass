@@ -31,11 +31,12 @@ import {
  */
 export const STICK_SLIP_STEP = /* wgsl */ `
   if (R.b.w > 0.0) {
-    let ssStrength = R.b.w;
-    let handVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-6) / max(S.l * S.disp, 1e-9), chi > 0.01);
-    let ssDrive = length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0;
-    let ssCrit = ${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength;
-    let ssR = ssDrive / ssCrit;
+    let ssStrength = clamp(R.b.w, 0.0, 1.0);
+    let rawHandVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-4) / max(S.l * S.disp, 1e-4), chi > 0.01);
+    let handVel = clamp(select(vec2f(0.0), rawHandVel, finite2(rawHandVel)), vec2f(-8.0), vec2f(8.0));
+    let ssDrive = min(length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0, 64.0);
+    let ssCrit = max(${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength, 1e-4);
+    let ssR = min(ssDrive / ssCrit, 32.0);
     let ssR2 = ssR * ssR;
     let ssR4 = ssR2 * ssR2;
     let ssRel = ssR4 / (1.0 + ssR4);
@@ -47,7 +48,7 @@ export const STICK_SLIP_STEP = /* wgsl */ `
     let snapMag = length(snapDir);
     if (ssSnap > 1e-5 && snapMag > 1e-5) {
       let kick = snapDir * (ssSnap * min(1.0, (length(ustar) * 0.35 + 0.08) / max(snapMag * ssSnap, 1e-5)));
-      ustar += kick;
+      if (finite2(kick)) { ustar += clamp(kick, vec2f(-2.0), vec2f(2.0)); }
     }
   }`;
 

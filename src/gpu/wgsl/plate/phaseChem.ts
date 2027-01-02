@@ -418,9 +418,10 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     let waxGround = outColor;
     if (view.oil > 0.004) {
       if (isCamera || U.derivedOn <= 0.5) {
+        // Sample the unmoved rim0 coordinate (not crispInterface-snapped fuvBase) so oil/bubble borders stay smooth without staircase pixelation.
         let e = 1.2 / U.logicalGrid;
-        let og = vec2f(viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,
-                       viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil);
+        let og = vec2f(viewAt(rim0 + vec2f(e, 0.0)).oil - viewAt(rim0 - vec2f(e, 0.0)).oil,
+                       viewAt(rim0 + vec2f(0.0, e)).oil - viewAt(rim0 - vec2f(0.0, e)).oil);
         let rim = clamp(length(og) * 2.2, 0.0, 1.0);
         // Under Dark Field on the camera's derived path, the ring lights the
         // meniscus below instead of bright field's dark rim cutting it out.

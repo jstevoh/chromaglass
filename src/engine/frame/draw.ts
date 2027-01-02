@@ -96,6 +96,7 @@ import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
 import type { LivingMatterFrameInput } from '../../gpu/livingMatterPass';
 import type { OpticsFrameInput } from '../../gpu/opticsPass';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
+import { PALETTE_RGB } from '../../constants';
 
 registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
 
@@ -130,6 +131,24 @@ function writeHexPalette(hexes: readonly [string, string, string], out: Float32A
     out[i * 3] = ((n >> 16) & 255) / 255;
     out[i * 3 + 1] = ((n >> 8) & 255) / 255;
     out[i * 3 + 2] = (n & 255) / 255;
+  }
+}
+
+function writeHarmonyPalette(harmony: readonly number[] | undefined, fallback: readonly [string, string, string], out: Float32Array): void {
+  if (!harmony || harmony.length < 3) {
+    writeHexPalette(fallback, out);
+    return;
+  }
+  for (let i = 0; i < 3; i++) {
+    const idx = harmony[i];
+    const c = PALETTE_RGB[idx];
+    if (!c) {
+      writeHexPalette(fallback, out);
+      return;
+    }
+    out[i * 3] = c.r;
+    out[i * 3 + 1] = c.g;
+    out[i * 3 + 2] = c.b;
   }
 }
 
@@ -622,7 +641,7 @@ export function makeDraw(
                 const base = builtIn.defaultParams[i];
                 LENS_PARAMS_SCRATCH[i] = i === 0 ? base * scale0 : (i === 1 ? base * scale1 : base);
               }
-              writeHexPalette(builtIn.palette, LENS_PALETTE_SCRATCH);
+              writeHarmonyPalette(view.harmony, builtIn.palette, LENS_PALETTE_SCRATCH);
               CARTRIDGE_FRAME.revision = 100000 + kind;
               CARTRIDGE_FRAME.id = builtIn.id;
               CARTRIDGE_FRAME.wgsl = builtIn.wgsl;

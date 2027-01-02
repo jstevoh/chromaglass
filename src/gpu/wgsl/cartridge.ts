@@ -88,6 +88,32 @@ fn param(idx: u32) -> f32 {
   return select(select(select(v.x, v.y, lane == 1u), v.z, lane == 2u), v.w, lane == 3u);
 }
 
+// Aspect-correct screen UV -> fluid plate UV matching plate/lighting.ts uvToFluid (1:1 circular dish, strictly inside rim).
+fn fluidUv(uv: vec2f) -> vec2f {
+  let scale = max(U.res.x, U.res.y) * 1.5;
+  return clamp((uv - 0.5) * U.res / max(scale, 64.0) + 0.5, vec2f(0.002), vec2f(0.998));
+}
+
+// Size of 1 screen pixel in fluid plate UV units.
+fn fluidPx() -> f32 {
+  return 1.0 / max(max(U.res.x, U.res.y) * 1.5, 64.0);
+}
+
+// Convert a fluid-space velocity displacement to aspect-correct screen UV for prevFrame / plateTex advection.
+fn screenAdvect(uv: vec2f, vel: vec2f, k: f32) -> vec2f {
+  let scale = max(U.res.x, U.res.y) * 1.5;
+  let duv = vel * k * (scale / max(U.res, vec2f(64.0)));
+  return clamp(uv - clamp(duv, vec2f(-0.04), vec2f(0.04)), vec2f(0.001), vec2f(0.999));
+}
+
+// NaN / Inf sanitizers so a transient solver spike never poisons feedback frames.
+fn safe1(v: f32) -> f32 {
+  return select(0.0, clamp(v, -1e4, 1e4), v == v && abs(v) < 1e5);
+}
+fn safe2(v: vec2f) -> vec2f { return vec2f(safe1(v.x), safe1(v.y)); }
+fn safe3(v: vec3f) -> vec3f { return vec3f(safe1(v.x), safe1(v.y), safe1(v.z)); }
+fn safe4(v: vec4f) -> vec4f { return vec4f(safe1(v.x), safe1(v.y), safe1(v.z), safe1(v.w)); }
+
 // Live Faraday standing-wave surface elevation eta (in metres) bilinearly sampled from faradayEta.
 // Returns 0.0 when no live FaradayPlate buffer is bound (arrayLength == 1).
 fn sampleFaradayEta(uv: vec2f) -> f32 {

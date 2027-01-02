@@ -158,9 +158,11 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).
       bubbles: 0,
+      filmHold: 0.32, oilTension: 0.62, advection: 0.72, vorticityConfinement: 0.68, turbulenceScale: 0.36,
+      plateRock: 0.42, slosh: 0.38, globalSpeed: 0.026, surge: 0.62,
       crispEdges: 0.75, meniscus: 0.45, edgeRelief: 0.32, saturationBoost: 1.25,
-      glitch: 0.05, tape: 0.48, tapeTear: 0.24, tapeSmear: 0.55, tapeSnow: 0.12, tapeLines: 0.32,
-      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.32, attack: 0.04, release: 0.35 }],
+      glitch: 0.05, tape: 0.48, tapeTear: 0.18, tapeSmear: 0.55, tapeSnow: 0.12, tapeLines: 0.32,
+      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.24, attack: 0.07, release: 0.48 }],
     },
     without: ['vorticityConfinement'],
   },
