@@ -11465,7 +11465,7 @@
     {
       "name": "Off the thin gap a bubble leaves nothing standing under it",
       "shard": "lab53",
-      "run": "npm run bubbleoldplate -- --owed=under,bodies",
+      "run": "npm run bubbleoldplate",
       "minutes": 1,
       "timeout": 10,
       "why": [
