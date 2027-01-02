@@ -531,6 +531,7 @@
     "firelight": "node scripts/firelight.mjs",
     "edgelight": "node scripts/edgelight.mjs",
     "nightrings": "node scripts/nightrings.mjs",
+    "blackmirror": "node scripts/blackmirror.mjs",
     "nightlamp": "node scripts/nightlamp.mjs",
     "foamlight": "node scripts/foamlight.mjs",
     "foamoptics": "node scripts/foamoptics.mjs",
