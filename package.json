@@ -192,6 +192,7 @@
     "pouredge": "esbuild scripts/pouredge.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/pouredge.mjs && node node_modules/.cache/pouredge.mjs",
     "cartridgenames": "esbuild scripts/cartridgenames.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/cartridgenames.mjs && node node_modules/.cache/cartridgenames.mjs",
     "clearbeads": "esbuild scripts/clearbeads.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/clearbeads.mjs && node node_modules/.cache/clearbeads.mjs",
+    "clearoil": "esbuild scripts/clearoil.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/clearoil.mjs && node node_modules/.cache/clearoil.mjs",
     "wall": "npm run build && node --experimental-strip-types scripts/wall.mjs",
     "ears": "npm run build && node --experimental-strip-types scripts/ears.mjs",
     "renders": "npm run build && node scripts/renders.mjs",
