@@ -6821,12 +6821,14 @@
     {
       "name": "A maker's name, an id and a version are there the next time something is saved",
       "shard": "browser2",
-      "run": "npm run makermemory",
+      "run": "npm run makermemory -- --owed=remix",
       "why": [
         "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
         "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
         "on the desk and on the phone layout, read back, changed and saved again. While all",
-        "three are owed it opens no browser; built, it is about 22 s after the build."
+        "three are owed it opens no browser; built, it is about 22 s after the build.",
+        "Owed since 2027-01-02 (PLAN 61b-14): a friend's remix of your own file,",
+        "under your id, teaches the device their name."
       ]
     },
     {
@@ -9878,11 +9880,11 @@
       ]
     },
     {
-      "name": "Two drops join at the same pace at 120, 60 and 30 steps a second",
+      "name": "Two drops join at the same pace at 120, 60, 30 and 20 steps a second",
       "shard": "lab21",
       "run": "npm run joinpace",
-      "minutes": 5,
-      "timeout": 15,
+      "minutes": 14,
+      "timeout": 22,
       "why": [
         "PLAN 53-3k: two discs of Classic's oil 4 cells apart joined a fifth",
         "slower in seconds at 30 steps a second than at 60, paced by the",
