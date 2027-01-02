@@ -76,9 +76,6 @@ struct CartridgeUniforms {
 @group(0) @binding(14) var<storage, read> cg_plateSurface: array<u32>;
 // The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) under Physics Lens 2 (gpu/polymerPlate.ts); one cell of zeros when it is off.
 @group(0) @binding(15) var cg_polymer: texture_2d<f32>;
-// The bubbles' own light where it went, and that light loose in the liquid, under Physics Lens 9 (gpu/sonoPlate.ts); one dark cell each when it is off.
-@group(0) @binding(16) var cg_sonoLight: texture_2d<f32>;
-@group(0) @binding(17) var cg_sonoGlow: texture_2d<f32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,

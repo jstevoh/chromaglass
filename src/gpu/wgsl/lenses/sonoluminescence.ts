@@ -66,6 +66,9 @@ const f = (v: number) => {
 
 /** The lens's own source, without the modules it is built on: what `npm run lensreal` searches for a clock or a sound. */
 export const SONOLUMINESCENCE_BODY_WGSL = /* wgsl */ `
+// The bubbles' own light where it went, and that light loose in the liquid (gpu/sonoPlate.ts): in the places of the two textures a rebuilt lens never reads (ownPlaces, below); one dark cell each when there is none.
+@group(0) @binding(7) var cg_sonoLight: texture_2d<f32>;
+@group(0) @binding(9) var cg_sonoGlow: texture_2d<f32>;
 const SONO_FLASH: vec3f = vec3f(${SONO_FLASH.map(f).join(', ')});
 const SONO_EXPOSURE: f32 = ${f(SONO_EXPOSURE)};
 const SONO_SCATTER: f32 = ${f(SONO_SCATTER)};
@@ -119,6 +122,7 @@ export const SONOLUMINESCENCE_LENS: BuiltInPhysicsCartridge = {
   name: 'Bubbles in a Standing Sound',
   description: 'Bubbles driven by a 26.5 kHz sound standing in the dish, each falling in once a cycle until the gas in it glows, seen by their own light in a dark room.',
   usesFeedback: false,
+  ownPlaces: { 7: 'sonoLight', 9: 'sonoGlow' },
   defaultParams: [1],
   palette: ['#dfe8ff', '#8fb4ff', '#3550a0'],
   wgsl: `${LENS_SURFACE_WGSL}\n${SONOLUMINESCENCE_BODY_WGSL}`,

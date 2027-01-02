@@ -47,6 +47,8 @@ interface LensDraw {
   dials?: boolean;
   /** Draw the lab's clock lens (below): the control that a pair of draws changed the clock, the sound and the colours. */
   clock?: boolean;
+  /** Draw the lab's noise cartridge (below): what a person's own shader finds in the noise's place. */
+  noise?: boolean;
   /** Ask for a shader with a mistake in it, as a visitor's edit can be: the last good one goes on drawing, under this draw's dials. */
   broken?: boolean;
   lamp?: number;
@@ -110,6 +112,8 @@ const shot = (name: string) => {
  */
 /** A lens with no last frame that reads the clock, the bass and the first colour: the control that a pair of draws did change all three. */
 const CLOCK_LENS = { id: 'lab-clock', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(fract(U.time * 0.1), U.bass, U.col0.b, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
+/** A person's own cartridge that reads the noise, whose place a rebuilt lens may borrow (`ownPlaces`, wgsl/physicsCartridges.ts). */
+const NOISE_LENS = { id: 'lab-noise', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(textureSampleLevel(noiseTex, repeatSamp, uv * 3.0, 0.0).rgb, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
 const DIALS_LENS = { id: 'lab-dials', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(param(0u), param(1u), uv.x, 1.0); }', usesFeedback: false, defaultParams: [0.5, 0.5] };
 
 /** A lab made again (`lab.create`) is another device: nothing built on the last one can be used on it. Asked before a plate is laid as well as before a draw, or the first draw after a new lab would throw away the plate just laid for it. */
@@ -165,8 +169,8 @@ const api = {
     }
     pass ??= new WebGPUCartridgePass(device, 'rgba16float');
     const kind = o.kind;
-    const rebuilt = o.formula || o.dials || o.clock ? null : REBUILT_LENSES[kind];
-    const lens = o.clock ? CLOCK_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
+    const rebuilt = o.formula || o.dials || o.clock || o.noise ? null : REBUILT_LENSES[kind];
+    const lens = o.noise ? NOISE_LENS : o.clock ? CLOCK_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
     device.pushErrorScope('validation');
     const view = { rotation: o.rotation ?? 0, zoom: o.zoom ?? 1, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5 }, surface = o.surface ?? !!rebuilt;
     const key = JSON.stringify([size, o.settings ?? {}, view, surface]);
@@ -183,7 +187,7 @@ const api = {
     (o.params ?? lens.defaultParams).forEach((v, i) => { params[i] = v; });
     const frame: CartridgeFrameInput = {
       // The painter's own numbering (engine/frame/draw.ts); a formula drawn where a rebuilt lens stands is another shader, so another revision.
-      revision: 100000 + kind + (o.formula ? 1000 : 0) + (o.dials ? 5000 : 0) + (o.clock ? 7000 : 0) + (o.broken ? 9000 : 0) + (o.fresh ?? 0) * 20000, id: lens.id, wgsl: o.broken ? 'fn cartridge(uv: vec2f) -> vec4f { return nope; }' : o.fresh ? `${lens.wgsl}\n// never built before: ${o.fresh}` : lens.wgsl, usesFeedback: lens.usesFeedback,
+      revision: 100000 + kind + (o.formula ? 1000 : 0) + (o.dials ? 5000 : 0) + (o.clock ? 7000 : 0) + (o.noise ? 8000 : 0) + (o.broken ? 9000 : 0) + (o.fresh ?? 0) * 20000, id: lens.id, wgsl: o.broken ? 'fn cartridge(uv: vec2f) -> vec4f { return nope; }' : o.fresh ? `${lens.wgsl}\n// never built before: ${o.fresh}` : lens.wgsl, usesFeedback: lens.usesFeedback,
       time: o.time ?? 0, frame: Math.round((o.time ?? 0) * 60), bpm: 120, beatPhase: sound * 7.3, barPhase: sound * 1.825,
       onset: sound, energy: sound, bass: sound, mid: sound, treble: sound, level: sound, hit: sound,
       gain: 1, speed: 1, lamp: o.lamp ?? 1, night: 0, mix: o.mix ?? 1, physical: !!o.physical,

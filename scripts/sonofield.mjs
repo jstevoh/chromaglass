@@ -26,6 +26,8 @@
  *           more, still or flying, and is a number everywhere; the loose light
  *           spreads and leaves as a thin sheet's does, and a dye takes its share
  *   lens    the lens on known light over known dye, by hand
+ *   places  a person's own cartridge drawn after it gets back the noise whose
+ *           place the lens's own light stood in
  *   flow    in the app's own step, the liquid takes the push that the bubbles
  *           give it, and a dish without the lens does not stir
  *   again   the same show twice is the same to the bit, and a plate held still
@@ -253,6 +255,17 @@ const READ = {
     return { out };
   }),
 
+  places: (page) => page.evaluate(async () => {
+    const E = window.lensLab, S = 64, pts = [];
+    for (let y = 2; y < S; y += 6) for (let x = 2; x < S; x += 6) pts.push([x, y]);
+    await window.lab.create(64, 64, false);
+    await window.lab.step(1, { thinGap: 1, sono: 0 });
+    window.sonoLab.shine(0.1, [0.05, 0.05, 0.05]);
+    const own = async (as) => { const d = await E.draw(S, { kind: 0, noise: true, as }); return { error: d.error ?? null, px: E.at(`${as}.lens`, pts) }; };
+    const before = await own('before'), lens = await E.draw(S, { kind: 9, params: [1], as: 'between' }), after = await own('after');
+    return { before, after, lens: { error: lens.error ?? null, px: E.at('between.lens', pts) } };
+  }),
+
   flow: (page) => page.evaluate(async () => {
     const P = window.sonoLab, lab = window.lab, K = P.numbers, errs = [await (async () => { await lab.create(64, 64, false); return P.alone({}); })(), await P.run(1, 0)];
     P.lay([]);
@@ -441,6 +454,11 @@ const JUDGE = {
     t.push([d[1][1] > 0.15 && d[0][1] < 0.01 && r.out[0].px.flat().every((v) => v < 0.01), 'control: one place is dyed and one is not, and with no light both are black', `dye ${n(d[1][1], 2)} and ${n(d[0][1], 2)}`]);
     return t;
   },
+  places(r) {
+    const flat = (q) => q.px.flatMap((p) => p.slice(0, 3)), a = flat(r.before), b = flat(r.after), off = Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+    return [[!r.before.error && !r.after.error && off === 0, 'a person\'s own cartridge drawn after this lens has its noise back', `${n(off, 3)} at most off the picture it drew before`],
+      [Math.max(...a) - Math.min(...a) > 0.3 && !r.lens.error && flat(r.lens).some((v) => v > 0.05), 'control: that picture is noise, and the lens between drew light', `${n(Math.min(...a), 2)} to ${n(Math.max(...a), 2)}; the lens up to ${n(Math.max(...flat(r.lens)), 2)}`]];
+  },
   flow(r, K) {
     const b = r.b, t = [], secs = 1 / 240 / K.SONO_SLOW, v = [0, 1].map((c) => (b[c] - [0.0112, 0.0084][c]) / secs), radius = bubble(b[3]).radius, cell = K.dish / K.SONO_N;
     // The force on a slipping bubble's wall, for as many as it stands for and as slow as their clock, held against the glass by 12 eta / h^2 over the column of liquid it is in: h is 3 mm here, and the solver's own glass is the rest gap's.
@@ -487,6 +505,7 @@ const FAULT = {
   pair: ['a pull as in open water, with no glass', patched('open', KERNELS, [['let shut = 2.0 * sqrt(open) / s.z;', 'let shut = 0.0;']])],
   light: ['a trail drawn past the end of its own curve', patched('overrun', KERNELS, [['let x = clamp(at, -6.0, 6.0);', 'let x = at;']])],
   lens: ['loose light that does not take the dye\'s colour', patched('grey', LENS, [['let hue = vec3f(1.0) - 0.9 * dye / max(most, 1e-4);', 'let hue = vec3f(1.0);']])],
+  places: ['places kept for the next shader', patched('kept', 'gpu/cartridgePass.ts', [['builtInId === undefined ? undefined : PLACES_BY_ID', 'builtInId === undefined ? this.pipelinePlaces : PLACES_BY_ID'], ['      this.pipelinePlaces = undefined;\n', '']])],
   flow: ['a push that is never laid', patched('nopush', COVER, [NOPUSH])],
   again: ['a held plate that is stepped', patched('unheld', PLATE, [['    if (dt <= 0) return;\n', '']])],
   move: ['a dish left behind by the grid', patched('behind', COVER, [['this.sonoPlate.take(enc, carry.sono);', 'this.sonoPlate.reset();']])],
