@@ -425,7 +425,7 @@
     {
       "id": "lens-on-no-prepare-list",
       "plan": "19ak-30h",
-      "fixed": "19ak-30h",
+      "fixed": "#2767",
       "file": "src/gpu/post.ts",
       "find": "      ...WebGPUCartridgePass.prepare(device, PICTURE_FORMAT, open.physicsLens < 0 ? -1 : builtInLensKind(open.physicsLens)),\n",
       "replace": "",
@@ -437,7 +437,7 @@
     {
       "id": "lens-opening-display-onto-the-canvas",
       "plan": "19ak-30h",
-      "fixed": "19ak-30h",
+      "fixed": "#2767",
       "file": "src/gpu/plate.ts",
       "find": "open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
       "replace": "open.living || open.optics;\n    const targetFormat",
@@ -449,7 +449,7 @@
     {
       "id": "lens-opening-finish-behind",
       "plan": "19ak-30h",
-      "fixed": "19ak-30h",
+      "fixed": "#2767",
       "file": "src/gpu/post.ts",
       "find": "open.living || open.optics || open.physicsLens >= 0),",
       "replace": "open.living || open.optics),",
@@ -461,7 +461,7 @@
     {
       "id": "lens-list-builds-another-lens",
       "plan": "19ak-30h",
-      "fixed": "19ak-30h",
+      "fixed": "#2767",
       "file": "src/gpu/cartridgePass.ts",
       "find": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open)",
       "replace": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, BUILT_IN_LENSES[0].wgsl, picture), kind !== open)",
@@ -473,7 +473,7 @@
     {
       "id": "lens-first-one-kept",
       "plan": "19ak-30h",
-      "fixed": "19ak-30h",
+      "fixed": "#2767",
       "file": "src/gpu/cartridgePass.ts",
       "find": "        this.pipeline = pipe;\n        reportCartridgeCompile(",
       "replace": "        this.pipeline ??= pipe;\n        reportCartridgeCompile(",
@@ -485,7 +485,7 @@
     {
       "id": "lens-refused-once-is-dark",
       "plan": "19ak-30h",
-      "fixed": "19ak-30h",
+      "fixed": "#2767",
       "file": "src/gpu/cartridgePass.ts",
       "find": "      if (!this.disposed && revision === this.compilingRevision) void this.compile(wgslBody, revision, id);",
       "replace": "      reportCartridgeCompile(revision, id, false, 'The lens did not compile.');",
