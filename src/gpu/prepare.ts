@@ -65,6 +65,8 @@ import { FaradayPlate } from './faraday';
 import { SurfaceHeight } from './surfaceHeight';
 import { GlowPlate } from './glow';
 import { PolymerPlate } from './polymerPlate';
+import { SonoPlate } from './sonoPlate';
+import { CornstarchPlate } from './cornstarchPlate';
 import { WebGPUParticles } from './particles';
 import { FineDye } from './fineDye';
 import { WebGPUCamera } from './camera';
@@ -617,6 +619,8 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
     ...SurfaceHeight.prepare(device, open),
     ...GlowPlate.prepare(device, open),
     ...PolymerPlate.prepare(device, open),
+    ...SonoPlate.prepare(device, open),
+    ...CornstarchPlate.prepare(device, open),
     ...WebGPUParticles.prepare(device, open),
     ...FineDye.prepare(device, open),
     ...WebGPUCamera.prepare(device, format, open),

@@ -18,6 +18,8 @@ import { SurfaceHeight } from '../surfaceHeight';
 import type { GlowPlate } from '../glow';
 import type { NematicPlate } from '../nematicPlate';
 import type { PolymerPlate } from '../polymerPlate';
+import type { SonoPlate } from '../sonoPlate';
+import type { CornstarchPlate } from '../cornstarchPlate';
 import { RimRead } from '../rimRead';
 import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
@@ -168,6 +170,10 @@ export class FluidCore {
   protected tankPlate: TankPlate | null = null;
   /** The shaken dish's standing waves (PLAN 48f), made while Shaker is up. */
   protected faradayPlate: FaradayPlate | null = null;
+  /** The same dish with cornstarch in it (PLAN 34a-22d, gpu/cornstarchPlate.ts), made in the water's place while Shear Thickening is up too. */
+  protected cornPlate: CornstarchPlate | null = null;
+  /** What the shaker shakes: one liquid or the other. */
+  protected get shaken(): FaradayPlate | CornstarchPlate | null { return this.cornPlate ?? this.faradayPlate; }
   /** Free-surface and oil-layer height field `h` in metres (PLAN 31s-1). */
   protected surfaceHeight: SurfaceHeight | null = null;
   /** The water's glow (PLAN 48c, gpu/glow.ts), made while Glow is up. */
@@ -176,6 +182,8 @@ export class FluidCore {
   protected nematicPlate: NematicPlate | null = null;
   /** The elastic liquid's stress (PLAN 34a-22-polymer, gpu/polymerPlate.ts), made only while Physics Lens 2 shows. */
   protected polymerPlate: PolymerPlate | null = null;
+  /** The sound in the dish and its glowing bubbles (PLAN 34a-22-sonoluminescence, gpu/sonoPlate.ts), made only while Physics Lens 9 shows. */
+  protected sonoPlate: SonoPlate | null = null;
   /** Plankton pours laid before GlowPlate is created, drained onto it on its first step (PLAN 48c-1). */
   protected pendingPlankton: { x: number; y: number; r: number; take: number; plankton: number; push: boolean }[] = [];
   /** The plate's boiling vapour fraction (.r) and float32 temperature (.g, °C above T_AMBIENT) field (`rg32float`, PLAN §36e-2), per-cell nucleation superheat, and uniform buffer. */
@@ -1220,7 +1228,7 @@ export class FluidCore {
     // And the tank's water clear again (PLAN 47n): the performer's wipe is the tank emptied and refilled.
     this.tankPlate?.reset();
     // And the shaken dish's water still again (PLAN 48f).
-    this.faradayPlate?.reset();
+    this.shaken?.reset();
     this.glassFlow = [0, 0];
     this.filmDrainLive = false;
     this.liquidsLive = false;
@@ -1258,6 +1266,7 @@ export class FluidCore {
     this.glowPlate?.reset();
     this.nematicPlate?.reset();
     this.polymerPlate?.reset();
+    this.sonoPlate?.reset();
     this.oilPoured = 0;
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;

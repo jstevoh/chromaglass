@@ -1019,7 +1019,7 @@ export class FluidFields extends FluidCore {
       /** The solver's field width, metres (PLAN 58-2): what the plate's own sums of metres a cell take (58-2b). */
       dishMetres: this.dishMetres,
       /** The shaken dish's standing wave (PLAN 48f), or null with no shaker. */
-      faraday: this.faradayPlate?.field ?? null,
+      faraday: this.shaken?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
       /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
@@ -1034,6 +1034,9 @@ export class FluidFields extends FluidCore {
       nematicQ: this.nematicPlate?.field ?? null,
       /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (`rgba32float`, PLAN 34a-22-polymer), or null when its lens is off. */
       polymerC: this.polymerPlate?.field ?? null,
+      /** The bubbles' light and its glow in the liquid (`r16float`, `rgba16float`, PLAN 34a-22-sonoluminescence), or null when their lens is off. */
+      sonoLight: this.sonoPlate?.light ?? null,
+      sonoGlow: this.sonoPlate?.glow ?? null,
     };
   }
 
@@ -1060,6 +1063,10 @@ export class FluidFields extends FluidCore {
     this.nematicPlate = null;
     this.polymerPlate?.dispose();
     this.polymerPlate = null;
+    this.sonoPlate?.dispose();
+    this.sonoPlate = null;
+    this.cornPlate?.dispose();
+    this.cornPlate = null;
     this.slosh = null;
     this.disposer.dispose();
     this.groups.clear();

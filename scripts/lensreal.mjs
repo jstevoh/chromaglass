@@ -34,6 +34,8 @@
  *      fault put back (`stale`) is not.
  *   8. The look itself: at Oobleck Drop's own shake the lab's dish stands
  *      waves the lens shows, and at the shake it had before it was flat.
+ *      Water, which shows the lens a surface that moves everywhere: the look
+ *      itself is cornstarch since 34a-22d, and `npm run cornstarch` has that.
  *
  *   9. Five lenses by hand (scripts/lensbyhand.mjs): schlieren, mica,
  *      pearls, odd viscosity and opal, each on plates laid for it
@@ -229,11 +231,13 @@ try {
       lab.flush();
       out.stillness = { lenses: {} };
       const built = info.rebuilt.flatMap((l, kind) => (l ? [kind] : []));
-      for (const kind of [...built.filter((k) => !FIVE.includes(k)), ...built.filter((k) => FIVE.includes(k))]) {
+      for (const kind of [...built.filter((k) => !FIVE.includes(k) && k !== 9), ...built.filter((k) => FIVE.includes(k)), ...built.filter((k) => k === 9)]) {
         const five = FIVE.includes(kind);
+        // The bubbles shine only once the sound has filled the dish and crushed them, which one step does not do, and their lens is a dark dish but for them. So it comes last, on the solver's own view of a dish dyed bright, with the sounder on for a third of a second: the plate under it is bright, and what is held still has bubbles in it.
+        if (kind === 9) { solver.viewTex = null; lab.dyeDisc(0.5, 0.5, 2, [1, 0.3, 0.6], 0.3); lab.flush(); await lab.step(20, { nematicSeen: !!info.rebuilt[4], polymer: !!info.rebuilt[2], sono: 2.2 }); }
         // The pearls gather the plate's own light, and this plate shows black (the top laid by hand carries no dye in its view, and the dye is thin): the laid five, whose surface is `lay`'s, take the solver's own view of a dish dyed bright.
         if (five && solver.viewTex === view) { solver.viewTex = null; lab.dyeDisc(0.5, 0.5, 2, [1, 0.3, 0.6], 0.3); lab.flush(); }
-        lensLab.lay(five ? STILL : null);
+        lensLab.lay(five || kind === 9 ? STILL : null);
         const quiet = await lensLab.draw(SIZE, { kind, settings: still, as: 'new' });
         const loud = await lensLab.draw(SIZE, { kind, settings: still, time: 7.3, sound: 1, as: 'newLoud' });
         out.stillness.lenses[kind] = { quiet, loud, on: (await probes('new'))?.[0] ?? null, rebuilt: lensLab.diff('new.lens', 'newLoud.lens'), drawn: lensLab.diff('new.plate', 'new.lens') };

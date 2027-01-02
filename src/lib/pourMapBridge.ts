@@ -52,6 +52,11 @@ let nextSeq = 1;
 export const POUR_BOX_MAX_W = 0.62;
 export const POUR_BOX_MAX_H = 0.56;
 
+/** Width clamp and maximum height of the upright plate a Logo Reveal's inks and sharp pass share (PLAN 37x-12e-l). */
+export const LOGO_BOX_MIN_W = 0.18;
+export const LOGO_BOX_MAX_W = 0.68;
+export const LOGO_BOX_MAX_H = 0.54;
+
 /** Compute a centered, aspect-preserving box inside `[maxW, maxH]` of the visible plate `[0.15..0.85]`. */
 export function fitBox(aspect: number, maxW: number, maxH: number): { boxMin: [number, number]; boxSize: [number, number] } {
   const a = Number.isFinite(aspect) && aspect > 0.05 ? aspect : 1;
@@ -65,6 +70,16 @@ export function fitBox(aspect: number, maxW: number, maxH: number): { boxMin: [n
     boxMin: [0.5 - w * 0.5, 0.5 - h * 0.5],
     boxSize: [w, h],
   };
+}
+
+/**
+ * Compute a centered, aspect-preserving box for a Logo Reveal inside the
+ * clamped width `[LOGO_BOX_MIN_W, LOGO_BOX_MAX_W]` and `LOGO_BOX_MAX_H`,
+ * shared by `logoRevealInks` and `seedPourLogo` so dye and sharp pass agree
+ * on every shape (PLAN 37x-12e-l).
+ */
+export function fitLogoBox(aspect: number, widthFraction: number): { boxMin: [number, number]; boxSize: [number, number] } {
+  return fitBox(aspect, Math.min(LOGO_BOX_MAX_W, Math.max(LOGO_BOX_MIN_W, widthFraction)), LOGO_BOX_MAX_H);
 }
 
 /** Queue a full-resolution poured image (`injectImage`, already bottom-row-first from `uprightPicture`). */
@@ -91,8 +106,7 @@ export function seedPourImage(pixels: ImageData | PixelBytes, angle = 0): void {
 /** Queue a full-resolution Logo Reveal (`stepLogoReveal`, top-row-first `LogoArt`). */
 export function seedPourLogo(art: LogoArt, widthFraction = 0.56, angle = 0): void {
   if (!art.source && !art.pixels) return;
-  const aspect = art.aspect > 0.05 ? art.aspect : 1;
-  const { boxMin, boxSize } = fitBox(aspect, Math.min(0.68, Math.max(0.18, widthFraction)), 0.54);
+  const { boxMin, boxSize } = fitLogoBox(art.aspect, widthFraction);
   state.seed = {
     seq: nextSeq++,
     mode: 'logo',

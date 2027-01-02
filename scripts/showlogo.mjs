@@ -37,8 +37,9 @@
  *      colours are still there. A logo that stayed crisp after its hold is a
  *      sticker, which is what the pass was built not to be;
  *   5. the control: the same engine with the pass left out of the frame, the
- *      same still and the same logo, and the dye alone reads nothing. So 1 and
- *      3 are the pass's own doing and can fail.
+ *      same still and the same logo, and the dye alone reads nothing of the
+ *      still and far short of crisp of the logo. So 1 and 3 are the pass's own
+ *      doing and can fail.
  *
  * kept. The same logo with Logo keep on, which is how the show's set list asks
  * for it: one press, and it is still there and as crisp after twenty seconds of
@@ -249,11 +250,18 @@ if (wanted('pour') || wanted('kept')) {
   const still = picture('image', made(P, P, art, true)), mark = picture('mark', made(P, P, art));
   /*
    * The bars. The stripes as sent are 220 levels apart. Crisp reads 190 to 206
-   * of them, dye alone under 11, so 120 and 30 stand well clear of both. A
+   * of them, a still's dye alone under 2, so 120 and 30 stand well clear of both.
+   * A logo's dye alone is another matter: it is laid twelve deep and read where
+   * it lies it carries about 50 (a stripe is 1.1 cells of the grid, which a dye
+   * can just hold). It read 10 here until 37x-12e-l only because the dye lay in
+   * a box 0.56 wide and was read in the sharp mark's, 0.54, so the places read
+   * slid across the stripes and the two colours cancelled; read at 0.56 the same
+   * picture gave -54.9. With both in one box it reads -48.5. So the logo's dye is
+   * held to 80, which is still a third short of the bar a crisp one must pass. A
    * corner as sent is within 23 levels; with no picture there, or the wrong
    * one of the four, it is 150 or more off.
    */
-  const CRISP = -120, GONE = 30, AS_SENT = 60;
+  const CRISP = -120, GONE = 30, LOGO_DYE = 80, AS_SENT = 60;
   /*
    * How much of the screen the picture's side covers: its share of the plate
    * (src/lib/pourMapBridge.ts `fitBox`, 0.56 for a still and 0.54 for a logo,
@@ -349,7 +357,7 @@ if (wanted('pour') || wanted('kept')) {
     { name: 'logo', send: [mark, reveal], frames: 8 },
   ]);
   const d = { still: read(dye.still, STILL), logo: read(dye.logo, LOGO) };
-  line(Math.abs(d.still.stripes) < GONE && Math.abs(d.logo.stripes) < GONE, `control, the pass left out of the frame: the dye alone carries no stripes, still ${d.still.stripes.toFixed(1)}, logo ${d.logo.stripes.toFixed(1)} (bar under ${GONE})`);
+  line(Math.abs(d.still.stripes) < GONE && Math.abs(d.logo.stripes) < LOGO_DYE, `control, the pass left out of the frame: the dye alone is far short of crisp, still ${d.still.stripes.toFixed(1)}, logo ${d.logo.stripes.toFixed(1)} (bars under ${GONE}, under ${LOGO_DYE})`);
   // And the dye is there: a control whose pour did not arrive would read no stripes as well.
   const poured = (a, b) => { let n = 0; for (let y = 96; y < SIZE - 96; y += 8) for (let x = 96; x < SIZE - 96; x += 8) { const p = a.px(x, y), q = b.px(x, y); n += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); } return n / (24 * 24 * 3); };
   const moved = dye.still && dye.bare ? poured(dye.still, dye.bare) : NaN;

@@ -79,7 +79,7 @@ if (only && !['small', 'large'].includes(only)) { console.error('--only is small
  * ways of doing it well outside (Rheoscopic Mica 7.1 and 32 when the shader is
  * told the half size as the picture's own, because its step across the liquid is
  * counted in the picture's pixels; Star in a Jar 7.7 and 8 when the last frame it
- * keeps no longer has the plate mixed in). The tunnel read 4.1 and 11: its far
+ * then kept no longer had the plate mixed in). The tunnel read 4.1 and 11: its far
  * end is finer than a pixel at either size, so its own limits are wider.
  */
 const APART = { mean: 1, p99: 4 };

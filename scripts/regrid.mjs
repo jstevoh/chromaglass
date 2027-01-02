@@ -330,6 +330,59 @@ try {
   check('a carry from another device is refused',
     strangerHad > 0.02 && strangerTook === false && !(await live()),
     `${pct(strangerHad)} on the first device; the second ${strangerTook ? 'took it' : 'refused it'}`);
+
+  // ── 8. A quiet pool across a grid move (PLAN 47g-21) ────────────────
+  const qp = await page.evaluate(async () => {
+    const direct = GPUComputePassEncoder.prototype.dispatchWorkgroups;
+    let groups = 0;
+    GPUComputePassEncoder.prototype.dispatchWorkgroups = function counted(x, y = 1, z = 1) { groups += x * y * z; return direct.call(this, x, y, z); };
+    const workOf = async (steps, seconds, depth) => {
+      groups = 0;
+      await lab.step(steps, { magnetSeconds: seconds, layerDepth: depth });
+      return groups / steps;
+    };
+    const pool = async () => {
+      const solver = lab.solver(), f = solver.fields;
+      if (!f.layer || !(f.layerMetres > 0)) return null;
+      const data = await solver.readTexR32(f.layer);
+      let sum = 0;
+      for (const v of data) sum += v;
+      return { mean: sum / data.length, metres: f.layerMetres };
+    };
+    try {
+      await lab.create(192, 192);
+      await lab.step(10, { magnetSeconds: 0.1, layerDepth: 0 });
+      const bare = await workOf(10, 0.1, 0);
+      await lab.create(192, 192);
+      lab.setLayer(2, 1);
+      const solve = (await workOf(10, 0.1, 1)) - bare;
+      let quietW = Infinity, waited = 0;
+      for (; waited < 100; waited += 10) {
+        quietW = (await workOf(10, 0.1, 1)) - bare;
+        if (quietW <= 0.05 * solve) break;
+      }
+      const before = await pool();
+      const moved = await lab.regrid(128);
+      const after = await pool();
+      await lab.step(100, { magnetSeconds: 0.1, layerDepth: 1 });
+      const later = await pool();
+      return { bare, solve, quietW, waited, taken: moved.taken, before, after, later };
+    } finally {
+      GPUComputePassEncoder.prototype.dispatchWorkgroups = direct;
+    }
+  });
+  check('a quiet pool twice its rest depth crosses a grid move with the same depth and water, still handed ten seconds on',
+    qp.taken && qp.solve > 1000 && qp.quietW <= 0.05 * qp.solve
+      && qp.before && qp.after && qp.later
+      && Math.abs(qp.before.mean - 2) <= 0.005
+      && Math.abs(qp.after.metres / qp.before.metres - 1) < 1e-6
+      && Math.abs(qp.later.metres / qp.before.metres - 1) < 1e-6
+      && Math.abs(qp.after.mean / qp.before.mean - 1) <= 0.005
+      && Math.abs(qp.later.mean / qp.before.mean - 1) <= 0.005,
+    `quiet after ${qp.waited} steps (${(100 * qp.quietW / Math.max(qp.solve, 1)).toFixed(1)}% of ${qp.solve.toFixed(0)} solve workgroups); `
+      + (qp.after && qp.later
+        ? `before ${qp.before?.mean.toFixed(4)} pools of ${(1000 * (qp.before?.metres ?? 0)).toFixed(3)} mm, moved ${qp.after.mean.toFixed(4)} of ${(1000 * qp.after.metres).toFixed(3)} mm, 10 s on ${qp.later.mean.toFixed(4)} of ${(1000 * qp.later.metres).toFixed(3)} mm`
+        : `handed ${qp.after ? 'after move' : 'none after move'}, ${qp.later ? '10 s on' : 'none 10 s on'}`));
 } finally {
   await close();
 }

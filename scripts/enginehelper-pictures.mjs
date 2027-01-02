@@ -15,8 +15,10 @@
  * in a band at the frame's top (centre 7/8 of the way up, 0.4 of the frame
  * wide, twice as wide as tall, so 0.2 tall: rows 0.4 to 3.6 of the helper's
  * 16×16 thumbnail, its two halves meeting at the edge of rows 1 and 2), and
- * the still is laid in the dish's middle (0.31 to 0.69 of the way up), which
- * the frame shows as rows 4 to 11.
+ * the still (128×64, 2:1) is fitted to its shape inside 0.62 by 0.56 of the
+ * dish (`fitBox` in `src/lib/pourMapBridge.ts`), so it lands at x 0.19 to 0.81
+ * and y 0.345 to 0.655, which at the plate's 1.5× draw spans rows 4.3 to 11.7
+ * of the 16×16 thumbnail (rows 5 to 10 filled, rows 4 and 11 its edge).
  *
  * Both are pictures with a known answer: a coloured top half and a white
  * bottom half. The mark is a picture laid over the plate, so it must read its

@@ -23,6 +23,9 @@ import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheolog
 import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
 import { NematicPlate } from '../nematicPlate';
 import { type PolymerCarry, PolymerPlate } from '../polymerPlate';
+import { type SonoCarry, SonoPlate } from '../sonoPlate';
+import { type CornCarry, CornstarchPlate } from '../cornstarchPlate';
+import { CORN_BOWL, CORN_PUFF_FULL, CORN_PUFF_RADIUS, cornOn } from '../../lib/cornstarch';
 import { activeNematicStrength } from '../../lib/nematic';
 
 /**
@@ -173,7 +176,7 @@ export class FluidCover extends FluidReads {
    * that is 42a-9b.
    */
   handOver(at = 0): FieldCarry | null {
-    const carry = this.handOverPolymer(super.handOver(at), at);
+    const carry = this.handOverCorn(this.handOverSono(this.handOverPolymer(super.handOver(at), at), at), at);
     if (!carry || at > 0 || this.lastCurve === null) return carry;
     const [w, h] = this.squeeze.size;
     const t = this.device.createTexture({
@@ -208,13 +211,47 @@ export class FluidCover extends FluidReads {
     return { ...carry, polymer, destroy: () => { destroy(); polymer.plane.destroy(); polymer.glass.destroy(); } } as FieldCarry;
   }
 
+  /** And the sound and its bubbles (PLAN 34a-22-sonoluminescence): a dish does not fall quiet because the grid moved. */
+  private handOverSono(carry: FieldCarry | null, at: number): FieldCarry | null {
+    if (!carry || at > 0 || !this.sonoPlate) return carry;
+    const enc = this.device.createCommandEncoder({ label: 'hand over sono' });
+    const sono = this.sonoPlate.keep(enc);
+    this.submit(enc);
+    if (!sono) return carry;
+    const destroy = carry.destroy;
+    return { ...carry, sono, destroy: () => { destroy(); for (const b of sono.buffers) b.destroy(); sono.light.destroy(); sono.glow.destroy(); } } as FieldCarry;
+  }
+
+  /** And the cornstarch's holes (PLAN 34a-22d): its own grid and its own metres, so a copy. */
+  private handOverCorn(carry: FieldCarry | null, at: number): FieldCarry | null {
+    if (!carry || at > 0 || !this.cornPlate) return carry;
+    const enc = this.device.createCommandEncoder({ label: 'hand over cornstarch' });
+    const corn = this.cornPlate.keep(enc);
+    this.submit(enc);
+    if (!corn) return carry;
+    const destroy = carry.destroy;
+    return { ...carry, corn, destroy: () => { destroy(); corn.h.destroy(); } } as FieldCarry;
+  }
+
   /** Lay the carried gap first, so the mix's bead oil (mixBeadLay, in super) is laid back over the gap it was folded from. */
   takeOver(c: SolverCarry): boolean {
-    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry };
+    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry; sono?: SonoCarry; corn?: CornCarry };
     if (carry.polymer && carry.device === this.device && !this.disposed) {
       this.polymerPlate ??= new PolymerPlate(this.device, this.dishMetres);
       const enc = this.device.createCommandEncoder({ label: 'take over polymer' });
       this.polymerPlate.take(enc, carry.polymer);
+      this.submit(enc);
+    }
+    if (carry.sono && carry.device === this.device && !this.disposed) {
+      this.sonoPlate ??= new SonoPlate(this.device, this.N);
+      const enc = this.device.createCommandEncoder({ label: 'take over sono' });
+      this.sonoPlate.take(enc, carry.sono, this.particleTiming);
+      this.submit(enc);
+    }
+    if (carry.corn && carry.device === this.device && !this.disposed) {
+      this.cornPlate ??= new CornstarchPlate(this.device, this.dishMetres);
+      const enc = this.device.createCommandEncoder({ label: 'take over cornstarch' });
+      this.cornPlate.take(enc, carry.corn);
       this.submit(enc);
     }
     const g = carry.gap;
@@ -476,6 +513,8 @@ export class FluidCover extends FluidReads {
     this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
     super.stepBeside(enc, p);
     this.stepPolymer(enc, p);
+    this.stepSono(enc, p);
+    this.stepCorn(enc, p);
     /*
       The active liquid crystal (PLAN 34a-22-nematics): while Active Nematic is
       up, or the lens that looks at it is on (besidePlate.ts, nematicSeen).
@@ -504,37 +543,71 @@ export class FluidCover extends FluidReads {
    */
   protected besideForce(p: GpuStepParams, perSecond: number): void {
     if (this.nematicPlate?.pushes && this.nematicPlate.drive(this.stage('nematic force'), this.vel.read, this.vel.write)) this.vel.swap();
-    // The elastic liquid's stress. On the old open plate there is no glass for that speed to be held against (a push is kept there, step on step), so the stress is carried and seen but does not push.
+    // The elastic liquid's stress, and the drag of the bubbles the sound drives. On the old open plate there is no glass for those speeds to be held against (a push is kept there, step on step), so they are carried and seen but do not push.
     if (this.polymerPlate && this.thinLive) {
-      // The shaken dish's kernel: it lays a field of metres a second over the flow, inside the rim, whose field it is.
-      const pipe = this.pipeline('addFaraday', VEL);
-      if (pipe) {
-        const { zu, n, id } = this.polymerPlate.flow;
-        const args = this.arg('add polymer', [n, 0, 0, perSecond / this.dishMetres]);
-        const key = `addPolymer:${this.vel.read.label}:${id}`;
-        let group = this.groups.get(key);
-        if (!group) {
-          group = bindGroup(this.device, pipe, [this.sim, args, this.vel.read, this.vel.write, zu]);
-          this.groups.set(key, group);
-        }
-        const pass = this.stage('beside force');
-        pass.setPipeline(pipe);
-        pass.setBindGroup(0, group);
-        const w = Math.ceil(this.N / 8);
-        pass.dispatchWorkgroups(w, w);
-        this.vel.swap();
-      }
+      this.addFlow('addPolymer', this.polymerPlate.flow, perSecond);
     }
+    if (this.sonoPlate && this.thinLive) this.addFlow('addSono', this.sonoPlate.flow, perSecond);
+  }
+
+  /** Lay a field of metres a second over the flow, inside the rim, whose field it is: the shaken dish's kernel. */
+  private addFlow(name: 'addPolymer' | 'addSono', { zu, n, id }: { readonly zu: GPUBuffer; readonly n: number; readonly id: string }, perSecond: number): void {
+    const pipe = this.pipeline('addFaraday', VEL);
+    if (!pipe) return;
+    const args = this.arg(name, [n, 0, 0, perSecond / this.dishMetres]);
+    const key = `${name}:${this.vel.read.label}:${id}`;
+    let group = this.groups.get(key);
+    if (!group) {
+      group = bindGroup(this.device, pipe, [this.sim, args, this.vel.read, this.vel.write, zu]);
+      this.groups.set(key, group);
+    }
+    const pass = this.stage('beside force');
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    const w = Math.ceil(this.N / 8);
+    pass.dispatchWorkgroups(w, w);
+    this.vel.swap();
+  }
+
+  /** The groups `addFlow` kept were made over a plate's own buffer: dropped with it, or a lens switched on and off all night would keep every one. */
+  private dropFlow(name: string): void {
+    for (const key of this.groups.keys()) if (key.startsWith(`${name}:`)) this.groups.delete(key);
+  }
+
+  /**
+   * The shaken dish with cornstarch in it (PLAN 34a-22d, gpu/cornstarchPlate.ts),
+   * in the water's place: `stepFaradayPlate` has let the water go on the same
+   * two settings. The plate's own flow carries the layer (`pressBowl` and `puff`
+   * push on it); what it gives back is the surface and the speed it moves at.
+   */
+  private stepCorn(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    if (!cornOn(p.shearThickening, p.faradayHz)) {
+      if (this.cornPlate) {
+        for (const key of this.groups.keys()) if (key.startsWith('addFaraday:') && key.endsWith(`:${this.cornPlate.meanFlow.id}`)) this.groups.delete(key);
+        this.cornPlate.dispose(); this.cornPlate = null;
+      }
+      return;
+    }
+    if (!this.cornPlate) this.cornPlate = new CornstarchPlate(this.device, this.dishMetres);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    this.cornPlate.step(enc, p.magnetSeconds ?? 1 / 60, p.faraday ?? 0, p.faradayHz ?? 0, p.shearThickening ?? 0, this.ride(), travel);
+  }
+
+  /** A hand's press, a bass hand's and a drop's crater are the glass's bowls; a shaken dish of cornstarch has no glass, so they push on the layer itself, by the share they would have closed the glass. */
+  override pressBowl(x: number, y: number, radius: number, amount: number): void {
+    super.pressBowl(x, y, radius, amount);
+    this.cornPlate?.poke(x / this.L, y / this.L, (CORN_BOWL * radius) / this.L, (3 * amount) / REST_GAP);
+  }
+
+  /** The kick, which opens a hole in cornstarch as Merkt's puff of air does (sim/kickLay.ts). */
+  puff(x: number, y: number, amount: number): void {
+    this.cornPlate?.poke(x / this.L, y / this.L, CORN_PUFF_RADIUS / this.dishMetres, amount / CORN_PUFF_FULL);
   }
 
   /** The elastic liquid's stress (PLAN 34a-22-polymer, gpu/polymerPlate.ts): made the first step its lens shows, dropped the step it does not. */
   private stepPolymer(enc: GPUCommandEncoder, p: GpuStepParams): void {
     if (!p.polymer) {
-      if (this.polymerPlate) {
-        // The groups `besideForce` kept were made over this plate's buffer: dropped with it, or a lens switched on and off all night would keep every one.
-        for (const key of this.groups.keys()) if (key.startsWith('addPolymer:')) this.groups.delete(key);
-        this.polymerPlate.dispose(); this.polymerPlate = null;
-      }
+      if (this.polymerPlate) { this.dropFlow('addPolymer'); this.polymerPlate.dispose(); this.polymerPlate = null; }
       return;
     }
     if (!this.polymerPlate) this.polymerPlate = new PolymerPlate(this.device, this.dishMetres);
@@ -542,6 +615,18 @@ export class FluidCover extends FluidReads {
     const ferro = this.phaseLive ? this.phase.read : this.blank('r');
     const oil = this.mix && this.mixLive ? this.mix.read : this.blank('rgba');
     this.polymerPlate.step(enc, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, ferro, oil, this.particleTiming);
+  }
+
+  /** The sound in the dish and its bubbles (PLAN 34a-22-sonoluminescence, gpu/sonoPlate.ts): made the first step their lens shows, dropped the step it does not. */
+  private stepSono(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    if (p.sono === undefined) {
+      if (this.sonoPlate) { this.dropFlow('addSono'); this.sonoPlate.dispose(); this.sonoPlate = null; }
+      return;
+    }
+    if (!this.sonoPlate) this.sonoPlate = new SonoPlate(this.device, this.N);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    const oil = this.mix && this.mixLive ? this.mix.read : this.blank('rgba');
+    this.sonoPlate.step(enc, p.sono, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, oil, this.dye.read, this.particleTiming);
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {

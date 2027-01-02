@@ -136,11 +136,11 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       ],
     },
   },
-  // 4. Shear-Thickening Oobleck Fingers
+  // 4. Shaken cornstarch (34a-22d: the layer is src/gpu/cornstarchPlate.ts, the law src/lib/cornstarch.ts)
   {
     id: 'oobleck-drop',
     name: 'Oobleck Drop',
-    description: 'Non-Newtonian shear-thickening fluid on a vibrating speaker cone: glossy midnight pool erupting into plump, smooth 3D magenta, cobalt, and teal Faraday fingers whenever kick and sub-bass strike.',
+    description: 'Cornstarch and water on a speaker cone, glossy and thick. The bass shakes it, a kick opens a hole down to the bottom, and while the shaking lasts the holes stay open, spread and join. Let it rest and they close.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.026,
@@ -158,11 +158,11 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       vorticityConfinement: 0.62,
       automateRate: 0.14,
       faradayHz: 24,
-      faraday: 0.44,
+      faraday: 0.5,
       platePressure: 0.34,
       dishVignette: 0.06,
       sceneMappings: [
-        shakeCord(0.20),
+        shakeCord(0.35),
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.36, attack: 0.03, release: 0.26 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.22, attack: 0.03, release: 0.24 },
       ],
@@ -473,20 +473,27 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       ],
     },
   },
-  // 14. Frontier: Acoustic Cavitation & Sonoluminescence ("Star in a Jar")
+  // 14. Frontier: Acoustic Cavitation & Sonoluminescence ("Star in a Jar").
+  // Tuned to the lens as rebuilt on the liquid (PLAN 34a-22-sonoluminescence).
+  // The music works the sounder: Lens Detail is how hard it pushes, and a kick
+  // is a push. At rest it stands at 1.3 atmospheres, where a bubble already
+  // shines and the sound draws it inward; a full kick is 2.2, where bubbles are
+  // thrown out of the middle and new ones start. The cord lets go in an eighth
+  // of a second, because the sound in the dish takes a fifth to follow and a
+  // slower cord never lets it fall before the next kick. The dish has no shaker
+  // now: the sounder is what shakes it, at 26.5 kHz. Four fifths of the lens and
+  // not all of it, so the plate's own dyes stay lit between the bubbles.
   {
     id: 'star-in-a-jar',
     name: 'Star in a Jar',
-    description: 'Acoustic cavitation and sonoluminescence: sub-bass standing waves weave microbubbles into branching Lichtenberg trees that collapse on beat drops in 15,000 K UV-cyan flashes and optical shockwave rings.',
+    description: 'Sonoluminescence: a dish on a sounder, where each kick drives the sound harder and tiny bubbles flash blue-white as it crushes them, stream out in threads and light the dye they drift through.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.022,
       surge: 0.48,
-      physicsLens: 0.96,
+      physicsLens: 0.80,
       physicsLensType: 9,
-      physicsLensDetail: 0.80,
-      faradayHz: 42,
-      faraday: 0.082,
+      physicsLensDetail: 0.40,
       dyeBudget: 0.46,
       saturationBoost: 1.58,
       buoyancy: 0.50,
@@ -495,7 +502,7 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       automateRate: 0.13,
       dishVignette: 0.08,
       sceneMappings: [
-        shakeCord(0.20),
+        { source: 'hits', feature: 'kickHit', setting: 'physicsLensDetail', depth: 0.50, attack: 0.02, release: 0.12 },
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34, attack: 0.03, release: 0.24 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.28, attack: 0.03, release: 0.22 },
       ],

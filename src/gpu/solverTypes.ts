@@ -117,6 +117,8 @@ export interface GpuStepParams {
   activeNematic?: number;
   /** Physics Lens 2 shows: carry the elastic liquid's stress beside the plate and let it push (PLAN 34a-22-polymer). Absent on every other look. */
   polymer?: boolean;
+  /** Physics Lens 9 shows: how hard the sounder pushes, atmospheres (lib/sono.ts sonoDrive, PLAN 34a-22-sonoluminescence). Absent on every other look. */
+  sono?: number;
   /** The nematic lens is on: the liquid crystal is there to be seen with Active Nematic at 0, still but for what moves it (PLAN 34a-22-nematics). */
   nematicSeen?: boolean;
   oilBodies?: number;
@@ -494,6 +496,8 @@ export interface PlateSolver {
    * 192² grid it came up through the bilinear upsample as facets.
    */
   pressBowl?(x: number, y: number, radius: number, amount: number): void;
+  /** A kick on a dish of cornstarch: a puff of air at (x, y), logical cells, as hard as the kick presses a glass (lib/cornstarch.ts). Nothing with no cornstarch in the dish. */
+  puff?(x: number, y: number, amount: number): void;
   /**
    * A lift's spokes opening the glass on a thin gap, at the solver's own cells
    * (PLAN 18a-15; lib/squish.ts `squishDisc`'s lift, `spokeLift` in

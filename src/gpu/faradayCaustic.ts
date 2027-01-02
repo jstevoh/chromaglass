@@ -27,7 +27,7 @@ export interface FaradayCausticHold {
 
 /** Pre-build the caustic splat pipeline: ahead when the opening look has the shaker on. */
 export function prepareFaradayCaustic(cache: PipelineCache, open: Opening): Prep[] {
-  return [cache.computePrep('faradayCaustic', FARADAY_CAUSTIC_WGSL, !open.faraday)];
+  return [cache.computePrep('faradayCaustic', FARADAY_CAUSTIC_WGSL, !(open.faraday || open.cornstarch))];
 }
 
 function releaseHold(disposer: Disposer, hold: FaradayCausticHold): void {

@@ -4,7 +4,7 @@ import { introOut } from '../lib/intro';
 import { SiteFilms, anyFilmOpens } from './LandingFilms';
 import { HeroLoop, MusicClip } from './LandingMotion';
 import { LANDING_LOOKS, LANDING_LOOK_SIZE } from '../lib/landingMedia';
-import { CHECKOUT_HOME_URL, CHECKOUT_MOIRE_URL, CHECKOUT_PRO_URL, SALES_OPEN } from '../lib/checkoutLinks';
+import { CHECKOUT_HOME_URL, CHECKOUT_PRO_URL, SALES_OPEN } from '../lib/checkoutLinks';
 import { BuyLink } from './BuyLink';
 import { at } from '../lib/basePath';
 
@@ -80,7 +80,7 @@ const STEPS: { n: string; title: string; body: string }[] = [
 ];
 
 /*
-  The moiré pack (PLAN.md 45a-2), $15 on Home and in Pro: four of its seven looks, each a frame
+  The moiré pack (PLAN.md 45a-2), free on every plan: four of its seven looks, each a frame
   the app drew on this Mac's GPU two dozen seconds after the look was opened (a still a page
   load away, like the looks above). Kept at 960x600 for a 480x300 box: a pattern of fine lines
   scaled down in the browser beats against the screen's own pixels, so these are the one set
@@ -355,19 +355,19 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             </div>
           ))}
         </div>
-        {/* The moiré pack (PLAN.md 45a-2): an add-on to Home, not a tier, so it sits under the
-            cards rather than beside them. Its checkout files the pack onto the Home key held by
-            the email it is bought with, hence the line about the email. On a phone the pictures
-            are a row to swipe, as the looks above are. */}
+        {/* The moiré pack (PLAN.md 45a-2): on every plan, so it sits under the cards rather than
+            in one of them. It was to be a paid extra on Home until the owner made it free before
+            the store opened, so there is nothing here to buy. On a phone the pictures are a row to
+            swipe, as the looks above are. */}
         <div data-cg-landing-moire="" className="mt-4 rounded-xl border border-border bg-surface p-5">
           <div className="flex items-baseline justify-between gap-4">
             <h3 className="text-[16px] font-medium">The Moiré Pack</h3>
-            <span className="font-mono text-[13px] text-text-2">$15 on Home · in Pro</span>
+            <span className="font-mono text-[13px] text-text-2">Free on every plan</span>
           </div>
           <p className="mt-2 max-w-[44rem] text-[14px] leading-snug text-muted">
             Seven looks with two printed transparencies on the light, stacked the way a light show crew stacks them on the overhead:
             their lines cross into fringes that turn, slide and breathe with the song, and every drop of liquid under them bends the pattern.
-            {' '}{SALES_OPEN ? 'Buy it with the email your Home key is under and it joins that key; Pro has it already.' : 'It will be $15 on top of Home, and Pro has it already.'} Anyone can try it for a minute in the app.
+            {' '}Open the Looks menu and pick one.
           </p>
           <ul className="-mx-5 mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 min-[560px]:mx-0 min-[560px]:grid min-[560px]:grid-cols-2 min-[560px]:gap-4 min-[560px]:overflow-visible min-[560px]:px-0 lg:grid-cols-4">
             {MOIRE.map((l) => (
@@ -388,16 +388,6 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
               </li>
             ))}
           </ul>
-          {CHECKOUT_MOIRE_URL && (
-            <BuyLink
-              href={CHECKOUT_MOIRE_URL}
-              data-cg-landing-pack="moire"
-              className={`${SALES_OPEN ? btnGhost : btnSoon} mt-5 w-full sm:w-auto`}
-              closed="The Moiré Pack, $15: coming soon"
-            >
-              Buy the Moiré Pack, $15
-            </BuyLink>
-          )}
         </div>
         {/* What a rig needs to know, on a page of its own (PLAN.md 34a-7). */}
         <p data-cg-landing-pro="" className="mt-4 text-[14px] leading-relaxed text-text-2">

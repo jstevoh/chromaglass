@@ -24,7 +24,6 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useDeskLayout.ts`: `useDeskTabs`, `TabEdit`, the desk's tabs; its `restore(change)` commits any change to the list as an edit is, for the owner's assistant's Undo (PLAN 44k-17, `app/deskNow.ts`).
 - `useDeviceTilt.ts`: phone tilt as Gravity.
 - `useEscape.ts`: Esc closes; given the window a sheet is drawn in (a panel's own window, 8g-1), it listens there and keeps the key from the desk.
-- `useMoirePreview.ts`: whether the moiré pack's controls move here, and a copy without it a minute's try (the desk's Moiré Sheets section and the phone's Looks sheet both call it; PLAN 45a).
 - `useEarView.ts`: the ear's view as a store, the hook a readout subscribes with, and `earNews(view, onReading, fn, every?)`, what `Ear.news` is made of.
 - `useInputFacts.ts`: `useInputFacts`, `InputFacts` (`rate`, `channels`, `clipping`, `humHz`), `inputFacts(stream, clipping, humHz?)`, `inputFactsWords`, `INPUT_CLIPPING_WORDS`, `inputHumWords`, `publishInputFacts`: what the input hands the show, a store `useAudioAnalyzer` fills and `components/InputFactsNote.tsx` reads (PLAN 14g-1c, 14g-1f; `npm run earsides`, `inputpick`).
 - `useFilmSense.ts`: the film, read back.

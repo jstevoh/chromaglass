@@ -33,7 +33,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (`disabled` when the remote is offline, PLAN 59-19b, 54r-6i).
 - `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (`disabled` when the remote is offline, PLAN 59-19, 59-19c, 54r-6i).
 - `PhoneTipOrTiller.tsx`: `PhoneTipOrTiller`, the Motion sheet's Tip pad (when Tilt is off) and, while Video Feedback is up, the camera tiller and Trap/Release button (PLAN 18a-13j, 59-19c).
-- `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
+- `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists, free on every plan, PLAN 45a).
 - `PhoneKaleidoscope.tsx`: `PhoneKaleidoscope`, the mirror's Folds (Off, 2×–12× from `lib/kaleido.ts`), Kaleido Spin and Kaleido Zoom on the Looks sheet and the remote (`disabled` when the remote is offline, PLAN 59-34, 54r-6i).
 - `PhoneClearFilm.tsx`: `PhoneClearFilm` (its settings `ClearFilmDials`), the Dye sheet's Clear Film, its dye, and Film Arms, Film Pulse and Film Stars, each shown while the one it needs is up (PLAN 59-60).
 - `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (`disabled` when the remote is offline, PLAN 59-20, 54r-6i).

@@ -15,6 +15,7 @@
  *           only, refused on a Home key and with none (4b, 4c)
  *   - 23.19: making, changing and loading your own liquids is Pro; a liquid a
  *           free tier already has (made before the gate) stays on the shelf (13)
+ *   - 45a-2: the moiré pack is free on every plan, desk and phone (14)
  *   - 23.22: the projector's setup (flip, corners, masks, gain, gamma) is Home,
  *           the mapped shapes are Pro, the flash guard every tier (15)
  */
@@ -97,17 +98,6 @@ try {
       tier: 'home',
       email: 'home@example.com',
       id: 'lic-home-check',
-    },
-    testPrivateJwk,
-  );
-  // The same Home key signed again with the moiré pack on it (PLAN.md 45a-2): what the
-  // licence Worker files when a Home buyer buys the pack (server/license-packs.js).
-  const homeMoireKey = await signLicenseKey(
-    {
-      tier: 'home',
-      email: 'home@example.com',
-      id: 'lic-home-check',
-      packs: ['moire'],
     },
     testPrivateJwk,
   );
@@ -554,10 +544,18 @@ try {
       .locator('#settings-mark [data-cg-free-logo-mark="ChromaGlass"]')
       .count();
     const freeMarkFileCount = await page.locator('#settings-mark #mark-file').count();
-    // The moiré pack's note in the Moiré Sheets section (PLAN.md 45a): drawn while the pack
-    // is not on this copy. Read on Free, on Home, and on Home with the pack (14 below).
-    const moireNote = () => page.locator('[data-testid="moire-pack-note"]').count();
-    const freeMoireNote = await moireNote();
+    // The moiré pack's controls in the Moiré Sheets section (PLAN.md 45a-2): how many a hand
+    // can move, and whether anything there asks for a licence. Read on Free, Home and Pro (14).
+    const moireAt = () => page.evaluate(() => {
+      const at = document.querySelector('#settings-moire');
+      return at && {
+        sheets: at.querySelectorAll('select:not([disabled])').length,
+        sliders: at.querySelectorAll('input[type="range"]:not([disabled])').length,
+        shut: at.querySelectorAll('select[disabled], input[disabled], button[disabled]').length,
+        asks: /\$|unlock|add-on|included in/i.test(at.textContent) ? 1 : 0,
+      };
+    });
+    const freeMoire = await moireAt();
     check(
       '8. free tier shows "In the ChromaGlass app" tiles (23.2) and locks the logo layer to the ChromaGlass mark (23.6)',
       // The tiles by name, not by count (it asked for 8 until Song ID was
@@ -676,13 +674,51 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
 
+    // A moiré look picked from the desk's own grid on Free (14): its sheets go on the plate and
+    // the account sheet stays shut. Then back to the plain look, so what follows reads as it did.
+    const pickLook = async (id) => {
+      await page.getByTestId('doc-menu-button').first().click();
+      await page.getByTestId('looks-grid-open').first().click();
+      await page.getByTestId(`looks-grid-${id}`).first().click();
+      const ink = () => page.evaluate(() => window.chromaglassSettings().moireAmount ?? 0);
+      await waitFor(async () => ((await ink()) > 0) === (id !== 'classic'), 10_000);
+      return { ink: await ink(), asked: await page.locator('[data-cg-account]').isVisible().catch(() => false) };
+    };
+    const freePick = await pickLook('moire-star').catch((e) => ({ error: String(e).slice(0, 120) }));
+    if (freePick.asked) await page.keyboard.press('Escape');
+    await pickLook('classic').catch(() => {});
+
+    // And on a phone, still on Free: the full layout (play=0), the look's own tile, then its sliders.
+    const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const phone = await phoneCtx.newPage();
+    await phone.goto(`${ORIGIN}/?debug&tierGates=1&play=0&dpr=0.35`);
+    await waitFor(() => phone.evaluate(() => typeof window.chromaglassSettings === 'function').catch(() => false), 45_000);
+    const phonePick = await (async () => {
+      await phone.getByTestId('phone-open-looks').first().tap();
+      await phone.getByTestId('phone-look-moire-star').first().tap();
+      const ink = () => phone.evaluate(() => window.chromaglassSettings().moireAmount ?? 0);
+      await waitFor(async () => (await ink()) > 0, 10_000);
+      const asked = await phone.locator('[data-cg-account]').isVisible().catch(() => false);
+      await phone.getByTestId('phone-open-looks').first().tap();
+      await phone.getByTestId('phone-look-controls-toggle').first().tap();
+      await waitFor(() => phone.getByTestId('phone-moire').first().isVisible().catch(() => false), 10_000);
+      return {
+        ink: await ink(), asked,
+        ...await phone.evaluate(() => {
+          const at = document.querySelector('[data-testid="phone-moire"]');
+          return { sheets: at?.querySelectorAll('select:not([disabled])').length ?? 0, sliders: at?.querySelectorAll('input[type="range"]:not([disabled])').length ?? 0, asks: /\$|unlock|add-on|included in/i.test(at?.textContent ?? '') ? 1 : 0 };
+        }),
+      };
+    })().catch((e) => ({ error: String(e).slice(0, 160) }));
+    await phoneCtx.close();
+
     // Activate Home key via AccountSheet and verify Home features unlock while Pro tiles remain
     await page.click('[data-cg-account-open]');
     await waitFor(
       () => page.locator('[data-cg-account]').isVisible().catch(() => false),
       10_000,
     );
-    const freeMoireLine = await page.locator('[data-cg-moire-pack="free"]').count();
+    const moireSold = await page.evaluate(() => (/moir/i.test(document.querySelector('[data-cg-account]')?.textContent ?? '') ? 1 : 0));
     await page.fill('[data-cg-license-input]', homeKey);
     await page.click('[data-cg-license-activate]');
     await waitFor(
@@ -711,39 +747,7 @@ try {
       `remainingTiles=${JSON.stringify(homeRemainingTiles)}`,
     );
 
-    // 14. The moiré pack on Home (PLAN.md 45a-2): a plain Home key leaves the pack locked
-    // and the account sheet offers it; the same key signed again with `packs: ['moire']`
-    // opens it, and the sheet says it is on the licence. Read by the section's own note
-    // and the sheet's own lines, on the same page, so the key is the only thing changed.
-    const homeMoireNote = await moireNote();
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
-    await page.click('[data-cg-account-open]');
-    await waitFor(() => page.locator('[data-cg-account]').isVisible().catch(() => false), 10_000);
-    const homeBuyMoire = await page.locator('[data-cg-buy-moire]').getAttribute('href').catch(() => null);
-    const homeMoireSoon = await page.locator('[data-cg-buy-moire]').getAttribute('data-cg-coming-soon').catch(() => null);
-    const homeOwnedBefore = await page.locator('[data-cg-moire-pack="owned"]').count();
-    await page.click('[data-cg-license-deactivate]');
-    await waitFor(async () => (await page.locator('[data-cg-license-tier]').getAttribute('data-cg-license-tier')) === 'free', 10_000);
-    await page.fill('[data-cg-license-input]', homeMoireKey);
-    await page.click('[data-cg-license-activate]');
-    await waitFor(async () => (await page.locator('[data-cg-license-tier]').getAttribute('data-cg-license-tier')) === 'home', 10_000);
-    const homeOwnedAfter = await page.locator('[data-cg-moire-pack="owned"]').count();
-    const homeBuyAfter = await page.locator('[data-cg-buy-moire]').count();
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
-    await page.click('[data-testid="open-all-settings"]');
-    await page.waitForTimeout(500);
-    const packMoireNote = await moireNote();
-    check(
-      '14. the moiré pack: locked on Free and Home (the section\'s note; the sheet offers it to Home with the account\'s email, and tells Free where it comes from), open on a Home key that names it',
-      freeMoireNote === 1 && freeMoireLine === 1 && homeMoireNote === 1 &&
-        (SALES_OPEN
-          ? typeof homeBuyMoire === 'string' && homeBuyMoire.includes('lemonsqueezy.com/checkout/buy/') && homeBuyMoire.includes('home%40example.com')
-          : shut(homeMoireSoon, homeBuyMoire)) &&
-        homeOwnedBefore === 0 && homeOwnedAfter === 1 && homeBuyAfter === 0 && packMoireNote === 0,
-      `note free/home/pack ${freeMoireNote}/${homeMoireNote}/${packMoireNote}, free line ${freeMoireLine}, buy ${homeBuyMoire}, owned ${homeOwnedBefore}→${homeOwnedAfter}, buy after ${homeBuyAfter}`,
-    );
+    const homeMoire = await moireAt();
 
     // Upgrade to Pro key via AccountSheet and verify all tiles unlock
     await page.keyboard.press('Escape');
@@ -768,6 +772,19 @@ try {
     const proTileSectionCount = await page.locator('[data-cg-app-tiles]').count();
     const proLiquids = await liquidsAt();
     const proWall = await wallAt();
+    const proMoire = await moireAt();
+
+    // 14. The moiré pack is on every plan (PLAN.md 45a-2; the owner, 2027-01-02: "Free for
+    // everyone"). It was locked on Free and on a Home key that did not name it, so this reads
+    // the section on all three tiers, picks a look on Free from the desk's grid and from a
+    // phone's Looks sheet, and holds the account sheet to not selling it.
+    const openMoire = (m) => !!m && m.sheets === 2 && m.sliders >= 3 && m.shut === 0 && m.asks === 0;
+    check(
+      '14. the moiré pack is free: its controls move on Free, Home and Pro with nothing asking for a licence, a moiré look picked on Free goes on the plate from the desk and from a phone, and the account sheet sells no pack',
+      openMoire(freeMoire) && openMoire(homeMoire) && openMoire(proMoire) && freePick.ink > 0 && freePick.asked === false &&
+        phonePick.ink > 0 && phonePick.asked === false && phonePick.sheets === 2 && phonePick.sliders === 3 && phonePick.asks === 0 && moireSold === 0,
+      `free=${JSON.stringify(freeMoire)} home=${JSON.stringify(homeMoire)} pro=${JSON.stringify(proMoire)} pick=${JSON.stringify(freePick)} phone=${JSON.stringify(phonePick)} sold=${moireSold}`,
+    );
     check(
       '13. making your own liquids is Pro: Free and Home see the Pro note (Get Pro, Upgrade to Pro) and no Design, Edit or Load, keep a liquid made before on the shelf, and a Pro key opens all three (23.19)',
       freeLiquids.design === 0 && freeLiquids.edit === 0 && freeLiquids.load === 0 && freeLiquids.upsell === 1 && freeLiquids.kept &&

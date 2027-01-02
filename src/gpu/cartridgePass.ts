@@ -32,6 +32,9 @@ export interface PlateFluidFields {
   readonly nematicQ?: GPUTexture | null;
   /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (gpu/polymerPlate.ts), for Physics Lens 2. */
   readonly polymerC?: GPUTexture | null;
+  /** The bubbles' own light, and that light loose in the liquid (gpu/sonoPlate.ts), for Physics Lens 9. */
+  readonly sonoLight?: GPUTexture | null;
+  readonly sonoGlow?: GPUTexture | null;
   /** The plate's real surface this frame (gpu/surface.ts), or null when it wrote none: what a rebuilt lens reads (wgsl/lensSurface.ts). */
   readonly surface?: GPUBuffer | null;
   /** The plate's view as its display maps a pixel: cos and sin of the turn, the shot's zoom, the shot's centre x and y. */
@@ -210,6 +213,7 @@ const OWN_FIELD_BY_SOURCE: ReadonlyMap<string, BuiltInPhysicsCartridge['ownField
 const REBUILT_BY_ID: ReadonlySet<string> = new Set(
   REBUILT_LENSES.filter((r): r is NonNullable<typeof r> => r !== null).map((r) => r.lens.id),
 );
+const PLACES_BY_ID: ReadonlyMap<string, BuiltInPhysicsCartridge['ownPlaces']> = new Map(BUILT_IN_LENSES.map((lens) => [lens.id, lens.ownPlaces]));
 const lensName = (id: string, picture: GPUTextureFormat) => `lens ${id} ${picture}`;
 
 /*
@@ -306,6 +310,8 @@ export class WebGPUCartridgePass {
   private prevH = 0;
   private pipeline: GPURenderPipeline | null = null;
   private pipelineBuiltIn = false;
+  /** Where the drawn lens keeps its own fields, or none: a person's cartridge and most built-in lenses. */
+  private pipelinePlaces: BuiltInPhysicsCartridge['ownPlaces'];
   private pipelineRebuilt = false;
   /** The field of the drawn lens's own, which takes the nematic's place in the group; undefined for a lens without one and for every cartridge that is not ours. */
   private pipelineOwnField: BuiltInPhysicsCartridge['ownField'];
@@ -357,6 +363,7 @@ export class WebGPUCartridgePass {
   private cachedSurface: GPUTexture | null = null;
   private cachedMix: GPUTexture | null = null;
   private cachedLensField: GPUTexture | null = null;
+  private cachedNoise: GPUTexture | null = null;
   private cachedPlateSurface: GPUBuffer | null = null;
 
   /**
@@ -531,6 +538,7 @@ export class WebGPUCartridgePass {
       this.pipeline = pipe;
       this.pipelineRevision = revision;
       this.pipelineBuiltIn = builtInId !== undefined;
+      this.pipelinePlaces = builtInId === undefined ? undefined : PLACES_BY_ID.get(builtInId);
       this.pipelineRebuilt = builtInId !== undefined && REBUILT_BY_ID.has(builtInId);
       this.pipelineOwnField = OWN_FIELD_BY_SOURCE.get(wgslBody);
       reportCartridgeCompile(revision, id, true, '');
@@ -549,6 +557,7 @@ export class WebGPUCartridgePass {
       this.pipeline = kept;
       this.pipelineRevision = revision;
       this.pipelineBuiltIn = false;
+      this.pipelinePlaces = undefined;
       this.pipelineRebuilt = false;
       this.pipelineOwnField = undefined;
       reportCartridgeCompile(revision, id, true, '');
@@ -588,6 +597,7 @@ export class WebGPUCartridgePass {
       if (!this.disposed && revision === this.compilingRevision) {
         this.pipelineRevision = revision;
         this.pipelineBuiltIn = true;
+        this.pipelinePlaces = PLACES_BY_ID.get(lensId);
         this.pipelineRebuilt = REBUILT_BY_ID.has(lensId);
         this.pipelineOwnField = OWN_FIELD_BY_SOURCE.get(wgslBody);
         this.pipeline = pipe;
@@ -650,6 +660,7 @@ export class WebGPUCartridgePass {
     mixTex: GPUTexture,
     lensField: GPUTexture,
     plateSurface: GPUBuffer,
+    noise: GPUTexture,
   ): GPUBindGroup {
     if (
       this.cachedBg
@@ -663,6 +674,7 @@ export class WebGPUCartridgePass {
       && this.cachedMix === mixTex
       && this.cachedLensField === lensField
       && this.cachedPlateSurface === plateSurface
+      && this.cachedNoise === noise
     ) {
       return this.cachedBg;
     }
@@ -676,6 +688,7 @@ export class WebGPUCartridgePass {
     this.cachedMix = mixTex;
     this.cachedLensField = lensField;
     this.cachedPlateSurface = plateSurface;
+    this.cachedNoise = noise;
     this.cachedBg = this.device.createBindGroup({
       label: 'cartridge bg',
       layout: this.bindGroupLayout,
@@ -689,7 +702,7 @@ export class WebGPUCartridgePass {
         { binding: 6, resource: viewOf(derived) },
         { binding: 7, resource: viewOf(prev) },
         { binding: 8, resource: viewOf(this.audioTex) },
-        { binding: 9, resource: viewOf(this.noiseTex) },
+        { binding: 9, resource: viewOf(noise) },
         { binding: 10, resource: { buffer: faradayEta } },
         { binding: 11, resource: viewOf(surfaceHeight) },
         { binding: 12, resource: viewOf(mixTex) },
@@ -763,7 +776,8 @@ export class WebGPUCartridgePass {
     const nematicQ = ownField ? null : fields?.nematicQ ?? null;
     const lensField = ownField ? fields?.[ownField] ?? null : nematicQ;
     const plateSurface = fields?.surface ?? null;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (ownField && lensField ? 128 : 0);
+    const sonoLight = fields?.sonoLight ?? null;
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (ownField && lensField ? 128 : 0) + (sonoLight ? 256 : 0);
     // The mix, dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
     if (this.pipelineRevision === frame.revision || this.failedRevision === frame.revision) {
       if (this.pipelineRevision === frame.revision) this.pipelineFeedback = frame.usesFeedback;
@@ -800,7 +814,9 @@ export class WebGPUCartridgePass {
     const lensTarget = useHalf ? this.ensureHalfTexture(tw, th) : dstTex;
 
     const feedback = this.pipelineFeedback;
-    const prev = feedback ? this.ensurePrevTexture(tw, th) : this.blankTex;
+    // The drawn lens's own fields, in the places it has no other use for (`ownPlaces`): by the pipeline in hand and not the lens picked, which may still be compiling.
+    const own = this.pipelinePlaces;
+    const prev = own?.[7] ? fields?.[own[7]] ?? this.blankTex : feedback ? this.ensurePrevTexture(tw, th) : this.blankTex;
     const velTex = fields ? fields.vel : this.blankTex;
     const dyeTex = fields ? fields.dye : this.blankTex;
     const derivedTex = fields ? fields.derived : this.blankTex;
@@ -815,6 +831,7 @@ export class WebGPUCartridgePass {
       mixTex ?? this.blankTex,
       lensField ?? this.blankNematic,
       plateSurface ?? this.blankPlateSurface,
+      own?.[9] ? fields?.[own[9]] ?? this.blankTex : this.noiseTex,
     );
 
     // Timed like the plate it is drawn over (kit.ts `PassTiming` says why): at full size the lens is the dearest pass of its frame.
