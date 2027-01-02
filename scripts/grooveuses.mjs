@@ -47,6 +47,18 @@
  *   else on every one.
  * - **line**: the line the phone prints under Accent the One (`barLine`) says
  *   "in five" or "in seven".
+ * - **lapse**: told nothing from 30 s on, the grid goes on counting five (or
+ *   seven) for `COUNT_KEPT_BARS` bars (`src/lib/groove.ts`, four), or up to the
+ *   next one after them, the one still pressed hardest, and then lets go: it counts as it
+ *   would have with no ear, presses as it would have, and does not take the
+ *   count up again. Both ends are asked because each half alone is the build
+ *   somebody would write first: dropping the count with the ear's first null,
+ *   or keeping the last answer for good. Up to a bar over, since whether the
+ *   four are timed or end at a one is the builder's; not a bar under, where a
+ *   hold of so many seconds passed on all four songs. The ear is unsure twice
+ *   before that, once for longer than four bars and once for a bar and a half,
+ *   and sure again after each: a grid that lets go once and never listens
+ *   again, or adds its silences up, passed when 30 s was the first of them.
  * - **wired**: the engine listens for the groove and the grid heeds it.
  * - **swing** (57-96): on a shuffle whose answer is a chop on the swung "and"
  *   (a ska's or a reggae shuffle's upstroke, louder than its drums), the
@@ -89,12 +101,14 @@
  * to today's presses; and the wiring is read from the frame's own lines with
  * the comments taken out. Not asked, because nobody has said what is wanted:
  * what the hands do with a groove that is wrong (a level kick told of a rock
- * song), and whether a count of five is kept once the ear stops saying it.
+ * song). Whether a count of five is kept once the ear stops saying it was not
+ * asked either, until it was settled: about four bars, and then no longer
+ * (`lapse`).
  */
 import fs from 'node:fs';
 import { analysePcm } from '../src/lib/audioFeatures.ts';
 import { Accent, BarGrid, barLine } from '../src/lib/barGrid.ts';
-import { BACKBEAT_BEATS } from '../src/lib/groove.ts';
+import { BACKBEAT_BEATS, COUNT_KEPT_BARS } from '../src/lib/groove.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { hearRock, kickRock, restingHand, stepRock } from '../src/lib/plateRock.ts';
 import { SR } from './arrangement.mjs';
@@ -141,8 +155,12 @@ const CUT_AT = 0.7, CUT_BEATS = 1.4;
 const QUIET = [50, 56], QUIET_GRACE = 0.5;
 /** For the lines that ask what happens when the ear stops being sure: told the truth to here, nothing after, and judged this long after that. */
 const LOST = 40, FORGOTTEN = 5;
+/** The same for the songs in five and seven (`lapse`): sooner, so that five bars of seven and two more to judge are over by the end of the song, `ENDED`; and how far under and over `COUNT_KEPT_BARS`, in bars. */
+const LAPSED = 30, ENDED = 57, UNDER_KEPT = 0.25, NEAR_KEPT = 1;
+/** When the ear is unsure before that, and sure again after: from 4 s for longer than the count is kept, and for a bar and a half that ends 1.5 s before `LAPSED`. */
+const unsure = (song) => [[4, 4 + (COUNT_KEPT_BARS + 1.2) * song.bar], [LAPSED - 1.5 - 1.5 * song.bar, LAPSED - 1.5]];
 
-const GROUPS = ['count', 'press', 'round', 'line', 'wired', 'swing', 'pace', 'level', 'strikes', 'hold'];
+const GROUPS = ['count', 'press', 'round', 'line', 'lapse', 'wired', 'swing', 'pace', 'level', 'strikes', 'hold'];
 const listed = (flag) => new Set((process.argv.find((a) => a.startsWith(`--${flag}=`))?.split('=')[1] ?? '').split(',').filter(Boolean));
 const owed = listed('owed'), only = listed('only');
 for (const id of owed) if (!GROUPS.includes(id)) { console.error(`${id}: not one of ${GROUPS.join(', ')}`); process.exit(2); }
@@ -173,8 +191,8 @@ const ROCK = {
 const KICKED = { ...SONGS['half-time-84'], kick: [[0, 1], [2, 0.8], [3.5, 0.6]], bass: [[0, 1, 1.8], [2, 0.8, 0.9]], truth: { ...SONGS['half-time-84'].truth, strikes: [0, 2, 3.5] } };
 /** Song to the groups it is asked. The last three are asked nothing new: they are what must not move. */
 const ASKED = {
-  five: ['count', 'press', 'round', 'line'], 'five-two-three': ['count', 'press', 'round', 'line'],
-  seven: ['count', 'press', 'round', 'line'], 'seven-three-four': ['count', 'press', 'round', 'line'],
+  five: ['count', 'press', 'round', 'line', 'lapse'], 'five-two-three': ['count', 'press', 'round', 'line', 'lapse'],
+  seven: ['count', 'press', 'round', 'line', 'lapse'], 'seven-three-four': ['count', 'press', 'round', 'line', 'lapse'],
   'shuffle-chop': ['swing'],
   'half-time': ['pace', 'hold'], 'half-time-84': ['pace', 'hold', 'strikes'], 'half-time-kicked': ['pace'], 'two-beat': ['pace', 'hold', 'level'],
   house: ['level'], tresillo: ['strikes'],
@@ -228,10 +246,10 @@ const HEEDS = typeof new BarGrid().heed === 'function';
 /**
  * One song through the frame as the engine runs it. `mode` is what the grid is
  * told: 'told' the truth, 'nothing' a groove of nulls, 'unheard' not told,
- * 'lost' the truth until `LOST` and a groove of nulls after.
+ * 'lost' the truth until `until`, but for the `gaps` (from, to), and a groove of nulls after.
  * `bars`, where given, stands in for the grid's own count: `made(song)`, below.
  */
-function play(song, mode, bars = null) {
+function play(song, mode, bars = null, until = LOST, gaps = []) {
   const grid = new BarGrid(), ear = new HitSource(), asks = new Accent(), presses = new Accent();
   const hands = { rock: restingHand(), sway: restingHand(), swirl: restingHand(), drop: restingHand() };
   const run = { frames: [], hits: [], leans: [], bars: song.ones.map(() => ({ gains: [], named: [] })), swirl: [], sway: [], size: [] };
@@ -241,7 +259,7 @@ function play(song, mode, bars = null) {
   for (const reading of song.readings) {
     const t = reading.time;
     grid.update(reading, t);
-    if (HEEDS && mode !== 'unheard') grid.heed(mode === 'told' || (mode === 'lost' && t < LOST) ? told(song, grid.now.period) : NOTHING);
+    if (HEEDS && mode !== 'unheard') grid.heed(mode === 'told' || (mode === 'lost' && t < until && !gaps.some(([from, to]) => t >= from && t < to)) ? told(song, grid.now.period) : NOTHING);
     ear.update(reading, t, grid);
     const up = ear.value('offbeatHit');
     // When the hand begins to move, not when the ear says its answer was: a hit handed on 0.4 s late is late.
@@ -312,6 +330,33 @@ function hold(song, run) {
 }
 const holds = (h) => Math.abs(h.held - HOLD) <= NEAR_HOLD && Math.abs(h.swell - SWELL) <= NEAR_SWELL;
 
+/** In a bar of five or seven: a kick on the one pressed clearly hardest, and one where the second group starts clearly next. */
+function pressedAsTold(song, b) {
+  const start = song.truth.groups[1], g = b.gains.filter((_, q) => q % 2 === 0), rest = Math.max(...g.filter((_, q) => q !== 0 && q !== start));
+  return g[0] >= g[start] + CLEAR && g[start] >= rest + CLEAR;
+}
+
+/**
+ * What becomes of a count of five or seven once the ear says nothing: how many
+ * of the song's bars it is kept with no gap, whether a five or a seven is taken up again, the
+ * presses of the whole bars it should surely still be kept for, and those of
+ * the bars by which it should surely be gone, against `plain`, the same song
+ * with no ear at all.
+ */
+function lapse(song, run, plain) {
+  const n = song.truth.beats, after = run.frames.filter((f) => f.t >= LAPSED), end = after.findIndex((f) => f.beats !== n);
+  const kept = (end < 0 ? TO - LAPSED : end === 0 ? 0 : after[end].t - LAPSED) / song.bar;
+  const between = (from, to) => run.bars.map((b, i) => [b, plain.bars[i], song.ones[i]]).filter(([, , one]) => one >= LAPSED + from * song.bar && one + song.bar < Math.min(ENDED, LAPSED + to * song.bar));
+  const during = between(0, COUNT_KEPT_BARS - NEAR_KEPT), since = between(COUNT_KEPT_BARS + NEAR_KEPT, Infinity);
+  const late = new Map(plain.frames.map((f) => [f.t, f]));
+  return {
+    kept, again: end >= 0 && after.slice(end).some((f) => f.beats > 4),
+    during: during.length, pressed: share(during, ([b]) => pressedAsTold(song, b)),
+    since: since.length, todays: share(since, ([b, p]) => b.gains.every((g, q) => Math.abs(g - p.gains[q]) <= CLEAR / 2)),
+    lines: share(after.filter((f) => f.t >= LAPSED + (COUNT_KEPT_BARS + NEAR_KEPT) * song.bar), (f) => f.line === late.get(f.t).line),
+  };
+}
+
 const inQuiet = (t) => t >= QUIET[0] + QUIET_GRACE && t < QUIET[1];
 
 function judge(song, run) {
@@ -329,10 +374,7 @@ function judge(song, run) {
     never('count', 'no other beat is named the one', share(beats, (p) => p === 0) <= WRONG, `${pct(share(beats, (p) => p === 0))} of the other beats`);
   }
   if (asked.includes('press')) {
-    const start = t.groups[1], hard = (b) => {
-      const g = b.gains.filter((_, q) => q % 2 === 0), rest = Math.max(...g.filter((_, q) => q !== 0 && q !== start));
-      return g[0] >= g[start] + CLEAR && g[start] >= rest + CLEAR;
-    };
+    const start = t.groups[1], hard = (b) => pressedAsTold(song, b);
     const mean = (q) => bars.reduce((sum, b) => sum + b.gains[2 * q], 0) / Math.max(1, bars.length);
     says('press', `a kick on the one is pressed hardest and one on beat ${start + 1}, where the second group starts, next`, share(bars, hard) >= SAID, `${pct(share(bars, hard))} of bars; the beats' presses ${Array.from({ length: t.beats }, (_, q) => mean(q).toFixed(2)).join(' ')}`);
   }
@@ -347,6 +389,14 @@ function judge(song, run) {
     const other = share(run.frames, (f) => / in (two|three|five|six|seven)/.test(f.line) && !f.line.includes(` in ${word}`));
     says('line', `the phone's line says "in ${word}"`, right >= SAID, `${pct(right)} of the time; most often "${[...run.frames.reduce((m, f) => m.set(f.line, (m.get(f.line) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0]?.[0]}"`);
     never('line', 'it names no other count', other <= WRONG, pct(other));
+  }
+  if (asked.includes('lapse')) {
+    // Until the grid can be told, a song told and then not is the song played already.
+    const l = HEEDS ? lapse(song, play(song, 'lost', null, LAPSED, unsure(song)), play(song, 'unheard')) : lapse(song, run, run);
+    says('lapse', `told nothing from ${LAPSED} s on, the count of ${word} is kept about ${COUNT_KEPT_BARS} bars, then let go for good`, l.kept >= COUNT_KEPT_BARS - UNDER_KEPT && l.kept <= COUNT_KEPT_BARS + NEAR_KEPT && !l.again, `kept ${l.kept.toFixed(1)} bars${l.again ? ', and taken up again' : ''}`);
+    says('lapse', 'the one is pressed hardest while it is kept', l.during >= 2 && l.pressed === 1, `${pct(l.pressed)} of ${l.during} bars`);
+    // Nothing is gone back from where nothing was kept: today's presses are today's, and that is not this line's pass.
+    says('lapse', 'and after it the presses and the line are those of a song with no ear', l.kept > 0 && l.since >= 2 && l.todays >= 0.9 && l.lines >= 0.9, `${pct(l.todays)} of ${l.since} bars pressed so, the same line ${pct(l.lines)} of the time`);
   }
   if (asked.includes('swing')) {
     const ands = song.beats.filter(within).map((b) => b + t.swing * song.beat).filter(song.sounding), hits = run.hits.filter(within);
