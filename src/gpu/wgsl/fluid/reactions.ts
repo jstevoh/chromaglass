@@ -51,10 +51,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     below 0, was clamped there, and was thrown back up past 0.02 on the next,
     for ever. Neighbours fell out of step, and the wake, which should be dark,
     was covered in contour lines a cell apart (up to 48 of 255 in the blue). So
-    the step is divided by one plus the step times that term's own slope, the
-    linearly implicit Euler step. It settles on q instead of hopping over it,
-    and where v is 0, ahead of a wave, or u is well over q, in one, the divisor
-    is 1: the front is where it was to half a cell over 30 s.
+    where the step times that term's own slope is over 1, where a plain step
+    would hop, the step is divided by it, which is Newton's step to the term's
+    rest: it settles there instead. Everywhere else the step is the plain one.
+    (Divided by one plus it, the usual linearly implicit step, the wake is as
+    clean, but a dish at rest then winds up to fire by itself 12% slower than
+    the chemistry says, `npm run rxntheory`.) The front is where it was to half
+    a cell over 30 s.
 
     And the front is thinner than it is resolved (√(Dε) is a fifth of a cell),
     so it feels the grid: with the four neighbours alone a ring ran 8% slower
@@ -86,7 +89,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let du = (u - u * u - f * v * (u - q) / (u + q)) / eps + A.a.w * lap;
   let slope = f * v * 2.0 * q / ((u + q) * (u + q) * eps);
   let dv = u - v;
-  textureStore(dst, p, vec4f(clamp(u + dt * du / (1.0 + dt * slope), 0.0, 1.0), clamp(v + dt * dv, 0.0, 1.0), m.b, m.a));
+  textureStore(dst, p, vec4f(clamp(u + dt * du / max(1.0, dt * slope), 0.0, 1.0), clamp(v + dt * dv, 0.0, 1.0), m.b, m.a));
 }`,
 
   /*

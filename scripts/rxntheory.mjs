@@ -421,10 +421,16 @@ function measureGrayScott({ F, k, Du, Dv, N, dt, growthSteps, noiseSteps, noiseA
           const i = y0 + x;
           const uc = u0[i];
           const vc = v0[i];
-          const lu = u0[y0 + xm] + u0[y0 + xp] + u0[ym + x] + u0[yp + x] - 4 * uc;
+          // As the shader steps it since 62-5: the nine-cell Laplacian, and the
+          // stiff term held from hopping its rest. Along an axis, where the seeded mode
+          // runs, the nine cells are the five, so the theory's `lap` stands.
+          const side = u0[y0 + xm] + u0[y0 + xp] + u0[ym + x] + u0[yp + x];
+          const corner = u0[ym + xm] + u0[ym + xp] + u0[yp + xm] + u0[yp + xp];
+          const lu = (4 * side + corner - 20 * uc) / 6;
+          const slope = (F_BZ * vc * 2 * Q) / ((uc + Q) * (uc + Q) * EPS);
           const du = (uc - uc * uc - F_BZ * vc * ((uc - Q) / (uc + Q))) / EPS + DU_BZ * lu;
           const dv = uc - vc;
-          u1[i] = Math.min(1, Math.max(0, uc + dt * du));
+          u1[i] = Math.min(1, Math.max(0, uc + (dt * du) / Math.max(1, dt * slope)));
           v1[i] = Math.min(1, Math.max(0, vc + dt * dv));
         }
       }

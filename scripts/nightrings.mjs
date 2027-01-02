@@ -342,7 +342,7 @@ const hit = look && areas.length ? {
   whose line is no longer in the shader stops the run: it would test nothing.
 */
 const OLD_STEP = {
-  hop: ['u + dt * du / (1.0 + dt * slope)', 'u + dt * du'],
+  hop: ['u + dt * du / max(1.0, dt * slope)', 'u + dt * du'],
   diamond: ['(4.0 * side + corner - 20.0 * m.r) / 6.0', 'side - 4.0 * m.r'],
 };
 const oldStep = (fault) => ({

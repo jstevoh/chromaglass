@@ -14,13 +14,22 @@ Two checks were red and were reported as bars to move. Neither moved:
 - **The random pick** (`npm run panel`): 78.3 of 87 house looks in two hundred picks, a hair under the nine in ten it asks. Looks on one liquid were drawn afresh at each visit, so one could come up three visits running while the other waited, and each look added made that worse. They take turns now (`src/lib/lookPick.ts`), Night Rings is filed as the second look on Chemical Clock's gel (`NIGHT_BASE`; as a liquid of its own it could follow that look straight on), and a pack kept out because every liquid under it was just played is owed the picks it missed: 82.5 of 87 (94.8%), the rarest in 104 of 200 shows (80 before), the moiré pack 4.7% of picks (3.8 to 4.2% before, by seed, against a band that starts at 4). Two new lines: no look comes back before the others on its liquid have been (0 out of turn in 605 visits, 265 in 549 before), and the pack's share after 0, 1, 2 and 9 missed picks is 6.4, 12.4, 18.5 and 24.9% (6.3, 12.5, 18.8, 25.0 asked).
 - **A look at Lamp 0** (`npm run lampzero`) laid two pools of reagent that nobody had touched, and a clock that nothing has set off gives no light, so Night Rings read black there, rightly. The check now touches the clock, as it already films Edge Light's rims and lights the black light's dyes; the bar and the other looks' films are as they were. Clock Glow at 1 multiplies all the lamp drew by 0, so the look is drawn once more with it at 0, the gel under the lamp, and that pair is held to the byte too.
 
+The first pictures also showed two faults in the gel itself, which the lamp had hidden on Chemical Clock. Both are fixed in `rxnStep` (`src/gpu/wgsl/fluid/reactions.ts`), and Chemical Clock gets them too:
+
+- **Contour lines in the dark behind a ring**, up to 48 of 255 in the blue. They were first put down to the 8-bit packing of `view.bzu`; the gel itself had them. Behind a wave one term of the Oregonator is far stiffer than the rest, and a plain step of 0.01 hopped over its resting value and back for ever, each cell out of step with the next. Where a plain step would hop, it is now cut to land on the rest (Newton's step); everywhere else it is the plain step, so a dish at rest winds up as it did (`npm run rxntheory`, 2.53% from theory before and after; divided by 1 + z everywhere it was 6.06%). The largest step between two neighbours well behind the wave went from 0.0418 to 0.00004.
+- **Rings were rounded diamonds.** Spread to four neighbours, a front ran slower on the diagonals: 0.929 of the way out that it had come on the axes after 12 s. Spread to eight, 1.019, with the axes where they were (40.8 cells both times).
+
+Left ten minutes in a plain sum of the same gel (three touches, no hands), Chemical Clock stays as alive as it was: a front over 10.4% of the dish in every minute from the second to the tenth, against 10.1% before. `npm run clockalive`, which films it, was not run (it needs a real GPU to finish).
+
+`npm run nightrings` has a line for each, never owed, and a fault that puts each old half back (`--fault=hop`, `--fault=diamond`) and goes red on its own line. It is 17 of 17: 4.4, 6.8 and 4.7% of white at 20, 30 and 40 s.
+
+`npm run firelight` could not run its control since 46j-4g joined the ink in water to the same guard in `layer0.ts`: cutting the ink left a line of it, and the check stopped before drawing. It knows that guard now, and passes.
+
 Also red in CI and fixed here: a mash-up did not know `clockGlow`. It goes with the dish, beside `bzReaction`: given with another look's light it would put the lamp out over a dish with no clock running.
 
 ## Found
 
 - **62-5e** (S, open): **Luminol's spectrum.** `src/gpu/wgsl/plateClockGlow.ts` approximates luminol chemiluminescence (~425 nm) with fixed linear sRGB `(0.02, 0.20, 1.0)` rather than integrating its emission spectrum across colour-matching bands.
-- **62-5f** (S, open): **Round BZ wave fronts.** In the rendered still 12 s after a kick and snare, Night Rings' waves are slightly rounded-diamond shaped from the 5-point Laplacian stencil anisotropy in `rxnStep` (`src/gpu/wgsl/fluid/reactions.ts`); an isotropic stencil would round them.
-- **62-5g** (S, open): **Smooth refractory tail.** `view.bzu` is 8-bit sqrt-packed, leaving faint quantized steps in the dark refractory tail behind a glowing wave front.
 
 ## Notes
 
