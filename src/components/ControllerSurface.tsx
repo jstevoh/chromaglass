@@ -40,6 +40,7 @@ const KIND_COLOUR: Record<MidiTarget['kind'], string> = {
   hand: '#e2e8f0',
   toolAmount: '#38bdf8',
   padLayout: '#fbbf24',
+  addon: '#c084fc',
   rig: '#f59e0b',
 };
 
@@ -75,6 +76,7 @@ function shortLabel(t: MidiTarget, presetName: (id: string) => string | undefine
     case 'hand': return t.tool ? PAD_TOOL_LABELS[t.tool] : liquidName(t.liquid ?? '');
     case 'toolAmount': return `${AMOUNT_TOOL_LABELS[t.tool]} Size`;
     case 'padLayout': return t.step > 0 ? 'Layout ▶' : '◀ Layout';
+    case 'addon': return t.dial;
     case 'rig': return RIG_MIDI_LABELS[t.param];
   }
 }

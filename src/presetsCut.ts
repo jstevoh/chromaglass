@@ -163,7 +163,7 @@ export const LOGO_STENCIL_LOOK: {
 } = {
   id: 'logo-stencil',
   name: 'Logo Stencil',
-  description: 'Matte black card cut cleanly to your loaded logo, letting live liquid flow through razor-sharp edges while coloured accents act as stained-gel windows. Pick any logo from Stage → Logo & Titles (School of Rock comes pre-loaded).',
+  description: 'Matte black card cut cleanly to your loaded logo, letting live liquid flow through razor-sharp edges while coloured accents act as stained-gel windows. Pick any logo from Stage → Logo & Titles (one you load stays on the shelf).',
   from: 'soap-film',
   settings: {
     cutGels: 1, glassSmear: 0, cutKind: 'logo', cutSpeed: 0.25, cutCount: 0.5, cutSize: 0.72,

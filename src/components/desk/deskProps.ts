@@ -33,7 +33,7 @@ export interface Cue {
 }
 
 /** What a set item's menu can do. */
-export type SetItemAction = 'link-song' | 'unlink-song' | 'capture' | 'up' | 'down' | 'remove';
+export type SetItemAction = 'link-song' | 'unlink-song' | 'capture' | 'keep-addons' | 'up' | 'down' | 'remove';
 /** What the set's own menu can do. */
 export type SetAction = 'import' | 'export' | 'import-show' | 'export-show' | 'clear' | 'song-shows' | 'save' | 'open' | 'delete' | 'rename' | 'new';
 
