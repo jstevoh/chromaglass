@@ -127,9 +127,9 @@ export const CUT_LOOKS: readonly {
         steady song's had none). The drums are on the lamp, the gel and the shutter instead.
       */
       plateRock: 0, beatSqueeze: 0, renderStyle: 'show', lampGround: 0, dishVignette: 0,
-      globalSpeed: 0.095, surge: 0.64, advection: 0.74, vorticityConfinement: 0.64, damping: 0.982,
-      turbulenceScale: 0.50, turbulenceDetail: 3, buoyancy: 0.55, rotationSpeed: 0.60, automateRate: 0.50, hueJourney: 6, audioImpact: 0.90,
-      gooeyEffect: 0.28, postBlurRadius: 0.03, crispEdges: 0.32, dyeBudget: 1.0, exposure: 0.32, saturationBoost: 1.78,
+      globalSpeed: 0.072, surge: 0.56, advection: 0.74, vorticityConfinement: 0.58, damping: 0.984,
+      turbulenceScale: 0.36, turbulenceDetail: 3, buoyancy: 0.50, rotationSpeed: 0.36, automateRate: 0.48, hueJourney: 6, audioImpact: 0.85,
+      gooeyEffect: 0.48, postBlurRadius: 0.07, crispEdges: 0.06, sharpness: 0, edgeRelief: 0.25, dyeBudget: 1.0, exposure: 0.32, saturationBoost: 1.80,
       slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 0.96, slitReach: 1, slitAt: 0.50, slitSweep: 0.98, slitTurn: 0.24,
       sceneMappings: slit(0.19),
     },
@@ -141,9 +141,9 @@ export const CUT_LOOKS: readonly {
     from: 'neon-coral-reef',
     settings: {
       // No dish edge: its slits run the width of the frame, so their ends never film black cracks at the rim.
-      dishVignette: 0, postBlurRadius: 0.02, gooeyEffect: 0.22, crispEdges: 0.38, saturationBoost: 1.78, dyeBudget: 1.0, exposure: 0.32,
-      globalSpeed: 0.13, surge: 0.76, advection: 0.82, vorticityConfinement: 0.72, damping: 0.978,
-      turbulenceScale: 0.58, turbulenceDetail: 3, buoyancy: 0.65, rotationSpeed: 0.76, automateRate: 0.58, hueJourney: 7, audioImpact: 0.95,
+      dishVignette: 0, postBlurRadius: 0.04, gooeyEffect: 0.36, crispEdges: 0.14, saturationBoost: 1.80, dyeBudget: 1.0, exposure: 0.32,
+      globalSpeed: 0.11, surge: 0.70, advection: 0.78, vorticityConfinement: 0.68, damping: 0.980,
+      turbulenceScale: 0.46, turbulenceDetail: 3, buoyancy: 0.60, rotationSpeed: 0.68, automateRate: 0.54, hueJourney: 7, audioImpact: 0.95,
       slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 0.98, slitReach: 1, slitAt: 0.48, slitSweep: 0.98, slitTurn: 0.22,
       sceneMappings: slit(0.20),
     },

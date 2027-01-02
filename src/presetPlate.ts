@@ -75,7 +75,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'fractal-dream':      [18, 10, 20, 7, 16, 23],  // cohesive cosmic jewel family: ultramarine, purple, magenta, icy blue, teal, lavender
   'velvet-underground': [18, 20, 11, 23, 21, 10],   // ultramarine, magenta, raspberry; then each pool's second: lavender, coral, purple (PLAN 25h)
   'neon-coral-reef':    [21, 2, 17, 0, 16, 7],
-  'stardust-collapse':  [18, 20, 16, 10, 17],      // deep ultramarine, nebula magenta, electric teal, royal purple and incandescent star-gold
+  'stardust-collapse':  [18, 16, 20, 10, 8],       // deep ultramarine, electric teal, nebula magenta, royal purple and cosmic blue-cyan (zero yellow/orange/brown)
   'turing-print':       [16, 17, 20, 8, 2],       // teal, amber, magenta, blue and hot pink pools for the print to carve through
   'poster-1969':        [1, 21, 17, 18, 10],
   'fillmore-wash':      [5, 10, 9],
@@ -105,7 +105,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'oobleck-drop':       [18, 2, 16, 10, 1],        // ultramarine, vibrant hot pink, jewel teal, royal purple and molten orange speaker-cone fingers (34a-11)
   'living-silk':        [18, 17, 2, 16, 20, 6],    // rich multi-order Michel-Lévy birefringence: ultramarine, amber, hot pink, teal, magenta, emerald (34a-11)
   'black-opal':         [18, 16, 20, 6, 10],       // Australian Lightning Ridge black-opal obsidian fire: ultramarine, jewel teal, vivid magenta, electric emerald, royal purple (34a-11)
-  'opal-lava':          [4, 1, 20, 17, 11, 10],    // molten volcanic iridescent lava: crimson, magma orange, hot magenta, incandescent amber, raspberry and royal purple (34a-11)
+  'opal-lava':          [4, 16, 20, 10, 1, 6],     // rich obsidian-opal Bragg lava: deep crimson, electric teal, hot magenta, royal purple, molten orange and emerald (34a-11)
   'mica-tide':          [18, 16, 20, 9, 17],       // rich abyssal ultramarine, jewel teal, vivid magenta, deep cobalt and molten amber mica (34a-11)
   'schlieren-cinema':   [2, 7, 17, 18, 6],         // vibrant color-slide Schlieren thermal plumes: hot pink, icy cyan, amber, ultramarine, emerald (34a-11)
   'velvet-whip':        [7, 20, 17, 6, 18],        // dark-field ferrofluid labyrinth with electric cyan, hot magenta, molten gold, emerald and ultramarine (34a-11)
@@ -115,12 +115,13 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'star-in-a-jar':      [7, 20, 18, 17, 10],       // electric cyan, magenta plasma, ultramarine, amber spark and violet sonoluminescence (34a-12)
   'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
   'glass-slip':         [9, 20, 1, 16, 18],        // deep cobalt, vivid magenta, molten orange, jewel teal and ultramarine stick-slip ribbons (34a-17)
-  'magnetic-lattice':   [18, 16, 20, 10, 6],       // ultramarine, electric teal, vivid magenta, royal purple and emerald magneto-acoustic superlattice (no amber-teal mud) (34a-18)
+  'magnetic-lattice':   [16, 2, 0, 18, 10],        // vibrant multi-hue crystal superlattice: electric teal, hot pink, sunshine yellow, ultramarine and royal purple (34a-18)
   'mercury-dew':        [18, 7, 22, 16, 23],       // abyssal indigo, chrome cyan, midnight, teal and lavender for 3D SSFR mercury droplets (34a-20)
   'xenon-caustics':     [15, 7, 17, 2, 16],        // xenon white, cyan, amber, hot pink and teal for forward chromatic photon caustics (34a-20)
   'opal-milk':          [21, 17, 23, 15, 11],      // warm coral, amber, lavender, pearl white and raspberry for dipole SSS emulsion (34a-20)
   'slime-veins':        [6, 17, 16, 18, 0],        // emerald, amber gold, teal, abyssal indigo and yellow for Physarum chemotaxis veins (34a-21)
   'frost-garden':       [7, 15, 16, 18, 23],       // icy blue, crystal white, teal, indigo and lavender for DLA frost crystal dendrites (34a-21)
+  'fractal-tunnel':     [17, 20, 16, 10, 4, 6],    // molten gold, nebula magenta, electric teal, royal purple, crimson and emerald for 3D KIFS fractal corridor
   'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
   'edge-light':         [16, 20, 17, 18, 2],       // vivid jewel trace in the oil rims: teal, magenta, amber, ultramarine, hot pink (62-4)
@@ -284,6 +285,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'opal-milk':          ['drop', 'pour'],
   'slime-veins':        ['drop', 'pour'],
   'frost-garden':       ['drop'],
+  'fractal-tunnel':     ['drop', 'pour'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
@@ -420,6 +422,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'opal-milk':          ['milk', 'ouzo', 'oil'],
   'slime-veins':        ['oil', 'glycerine', 'water'],
   'frost-garden':       ['oil', 'water', 'glycerine'],
+  'fractal-tunnel':     ['oil', 'water'],
   'glow-ink':           ['water'],
   'embers':             ['syrup', 'oil'],
   // A drop of oil is a new rim; the water between keeps the oils from closing into one.
