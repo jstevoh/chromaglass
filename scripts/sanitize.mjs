@@ -9,7 +9,7 @@
  * socket, the MIDI map loader and a loaded look alike.
  */
 import {
-  DEFAULT_SETTINGS, BLEND_MODES, LED_MODES, ON_NEW_SONG_MODES, GO_ON_MODES, VISCOSITY_MODES,
+  DEFAULT_SETTINGS, BLEND_MODES, LED_MODES, ON_NEW_SONG_MODES, LOOK_SHUFFLE_MODES, GO_ON_MODES, VISCOSITY_MODES,
   MACRO_CAMERA_MODES, MIX_BLENDS, AUDIO_FEATURES, RENDER_STYLES, PLATE_SCALES, STOCK_TYPES,
 } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -109,6 +109,8 @@ const check = (name, ok, detail = '') => {
   */
   const lists = [
     ['blendMode', BLEND_MODES], ['ledMode', LED_MODES], ['onNewSong', ON_NEW_SONG_MODES],
+    // Shuffle (14z-8): Off, On a Timer, On a Drop.
+    ['lookShuffle', LOOK_SHUFFLE_MODES],
     // When a Go lands (PLAN 10-go).
     ['goOn', GO_ON_MODES],
     ['viscosity', VISCOSITY_MODES], ['macroCamera', MACRO_CAMERA_MODES], ['renderStyle', RENDER_STYLES],

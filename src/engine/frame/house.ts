@@ -7,7 +7,7 @@
  *
  * What it does, in the order the frame has always done it. For each layer:
  * whether the plate has any dye left, and if the lead plate has gone empty
- * outside a drain, a drop of the working harmony in its middle every five
+ * outside a drain or a Clear hold (`bare`, PLAN 37x-12p-1), a drop of the working harmony in its middle every five
  * seconds of show time, so a dish is never left black. Then, while the plate
  * is live, the plate's turning: the look's motor (the dial as a speed, its
  * way round, Spin Wander's drift on its own wall clock and the music's push)
@@ -99,7 +99,8 @@ export function makeHouse(refs: HouseRefs) {
       }
 
       // Emergency seeding
-      if (!hasContent && fluid.seedMean !== 0 && time % 5 < 0.02 && l === 0 && drainFrameRef.current === 0) {
+      if (l === 0) fluid.bare?.see?.(hasContent);
+      if (!hasContent && fluid.seedMean !== 0 && time % 5 < 0.02 && l === 0 && drainFrameRef.current === 0 && !fluid.bare?.held) {
         const color = harmonyColor(harmonyRef.current);
         fluid.addDensity(GRID_SIZE / 2, GRID_SIZE / 2, 5.0, color.r, color.g, color.b);
       }

@@ -11,6 +11,8 @@ import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../
 import { eventTime } from '../../lib/relayClock';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
 import { hypot } from '../../lib/hypot';
+import type { RollKind } from '../../lib/mashup';
+import { PhoneRolls } from './PhoneRolls';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { findPreset } from '../../presets';
@@ -88,7 +90,8 @@ export interface PhonePlayProps {
   /** The look on stage's place in `looks`, which way the slide tray clicks (PLAN 35g). */
   lookSlot?: number | null;
   onLook: (id: string) => void;
-  onShuffle: () => void;
+  /** Randomise; with a kind, a mash-up or the colours alone. */
+  onShuffle: (kind?: RollKind) => void;
   /** Save the plate as a new look under a name, asked for every time (QA-18), as the desks' Save. */
   onSave?: (name: string, description?: string, forSong?: boolean) => void;
   /** The name the field starts with. */
@@ -677,9 +680,10 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${(s.stageMode ?? 0) > 0.5 ? 'bg-accent' : 'bg-muted'}`} />
                   <span className="truncate">Stage mode</span>
                 </button>
+                <PhoneRolls onRoll={p.onShuffle} />
               </div>
               <div className="mt-2 flex gap-2">
-                <button onClick={p.onShuffle} data-testid="play-sheet-shuffle"
+                <button onClick={() => p.onShuffle()} data-testid="play-sheet-shuffle"
                   className="h-12 min-w-0 flex-1 rounded-[14px] border border-white/10 text-[15px] font-medium text-text active:bg-white/10">Randomise</button>
                 <button onClick={p.onClear} data-testid="play-clear"
                   className="h-12 min-w-0 flex-1 rounded-[14px] border border-white/10 text-[15px] font-medium text-text active:bg-white/10">Clear plate</button>

@@ -22,6 +22,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `AreaPicker.tsx`: area picked on a plate thumbnail.
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
+- `PhoneRolls.tsx`: `PhoneRolls`, the Play sheet's two part rolls beside Stage mode (`play-mash` "Mash-up", `play-recolour` "New colours", PLAN 10-mash): the desk's Mash-up and Re-roll colours through the same handler (`PhonePlayProps.onShuffle(kind?)`), 44 px tall and on screen without a scroll (`npm run mashpress`).
 - `GuestPad.tsx`: `GuestPad`, the guest's own page (`?guest=1`): Drop, Blow and Finger, the dyes and a plate to touch, nothing else (PLAN 14m-guest).
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
 - `PhoneReady.tsx`: `PhoneReady`, the More sheet's **Ready for the show** card (`phone-ready`, PLAN 54r-6): the desk's `ReadyPanel` in the phone's card, with 44 px controls. The same list from the same stores, so the phone and the desk cannot disagree.
@@ -40,6 +41,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (`disabled` when the remote is offline, PLAN 59-20, 54r-6i).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`, `Shutter`) on the Looks sheet (PLAN 31f-4).
 - `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size, Drop Light, Heat, Ben-Day Dots, Reaction, PLAN 55-3, 29f).
+- `PhoneFavorites.tsx`: starring looks on the phone (PLAN 14z-7). `FavPickToggle` (`phone-fav-pick`, drawn by `PhoneLookControls` above the looks: "Star looks" / "Done") turns on a starring mode held in this module; `FavMark` (a child of each look's chip in `PhoneStage`) is a starred look's small star (`phone-fav-mark-<id>`) and, in the mode, a button over the whole chip (`phone-fav-<id>`) that stars instead of sending the look. Closing the sheet ends the mode.
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
 - `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`); a restore short of songs holds the page until it is read (54n-2e, `npm run restoresongs`), and a backup short of songs says so in red (54n-2h, `npm run backupsongs`).
 - `PhoneRecordExtras.tsx`: `PhoneRecordExtras`, the More › Record sheet's Sound in the video, Quality, Frame rate, Format and saved Takes (Replay, Stop and delete) through `app/recordNow.ts` (`useRecordNow`, `askRecord`, PLAN 44k-11a).

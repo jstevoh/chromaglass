@@ -31,7 +31,7 @@ const OTHER_PROGRAMS_HAY =
   'other programs ableton link bitwig traktor aum daw bridge plugin logic live vst au osc out resolume vdmx touchdesigner vj';
 
 const SETUP_HAY =
-  'input delay lag controller pad on a new song random look keep crossfade setup set up';
+  'input delay lag controller pad on a new song random look keep crossfade setup set up shuffle every timer drop starred favorites favourites stars';
 
 /** Read Settings' search input without changing `SettingsPanel.tsx` or `SectionCtx`. */
 export function useSettingsSearchQuery(disabled: boolean): string {
@@ -70,7 +70,7 @@ export function matchesOtherPrograms(q: string): boolean {
 
 export function matchesSetup(q: string): boolean {
   if (!q) return false;
-  if (q.includes('input delay') || q.includes('new song') || q.includes('random look') || q.includes('set up')) return true;
+  if (q.includes('input delay') || q.includes('new song') || q.includes('random look') || q.includes('set up') || q.includes('shuffle')) return true;
   const words = q.split(/\s+/).filter(Boolean);
   // "input" alone usually means the audio interface picker, not Input Delay.
   if (words.length === 1 && words[0] === 'input') return false;
@@ -169,7 +169,7 @@ export function SetupFold({
         data-testid="sound-setup-fold"
         className="flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-left transition-colors hover:bg-white/10"
       >
-        <span className="text-[12px] font-medium text-text">Input delay &amp; new songs</span>
+        <span className="text-[12px] font-medium text-text">Input delay, new songs &amp; Shuffle</span>
         <span className="flex min-w-0 items-center gap-2 text-[12px]">
           <span className="truncate text-dim" data-testid="sound-setup-summary">{summary}</span>
           <span className="shrink-0 text-text-2">{expanded ? 'Fold' : 'Open'}</span>

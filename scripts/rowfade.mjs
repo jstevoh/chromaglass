@@ -459,7 +459,7 @@ console.log('\n A Back after a Go');
     lookKeys.length >= 5 && notBack.length === 0, `${lookKeys.length - notBack.length} of ${lookKeys.length} back${notBack.length ? `; not: ${notBack.slice(0, 5).join(', ')}` : ''}`);
   // The setup is what the machine is, named here in full so that a key moved
   // in or out of it is a decision someone reads, not a line nobody sees.
-  const SETUP = ['autoCalibrate', 'beatLead', 'beatPrediction', 'closestViewers', 'inputDelay', 'markScale', 'markX', 'markY', 'night', 'onNewSong', 'pacing',
+  const SETUP = ['autoCalibrate', 'beatLead', 'beatPrediction', 'closestViewers', 'inputDelay', 'lookShuffle', 'lookShuffleEvery', 'markScale', 'markX', 'markY', 'night', 'onNewSong', 'pacing',
     'sceneDeadzone', 'sceneMirror', 'sceneSmooth', 'scenePeople', 'simResolution', 'songFollow', ...MIX_FADE_KEYS].sort();
   const onTheWall = [...FADE_LEVEL_KEYS, ...MIX_KEYS.filter(k => !MIX_FADE_KEYS.includes(k)), 'dimmer', 'filmMix', 'filmKey', 'markMix', 'sensitivity', 'bassBoost'];
   const setup = ['simResolution', 'beatLead'];
@@ -560,13 +560,21 @@ check('every look that comes in stops a take on the gel and the lumia (a preset,
   Lucky) have no handoff and keep their straight line; and the handoff's swap point is
   the middle the dip is centred on. If any of these moves, the desk's ring check is
   measuring a swap that is no longer where the dip is.
+
+  A mash-up and a re-roll of the colours (PLAN 10-mash) are pressed by a hand and hand
+  the plate over as a Go does, because the dyes on the glass are retaken; so they are
+  two more that pass `swapsRing`, and each is read here with its handoff: a fade that
+  dipped the ring with no handoff before it would dip for a swap that never comes.
 */
 const fadeCalls = [...app.matchAll(/fadeSettingsTo\((?:[^;]|\n)*?\);/g)].map(m => m[0]);
 const ringCalls = fadeCalls.filter(c => /,\s*true\);$/.test(c));
+const partRolls = [...app.matchAll(/visualizerRef\.current\?\.handoff\([^;]*\);\s*fadeSettingsTo\(target, fadeSeconds, false, \[\], true\);/g)].map(m => m[0]);
 const lvSrc = code(frameLoopSource());   // the handover is in src/engine/frame/step.ts since PLAN 50c-7b
 check('a Go, a Back and Send to wall dip the ring for the handoff, and the unattended changes do not; the handoff swaps at the middle the dip is centred on',
-  // Three: a Go's, a Back's, and a deck Go's dish on the front (PLAN 51c-2), which runs the handoff too.
-  ringCalls.length === 3 && ringCalls.some(c => /fadeSettingsTo\(target, fade, false, \[\], true\)/.test(c))
+  // Five: a Go's, a Back's, a deck Go's dish on the front (PLAN 51c-2), which runs the handoff too,
+  // and the mash-up's and the colour re-roll's (PLAN 10-mash), each straight after its own handoff.
+  ringCalls.length === 5 && partRolls.length === 2 && partRolls.every(c => /handoff\(Math\.max\(1, fadeSeconds\), lookPhase\(target\)\);\s*fadeSettingsTo\(/.test(c))
+  && ringCalls.some(c => /fadeSettingsTo\(target, fade, false, \[\], true\)/.test(c))
   && ringCalls.some(c => /true, blackoutRef/.test(c)) && ringCalls.some(c => /dishOf\(target, settingsRef\.current\), plan\.dishSeconds, false, \[\], true\)/.test(c))
   && /lookFadeStep\(false, true\)/.test(around('const sendDraftToWall', 3000))
   && /if \(h\.dosed === 1 && p >= 0\.5\) \{/.test(lvSrc),

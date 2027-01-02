@@ -152,7 +152,7 @@ const withPasses = (passes, code = `${TRAIL}\nfn cartridge(uv: vec2f) -> vec4f {
   const mine = open({ ...kept, level: own ?? 2 });
   const old = open({ ...kept, level: 1 });
   const odd = open({ ...kept, level: 'new' });
-  owing('level', 'a file made for a newer app is refused, and says so', own >= 2 && /newer ChromaGlass/.test(newer.error ?? '') && mine.error === null && old.error === null && odd.error !== null && !/newer/.test(odd.error), `the app reads level ${own ?? 'nothing it names'}; the next one up: ${newer.error ?? 'opens'}; its own: ${mine.error ?? 'opens'}; level 1: ${old.error ?? 'opens'}; level "new": ${odd.error ?? 'opens'}`, own === undefined && newer.error === null && old.error === null && odd.error === null);
+  owing('level', 'a file made for a newer app is refused, and says so', Number.isInteger(own) && own >= 2 && /newer ChromaGlass/.test(newer.error ?? '') && mine.error === null && old.error === null && odd.error !== null && !/newer/.test(odd.error), `the app reads level ${own ?? 'nothing it names'}; the next one up: ${newer.error ?? 'opens'}; its own: ${mine.error ?? 'opens'}; level 1: ${old.error ?? 'opens'}; level "new": ${odd.error ?? 'opens'}`, own === undefined && newer.error === null && old.error === null && odd.error === null);
 }
 
 // ── The sizes, in plain Node ────────────────────────────────────────

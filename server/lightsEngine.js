@@ -189,9 +189,14 @@ function normalizeBounds(raw, fallback) {
 export function normalizeFixtureGroup(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null;
   const role = ROLE_SET.has(raw.role) ? raw.role : 'wash';
+  const orderKey = typeof raw.order === 'string' ? raw.order.toLowerCase() : '';
   const rawSlots = Array.isArray(raw.slots)
     ? raw.slots
-    : (typeof raw.order === 'string' && LEGACY_ORDERS[raw.order.toLowerCase()]) || LEGACY_ORDERS.rgbw;
+    // Own properties only: inherited names such as `constructor`, `toString`,
+    // `hasOwnProperty` and `__proto__` exist on every plain object, so reading
+    // `LEGACY_ORDERS[orderKey]` directly returned a function (throwing on
+    // `.map`) or `Object.prototype` (no `.length`, dropping the group).
+    : (Object.hasOwn(LEGACY_ORDERS, orderKey) ? LEGACY_ORDERS[orderKey] : LEGACY_ORDERS.rgbw);
   if (!rawSlots.length) return null;
   const fixedMap = raw.fixed && typeof raw.fixed === 'object' ? raw.fixed : null;
   const defaultFixed = byte(raw.fixedValue ?? 0);
