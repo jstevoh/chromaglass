@@ -26,8 +26,10 @@
  * - While undriven and awake, every `LAYER_CHECK_EVERY` steps a small two-pass
  *   GPU reduction (`layerStatsTiles`, `layerStatsFold`) finds mean(H − 1),
  *   max H, min H and any non-finite cell in a 16-byte buffer, read back without
- *   stalling through `ReadbackRing` (kit.ts). Never reads the whole layer back,
- *   never awaits in a step, and uses no indirect dispatch.
+ *   stalling through `ReadbackRing` (kit.ts). On a thin-gap dish (`OPEN_RIM`),
+ *   cells at or past the rim are skipped in both the span and the cell count.
+ *   Never reads the whole layer back, never awaits in a step, and uses no
+ *   indirect dispatch.
  * - Once `max − min ≤ LAYER_QUIET_SPAN` (0.005 pools), the pool goes quiet:
  *   still handed to the plate at the same texture, no longer solved, and
  *   `layerWanted` answers false so it keeps no wet pass alive. If it is also
@@ -200,7 +202,7 @@ export class FluidLayer extends FluidWet {
         label: 'layer stats args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       }));
       this.layerStatsPartials = this.disposer.track(this.device.createBuffer({
-        label: 'layer stats partials', size: LAYER_REDUCE_GROUPS * 16, usage: GPUBufferUsage.STORAGE,
+        label: 'layer stats partials', size: LAYER_REDUCE_GROUPS * 32, usage: GPUBufferUsage.STORAGE,
       }));
       this.layerStatsResult = this.disposer.track(this.device.createBuffer({
         label: 'layer stats result', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
@@ -280,7 +282,7 @@ export class FluidLayer extends FluidWet {
     }
     this.layerStatsArgsF[0] = this.N;
     this.layerStatsArgsU[1] = LAYER_REDUCE_GROUPS;
-    this.layerStatsArgsF[2] = 0;
+    this.layerStatsArgsF[2] = this.layerThin ? OPEN_RIM : 0;
     this.layerStatsArgsF[3] = 0;
     this.device.queue.writeBuffer(this.layerStatsArgs!, 0, this.layerStatsArgsData);
     const enc = this.device.createCommandEncoder({ label: 'layer check' });

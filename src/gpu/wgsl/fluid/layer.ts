@@ -109,7 +109,9 @@
  *   - `layerStatsTiles`, `layerStatsFold`: two-pass reduction of H into one
  *     `vec4f` (`mean(H − 1)`, `max H`, `min H`, non-finite count) across
  *     `LAYER_REDUCE_GROUPS` workgroups so the CPU can quiet or end the layer
- *     without stalling or reading the whole texture back (PLAN 47g-21).
+ *     without stalling or reading the whole texture back (PLAN 47g-21). On a
+ *     round dish (`A.rim > 0`), cells at or past `A.rim` are skipped so the
+ *     mean and span cover only cells inside the dish.
  *   - `layerH` (`r32float`): one sub-step of the layer's thickness H.
  *   - `layerMove`: one sub-step of a carried field (bound at 7) through the
  *     same faces. `A.a.w` 0 moves the dye with the volume (amount ∝ c·h: what
@@ -149,21 +151,27 @@ const LAYER_STATS_HEAD = /* wgsl */ `
 struct LayerStatsArgs {
   n: f32,
   groups: u32,
-  pad0: f32,
-  pad1: f32,
+  rim: f32,
+  pad: f32,
 };
 @group(0) @binding(0) var<uniform> A: LayerStatsArgs;
 
 const GROUP = 256u;
+struct LayerStatsFold {
+  main: vec4f,
+  count: f32,
+};
 var<workgroup> foldDiff: array<f32, 256>;
 var<workgroup> foldHi: array<f32, 256>;
 var<workgroup> foldNegLo: array<f32, 256>;
 var<workgroup> foldBad: array<f32, 256>;
-fn foldLayer(lid: u32, diff: f32, hi: f32, negLo: f32, bad: f32) -> vec4f {
+var<workgroup> foldCount: array<f32, 256>;
+fn foldLayer(lid: u32, diff: f32, hi: f32, negLo: f32, bad: f32, count: f32) -> LayerStatsFold {
   foldDiff[lid] = diff;
   foldHi[lid] = hi;
   foldNegLo[lid] = negLo;
   foldBad[lid] = bad;
+  foldCount[lid] = count;
   workgroupBarrier();
   var s = GROUP / 2u;
   loop {
@@ -173,11 +181,12 @@ fn foldLayer(lid: u32, diff: f32, hi: f32, negLo: f32, bad: f32) -> vec4f {
       foldHi[lid] = max(foldHi[lid], foldHi[lid + s]);
       foldNegLo[lid] = max(foldNegLo[lid], foldNegLo[lid + s]);
       foldBad[lid] += foldBad[lid + s];
+      foldCount[lid] += foldCount[lid + s];
     }
     workgroupBarrier();
     s = s / 2u;
   }
-  return vec4f(foldDiff[0], foldHi[0], foldNegLo[0], foldBad[0]);
+  return LayerStatsFold(vec4f(foldDiff[0], foldHi[0], foldNegLo[0], foldBad[0]), foldCount[0]);
 }
 `;
 
@@ -482,7 +491,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, select(here, out, finite4(out)));
 }`,
 
-  /** Each workgroup's share of H: sum(H − 1), max H, max(−H), and non-finite count (PLAN 47g-21). */
+  /** Each workgroup's share of H: sum(H − 1), max H, max(−H), non-finite count, and counted cells (PLAN 47g-21). */
   layerStatsTiles: `${LAYER_STATS_HEAD}
 @group(0) @binding(1) var hT: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> partials: array<vec4f>;
@@ -495,10 +504,23 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
   var hi = -3.4e38;
   var negLo = -3.4e38;
   var bad = 0.0;
+  var count = 0.0;
   var i = gid.x;
   loop {
     if (i >= total) { break; }
     let p = vec2i(i32(i % n), i32(i / n));
+    // On a round dish (thinGap: 1), openFace closes every face past OPEN_RIM,
+    // so the corners outside the rim stay at their initial depth (H = 1) for ever.
+    // Leaving those cells out of both the span and the cell count keeps a flat pool
+    // inside the dish from reading a permanent span against the corners and keeps
+    // "back at rest" on the dish's own mean rather than diluting it across the square.
+    if (A.rim > 0.0) {
+      let uv = (vec2f(p) + 0.5) / f32(n);
+      if (length(uv - vec2f(0.5)) >= A.rim) {
+        i += stride;
+        continue;
+      }
+    }
     let raw = textureLoad(hT, p, 0).r;
     let ok = raw == raw && abs(raw) < 1e30;
     let v = select(0.0, max(raw, 0.0), ok);
@@ -506,11 +528,13 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
     hi = max(hi, v);
     negLo = max(negLo, -v);
     bad += select(1.0, 0.0, ok);
+    count += 1.0;
     i += stride;
   }
-  let all = foldLayer(lid.x, diff, hi, negLo, bad);
+  let all = foldLayer(lid.x, diff, hi, negLo, bad, count);
   if (lid.x == 0u) {
-    partials[wid.x] = all;
+    partials[wid.x * 2u] = all.main;
+    partials[wid.x * 2u + 1u] = vec4f(all.count, 0.0, 0.0, 0.0);
   }
 }`,
 
@@ -524,20 +548,27 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
   var hi = -3.4e38;
   var negLo = -3.4e38;
   var bad = 0.0;
+  var count = 0.0;
   var i = lid.x;
   loop {
     if (i >= A.groups) { break; }
-    let s = partials[i];
+    let s = partials[i * 2u];
     diff += s.x;
     hi = max(hi, s.y);
     negLo = max(negLo, s.z);
     bad += s.w;
+    count += partials[i * 2u + 1u].x;
     i += GROUP;
   }
-  let all = foldLayer(lid.x, diff, hi, negLo, bad);
+  let all = foldLayer(lid.x, diff, hi, negLo, bad, count);
   if (lid.x == 0u) {
-    let n = max(u32(A.n), 1u);
-    result[0] = vec4f(all.x / f32(n * n), all.y, -all.z, all.w);
+    // Divide by the cells actually counted inside the dish (or over the whole square
+    // when A.rim <= 0), never n * n, so the mean is unbiased on a round dish.
+    if (all.count > 0.0) {
+      result[0] = vec4f(all.main.x / all.count, all.main.y, -all.main.z, all.main.w);
+    } else {
+      result[0] = vec4f(0.0, 0.0, 0.0, 1.0);
+    }
   }
 }`,
 };

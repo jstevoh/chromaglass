@@ -57,6 +57,21 @@ Measured against `main` (`8cbbfa4fd`):
 `docs/plan/needs/47g-21-pool-life-check.md` was deleted and replaced with
 `docs/plan/needs/47g-21-pool-life-owner-eyes.md`.
 
+Round-1 review repair (CHANGES on `94508a7d`): `layerStatsTiles` previously scanned the whole
+square grid and `layerStatsFold` divided by `n * n`. On a thin-gap dish (`thinGap: 1`), `openFace`
+closes every face past `OPEN_RIM` (`0.5`), so the corners stayed at `H = 1` for ever and a level
+pool of `1.5` inside the dish never fell to `LAYER_QUIET_SPAN` (`3173` extra workgroups a step on
+the reviewer's 64-cell, 2 mm run, against `0` extra on a square). `askLayerCheck` now passes
+`this.layerThin ? OPEN_RIM : 0` as `rim` (renamed from `pad0`), `layerStatsTiles` skips cells at or
+past `A.rim` using the same `(vec2f(p) + 0.5) / f32(n)` test as `insideDish` while counting the
+kept cells in `partials[wid.x * 2u + 1u].x` (buffer sized `LAYER_REDUCE_GROUPS * 32`), and
+`layerStatsFold` divides by the counted cells instead of `n * n` so "back at rest" is unbiased on a
+dish. Added the `thinGap: 1` dish arm to `scripts/poolkeep.mjs`, and removed the retired
+`layerSettle` clock from line 7 of `scripts/marangonidrop.mjs` (agreed by the owner on 2027-01-02).
+Non-drawing checks (`lint`, `sizes`, `readmes`, `planlog`, `checks`, `build`) passed after the
+repair; the GPU re-runs waited past 20 minutes on the Mac lock and are listed under `Left:` on PR
+#2809 for the reviewer in a cloud session.
+
 ## Found
 
 - **47g-21-eyes** (S, open): a pour on a shallow pool watched past two minutes on 0.1 mm and past ten seconds on 1 mm on a real GPU (`docs/plan/needs/47g-21-pool-life-owner-eyes.md`).
