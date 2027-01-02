@@ -69,6 +69,80 @@ export interface CartridgeFrameInput {
 }
 
 const NOISE_SIDE = 256;
+/*
+  The tileable noise texture is 65,536 texels computed on the page's thread
+  and identical for every lens and cartridge on a device. Making it per pass
+  forced every lens turned off and back on to rebuild and upload it again
+  (PLAN 34a-rev-3). Keeping it in a WeakMap lets it live with the GPUDevice
+  and drop automatically if the device is lost or collected; passes must NOT
+  register it with their disposer, or the first unload would destroy the
+  texture every later pass binds.
+*/
+const SHARED_NOISE = new WeakMap<GPUDevice, GPUTexture>();
+
+function cartridgeNoiseTexture(device: GPUDevice): GPUTexture {
+  let tex = SHARED_NOISE.get(device);
+  if (!tex) {
+    tex = device.createTexture({
+      label: 'cartridge noise',
+      size: [NOISE_SIDE, NOISE_SIDE],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    const noiseBytes = buildNoisePixels();
+    device.queue.writeTexture(
+      { texture: tex },
+      noiseBytes.buffer as ArrayBuffer,
+      { bytesPerRow: NOISE_SIDE * 4, rowsPerImage: NOISE_SIDE },
+      [NOISE_SIDE, NOISE_SIDE],
+    );
+    SHARED_NOISE.set(device, tex);
+  }
+  return tex;
+}
+
+/*
+  A person's own cartridge is kept per GPUDevice by its picture format and
+  full WGSL text so reloading the same cartridge draws on its very first
+  frame without recompiling (PLAN 34a-rev-3). Because the designer compiles
+  new text at every pause in typing, the cache is capped at the last 8
+  entries (LRU, dropping the oldest) so old drafts cannot accumulate
+  pipelines across a session. Only validated, successfully built pipelines
+  enter the cache: a broken shader must fail and report its error every time
+  it is loaded.
+*/
+const OWN_PIPELINE_CAP = 8;
+const OWN_PIPELINES = new WeakMap<GPUDevice, Map<string, GPURenderPipeline>>();
+
+function ownPipelineKey(picture: GPUTextureFormat, wgslBody: string): string {
+  return `${picture}\0${wgslBody}`;
+}
+
+function takeOwnPipeline(device: GPUDevice, picture: GPUTextureFormat, wgslBody: string): GPURenderPipeline | null {
+  const map = OWN_PIPELINES.get(device);
+  if (!map) return null;
+  const key = ownPipelineKey(picture, wgslBody);
+  const pipe = map.get(key);
+  if (!pipe) return null;
+  map.delete(key);
+  map.set(key, pipe);
+  return pipe;
+}
+
+function keepOwnPipeline(device: GPUDevice, picture: GPUTextureFormat, wgslBody: string, pipe: GPURenderPipeline): void {
+  let map = OWN_PIPELINES.get(device);
+  if (!map) {
+    map = new Map();
+    OWN_PIPELINES.set(device, map);
+  }
+  const key = ownPipelineKey(picture, wgslBody);
+  map.delete(key);
+  map.set(key, pipe);
+  while (map.size > OWN_PIPELINE_CAP) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
 
 function buildNoisePixels(): Uint8Array {
   const raw = new Uint8Array(NOISE_SIDE * NOISE_SIDE);
@@ -293,19 +367,8 @@ export class WebGPUCartridgePass {
 
     this.bindGroupLayout = cartridgeLayouts(device).bind;
 
-    this.noiseTex = this.disposer.track(device.createTexture({
-      label: 'cartridge noise',
-      size: [NOISE_SIDE, NOISE_SIDE],
-      format: 'rgba8unorm',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-    }));
-    const noiseBytes = buildNoisePixels();
-    device.queue.writeTexture(
-      { texture: this.noiseTex },
-      noiseBytes.buffer as ArrayBuffer,
-      { bytesPerRow: NOISE_SIDE * 4, rowsPerImage: NOISE_SIDE },
-      [NOISE_SIDE, NOISE_SIDE],
-    );
+    // Shared per device (see SHARED_NOISE above); intentionally not tracked by this.disposer.
+    this.noiseTex = cartridgeNoiseTexture(device);
 
     this.audioTex = this.disposer.track(device.createTexture({
       label: 'cartridge audio',
@@ -408,6 +471,9 @@ export class WebGPUCartridgePass {
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
+    if (!this.deviceLost && !this.disposed && LENS_ID_BY_SOURCE.get(wgslBody) === undefined) {
+      keepOwnPipeline(this.device, this.pictureFormat, wgslBody, pipe);
+    }
     /*
       Only the revision asked for last is taken. This read "at or after":
       with lens 3 still compiling and lens 1 picked, 3's pipeline arrived
@@ -443,6 +509,17 @@ export class WebGPUCartridgePass {
     the fault was the driver's, and reports the shader's own message when it
     was not.
   */
+  private loadOwn(wgslBody: string, revision: number, id: string): void {
+    const kept = takeOwnPipeline(this.device, this.pictureFormat, wgslBody);
+    if (kept) {
+      this.pipeline = kept;
+      this.pipelineRevision = revision;
+      reportCartridgeCompile(revision, id, true, '');
+      return;
+    }
+    void this.compile(wgslBody, revision, id);
+  }
+
   private builtIn(lensId: string, wgslBody: string, revision: number, id: string): void {
     const cache = PipelineCache.for(this.device, LENS_SCOPE);
     const name = lensName(lensId, this.pictureFormat);
@@ -557,7 +634,7 @@ export class WebGPUCartridgePass {
       this.tryAgain = false;
       this.compilingRevision = frame.revision;
       const lensId = LENS_ID_BY_SOURCE.get(frame.wgsl);
-      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);
+      if (lensId === undefined) this.loadOwn(frame.wgsl, frame.revision, frame.id);
       else this.builtIn(lensId, frame.wgsl, frame.revision, frame.id);
     }
     if (!this.pipeline) return cur;

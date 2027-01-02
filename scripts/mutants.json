@@ -823,7 +823,7 @@
       "plan": "34a-rev-3",
       "fixed": "#2767",
       "file": "src/gpu/cartridgePass.ts",
-      "find": "      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "find": "      if (lensId === undefined) this.loadOwn(frame.wgsl, frame.revision, frame.id);\n",
       "replace": "      if (lensId !== undefined || lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
       "fault": "A built-in lens is compiled again each time a look brings it back, though its shader was built ahead of the show: the plate runs bare until the compile returns.",
       "expect": [
