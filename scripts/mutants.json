@@ -288,6 +288,18 @@
       "expect": [
         "The opening waits for fewer pipelines"
       ]
+    },
+    {
+      "id": "readback-asks-a-read-it-destroys",
+      "plan": "13-native-9e-5",
+      "fixed": "#2742",
+      "file": "src/gpu/fluid/reads.ts",
+      "find": "    this.takeRead();\n    return { dye: this.rbDye, vel: this.rbVel };",
+      "replace": "    this.askRead(false);\n    return { dye: this.rbDye, vel: this.rbVel };",
+      "fault": "At a grid move the solver being let go is asked for a new read of its dye and flow a few lines before it is disposed of, so both readback buffers are destroyed with their maps waiting: the call that Dawn's Node binding, unrepaired, ends the Mac app's plate helper on (exit 11).",
+      "expect": [
+        "The engine lets go of no buffer while its map waits"
+      ]
     }
   ]
 }
