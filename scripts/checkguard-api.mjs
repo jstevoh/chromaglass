@@ -36,14 +36,38 @@ export async function prCommits(pr, ask = api) {
 
 // The same list from git: what the merge's second parent (the head) holds and
 // its first (the base) does not. CI checks out two commits deep, too shallow to
-// know where the two part, so the history is fetched first: commits alone
-// (`tree:0`), and git brings the few files a comparison opens as it opens them.
+// know where the two part, so the history is fetched: commits alone (`tree:0`).
+//
+// It is fetched into an empty repository of its own, never into the checkout.
+// Git 2.56 on GitHub's machines goes through what a repository already holds
+// when it is given a fetch with parts left out, and dies there ("BUG:
+// should_include_obj should only be called on existing objects") when a fetched
+// commit's parent is one the two-deep checkout holds without its own parents:
+// any branch that has just brought main in. #2800 was red that way on
+// 2027-01-02; git 2.43 is not. An empty repository has nothing to go through,
+// and the checkout stays as CI made it.
+// The sign-in is the checkout's own, handed over in the environment so that a
+// failed command, which is printed whole, can never print it.
 export function commitsInGit(cwd = process.cwd()) {
-  const git = (...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const head = git('rev-parse', 'HEAD^2');
-  if (git('rev-parse', '--is-shallow-repository') === 'true') git('fetch', '--no-tags', '--quiet', '--unshallow', '--filter=tree:0', 'origin', git('rev-parse', 'HEAD'));
-  const list = (...a) => git('rev-list', ...a, `HEAD^1..${head}`).split('\n').filter(Boolean);
-  return { total: list().length, shas: list('--no-merges', '--reverse') };
+  const run = (dir, env, ...a) => execFileSync('git', a, { cwd: dir, env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const git = (...a) => run(cwd, {}, ...a);
+  const [base, head] = [git('rev-parse', 'HEAD^1'), git('rev-parse', 'HEAD^2')];
+  const read = (dir, env) => {
+    const list = (...a) => run(dir, env, 'rev-list', ...a, `${base}..${head}`).split('\n').filter(Boolean);
+    return { total: list().length, shas: list('--no-merges', '--reverse') };
+  };
+  if (git('rev-parse', '--is-shallow-repository') !== 'true') return read(cwd, {});
+  let signIn = [];
+  try { signIn = git('config', '--get-regexp', '^http\\..*extraheader$').split('\n').map((l) => [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)]); } catch { /* none is set: a public repository, or a made one */ }
+  const env = { GIT_CONFIG_COUNT: String(signIn.length) };
+  signIn.forEach(([key, value], i) => { env[`GIT_CONFIG_KEY_${i}`] = key; env[`GIT_CONFIG_VALUE_${i}`] = value; });
+  const own = mkdtempSync(join(tmpdir(), 'checkguard-history-'));
+  try {
+    run(own, env, 'init', '-q', '--bare');
+    run(own, env, 'remote', 'add', 'origin', git('remote', 'get-url', 'origin'));
+    run(own, env, 'fetch', '--no-tags', '--quiet', '--filter=tree:0', 'origin', base, head);
+    return read(own, env);
+  } finally { rmSync(own, { recursive: true, force: true }); }
 }
 
 async function listed(pr, api) {
@@ -68,7 +92,9 @@ export async function livePr() {
 }
 
 // A made repository: a branch of two commits with main merged into it between
-// them, then GitHub's merge of it, cloned two deep as CI does.
+// them, then GitHub's merge of it, cloned two deep as CI does. Main has not moved
+// since the branch brought it in, which is the shape git 2.56 dies on when the
+// history is fetched into the checkout itself (see commitsInGit).
 export async function commitsSelftest(t) {
   const dir = mkdtempSync(join(tmpdir(), 'checkguard-')), made = join(dir, 'made'), ci = join(dir, 'ci');
   const run = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=check', '-c', 'user.email=check@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'protocol.file.allow=always', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -86,12 +112,12 @@ export async function commitsSelftest(t) {
     run(made, 'merge', '-q', '--no-edit', 'main');
     const second = commit('second');
     run(made, 'checkout', '-q', 'main');
-    commit('three');
     run(made, 'merge', '-q', '--no-ff', '--no-edit', 'work');
     run(dir, 'clone', '-q', '--depth=2', `file://${made}`, ci);
     const got = commitsInGit(ci);
     t(got.total === 3 && got.shas.join() === [first, second].join(), 'the pull request\'s commits read from git alone, two deep as CI checks out: its own two, and its merge of main only counted', `${got.total} in all, ${got.shas.length} its own`);
-    t(/second/.test(run(ci, 'diff', '--name-only', `${second}^`, second)), 'and each can be read against its parent');
+    run(ci, 'fetch', '-q', '--no-tags', `--depth=${got.total + 2}`, 'origin', '+work:refs/remotes/pr/head');
+    t(/second/.test(run(ci, 'diff', '--name-only', `${second}^`, second)), 'and, fetched that many deep as checkguard does, each can be read against its parent');
     const here = process.cwd();
     let after;
     console.log = () => {};
