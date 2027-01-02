@@ -5,8 +5,9 @@
  * budget; the thin gap's branch is unchanged).
  */
 import type { PlateSolver } from '../gpu/solverTypes';
-import { pourShare, speciesOf } from '../lib/liquidProps';
+import { HELD_POUR, pourShare, speciesOf } from '../lib/liquidProps';
 import type { LiquidDeposit } from '../lib/liquidPhase';
+import { DISH_METRES } from '../lib/turntable';
 
 /**
  * Pool Depth is in millimetres, 0 to 1 (`LAYER_DEPTH_MAX_MM` in
@@ -42,21 +43,26 @@ export function pourToGpu(
     return;
   }
   /*
-    An open dish with a pool under it (Pool Depth, PLAN 47g-9). A drop of
-    milk on a dish of water is the kitchen demonstration: the drop's
-    proteins reach the surface and lower its tension there, the clean water
-    around pulls the surface outward, and on a pool a fraction of a
-    millimetre deep that pull drags the water with it, so a thinned hole
-    opens under the drop and a rim runs out ahead of it (Jensen & Grotberg
-    1992). Until this branch the film was laid only inside the thin gap's
-    `pour`, so on an open dish the app's own pours laid none and Pool Depth
-    did nothing: the layer ran only from a check's own `pourOilSpread`.
-    The open dish has no volume solve to push, so only the film is laid,
-    at the pour's share of the pool's column (the same mL is more of a
-    shallow pool, as `pourShare` takes it at the cover's gap on a thin
-    one). At Pool Depth 0 nothing is laid, so the old look (RM-D's
-    fixed-depth spread, which a film would start) stays as it was.
+    An open dish with a pool under it (Pool Depth, PLAN 47g-9, 47g-17). A drop
+    of milk on a dish of water brings both its own volume — standing as a
+    rounded cap over its footprint — and a surface film whose tension is lower
+    than water's, reaching just past the heap's foot so the clean water around
+    pulls outward over the thin pool ahead of it (Jensen & Grotberg 1992;
+    Troian et al. 1990). The film's share `take` stops at one pool depth
+    (`pourShare`), as a monolayer's dose does, while the liquid's peak height
+    `pool` is uncapped: a narrow stream on a tenth of a millimetre adds more
+    than one pool under it. At Pool Depth 0 nothing is laid, so the old look
+    (RM-D's fixed-depth spread, which a film would start) stays as it was.
   */
-  if (!(layerDepth > 0) || !g.layPourSurface) return;
-  g.layPourSurface(x, y, radius, pourShare(radius, amount, seconds, Math.min(1, layerDepth) * POOL_DEPTH_METRES_PER_UNIT), what);
+  if (!(layerDepth > 0) || !g.layPourSurface || !(amount > 0)) return;
+  const depthMm = Math.min(1, layerDepth);
+  const h0 = depthMm * POOL_DEPTH_METRES_PER_UNIT;
+  const take = pourShare(radius, amount, seconds, h0);
+  let pool = amount;
+  if (seconds !== undefined) {
+    const r = radius * (g.dishMetres ?? DISH_METRES);
+    const dome = (Math.PI * r * r) / 2 * h0;
+    pool = dome > 0 ? (amount * HELD_POUR * Math.max(0, seconds)) / dome : 0;
+  }
+  g.layPourSurface(x, y, radius, take, what, pool, depthMm);
 }

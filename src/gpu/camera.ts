@@ -189,13 +189,13 @@ export class WebGPUCamera {
    * grain act on the cut edges as they do on the liquid. With no gel on, nothing
    * is allocated or run.
    */
-  gels(encoder: GPUCommandEncoder, settings: Partial<CutSettings>, turn: number, physical = false): void {
+  gels(encoder: GPUCommandEncoder, settings: Partial<CutSettings>, turn: number, physical = false, markTex?: GPUTexture | null): void {
     if (!gelsOn(settings) || !this.scene) return;
     const [width, height] = this.sceneSize;
     const alt = this.spareScene(this.scene);
     const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, this.scene.format);
     const count = fillGels(p.list, p.uniforms, settings, turn, width, height, physical);
-    if (p.run(encoder, this.scene, alt, count)) {
+    if (p.run(encoder, this.scene, alt, count, markTex, this.sampler)) {
       this.sceneAlt = this.scene;
       this.scene = alt;
     }

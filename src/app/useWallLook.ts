@@ -2,7 +2,8 @@ import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, typ
 import { RIG_KEYS, lookFadeStep } from '../lib/lookFade';
 import type { VisualizerSettings } from '../types';
 import type { LookPhase } from '../sim/frameTypes';
-import { rideSlot, type SettingRide } from '../lib/ride';
+import { rideSlot, registerActiveRide, type SettingRide } from '../lib/ride';
+import { onClearLookFade } from '../lib/lookFadeRing';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { lockHarmony } from '../lib/picturePalette';
@@ -157,8 +158,14 @@ export function useWallLook({
     // cannot ask `lay`, so the page sends it the ride, and sends it when a write is made (50d-5b-1).
     // It is hung on afterwards, not written into the lines above, because the input stamp's check
     // reads those three lines as they stand to hold each view to its own keys and slot.
+    deskSlot.desk = true;
+    ride.wallKeep = deskTakes;
+    ride.readsFadeOverlay = true;
     return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: laid.cast };
   }, [ride, blackoutGainRef]);
+  useEffect(() => onClearLookFade(() => { if (!ride.fadePendingClear) ride.setFadeOverlay(null); }), [ride]);
+  useEffect(() => registerActiveRide(ride), [ride]);
+  useLayoutEffect(() => { if (ride.wallPendingClear) ride.clearWallOverlaySilently(); }, [ride, wallLook]);
   const drafting = draftWanted && wallLook !== null;
   /*
     The wall's engine and a receiver follow `wallLook` for as long as it is
@@ -181,7 +188,10 @@ export function useWallLook({
     if (!drafting) visualizerRef.current = h;
   }, [drafting]);
   const wallFadeRef = useRef<ShowIntervalHandle | null>(null);
-  useEffect(() => () => { if (wallFadeRef.current) clearShowInterval(wallFadeRef.current); }, []);
+  useEffect(() => () => {
+    if (wallFadeRef.current) clearShowInterval(wallFadeRef.current);
+    ride.setWallOverlay(null);
+  }, [ride]);
   useLayoutEffect(() => {
     if (draftWanted && !wallLookRef.current) {
       const plate = wallRef.current?.describePlate() ?? null;
@@ -193,6 +203,7 @@ export function useWallLook({
     } else if (!draftWanted && wallLookRef.current) {
       const w = wallLookRef.current;
       if (wallFadeRef.current) { clearShowInterval(wallFadeRef.current); wallFadeRef.current = null; }
+      ride.setWallOverlay(null);
       /*
         Either way the counters go back to the ones the wall's engine has
         seen, so it sees no change: its loop clears and seeds on a count
@@ -257,16 +268,31 @@ export function useWallLook({
     // tables, and with dyes picked by hand (PLAN 59-54) the built-in would keep them. Those come in the settings.
     wallRef.current?.adoptPreset(id, plate && isUserPresetId(id) ? plate : undefined);
     wallRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(to));
-    const from = w.settings;
+    const from = (ride.wallOverlay ? { ...w.settings, ...ride.wallOverlay } : w.settings) as VisualizerSettings;
     setWallLook(prev => prev && { ...prev, target: to, presetId: id, castPresetId: activePresetId, presetSeq, plate, docId });
     if (wallFadeRef.current) clearShowInterval(wallFadeRef.current);
     const started = showNow();
     const ms = Math.max(1, fadeSeconds) * 1000;
     // The handoff above swaps the ring in one frame, so the fade dips its amount there (lib/lookFade's ringDip).
     const step = lookFadeStep(false, true);
+    const lookOnly = (s: VisualizerSettings): Record<string, unknown> => {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(s as unknown as Record<string, unknown>)) {
+        if (!RIG_KEYS.has(k as keyof VisualizerSettings)) out[k] = v;
+      }
+      return out;
+    };
+    let cur = from;
     wallFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
-      setWallLook(prev => prev && { ...prev, settings: step(from, to, t, prev.settings), target: t >= 1 ? null : prev.target });
+      cur = step(from, to, t, cur);
+      if (t < 1 && ride.readsFadeOverlay) {
+        ride.setWallOverlay(lookOnly(cur));
+      } else {
+        const final = cur;
+        if (ride.readsFadeOverlay) ride.setWallOverlay(lookOnly(final), true);
+        setWallLook(prev => prev && { ...prev, settings: final, target: null });
+      }
       if (t >= 1 && wallFadeRef.current) { clearShowInterval(wallFadeRef.current); wallFadeRef.current = null; }
     }, 33, 'wall-fade');
     setToast('Sent to the wall');

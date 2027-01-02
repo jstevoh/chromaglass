@@ -17,7 +17,7 @@ import { hypot } from './hypot';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 import type { Bubble, BubbleEvent } from './bubbles';
 import { BubbleDriftWork } from './bubbleDrift';
-import { gapInto, injectInto, pairVolumesInto, radiusInto, resizeInto } from './bubbleVolume';
+import { gapInto, injectInto, radiusInto, resizeInto, volInto } from './bubbleVolume';
 
 /** Air's diffusivity in water, m²/s; in a thicker liquid by Stokes–Einstein, D ∝ 1/μ. */
 const D_AIR_WATER = 2e-9;
@@ -624,9 +624,12 @@ export function stepBubbleMerges(
         gapInto(vol, grid, gapField, gapSide);
         rhoC = (0.5 * vol[0]) / m;
       }
-      vol[0] = a.r; vol[1] = rhoA; vol[2] = c.r; vol[3] = rhoC;
-      pairVolumesInto(vol);
-      const va = vol[0], vcVol = vol[1];
+      vol[0] = a.r; vol[1] = rhoA;
+      volInto(vol);
+      const va = vol[0];
+      vol[0] = c.r; vol[1] = rhoC;
+      volInto(vol);
+      const vcVol = vol[0];
       const vw = va + vcVol;
       if (a.venting || c.venting) {
         // The liquid outside has weight, so what runs in toward the pair is what ran in

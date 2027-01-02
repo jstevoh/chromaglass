@@ -13,6 +13,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { Download, FlaskConical, Plus, Trash2, Upload } from 'lucide-react';
+import { MAX_BOTTLE_NAME_LENGTH } from '../bottles';
 import type { LiquidBehaviour, LiquidType } from '../types';
 import {
   BEHAVIOUR_PROPERTIES, DROP_RANGES, freshId, isCustomLiquid, meets, readLiquidFile, writeLiquidFile,
@@ -249,7 +250,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
           <div className="flex gap-2 mb-2">
             <input type="color" value={draft.color} aria-label="Colour" className="w-10 h-9 bg-transparent rounded"
               onChange={(e) => setDraft({ ...draft, color: e.target.value })} />
-            <input type="text" value={draft.name} placeholder="Name" maxLength={40} aria-label="Name"
+            <input type="text" value={draft.name} placeholder={`Name (max ${MAX_BOTTLE_NAME_LENGTH})`} maxLength={MAX_BOTTLE_NAME_LENGTH} aria-label="Name"
               className="flex-1 bg-white/5 rounded px-2 text-[13px]" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </div>
           <input type="text" value={draft.description} placeholder="What it is, in a line" maxLength={200} aria-label="Description"

@@ -1117,9 +1117,23 @@ export class GpuProfiler {
     }
     const t = new BigInt64Array(data);
     const seen = new Set<string>();
+    /*
+      Clip overlapping pass intervals against the frame's high-water mark so
+      Apple Silicon Metal TBDR overlapping render passes (whose vertex/tiler
+      timestamps fire back-to-back within microseconds while fragment work
+      pipelines behind an earlier pass) do not double-count shared GPU wall
+      time into `frameGpuMs`. Non-overlapping passes (where `begin >= hi`) are
+      unaffected.
+    */
+    let hi: bigint | null = null;
     labels.forEach((label, i) => {
-      const ms = Number(t[i * 2 + 1] - t[i * 2]) / 1e6;
-      if (!(ms >= 0 && ms < 1000)) return;
+      const begin = t[i * 2];
+      const end = t[i * 2 + 1];
+      const rawMs = Number(end - begin) / 1e6;
+      if (!(rawMs >= 0 && rawMs < 1000)) return;
+      const start = hi !== null && begin < hi ? hi : begin;
+      const ms = end > start ? Number(end - start) / 1e6 : 0;
+      if (hi === null || end > hi) hi = end;
       seen.add(label);
       const prev = this.ms.get(label);
       this.ms.set(label, prev === undefined ? ms : prev + (ms - prev) * 0.1);

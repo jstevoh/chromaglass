@@ -22,6 +22,10 @@
    row with their names in their titles, and every ride shows whole; at
    1440x900 and taller the three-to-a-row shelf with names still fits. */
 @custom-variant short-desk (@media (max-height: 899px));
+/* Ultra-short laptop viewports (e.g. 1280×800): keeps Bottles in 4 compact rows
+   so all 8 Rides stay above the fold (`npm run deskreach` rides1280), while
+   standard and Mac app windows (>= 840 px tall) get the even 3×6 bottle grid. */
+@custom-variant compact-desk (@media (max-height: 839px));
 /* Self-hosted Geist & Geist Mono (SIL OFL 1.1, PLAN 14h).
    Previously this used `@import url("https://fonts.googleapis.com/...")` after
    `@custom-variant`, which CSS ignored and Vite dropped from the build; linking

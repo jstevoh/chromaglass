@@ -17,6 +17,7 @@ import { publishMedia, setMediaDoor } from './mediaNow';
 import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
 import { standbyOn, subscribeStandby } from '../lib/liveStandby';
 import { extrasOf, isUserPresetId, loadUserPresets } from '../lib/userPresets';
+import { getLibraryFileId, saveLogoDataUrl, setActiveLogoId } from '../lib/logoLibrary';
 
 /**
  * Keeping a receiver in step: the cast window, the mirror and the network
@@ -232,7 +233,9 @@ export function useCastFeed({
   }), []);
 
   const loadMark = useCallback((file: File) => {
-    const effectiveFile = isFreeTierGated()
+    const gated = isFreeTierGated();
+    const fromLibId = gated ? undefined : getLibraryFileId(file);
+    const effectiveFile = gated
       ? new File(
           [`<svg xmlns="http://www.w3.org/2000/svg" width="420" height="80" viewBox="0 0 420 80"><text x="210" y="52" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="600" letter-spacing="2">ChromaGlass</text></svg>`],
           'chromaglass-mark.svg',
@@ -248,6 +251,10 @@ export function useCastFeed({
         markUrlRef.current = url;
         markRelayUrlRef.current = fitMarkForCast(img, url);
         setMarkLoaded(true);
+        if (!gated) {
+          if (fromLibId) setActiveLogoId(fromLibId);
+          else void saveLogoDataUrl(effectiveFile.name, url);
+        }
         castSend({ type: 'mark', dataUrl: url });
         relaySendRef.current?.({ type: 'cast', message: { type: 'mark', dataUrl: markRelayUrlRef.current } });
         setToastRef.current?.('Mark on the wall');
@@ -263,6 +270,7 @@ export function useCastFeed({
     markUrlRef.current = null;
     markRelayUrlRef.current = null;
     setMarkLoaded(false);
+    setActiveLogoId(null);
     castSend({ type: 'mark', dataUrl: null });
     relaySendRef.current?.({ type: 'cast', message: { type: 'mark', dataUrl: null } });
   }, [castSend]);

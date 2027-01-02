@@ -26,9 +26,11 @@
 import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { queueInkTitle } from '../lib/inkTitleRun';
+import { seedPourImage } from '../lib/pourMapBridge';
 import { rgbToHex } from '../lib/layerSwatch';
 import { stepDisplacement } from '../lib/detailFlow';
 import { motionFromGrid, motionOf, type LayerMotion, type PlateMotion } from '../lib/liquidMotion';
+import { zonesFromLayers, type ZoneLayerGrid } from '../lib/plateZones';
 import { lookOrigin, registerSavedPresetOrigin } from '../lib/lookOrigin';
 import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
@@ -143,8 +145,12 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       };
     },
     injectImage: (imageData: ImageData) => {
-      const fluid = fluidsRef.current[activeLayerRef.current];
-      if (fluid) fluid.injectImage(imageData);
+      const layer = activeLayerRef.current;
+      const fluid = fluidsRef.current[layer];
+      if (fluid) {
+        fluid.injectImage(imageData);
+        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);
+      }
     },
     /*
       PLAN 14ab-1: the pour paused and played its video on every frame. The
@@ -248,6 +254,25 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         motionLayers.push(slot);
       }
       return motionLayers.length ? motionOf(motionLayers, motionOut) : null;
+    },
+    zonesReport: () => {
+      const fluids = fluidsRef.current;
+      const count = Math.min(fluids.length, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1)));
+      const grids: ZoneLayerGrid[] = [];
+      for (let i = 0; i < count; i++) {
+        const f = fluids[i];
+        if (!f || (f.gpu && f.gpu.rbDyeLanded < 0)) continue;
+        grids.push({
+          rgba: f.gpu ? f.gpu.rbDyeView : null,
+          r: f.gpu ? null : f.densityR,
+          g: f.gpu ? null : f.densityG,
+          b: f.gpu ? null : f.densityB,
+          size: f.size,
+          thinGap: f.thinGap,
+          angle: rotationAnglesRef.current[i] ?? 0,
+        });
+      }
+      return grids.length ? zonesFromLayers(grids) : null;
     },
     /*
       The same target the regulator holds the plate to (`stepDecay`), without

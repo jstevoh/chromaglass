@@ -34,6 +34,7 @@ import { networkInterfaces } from 'node:os';
 export const MDNS_ADDRESS = '224.0.0.251';
 export const MDNS_PORT = 5353;
 export const SERVICE_TYPE = '_chromaglass._tcp.local';
+export const OSCQUERY_SERVICE_TYPE = '_oscjson._tcp.local';
 const SERVICES = '_services._dns-sd._udp.local';
 const T = { A: 1, PTR: 12, TXT: 16, SRV: 33, ANY: 255 };
 /** RFC 6762 §10: two minutes for records naming a host, 75 minutes for the rest. */
@@ -188,15 +189,15 @@ export function instanceLabel(hostname) {
  * throws: a network with no multicast, or a port the system will not share,
  * leaves the show server as it was, with a line in the log.
  */
-export function advertise({ port, id, name, txt = {}, addresses = lanAddresses4, log = console.log, open = dgram.createSocket, everyMs = 5000 }) {
-  const instance = `${name}.${SERVICE_TYPE}`;
+export function advertise({ port, id, name, serviceType = SERVICE_TYPE, txt = {}, addresses = lanAddresses4, log = console.log, open = dgram.createSocket, everyMs = 5000 }) {
+  const instance = `${name}.${serviceType}`;
   const host = `chromaglass-${String(id).slice(0, 8)}.local`;
-  const text = { v: '1', id, path: '/tv', ...txt };
+  const text = serviceType === SERVICE_TYPE ? { v: '1', id, path: '/tv', ...txt } : { ...txt };
   const records = (ttlScale = 1, ips = addresses()) => {
     const ttl = (t) => Math.round(t * ttlScale);
     return {
-      ptr: { name: SERVICE_TYPE, type: T.PTR, ttl: ttl(OTHER_TTL), data: rdata.ptr(instance) },
-      services: { name: SERVICES, type: T.PTR, ttl: ttl(OTHER_TTL), data: rdata.ptr(SERVICE_TYPE) },
+      ptr: { name: serviceType, type: T.PTR, ttl: ttl(OTHER_TTL), data: rdata.ptr(instance) },
+      services: { name: SERVICES, type: T.PTR, ttl: ttl(OTHER_TTL), data: rdata.ptr(serviceType) },
       srv: { name: instance, type: T.SRV, cls: 1 | FLUSH, ttl: ttl(HOST_TTL), data: rdata.srv(port, host) },
       txt: { name: instance, type: T.TXT, cls: 1 | FLUSH, ttl: ttl(OTHER_TTL), data: rdata.txt(text) },
       a: ips.map((ip) => ({ name: host, type: T.A, cls: 1 | FLUSH, ttl: ttl(HOST_TTL), data: rdata.a(ip) })),

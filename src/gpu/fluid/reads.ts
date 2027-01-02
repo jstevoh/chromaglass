@@ -548,7 +548,7 @@ export class FluidReads extends FluidInputs {
     taken after, kept by the copy's number, not this step's: the first
     copies after a change of rate are of steps at the old rate.
   */
-  readonly carryHeard: { speed: number; capped: number; clamped: number; cap: number; clamp: number; peak: CarryPeak | null } = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap, peak: null };
+  readonly carryHeard: { speed: number; capped: number; clamped: number; cap: number; clamp: number; peak: CarryPeak | null; edge: number } = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap, peak: null, edge: 0 };
   private carryRing: ReadbackRing | null = null;
   private carryAsked: GPUBuffer | null = null;
   private carryLanded = -1;
@@ -558,6 +558,9 @@ export class FluidReads extends FluidInputs {
 
   /** In the step's encoder, after its commands: the plan's copy asked for (PLAN 53-2). */
   protected askCarry(enc: GPUCommandEncoder, seconds: number | undefined): void {
+    // What this step's oil edge can stand (`edgeLaid`, passes.ts; PLAN 53-16r): known here with no readback, so heard the same frame.
+    this.carryHeard.edge = this.edgeLaid;
+    this.edgeLaid = 0;
     if (!this.carrySub || !this.thinGapLive) return;
     this.carryRing ??= new ReadbackRing(this.device, this.disposer, CARRY_SUB_BYTES, 3, 'carry plan');
     this.carryAsked = this.carryRing.copyFrom(enc, this.carrySub);

@@ -56,6 +56,7 @@ export const CUT_KINDS = [
   { id: 'gels', name: 'Loose gels', hint: 'Discs, a half disc, a triangle, strips and dots of coloured gel, slid from one arrangement to the next' },
   { id: 'tiles', name: 'Gel tiles', hint: 'The glass covered in quarter circles, half circles and triangles of gel that turn a quarter at a time' },
   { id: 'card', name: 'Holes in black card', hint: 'The lamp stopped by black card, and the liquid seen only through the shapes cut out of it' },
+  { id: 'logo', name: 'Logo stencil', hint: 'Black card cut cleanly to your loaded logo so live liquid flows through its edges' },
 ] as const;
 export type CutKind = typeof CUT_KINDS[number]['id'];
 export const VALID_CUT_KINDS: ReadonlySet<string> = new Set(CUT_KINDS.map(k => k.id));
@@ -105,7 +106,7 @@ export const CUT_FLOATS = 12;
 export const CUT_UNIFORMS = 12;
 
 /* The shapes, by the number the shader knows them by. */
-export const P_BOX = 0, P_DISC = 1, P_HALF = 2, P_QUARTER = 3, P_TRIANGLE = 4, P_RING = 5;
+export const P_BOX = 0, P_DISC = 1, P_HALF = 2, P_QUARTER = 3, P_TRIANGLE = 4, P_RING = 5, P_LOGO = 6;
 
 const TAU = Math.PI * 2;
 const c01 = (v: number) => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -282,6 +283,16 @@ function gelTiles(t: number, s: CutSettings, hx: number, hy: number): void {
  */
 const part = (v: number | undefined) => { const p = c01(num(v, 0)); return p * (2 - p); };
 
+function logoStencil(t: number, s: CutSettings, hx: number, hy: number): void {
+  const K = s.cutKick, S = s.cutSnare, H = s.cutHats;
+  // Subtle handheld projector breathing & drum-driven optical focus / tilt, never jumping the stencil.
+  const cx = 0.014 * Math.sin(t * 0.85) * hx;
+  const cy = 0.011 * Math.cos(t * 0.67) * hy;
+  const scale = (0.42 + 0.54 * s.cutSize) * (1 + 0.07 * K);
+  const turn = 0.025 * Math.sin(t * 0.52) + 0.06 * S;
+  lay(P_LOGO, cx, cy, scale, scale, turn, 0, 0.35 * H, s.cutSpread, 1);
+}
+
 /**
  * One frame's pieces into `out` (CUT_MAX × CUT_FLOATS), the stage's uniforms
  * into `u` (CUT_UNIFORMS), and how many pieces there are. `turn` is the clock
@@ -296,9 +307,11 @@ export function fillGels(out: Float32Array, u: Float32Array, settings: Partial<C
   u.fill(0);
   pickGels(s.cutHue, s.cutSpread);
   u[0] = width; u[1] = height; u[2] = hx; u[3] = hy;
-  u[4] = s.cutGels; u[5] = s.cutLiquid; u[6] = s.cutKind === 'card' ? 1 : 0; u[7] = physical ? 1 : 0;
+  u[4] = s.cutGels; u[5] = s.cutLiquid; u[6] = s.cutKind === 'logo' ? 2 : s.cutKind === 'card' ? 1 : 0; u[7] = physical ? 1 : 0;
   u[8] = hypot(hx, hy);
-  if (s.cutKind === 'tiles') gelTiles(t, s, hx, hy); else looseGels(t, s, hx, hy);
+  if (s.cutKind === 'logo') logoStencil(t, s, hx, hy);
+  else if (s.cutKind === 'tiles') gelTiles(t, s, hx, hy);
+  else looseGels(t, s, hx, hy);
   return n;
 }
 

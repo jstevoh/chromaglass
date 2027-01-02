@@ -137,6 +137,9 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-account-keys-declined': 'the account\'s prompts, per machine',
   'chromaglass-cloud-sync': 'cloud sync\'s own stamps; a restore is an edit it sends',
   'chromaglass-cloud-sync-off': 'cloud sync is set per machine',
+  'chromaglass-logo-library': 'uploaded logo binaries live in IndexedDB on this machine rather than inside JSON show backups',
+  'chromaglass-saved-logos-v1': 'localStorage fallback for uploaded logo binaries on this machine',
+  'chromaglass-active-logo-id-v1': 'last picked local logo id for this machine\'s logo shelf',
   'chromaglass.tvKey': 'the TV pairing secret: never in a file',
   'chromaglass-laptop': 'the phone\'s link to its laptop, per phone',
   'chromaglass-audio-input': 'a microphone\'s device id, random per browser profile',
@@ -147,6 +150,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-film-camera': 'a camera\'s device id, random per browser profile',
   'chromaglass-scene-on': 'the room camera asks for its grant again on a new machine',
   'chromaglass.live.upload': 'the last stream\'s numbers on this network',
+  'chromaglass.lightsOut': 'the lighting node address and venue rig patch for this room machine (exported separately as .chromaglass-rig.json, PLAN 63-3)',
   'chromaglass-phone-screen': 'the phone\'s own screen',
   'chromaglass-phone-off': 'the phone\'s own screen',
   'chromaglass-remote-view': 'the phone remote\'s own view',
@@ -159,6 +163,9 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
+  'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
+  'chromaglass:tv-ear-calib:v1': 'the phone TV Ear room calibration, measured per room and microphone',
+  'chromaglass:tv-night:v1': 'the TV receiver\'s late-night warm gel level, per living room',
 };
 
 export interface KeyStore {

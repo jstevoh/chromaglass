@@ -27,6 +27,7 @@ import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { GadgetsStopAll } from '../GadgetsList';
+import { AddonsStopAll } from '../AddonsPanel';
 import { startHintsWanted } from '../../lib/startHints';
 import { useGpuStopped } from '../NeedsWebGpu';
 import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
@@ -477,6 +478,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
       {/* ── The bottom: the hint, then the tray or the sheet ── */}
       <div className="pointer-events-none flex flex-col items-center">
         <GadgetsStopAll touch className="mx-auto" />
+        <AddonsStopAll touch className="mx-auto" />
         {accountShows.length > 0 && (
           <div className="pointer-events-auto mb-2 flex w-full max-w-[560px] flex-col gap-1.5 px-3" data-testid="account-shows">
             {accountShows.map((show) => (
@@ -611,7 +613,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   })}
                 </div>
               </div>
-              <TouchSlider glass label="Macro Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
+              <TouchSlider glass label="Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
                 display={readSetting('macroZoom', zoom, rangeOf('macroZoom').min, rangeOf('macroZoom').max)} onChange={p.onZoom} testId="play-slider-zoom" />
               <TouchSlider glass label="Evolve Speed" setting="automateRate" {...rangeOf('automateRate')} value={s.automateRate ?? 0}
                 display={readSetting('automateRate', s.automateRate ?? 0, rangeOf('automateRate').min, rangeOf('automateRate').max)} resetTo={p.lookValueOf?.('automateRate')} onChange={onEvolve} testId="play-slider-evolve" />

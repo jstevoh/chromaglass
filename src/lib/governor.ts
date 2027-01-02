@@ -509,7 +509,8 @@ const MOVE_LOG = 64;
 export interface GovernorMove {
   /** Seconds, on the clock the governor is fed. */
   at: number;
-  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry' | 'over' | 'outside';
+  /** `'edge'`: a grid given up, or sixty taken back, so the oil's edge is not stepped at thirty (PLAN 53-16r). */
+  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry' | 'edge' | 'over' | 'outside';
   rung: number;
   stepRate: number;
   post: PostLevel;
@@ -1001,6 +1002,49 @@ export class QualityGovernor {
       this.steps = SIXTY;
       return this.moved(now, 'screen');
     }
+    /*
+      Oil with an edge on a plate stepping at thirty (PLAN 53-16r, 38h-16cy-6d;
+      `CarryWatch.holds`): back to sixty, and the grid pays for it.
+
+      Reported: a pour of oil on a slower Mac broke into a mist of specks
+      within seconds and never gathered again. Measured on the owner's
+      MacBook Air (Metal, 512², Oil and Water under music, 30 s): at thirty
+      steps a second 6.67% of the plate was mist and the fastest face moved
+      17.7 cells a step; the same plate held at sixty read 1.07% and 4.5.
+      The edge's pull is one semi-implicit step whose curvature is spread for
+      a sixtieth of a second (`capPaceOf`, wgsl/fluid/capFace.ts); over a
+      thirtieth its worst wave is at 5.2 to 5.6 against a bound of 4, so it
+      overshoots and the body tears. Thirty bought nothing there either: the
+      torn oil cost so much that the plate drew 0.13 to 0.15 liquid seconds
+      a wall second at thirty against 0.21 at sixty.
+
+      So this is the one place the rate is not "the free thing to give". A
+      plate can be at thirty when the edge appears (a look with no oil gave
+      the rate up, then oil was poured, or the look changed), and it is
+      taken back at once, like the 120 rule above and for the same reason:
+      it is a fact about the plate, not a noisy average, and every step at
+      thirty is oil lost to mist that only slowly finds its body again. The
+      grid goes down with it, to the next smaller one, because sixty on this
+      grid is what the plate had already failed to hold when it gave the
+      rate up; where no smaller grid is left the next rung goes, and at the
+      last rung sixty is held anyway, slow and whole rather than slow and
+      shattered. The rung it leaves is counted failed, so the climb back
+      waits its retry clock as after any other step down.
+
+      Not in ambient mode, where `steps` is only standing at the floor for
+      the length of this call (`sample`): what ambient does about oil is its
+      own item (see the plan log for 53-16r).
+    */
+    if (this.steps > SIXTY && !this.ambient && !this.carries.holds(STEP_RATES[this.steps])) {
+      this.steps = SIXTY;
+      const to = this.gridBelow();
+      if (to > 0) {
+        this.counted('rung', this.index, now, held);
+        this.index = to;
+        if (to > this.start) this.everSteppedDown = true;
+      }
+      return this.moved(now, 'edge');
+    }
     // Taken every frame, so a capped step from before a move or inside its settling is not acted on after it.
     const capped = this.carries.takeCapped();
     if (now < this.settleUntil) return false;
@@ -1165,7 +1209,10 @@ export class QualityGovernor {
         // Only on the GPU's own word that it is behind (`LAG_BEHIND`): a tab that takes the machine for a while misses refreshes
         // too, and there the rate is still the free thing to give (rungs.mjs, "a busy tab"). And not at 120 steps: sixty is the same picture.
         const climbed = behind && this.index < this.start && this.steps >= SIXTY;
-        const grid = floor || climbed ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
+        // Nor where half the rate is under what an oil edge on the plate holds at (PLAN 53-16r, `CarryWatch.holds`): thirty tears the oil
+        // into mist, so the grid goes, or the next rung where no smaller grid is left, and at the last rung sixty is held: nothing moves.
+        const edge = !floor && !this.carries.holds(STEP_RATES[this.steps + 1]);
+        const grid = floor || climbed ? this.index + 1 : edge ? this.gridBelow() : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
         // On the lag alone, the move is a test the settled lag judges (`LAG_FOLLOWS`); a climb's way back is not, it was never earned.
         const onLag = behind && !climbed;
         if (grid > 0) {
@@ -1174,8 +1221,9 @@ export class QualityGovernor {
           if (climbed) this.leaving(grid, work);
           this.index = grid;
           if (grid > this.start) this.everSteppedDown = true;
-          return this.moved(now, floor || climbed ? 'dropping' : 'carry');
+          return this.moved(now, floor || climbed ? 'dropping' : edge ? 'edge' : 'carry');
         }
+        if (edge) return false;
         if (onLag) this.testLag(now, work, 'steps', this.steps);
         this.counted('steps', this.steps, now, held);
         this.steps += 1;
@@ -1205,7 +1253,9 @@ export class QualityGovernor {
         never the problem.
       */
       // Not where half the rate would cap the carries (PLAN 53-2): it is not free there; the rung below is.
-      if (now - this.slowSince >= DOWN_AFTER_S && this.steps < STEP_RATES.length - 1 && this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1])) {
+      // Nor under what an oil edge holds at (PLAN 53-16r, `CarryWatch.holds`): there it costs the oil its body.
+      const rateFree = this.steps < STEP_RATES.length - 1 && this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) && this.carries.holds(STEP_RATES[this.steps + 1]);
+      if (now - this.slowSince >= DOWN_AFTER_S && rateFree) {
         this.counted('steps', this.steps, now, held);
         this.steps += 1;
         return this.moved(now, 'slow');
@@ -1559,6 +1609,12 @@ export class QualityGovernor {
   private smallerGrid(): number {
     for (let i = this.index + 1; i < this.rungs.length; i++) if (this.rungs[i].grid < this.rung.grid) return i;
     return -1;
+  }
+
+  /** The rung an oil edge's step down takes (PLAN 53-16r): the first of a smaller grid, else the next one, or -1 at the last. */
+  private gridBelow(): number {
+    const smaller = this.smallerGrid();
+    return smaller > 0 ? smaller : this.index + 1 < this.rungs.length ? this.index + 1 : -1;
   }
 
   /** Before a move made on the lag alone: what the row is betting on, and what this move overwrites, so `lagWasOutside` can take it back. */

@@ -213,10 +213,11 @@ fn dhash(p: vec2f) -> f32 {
   // form.w is the surface's source: 0 the wall, 1 front, 2 back, 3 film.
   let at = vec2f(srcUv.x, 1.0 - srcUv.y);
   let which = i32(form.w + 0.5);
-  var col = textureSampleLevel(scene, samp, at, 0.0).rgb;
+  var col: vec3f;
   if (which == 1) { col = textureSampleLevel(frontOnly, samp, at, 0.0).rgb; }
   else if (which == 2) { col = textureSampleLevel(backOnly, samp, at, 0.0).rgb; }
   else if (which == 3) { col = textureSampleLevel(filmOnly, samp, at, 0.0).rgb; }
+  else { col = textureSampleLevel(scene, samp, at, 0.0).rgb; }
 
   // ── Blanking ─────────────────────────────────────────────────────
   let fe = max(U.feather, 1e-4);

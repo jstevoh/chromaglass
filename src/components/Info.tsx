@@ -13,17 +13,18 @@ import { Info as InfoIcon } from 'lucide-react';
  *
  * So the prose stays and the ⓘ is how you ask for it.
  */
-export function Info({ children, label = 'What this does' }: { children: ReactNode; label?: string }) {
+export function Info({ children, label = 'Info' }: { children: ReactNode; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={label ? '-mt-1 mb-2' : ''}>
+    <div className={label ? '-mt-0.5 mb-1' : ''}>
       <button
         onClick={() => setOpen(o => !o)}
-        className={`flex min-h-[22px] min-w-[22px] items-center justify-center gap-1 rounded-md px-1 text-[12px] transition-colors ${label ? '-ml-1' : ''} ${
+        className={`flex min-h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-md px-1 text-[12px] transition-colors ${label ? '-ml-1' : ''} ${
           open ? 'text-accent-text' : 'text-dim hover:text-text'
         }`}
         aria-expanded={open}
-        aria-label={label || 'What this does'}
+        aria-label={label === 'Info' ? 'What this does' : (label || 'What this does')}
+        title="What this does"
         data-info="toggle"
       >
         <InfoIcon size={12} />
