@@ -4,6 +4,7 @@ import type { Command } from '../components/desk/CommandPalette';
 import { DESK_TOOLS } from '../components/desk/tools';
 import { isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { PRESET_CONTRACTS } from '../presetPlate';
+import type { RollKind } from '../lib/mashup';
 import { PALETTE } from '../constants';
 import { makesText, runningText, type RecordChoice } from '../lib/recordChoice';
 import { openCrashReport } from '../components/CrashReportButton';
@@ -64,7 +65,7 @@ interface CommandPaletteDeps {
   perfLive: boolean;
   togglePerformance: () => void;
   setShowRecordPanel: Dispatch<SetStateAction<boolean>>;
-  triggerLucky: () => void;
+  luckyPlate: (kind?: RollKind) => void;
   hideOverlays: () => void;
   setSettingsSection: Dispatch<SetStateAction<string | null>>;
   setShowSettings: Dispatch<SetStateAction<boolean>>;
@@ -97,7 +98,7 @@ export function useCommandPalette({
   blackout, toggleBlackout, newLook, saveLook, docId, docName, replaceLook, setSeedCount,
   setClearTrigger, setDrainTrigger, clearPlate, drainPlate, isActive, setIsActive, isAutomated, setIsAutomated, settings,
   updateSettings, recordingAny, recordChoice, toggleRecording, perfLive, togglePerformance,
-  setShowRecordPanel, triggerLucky, hideOverlays, setSettingsSection, setShowSettings, setShowHelp,
+  setShowRecordPanel, luckyPlate, hideOverlays, setSettingsSection, setShowSettings, setShowHelp,
   openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity, setShowSongs,
   startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef, setActiveTool,
   designing, cuesRef, cueAny, setShowTrackPanel,
@@ -187,7 +188,10 @@ export function useCommandPalette({
       { id: 'report',    name: 'Report a problem — save what the show was doing', kind: 'Actions', run: openCrashReport },
       // Settings → Feedback (PLAN 39a): not a section, so not one of the section rows below.
       { id: 'feedback',  name: 'Send feedback — a bug, an idea, or what you love', kind: 'Actions', run: () => { setSettingsSection(FEEDBACK_PANE); setShowSettings(true); } },
-      { id: 'lucky',     name: 'Randomise the look (replaces everything)', kind: 'Actions', run: triggerLucky },
+      { id: 'lucky',     name: 'Randomise the look (replaces everything)', kind: 'Actions', run: luckyPlate },
+      // The two part rolls (PLAN 10-mash): most of the look stays.
+      { id: 'mash',      name: 'Mash-up: take parts of another look', kind: 'Actions', terms: 'mix blend combine two looks', run: () => luckyPlate('mash') },
+      { id: 'recolour',  name: 'Re-roll the colours (the liquid stays)', kind: 'Actions', terms: 'colors dyes palette random', run: () => luckyPlate('colours') },
       { id: 'hide',      name: 'Clean screen — hide all controls', kind: 'Actions', run: hideOverlays },
     ];
 

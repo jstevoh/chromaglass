@@ -38,6 +38,7 @@ import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { Bottle, LiveBottle } from '../ui/Playful';
 import { LookChip } from '../ui/LookChip';
+import { PartRolls } from './PartRolls';
 import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
 import { at } from '../../lib/basePath';
@@ -805,6 +806,7 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
           Randomise
         </Button>
       </div>
+      <PartRolls onRoll={p.onRandomise} />
     </div>
   );
 }, (a, b) => recipeEqual(a.p, b.p));

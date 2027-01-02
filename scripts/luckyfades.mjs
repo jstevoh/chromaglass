@@ -38,7 +38,11 @@
  *      harmony, styles and liquids (not `moire-garden`'s).
  *   7. Phone (`PhoneStage`, `PhonePlay`), Desk (`DeskPanels`), Remote
  *      (`RemoteControl`, `useRemote`) and `App` all route Randomise through
- *      `luckyPlate` -> `triggerLucky`.
+ *      `luckyPlate` -> `triggerLucky`. Since the part rolls (PLAN 10-mash) the
+ *      hook hands `luckyPlate` a plan, `roll(kind)`, and a press with no kind
+ *      (a button's click carries its event there, not a kind) is Randomise:
+ *      `roll()` is `{ title: 'Look randomised', run: triggerLucky }`. The run
+ *      below is that plan's, so it is the function the buttons reach.
  */
 
 import { readFileSync, rmSync } from 'node:fs';
@@ -117,6 +121,10 @@ await build({
   platform: 'node',
   outfile: out,
   logLevel: 'warning',
+  // useLucky reads the look on the plate through src/app/shared.ts since the part rolls
+  // (PLAN 10-mash), and that module asks the build whether this copy has an account screen.
+  // Node has no build to ask, so the answer is an empty one, as scripts/fadertouch.mjs gives.
+  define: { 'import.meta.env': '{}' },
   plugins: [reactShimPlugin],
 });
 
@@ -129,7 +137,7 @@ const {
   makeEngineState, makeInbox, makePlate, makeActs,
   PatchBay, PER_LAYER, targetLook, RIG_KEYS, LaterWrites, ease, PIN_RANGE, RowFades, SettingRide,
   beginFixedClock, endFixedClock, tickFixedClock, showNow,
-  setShowSeed, findPreset, DEFAULT_SETTINGS, DEFAULT_OUTPUT, DEFAULT_LIQUID_TYPES,
+  setShowSeed, PRESETS, findPreset, DEFAULT_SETTINGS, DEFAULT_OUTPUT, DEFAULT_LIQUID_TYPES,
 } = mod;
 
 // Drive `setTimeout` / `clearTimeout` from `showNow()` so `backLeavingTimer`
@@ -322,6 +330,8 @@ function makeHarness(seed, fadeSeconds = 2) {
     get lookTakesLevelsCalls() { return lookTakesLevelsCalls; },
     get previousLook() { return previousLook.current; },
     get backLookRef() { return engineState.backLookRef.current; },
+    get liveLook() { return engineState.livePresetRef.current; },
+    setSettings,
     get backDyesRef() { return engineState.backDyesRef.current; },
     get backHandoffRef() { return engineState.backHandoffRef.current; },
     get fades() { return fades; },
@@ -379,7 +389,8 @@ function runStackScenario(label, setup, expectedBackId, seed, fadeSeconds = 2) {
   const beforeBackCopy = beforeBack ? { ...beforeBack } : beforeFront;
   const prevTakes = h.lookTakesLevelsCalls;
 
-  h.lucky.triggerLucky();
+  const plan = h.lucky.roll();
+  plan.run();
   h.render();
   const at0Front = { ...h.settings };
   const seedSnap = h.seedSnapshot;
@@ -513,13 +524,18 @@ console.log('\n Shared path (desktop, phone, remote)');
   const app = src('src/App.tsx');
   const handlers = src('src/app/useDeskHandlers.ts');
   const undo = src('src/app/usePlateUndo.ts');
+  const hook = src('src/app/useLucky.ts');
+  const plain = makeHarness(7).lucky.roll();   // no kind: the plan a Randomise button's press is given
   const phoneStage = src('src/components/phone/PhoneStage.tsx');
   const phonePlay = src('src/components/phone/PhonePlay.tsx');
   const desk = src('src/components/desk/DeskPanels.tsx');
   const remote = src('src/components/RemoteControl.tsx');
   const useRemote = src('src/app/useRemote.ts');
-  const samePath = /onRandomise:\s*\(\) => latest\.current\.luckyPlate\(\)/.test(handlers)
-    && /runWithUndo\('Look randomised', undefined, \(\) => d\.triggerLucky\(\)\)/.test(undo)
+  const samePath = /onRandomise:\s*\(kind\?: unknown\) => latest\.current\.luckyPlate\(kind\)/.test(handlers)
+    && /const plan = d\.roll\(kind === 'mash' \|\| kind === 'colours' \? kind : undefined\);/.test(undo)
+    && /plan\.run \? runWithUndo\(plan\.title, plan\.meta, plan\.run\)/.test(undo)
+    && /: \{ title: 'Look randomised', run: triggerLucky \};/.test(hook)
+    && plain.title === 'Look randomised' && plain.meta === undefined && typeof plain.run === 'function'
     && /onRandomise=\{dh\.handlers\.onRandomise\}/.test(app)
     && /onLucky=\{dh\.handlers\.onRandomise\}/.test(app)
     && /onShuffle=\{dh\.handlers\.onRandomise\}/.test(app)
@@ -530,6 +546,63 @@ console.log('\n Shared path (desktop, phone, remote)');
     && /case 'lucky':\s*luckyPlate\(\);/.test(useRemote);
   check('phone, desk, remote and App all route Randomise through luckyPlate -> triggerLucky',
     samePath, `handlers/undo/app/phoneStage/phonePlay/desk/remote=${samePath}`);
+}
+
+/*
+  7. Undo during the fade (PLAN 10-mash). The Undo puts whole settings back at
+  once, and the fade's timer ran on under it: pressed 0.3 s after a roll, the
+  new look's settings were back at the fade's last tick. Each roll is undone a
+  third of a second in, as usePlateUndo does it (cut, then set), and read a
+  second after the fade would have ended; the control leaves the cut out.
+*/
+console.log('\n Undo while the fade still runs');
+{
+  const undone = (kind, cut) => {
+    const h = makeHarness(7);
+    const before = { ...h.settings };
+    h.lucky.roll(kind).run();
+    h.render();
+    h.advanceMs(330);
+    if (cut) h.fades.cutFade(before);
+    h.setSettings(before);
+    h.advanceMs(3000);
+    return { off: Object.keys(before).filter((k) => JSON.stringify(h.settings[k]) !== JSON.stringify(before[k])).length, fading: h.fading };
+  };
+  for (const [kind, name] of [[undefined, 'Randomise'], ['mash', 'Mash-up'], ['colours', 'Re-roll colours']]) {
+    const now = undone(kind, true), without = undone(kind, false);
+    check(`${name} undone a third of a second in stays undone`, now.off === 0 && now.fading === 0 && without.off > 0,
+      `${now.off} settings off 3 s later; the control, with the fade left running, ${without.off}`);
+  }
+  check('the Undo stops the fade before it puts the settings back',
+    /d\.cutFade\(snap\.settings\);\s*d\.setSettings\(snap\.settings\);/.test(src('src/app/usePlateUndo.ts'))
+    && /goLookNow, cutFade, showToast/.test(src('src/App.tsx')));
+}
+
+/*
+  8. Whose dish it is (PLAN 10-mash). A mash that takes the other look's liquid
+  is that look's plate from then on: the engine is adopted by its id (its
+  pours, liquids and areas are poured from here) and the look is pinned to it.
+  One that leaves the liquid alone leaves both. Rolled on forty seeds, so both
+  kinds come up.
+*/
+console.log('\n The plate a mash-up belongs to');
+{
+  let took = 0, left = 0;
+  const wrong = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const h = makeHarness(seed);
+    h.hardLay('classic');
+    const plan = h.lucky.roll('mash');
+    const other = PRESETS.find((p) => `Mashed with “${p.name}”` === plan.title);
+    const liquid = /liquid/.test(plan.meta ?? '');
+    plan.run();
+    h.render();
+    const want = liquid ? other?.id : 'classic';
+    if (liquid) took++; else left++;
+    if (!other || h.liveLook !== want || h.pinnedPresetId !== want) wrong.push(`seed ${seed}: ${plan.title}, ${plan.meta}: engine ${h.liveLook}, pinned ${h.pinnedPresetId}`);
+  }
+  check('the plate is the look\'s whose liquid it took', wrong.length === 0 && took >= 5 && left >= 5,
+    wrong.length ? wrong.slice(0, 2).join('; ') : `${took} took the other look's liquid, ${left} kept their own`);
 }
 
 endFixedClock();

@@ -1316,7 +1316,7 @@ export default function App() {
   liveItemIdRef.current = liveItemId;
 
   const {
-    fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
@@ -1389,15 +1389,14 @@ export default function App() {
     sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
-  const { triggerLucky } = useLucky({
+  const { roll } = useLucky({
     settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
-    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
+    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront, paletteLock,
   });
   const { undoNotice, clearPlate, drainPlate, luckyPlate, newPlate, randomLookPlate, restorePlateUndo, showPanelClosedUndo } = usePlateUndo({
     visualizerRef, settingsRef, pinnedPresetId, docId, docDirty, cued, liveItemId,
     isAutomated, previousLook, setSettings, setPinnedPresetId, setDocId, setDocDirty,
-    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, triggerLucky,
-    rawNewLook: newLook, goLookNow, showToast,
+    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, roll, rawNewLook: newLook, goLookNow, cutFade, showToast,
   });
 
   const {
@@ -1733,7 +1732,7 @@ export default function App() {
     blackout, toggleBlackout, newLook: newPlate, saveLook, docId, docName, replaceLook, setSeedCount,
     setClearTrigger, setDrainTrigger, clearPlate, drainPlate, isActive, setIsActive, isAutomated, setIsAutomated, settings,
     updateSettings, recordingAny, recordChoice, toggleRecording, perfLive, togglePerformance,
-    setShowRecordPanel, triggerLucky: luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
+    setShowRecordPanel, luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
     setShowHelp, openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity,
     setShowSongs, startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef,
     setActiveTool, designing, cuesRef, cueAny, setShowTrackPanel,
