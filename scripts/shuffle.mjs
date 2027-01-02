@@ -9,8 +9,8 @@
  * Synesthesia and MilkDrop do), where until now a look changed by itself only
  * when the song did, or when a sequence was written by hand. The rules live in
  * `src/lib/shuffle.ts` (when a change is due, and which looks it is among) and
- * `src/lib/favorites.ts` (the starred list); `src/app/useShuffle.ts` only asks
- * them four times a second and sends the look. So nearly everything that can
+ * `src/lib/favorites.ts` (the starred list); `src/app/useShuffle.ts` only reads
+ * the moment four times a second and sends what `step` answers. So nearly everything that can
  * go wrong can be asked here, with a clock this file turns by hand:
  *
  *   1. Off is the default, and off never changes a look: a show that never
@@ -23,8 +23,12 @@
  *   5. On a Drop waits out the stay and then changes on the first drop heard
  *      after it: not on a drop from before, not on one already seen, not on
  *      one that is old news by the time it is read, and never on the clock.
- *   6. Held (the show stopped, a render, the Design desk, a sequence running)
- *      nothing changes, and letting go is followed by a whole stay.
+ *   6. Held (the show stopped, a render, the Design desk, a sequence running,
+ *      a look still fading in) nothing changes, and letting go is followed by
+ *      a whole stay. Asked of `ShuffleClock.step`, the one call the page's
+ *      hook makes, each hold by itself; and of the same step, that a hand's
+ *      slow Go is not replaced mid-fade, that a change of mode starts the
+ *      stay again, and that it never picks the look it is told the show is on.
  *   7. It moves through the starred looks when two or more are starred and
  *      playable, through every look otherwise; never to the look on the
  *      plate, never to a locked pack's or a close-up look, and a star on a
@@ -40,7 +44,9 @@
  * clock that forgot to start its stay again would make (one a tick: 2,161
  * against 10), 5f runs the same drops through On a Timer to show the clock is
  * what is being told apart, and 7e turns the stars off to show the pool is
- * what kept the picks among them.
+ * what kept the picks among them. 6h tells the step "no look is up", as the
+ * page first did for a look whose dial had been moved, and counts how often
+ * it then picks the look already up.
  */
 import {
   ShuffleClock, shuffleHeld, shufflePool, shufflePick, shuffleFadeSeconds,
@@ -142,24 +148,112 @@ const times = fired => fired.map(f => f.at).join(', ');
     late.length === 0 && intime.length === 1 && intime[0].at === 101, `late: ${late.length} changes; 1 s late: at ${times(intime)} s`);
   const timer = run(fresh(), { to: 300, mode: 'timer', every: 60, drops: [20, 75.1, 90, 180] });
   check('5f. control: the same song On a Timer changes on the minute, whatever the drops', timer.length === 5 && timer.every((f, i) => f.at === 60 * (i + 1)), `at ${times(timer)} s`);
-  // Switching from the timer to the drop mid-song: a drop the timer saw go by is not a new one.
-  const sw = fresh();
-  run(sw, { to: 59, mode: 'timer', every: 60, drops: [58] });
-  const after = run(sw, { from: 59.25, to: 70, mode: 'drop', every: 60, drops: [58] });
-  check('5g. a drop that went by On a Timer is not a new drop when the mode is changed to On a Drop', after.length === 0, `${after.length} changes`);
+  // Switching to On a Drop mid-song: a drop that went by in another mode is not a new one. The
+  // stay is long over when the mode changes (no restart here: the clock alone is asked), and the
+  // drop is three quarters of a second old, fresh enough to act on, so the one thing that can
+  // stop the change is the clock having marked the drop as seen while it was off or on a timer.
+  const after = ['off', 'timer'].map(was => {
+    const sw = new ShuffleClock();
+    run(sw, { to: 100, mode: was, every: was === 'timer' ? 600 : 60, drops: [99.5] });
+    return run(sw, { from: 100.25, to: 101, mode: 'drop', every: 60, drops: [99.5] }).length;
+  });
+  const unseen = new ShuffleClock();
+  unseen.tick(0, 'off', 60);
+  const control = unseen.tick(100.25, 'drop', 60, 99.5, 100.25);
+  check('5g. a drop that went by while Shuffle was off, or On a Timer, is not a new drop when the mode is changed to On a Drop',
+    after.join() === '0,0' && control === 'drop', `changes after off, after timer: ${after.join(', ')}; control, the same drop first seen On a Drop: ${control}`);
+  const c = fresh(0);
+  check('5h. a "last drop" later than the song\'s own clock (a new song began; the drop is the old one\'s) is not acted on',
+    c.tick(100, 'drop', 60, 80, 5) === null && fresh(0).tick(100, 'drop', 60, 80, 80.5) === 'drop', 'song at 5 s, drop at 80 s: nothing; song at 80.5 s: a change');
+  const back = new ShuffleClock();
+  back.restart(1000);
+  const wound = run(back, { to: 200, mode: 'timer', every: 60 });
+  check('5i. a clock that starts again from nought (the show\'s clock was set back) is not waited out: the stay counts from the new nought',
+    wound[0]?.at === 60, `first change at ${wound[0]?.at ?? 'never'} s after a stay that began at 1000 s`);
 }
 
-// 6. Held.
+// 6. Held, and the one step the page takes (`ShuffleClock.step`: app/useShuffle.ts only reads the moment and sends the answer).
 {
-  const free = { isActive: true, renderHold: false, designing: false, sequencerRunning: false };
-  const each = [{ isActive: false }, { renderHold: true }, { designing: true }, { sequencerRunning: true }].map(p => shuffleHeld({ ...free, ...p }));
-  check('6a. held while the show is stopped, a film renders, the Design desk is open or a sequence runs; free otherwise',
-    shuffleHeld(free) === false && each.every(Boolean), `free ${shuffleHeld(free)}; each alone ${each.join(', ')}`);
-  // The hook's tick: held, it starts the stay again and does not ask.
-  const c = fresh();
-  const held = run(c, { to: 400, mode: 'timer', every: 60, onTick: (now, clock) => { if (now >= 30 && now < 200) { clock.restart(now); return 'held'; } return null; } });
-  check('6b. held from 30 s to 200 s, nothing changes, and the first change is a whole stay after letting go (259.75 s)',
-    held.length > 0 && held[0].at === 259.75 && held.every(f => f.at >= 259.75), `changes at ${times(held)} s`);
+  const free = { isActive: true, renderHold: false, designing: false, sequencerRunning: false, fading: false };
+  const holds = [['the show stopped', { isActive: false }], ['a render', { renderHold: true }], ['the Design desk', { designing: true }], ['a sequence', { sequencerRunning: true }], ['a look fading in', { fading: true }]];
+  const each = holds.map(([, p]) => shuffleHeld({ ...free, ...p }));
+  check('6a. held while the show is stopped, a film renders, the Design desk is open, a sequence runs or a look is fading in; free otherwise',
+    shuffleHeld(free) === false && each.length === 5 && each.every(Boolean), `free ${shuffleHeld(free)}; each alone ${each.join(', ')}`);
+
+  let seed = 0x5eed1234;
+  const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const house = PRESETS.filter(p => !p.pack && !p.settings.macroMode);
+  const stars = house.slice(0, 3).map(p => p.id);
+  /**
+   * Play the page: a step every quarter second, the look the show is on
+   * becoming whatever was sent (as the page's pinned look does when a Go
+   * begins). `at(now)` may change anything about the moment, and `hand(now)`
+   * may name a look a hand sent.
+   */
+  const play = ({ from = 0, to, clock = new ShuffleClock(), look = stars[0], at = () => ({}), hand = () => null, starred = stars }) => {
+    forgetPicks();
+    const sent = [];
+    let current = look;
+    for (let i = Math.round(from / TICK); i <= Math.round(to / TICK); i++) {
+      const now = i * TICK;
+      current = hand(now) ?? current;
+      const go = clock.step({ ...free, now, mode: 'timer', every: 60, deskFade: 8, lookId: current, lastDrop: null, songTime: now, ...at(now) },
+        () => ({ all: PRESETS, starred, rand }));
+      if (go) { sent.push({ at: now, from: current, ...go }); current = go.id; }
+    }
+    return sent;
+  };
+  const when = sent => sent.map(s => s.at).join(', ');
+
+  const plain = play({ to: 200 });
+  check('6b. the step, left alone On a Timer: a starred look every minute, twice the desk\'s fade each',
+    plain.length === 3 && plain[0].at === 60 && plain.every(s => stars.includes(s.id) && s.id !== s.from && s.seconds === 16), `sent at ${when(plain)} s, fades ${plain.map(s => s.seconds).join(', ')} s`);
+  const heldRuns = holds.map(([name, p]) => ({ name, sent: play({ to: 400, at: now => (now >= 30 && now < 200 ? p : {}) }) }));
+  check('6c. each hold alone, from 30 s to 200 s: nothing is sent while it lasts, and the first change is a whole stay after it ends (259.75 s)',
+    heldRuns.every(r => r.sent.length > 0 && r.sent[0].at === 259.75), heldRuns.map(r => `${r.name}: first at ${r.sent[0]?.at ?? 'never'} s`).join('; '));
+  const byHand = play({ to: 200, hand: now => (now === 45 ? 'a-look-chosen-by-hand' : null) });
+  check('6d. a look sent by hand 45 s into a stay gets its whole minute: the next change is at 105 s, not 60',
+    byHand[0]?.at === 105 && byHand[0].from === 'a-look-chosen-by-hand', `sent at ${when(byHand)} s`);
+  // A Go of eight seconds pressed six seconds into a ten second stay, as the review found it: the
+  // look is "fading in" from 6 s to 14 s. It is up, whole, for ten seconds before anything replaces it.
+  const slowGo = play({ to: 60, at: now => ({ every: 10, fading: now >= 6 && now < 14 }), hand: now => (now === 6 ? 'a-slow-go' : null) });
+  check('6e. a hand\'s eight second Go, six seconds into a ten second stay, is not replaced mid-fade: the next change is ten seconds after it has arrived',
+    slowGo[0]?.at === 23.75 && slowGo[0].from === 'a-slow-go', `sent at ${when(slowGo)} s (the fade ended at 14 s)`);
+  const modeClock = new ShuffleClock();
+  const onTimer = play({ to: 45, clock: modeClock });
+  const onDrop = play({ from: 45.25, to: 100, clock: modeClock, at: now => ({ mode: 'drop', lastDrop: now >= 61 ? 61 : null, songTime: now }) });
+  const sameMode = play({ to: 100, at: now => ({ mode: 'drop', lastDrop: now >= 61 ? 61 : null, songTime: now }) });
+  check('6f. changing the mode starts the stay again: a drop at 61 s changes the look when On a Drop ran from the start, and not when it was chosen at 45 s',
+    onTimer.length === 0 && onDrop.length === 0 && sameMode.length === 1 && sameMode[0].at === 61 && sameMode[0].seconds === 1,
+    `chosen at 45 s: ${onDrop.length} changes; from the start: at ${when(sameMode)} s, a fade of ${sameMode[0]?.seconds} s`);
+  // A drop heard while held. The song's clock stands still after it (the music was paused), so by
+  // its age alone the drop would still be fresh when the stay that follows the hold runs out.
+  const paused = play({ to: 40, at: now => ({ mode: 'drop', every: 10, designing: now < 5, lastDrop: now >= 4 ? 4 : null, songTime: Math.min(now, 4.5) }) });
+  const heardFree = play({ to: 40, at: now => ({ mode: 'drop', every: 10, lastDrop: now >= 14 ? 14 : null, songTime: Math.min(now, 14.5) }) });
+  check('6g. a drop that went by while Shuffle was held is not news when it is let go; the same drop heard free, after the stay, is',
+    paused.length === 0 && heardFree.length === 1 && heardFree[0].at === 14, `held: ${paused.length} changes; free: at ${when(heardFree)} s`);
+
+  // The look it is told the show is on is the one it never picks. Each round a hand puts one of
+  // the three starred looks up (so the picker's own memory of what it sent knows nothing of it),
+  // the step sees it, and a stay later a change is due.
+  const rounds = toldTheLook => {
+    const clock = new ShuffleClock();
+    let same = 0, n = 0;
+    for (let i = 1; i <= 300; i++) {
+      forgetPicks();
+      const up = stars[i % 3];
+      const moment = now => ({ ...free, now, mode: 'timer', every: 60, deskFade: 8, lookId: toldTheLook ? up : null, lastDrop: null, songTime: 0 });
+      // Told the look, the first step sees the hand's change and starts the stay; told nothing, it sees no change and the stay is long over.
+      const go = clock.step(moment(i * 2000), () => ({ all: PRESETS, starred: stars, rand })) ?? clock.step(moment(i * 2000 + 700), () => ({ all: PRESETS, starred: stars, rand }));
+      if (!go) continue;
+      n++;
+      if (go.id === up) same++;
+    }
+    return { n, same };
+  };
+  const told = rounds(true), untold = rounds(false);
+  check('6h. 300 changes among three starred looks, told which look the show is on: never to that look. Control: told "no look" (what the page said of a look whose dial had been moved), it picks the look already up about one time in three',
+    told.n === 300 && told.same === 0 && untold.n === 300 && untold.same > 60, `told: ${told.same} of ${told.n} to the look already up; untold: ${untold.same} of ${untold.n}`);
 }
 
 // 7. Which looks.
@@ -208,6 +302,15 @@ const times = fired => fired.map(f => f.at).join(', ');
   check('7f. with two starred it goes back and forth between them', t2.length === 40 && t2.every((s, i) => s.to === (i % 2 === 0 ? b.id : a.id)), `${t2.slice(0, 4).map(s => s.to).join(', ')}, ...`);
   const tl = tour([a.id, b.id, packed?.id ?? ''], 200, locked);
   check('7g. a starred look in a locked pack is never sent', !!packed && tl.length === 200 && tl.every(s => s.to === a.id || s.to === b.id), `${tl.filter(s => s.to === packed?.id).length} of 200 to ${packed?.id}`);
+  const tAll = tour([], 600, locked);
+  const packIds = new Set(PRESETS.filter(p => p.pack).map(p => p.id));
+  check('    nor is any locked pack\'s look when nothing is starred and Shuffle tours the whole shelf; unlocked, the packs are toured too',
+    packIds.size > 0 && tAll.length === 600 && tAll.every(s => !packIds.has(s.to)) && tour([], 600).some(s => packIds.has(s.to)),
+    `${tAll.filter(s => packIds.has(s.to)).length} of 600 to a pack's look while locked; ${tour([], 600).filter(s => packIds.has(s.to)).length} unlocked`);
+  const tOne = tour([a.id, packed?.id ?? ''], 200, locked);
+  const seenOne = new Set(tOne.map(s => s.to));
+  check('    and one free star beside one locked star is "every look": the tour goes round the shelf, not back and forth to the one star',
+    !!packed && tOne.length === 200 && seenOne.size > 2 && !seenOne.has(packed.id), `${seenOne.size} different looks in 200 changes, ${tOne.filter(s => s.to === packed?.id).length} to ${packed?.id}`);
   forgetPicks();
   check('7h. a drop lands in a second; the timer\'s change takes twice the desk\'s fade and never under four seconds',
     shuffleFadeSeconds('drop', 8) === 1 && shuffleFadeSeconds('timer', 8) === 16 && shuffleFadeSeconds('timer', 0.5) === 4 && shuffleFadeSeconds('timer', 0) === 4,
@@ -226,7 +329,11 @@ const times = fired => fired.map(f => f.at).join(', ');
   // Junk first, before the list is ever read: a store someone else wrote.
   store.set(FAVORITES_KEY, '{"not":"a list"}');
   reloadFavorites();
-  check('8a. a store that holds no list reads as no stars, and throws nothing', favorites().length === 0, `${favorites().length} stars`);
+  const notAList = favorites().length;
+  store.set(FAVORITES_KEY, '{broken');
+  let threw = false;
+  try { reloadFavorites(); } catch { threw = true; }
+  check('8a. a store that holds no list, or holds what is not JSON at all, reads as no stars and throws nothing', notAList === 0 && !threw && favorites().length === 0, `${notAList} and ${favorites().length} stars${threw ? ', and it threw' : ''}`);
   store.set(FAVORITES_KEY, JSON.stringify(['classic', 'classic', 7, '', null, 'comet', 'x'.repeat(200)]));
   reloadFavorites();
   check('8b. and a list with repeats and things that are no id keeps its ids once each', favorites().join() === 'classic,comet', favorites().join());
@@ -259,6 +366,10 @@ const times = fired => fired.map(f => f.at).join(', ');
   for (let i = 0; i < FAVORITES_MAX + 20; i++) toggleFavorite(`user-${i}`);
   check(`8i. the list stops at ${FAVORITES_MAX}: the next star is refused, and one taken off makes room`,
     favorites().length === FAVORITES_MAX && toggleFavorite('one-more') === false && toggleFavorite('user-0') === false && toggleFavorite('one-more') === true, `${favorites().length} stars`);
+  // The cap on the way in too: a store another copy (or a hand) filled past it.
+  store.set(FAVORITES_KEY, JSON.stringify(Array.from({ length: FAVORITES_MAX + 20 }, (_, i) => `read-${i}`)));
+  reloadFavorites();
+  check(`    and a store that already holds more is read as its first ${FAVORITES_MAX}`, favorites().length === FAVORITES_MAX && favorites()[0] === 'read-0' && !isFavorite(`read-${FAVORITES_MAX}`), `${favorites().length} stars read of ${FAVORITES_MAX + 20}`);
   // A store that refuses the write (private mode, a full disk) keeps the star for the visit.
   globalThis.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
   store.set(FAVORITES_KEY, '[]');

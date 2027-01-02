@@ -120,6 +120,7 @@
     "filecheck": "esbuild scripts/filecheck.mjs --bundle --platform=node --format=esm --external:ajv --log-level=warning --outfile=node_modules/.cache/filecheck.mjs && node node_modules/.cache/filecheck.mjs",
     "strangerrest": "esbuild scripts/strangerrest.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/strangerrest.mjs && node node_modules/.cache/strangerrest.mjs",
     "shuffle": "esbuild scripts/shuffle.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/shuffle.mjs && node node_modules/.cache/shuffle.mjs",
+    "shufflepage": "npm run build && node scripts/shufflepage.mjs",
     "sanitize": "esbuild scripts/sanitize.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/sanitize.mjs && node node_modules/.cache/sanitize.mjs",
     "steadycam": "node scripts/steadycam.mjs",
     "closeupland": "esbuild scripts/closeupland.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:esbuild --outfile=node_modules/.cache/closeupland.mjs && node node_modules/.cache/closeupland.mjs",

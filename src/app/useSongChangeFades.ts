@@ -52,7 +52,7 @@ export function useSongChangeFades({
 }: SongChangeFadesDeps) {
   // The other way a look changes by itself: on a timer or on a drop (PLAN 14z-8). It is called from here
   // because this hook already holds everything it asks for, and App.tsx, at its size ceiling, has no line to spare for it.
-  useShuffle({ settings, isActive, renderHold, designing, fadeSeconds, sequencer, userPresets, activePresetId, wallRef, goLookNow });
+  useShuffle({ settings, isActive, renderHold, designing, fadeSeconds, sequencer, userPresets, activePresetId, pinnedPresetId, wallRef, goLookNow });
   // ── A new song, a new look ──────────────────────────────────────
   // Heard as a gap between tracks, or named by track identification, on the
   // ear's own clock and landed on a beat (PLAN 14z). The sequencer owns the

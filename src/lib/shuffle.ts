@@ -75,23 +75,68 @@ const clampEvery = (s: number): number =>
  * is nothing on the wall to change); a film is being rendered (its frames are
  * counted, and a look changing by chance would be a different film each time);
  * the Design desk is open (the look on the plate is the one being built, and
- * a shuffle would take it away mid-thought); or a sequence is running, which
- * is the person's own written order of looks and outranks a random one. While
- * held, the stay starts again, so a show that is let go gets a whole stay
- * before its first change and never a change the moment the desk is shut.
+ * a shuffle would take it away mid-thought); a sequence is running, which is
+ * the person's own written order of looks and outranks a random one; or a look
+ * is still fading in. While held, the stay starts again, so a show that is let
+ * go gets a whole stay before its first change and never a change the moment
+ * the desk is shut.
+ *
+ * The fade is here because a stay is how long a look is SEEN, and a look is not
+ * seen until it has arrived. Counting from the moment it was sent went wrong
+ * two ways (the check review, 2027-01-02): a Go by hand with an eight second
+ * fade, pressed six seconds into a ten second stay, was replaced four seconds
+ * into its own fade, because the page only learns that the look changed when
+ * the fade ends; and a timer's own change, which takes twice the desk's fade,
+ * would be overtaken by the next one whenever the stay was the shorter.
  */
-export const shuffleHeld = (s: { isActive: boolean; renderHold: boolean; designing: boolean; sequencerRunning: boolean }): boolean =>
-  !s.isActive || s.renderHold || s.designing || s.sequencerRunning;
+export interface ShuffleHolds { isActive: boolean; renderHold: boolean; designing: boolean; sequencerRunning: boolean; fading: boolean }
+export const shuffleHeld = (s: ShuffleHolds): boolean =>
+  !s.isActive || s.renderHold || s.designing || s.sequencerRunning || s.fading;
+
+/**
+ * Everything one glance of the shuffle reads, as plain values, so the whole
+ * decision (held or not, a new stay or not, due or not, which look) is one
+ * function of them and `npm run shuffle` can ask it anything.
+ *
+ * `lookId` is the look the show is on or on its way to: the page's pinned look
+ * (set the moment a Go begins) and, failing that, the look its settings match.
+ * Not the matching look alone: that one is nothing at all once a dial of the
+ * look has been moved, and a shuffle that was told "no look is up" picked the
+ * look that was up 105 times in 300.
+ */
+export interface ShuffleMoment extends ShuffleHolds {
+  /** Seconds on any steady clock. */
+  now: number;
+  mode: LookShuffle;
+  every: number;
+  /** The desk's fade, in seconds (a timer's change takes twice it). */
+  deskFade: number;
+  lookId: string | null;
+  /** The song shape's own `lastDrop` and `time` (lib/songShape.ts); null and 0 when nothing is heard. */
+  lastDrop: number | null;
+  songTime: number;
+}
+
+/** What a change is picked from, asked for only when one is due (the shelf is not rebuilt four times a second). */
+export interface ShuffleShelf {
+  all: readonly Preset[];
+  starred: readonly string[];
+  rand: () => number;
+  locked?: (pack: Preset['pack']) => boolean;
+}
 
 export class ShuffleClock {
   /** When the look on the plate arrived, on the clock `tick` is fed. Null until the first tick or restart. */
   private since: number | null = null;
   /** The last drop looked at, by its time in the song, so one drop is one change at most. */
   private seenDrop: number | null = null;
+  /** The look and the mode at the last `step`, so a change of either is seen. Undefined before the first. */
+  private look: string | null | undefined = undefined;
+  private mode: LookShuffle | undefined = undefined;
 
   /**
-   * The look changed, by anyone (a hand's Go, a new song, the shuffle itself),
-   * or the shuffle was held: the look on the plate gets its whole stay from now.
+   * The look on the plate gets its whole stay from now (`step` calls this when
+   * the look changed or the shuffle is held).
    */
   restart(now: number): void { this.since = now; }
 
@@ -116,6 +161,33 @@ export class ShuffleClock {
     }
     this.since = now;
     return mode;
+  }
+
+  /**
+   * One glance: what to send now, or null. This is all the page's hook does
+   * (app/useShuffle.ts reads the moment and sends the answer), so every rule
+   * is here where the check can reach it:
+   *
+   * - a look that changed since the last glance, by anyone (a hand's Go, a new
+   *   song, Surprise Me, this shuffle's own), or a mode that did, starts the
+   *   stay again: a look someone has just chosen is not replaced a second later;
+   * - held (`shuffleHeld`) the stay starts again too and nothing is sent. A
+   *   drop that goes by meanwhile needs no marking here: the first glance
+   *   after the hold marks it, with a whole stay still to run;
+   * - otherwise the clock is asked, and when a change is due the next look is
+   *   picked from the shelf, never the look the show is on.
+   */
+  step(m: ShuffleMoment, shelf: () => ShuffleShelf): { id: string; seconds: number } | null {
+    const moved = m.lookId !== this.look || m.mode !== this.mode;
+    this.look = m.lookId;
+    this.mode = m.mode;
+    if (moved) this.restart(m.now);
+    if (shuffleHeld(m)) { this.restart(m.now); return null; }
+    const why = this.tick(m.now, m.mode, m.every, m.lastDrop, m.songTime);
+    if (!why) return null;
+    const s = shelf();
+    const next = shufflePick(s.all, s.starred, s.rand, { currentId: m.lookId, locked: s.locked });
+    return next ? { id: next.id, seconds: shuffleFadeSeconds(why, m.deskFade) } : null;
   }
 }
 

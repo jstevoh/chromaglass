@@ -1,6 +1,7 @@
 import { Activity } from 'lucide-react';
 import { isMapping } from '../../lib/midi';
 import { groupOf } from '../../lib/settingsMap';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { Info } from '../Info';
 import { SwitchPill, Toggle, LIT } from '../ui';
 import { TapPad } from '../ui/Playful';
@@ -464,7 +465,19 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
               A new song is heard as the last one falling away into the next, even a half-second gap, or named by song recognition when one song crossfades into another. The new look comes in on a beat: quickly after a gap, slowly under a crossfade. The sequencer keeps control while it is running.
             </Info>
           </div>
-          <ShuffleControls settings={settings} onUpdate={onUpdate} />
+          {/* Shuffle (PLAN 14z-8): the modes and the note are ShuffleControls'; the dial is drawn here, where `npm run panel` reads this sheet's ranges. */}
+          <ShuffleControls settings={settings} onUpdate={onUpdate}>
+            <Slider
+              label="Shuffle Every"
+              value={settings.lookShuffleEvery ?? 60}
+              min={10}
+              max={600}
+              step={5}
+              onChange={(v: number) => onUpdate({ lookShuffleEvery: v })}
+              disabled={settingDisabledReason('lookShuffleEvery', settings)}
+              settingKey="lookShuffleEvery"
+            />
+          </ShuffleControls>
         </SetupFold>
 
         {/* What each band of the sound moves: Sound Mappings, as was. */}

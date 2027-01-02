@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { ShuffleClock, shuffleFadeSeconds, shuffleHeld, shufflePick } from '../lib/shuffle';
+import { ShuffleClock } from '../lib/shuffle';
+import { activePlateRide } from '../lib/ride';
 import { favorites } from '../lib/favorites';
 import { showInterval, clearShowInterval, showNow } from '../lib/showClock';
 import { isPackLocked } from '../lib/tierGates';
@@ -19,6 +20,7 @@ interface ShuffleDeps {
   sequencer: ReturnType<typeof useShowSequencer>;
   userPresets: ReturnType<typeof useUserPresets>;
   activePresetId: string | null;
+  pinnedPresetId: string | null;
   wallRef: RefObject<LiquidVisualizerHandle | null>;
   goLookNow: (presetId: string, seconds?: number) => void;
 }
@@ -36,32 +38,37 @@ interface ShuffleDeps {
  * It keeps out of the way of everything that already owns the look, the way
  * On a New Song does (useSongChangeFades.ts): a running sequence, the Design
  * desk (a look being built is not taken away), a song being rendered to a
- * file, and a show that is not playing. While it is held the look's stay does
- * not run down, so stopping a sequence is not followed at once by a change.
- * And any change of look, by a hand, a new song or the shuffle, starts the
- * stay again, so a look someone has just chosen is not replaced a second later.
+ * file, a show that is not playing, and a look that is still fading in. Those
+ * rules, and the one that any change of look starts the stay again, are the
+ * clock's `step` (lib/shuffle.ts), which `npm run shuffle` asks one by one;
+ * this hook only reads the moment and sends the answer.
+ *
+ * Two of the things it reads are not the obvious ones, and both were wrong
+ * first (the check review, 2027-01-02). The look is the pinned one before the
+ * one the settings match: the pinned look is set the moment a Go begins, and
+ * the matching one is nothing at all once a dial has been moved. And "still
+ * fading" is the plate's own fade overlay (lib/ride.ts), up from a Go's first
+ * frame to its last, because React hears of the new look only when the fade
+ * ends: without it a hand's slow Go late in a stay was replaced mid-fade.
  */
 export function useShuffle(deps: ShuffleDeps): void {
   const live = useRef(deps);
   live.current = deps;
-  const clock = useRef<ShuffleClock | null>(null);
-  clock.current ??= new ShuffleClock();
   const mode = deps.settings.lookShuffle ?? 'off';
-
-  useEffect(() => { clock.current?.restart(showNow() / 1000); }, [deps.activePresetId, mode]);
 
   useEffect(() => {
     if (mode === 'off') return;
+    // A clock per arming: Shuffle turned on starts a whole stay, whatever a clock from an hour ago remembers.
+    const clock = new ShuffleClock();
     const timer = showInterval(() => {
       const d = live.current;
-      const now = showNow() / 1000;
-      if (shuffleHeld({ isActive: d.isActive, renderHold: d.renderHold, designing: d.designing, sequencerRunning: d.sequencer.status.running })) { clock.current?.restart(now); return; }
       const song = d.wallRef.current?.songShape().now;
-      const why = clock.current?.tick(now, mode, d.settings.lookShuffleEvery, song?.lastDrop ?? null, song?.time ?? 0);
-      if (!why) return;
-      const all = [...PRESETS, ...d.userPresets.presets.map(asPreset)];
-      const next = shufflePick(all, favorites(), stream('show.shuffle').float, { currentId: d.activePresetId, locked: isPackLocked });
-      if (next) d.goLookNow(next.id, shuffleFadeSeconds(why, d.fadeSeconds));
+      const go = clock.step({
+        ...d, now: showNow() / 1000, mode, every: d.settings.lookShuffleEvery, deskFade: d.fadeSeconds,
+        sequencerRunning: d.sequencer.status.running, fading: activePlateRide()?.fadeOverlay != null,
+        lookId: d.pinnedPresetId ?? d.activePresetId, lastDrop: song?.lastDrop ?? null, songTime: song?.time ?? 0,
+      }, () => ({ all: [...PRESETS, ...d.userPresets.presets.map(asPreset)], starred: favorites(), rand: stream('show.shuffle').float, locked: isPackLocked }));
+      if (go) d.goLookNow(go.id, go.seconds);
     }, 250, 'show.shuffle');
     return () => clearShowInterval(timer);
   }, [mode]);

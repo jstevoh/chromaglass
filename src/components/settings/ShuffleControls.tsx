@@ -1,8 +1,7 @@
+import type { ReactNode } from 'react';
 import { Info } from '../Info';
 import { LIT } from '../ui';
-import { Slider } from './controls';
 import { useFavorites } from '../../hooks/useFavorites';
-import { settingDisabledReason } from '../../lib/settingGate';
 import { SHUFFLE_EVERY_MAX, SHUFFLE_EVERY_MIN, SHUFFLE_MIN_STARS } from '../../lib/shuffle';
 import { readSetting } from '../../lib/readout';
 import type { LookShuffle, VisualizerSettings } from '../../types';
@@ -34,9 +33,18 @@ export const shuffleSummary = (settings: Pick<VisualizerSettings, 'lookShuffle' 
   return ` \u00b7 Shuffle ${readSetting('lookShuffleEvery', settings.lookShuffleEvery ?? 60, SHUFFLE_EVERY_MIN, SHUFFLE_EVERY_MAX)}${mode === 'drop' ? ', on a drop' : ''}`;
 };
 
-export function ShuffleControls({ settings, onUpdate }: {
+/**
+ * The Shuffle block but for its dial: the sheet that draws it passes the
+ * `Shuffle Every` slider as the child. The dial is written in the sheet's own
+ * markup, with its range as plain numbers, because `npm run panel` holds the
+ * registry's range (lib/deskPins.ts, lib/midi.ts) to the one the sheet draws
+ * and reads that from the section's source: a slider in this file, ranged by
+ * a constant, is one it cannot see ("lookShuffleEvery filed, drawn elsewhere").
+ */
+export function ShuffleControls({ settings, onUpdate, children }: {
   settings: VisualizerSettings;
   onUpdate: (patch: Partial<VisualizerSettings>) => void;
+  children: ReactNode;
 }) {
   const stars = useFavorites().length;
   const mode = settings.lookShuffle ?? 'off';
@@ -60,16 +68,7 @@ export function ShuffleControls({ settings, onUpdate }: {
           </button>
         ))}
       </div>
-      <Slider
-        label="Shuffle Every"
-        value={settings.lookShuffleEvery ?? 60}
-        min={SHUFFLE_EVERY_MIN}
-        max={SHUFFLE_EVERY_MAX}
-        step={5}
-        onChange={(v: number) => onUpdate({ lookShuffleEvery: v })}
-        disabled={settingDisabledReason('lookShuffleEvery', settings)}
-        settingKey="lookShuffleEvery"
-      />
+      {children}
       <Info>
         Moves the show on to another look by itself. On a timer, each look stays this long. On a drop, the look changes on the first drop heard after this long, so music with no drops keeps its look. <span data-testid="shuffle-pool">{stars >= SHUFFLE_MIN_STARS
           ? `It moves through your ${stars} starred looks.`

@@ -2199,6 +2199,18 @@
       ]
     },
     {
+      "name": "Favorites and Shuffle on the page: the star on a card, the phone's starring mode, a look that changes by itself",
+      "shard": "browser3",
+      "run": "npm run shufflepage",
+      "why": [
+        "What the node check cannot see (PLAN 14z-7, 14z-8, scripts/shufflepage.mjs): on the built app a press on a card's star",
+        "stars the look and does not send it, the stars outlive the page, Shuffle is Off on a page that never touched it and the",
+        "look then holds, On a Timer the look on the glass changes by itself and only to starred looks, and stops when switched",
+        "off; on the phone a tap in the starring mode stars and does not change the wall, and closing the sheet ends the mode.",
+        "It builds first. About two minutes."
+      ]
+    },
+    {
       "name": "The whole show in one file",
       "shard": "logic",
       "run": "npm run showkit",
