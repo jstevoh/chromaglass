@@ -82,6 +82,13 @@ function dish() {
     beadsRef: { current: beads },
     macroCamRef: { current: { resets: 0, reset() { this.resets++; } } },
     activeLayerRef: { current: 0 },
+    // The stage also puts back each plate's At the Drop move at a Clear and at a drain's end (57-70,
+    // `dropMoveRef`, engine/frame/drain.ts), a ref this dish was written without because the two
+    // changes crossed on their way to main: the check then died on a TypeError at the first Clear
+    // and printed no line at all, which turned `Measure` red on main and on every pull request. The
+    // list is empty, as the app's own is before a drop has moved a plate (engine/state.ts), so the
+    // stage finds no move to put back and the beads are read exactly as before.
+    dropMoveRef: { current: [] },
     drainTriggerRef: { current: 0 }, lastDrainTrigger: { current: 0 },
     clearTriggerRef: { current: 0 }, lastClearTrigger: { current: 0 },
   };

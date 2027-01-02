@@ -45,6 +45,30 @@ name: Mac app
 # of this file, which any branch can write, and a tag that may sign would be a
 # way round the environment's main-only rule. No release had been made that way.
 
+# Stopped (PLAN.md 13-electron-off, the owner, 2027-01-01: "yes" to "stop new Electron
+# builds now and plan the removal for after the show"). Everything above describes the
+# Electron app's two jobs, `build` and `release`, and since that day neither runs: each
+# asks for the repository variable `ELECTRON_BUILDS` to be `on`, and it is not set. The
+# shows play on the native app since 2026-12-23; the last Electron release, 1.3.4038 of
+# 2027-01-01, stays published, stays GitHub's "latest" and stays installed on the owner's
+# Macs as the spare until the show of 2027-01-19 is played. Why a switch and not the jobs
+# taken out: the spare may need one fix before that show, and a fix should cost the owner
+# one variable (Settings → Secrets and variables → Actions → Variables) and not a pull
+# request that writes some 270 lines of packing and signing back from history on the day
+# they are needed. Why not leave the jobs running: a run with both boxes ticked built
+# and published the Electron app beside the native one, and a run with none built it
+# (1.3.4038 went out the first way: its Electron build waited 11 minutes for a Mac and took 8, and the public
+# downloads, which wait for both releases, were written 20 minutes after the native app
+# was out), for an app nobody is to be handed again, and each new Electron release moves
+# the site's Download for Mac and every installed copy.
+# A run that would have built it (the `release` box, or no box at all) now says so in a
+# warning and in the run's summary (`electron-stopped`), and builds the native app as it
+# did. Nothing of the Electron app is deleted here: not desktop/, not its checks, not a
+# release or a draft. The order it goes in, and what has to be true first, is
+# docs/plan/60-native-app-2.md ("Taking the Electron app out"); the deletion waits for
+# the owner's own word after the show. `promote` is untouched, so GitHub's "latest" can
+# still be pointed back at an older Electron release.
+
 # The native app (mac/, PLAN.md 13-native-4) is built here too, by the `native` job:
 # "ChromaGlass Native", a second download with a bundle id of its own, so it sits beside
 # the Electron app on one Mac until Gate A's hand-over. It runs on GitHub's macOS 26
@@ -84,7 +108,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Publish this build as a release that the installed apps update to'
+        description: 'Stopped 2027-01-01: the Electron app is no longer built or released (repository variable ELECTRON_BUILDS). Tick native_release'
         type: boolean
         default: false
       native_release:
@@ -152,7 +176,10 @@ jobs:
     # passes on it (the show opening offline from the packed app among its
     # lines). A release's run by hand still runs all of it before it publishes,
     # and `scripts/macretry.mjs --selftest` holds this line to a run by hand.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release) }}
+    # Since 2027-01-01 not on a run by hand either, unless the owner's switch is on
+    # (13-electron-off, the head of this file): the last clause. The same selftest
+    # holds that clause here and on `release`, and holds it off the native jobs.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release) && vars.ELECTRON_BUILDS == 'on' }}
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     # 75, not 40: the first signed builds (2026-10-27) spent most of their time
     # waiting on Apple's notary service, not building. The pull request's run took
@@ -358,7 +385,9 @@ jobs:
   release:
     name: Mac app (release)
     needs: build
-    if: ${{ inputs.release && github.ref == 'refs/heads/main' }}
+    # The switch is named here too, though a skipped `build` already skips this job:
+    # the job that may write a release should not lean on another job's line to stay shut.
+    if: ${{ inputs.release && github.ref == 'refs/heads/main' && vars.ELECTRON_BUILDS == 'on' }}
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -408,6 +437,34 @@ jobs:
           gh release create "$tag" --target "$GITHUB_SHA" --title "ChromaGlass $VERSION for Mac" --notes-file notes.md $live \
             release/ChromaGlass-mac-arm64.dmg release/*.zip release/*.blockmap release/latest-mac.yml
           if [ -n "$HOLD" ]; then echo "Held $tag as a draft; make it live with promote=$VERSION"; else echo "Released $tag: https://github.com/$GH_REPO/releases/tag/$tag"; fi
+
+  # Says that the Electron app was asked for and not built (13-electron-off, the head of
+  # this file). Its condition is `build`'s with the switch turned round, so exactly one of
+  # the two runs whenever a run by hand would once have built the Electron app. A warning
+  # and not a failure: the same run may be a native release with the old habit of both
+  # boxes ticked, and a red mark on it would read as the native app's, which was built,
+  # checked and published as asked. No checkout, no secrets, nothing written.
+  electron-stopped:
+    name: Mac app (Electron, stopped)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release) && vars.ELECTRON_BUILDS != 'on' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Say that the Electron app was not built
+        env:
+          ASKED: ${{ inputs.release && 'a release of it was asked for (the release box)' || 'no box was ticked, which used to build it' }}
+        run: |
+          echo "::warning title=The Electron app was not built::New Electron builds stopped on 2027-01-01 (the owner); $ASKED. The native app is built by this run as before. For a native release tick native_release only."
+          {
+            echo "### The Electron app was not built"
+            echo
+            echo "New Electron builds and releases stopped on 2027-01-01, on the owner's word; $ASKED."
+            echo "The native app is built, checked and (with \`native_release\`) published by this run as before."
+            echo
+            echo "- The last Electron release stays published and stays GitHub's latest; nothing is deleted."
+            echo "- A fix to the spare before the show: the owner sets the repository variable \`ELECTRON_BUILDS\` to \`on\`, runs this workflow on main with the release box ticked, and clears it."
+            echo "- The plan for taking the Electron app out: docs/plan/60-native-app-2.md."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The native app (mac/, PLAN.md 13-native-4): see the top of this file.
   native:

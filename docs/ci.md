@@ -305,8 +305,14 @@ nothing (the build step fails first).
   Android and iPhone files are kept a day.
 - The Electron app (`desktop.yml`'s `build` job) is not built on a pull request since
   19ak-77: the shows run on the native app and Electron is kept as a spare, so its
-  build spent a GitHub Mac per push and was one more job to lose to capacity. A release
-  (`workflow_dispatch`) still builds, signs and checks it; `npm run desktop` checks the
-  Electron app from a checkout.
+  build spent a GitHub Mac per push and was one more job to lose to capacity. Since
+  2027-01-01 (13-electron-off, the owner's word) a run by hand does not build it either:
+  `build` and `release` run only while the repository variable `ELECTRON_BUILDS` is `on`,
+  which only the owner sets, and a run that would have built it (the `release` box, or no
+  box at all) runs `electron-stopped` instead, which builds nothing and says so in a
+  warning. `npm run macguard` holds the three lines (`scripts/macretry.mjs --selftest`). The native jobs, the
+  promote and the public downloads do not read the switch. `npm run desktop` still checks
+  the Electron app from a checkout, and nothing of it is deleted before the owner says so
+  (`docs/plan/60-native-app-2.md`, "Taking the Electron app out").
 
 When CI is red, use the `steward` skill.
