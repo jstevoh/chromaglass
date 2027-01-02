@@ -38,7 +38,33 @@
 //     The filter must also keep the amount under glass in steps, and do nothing
 //     where the magnet's standing layer holds the ferrofluid.
 //  3. Ferro Paint as it ships, 128 cells, the whole solver: the filmy share one
-//     step after its pour and forty steps after.
+//     step after its pour and forty steps after, and the share of the dish still
+//     clear of ferrofluid at both.
+//
+//     The clear dish was added when the first repair turned out to be half of one.
+//     With the filter mended the filmy share passed, and in the running app the
+//     look was still nearly black: the step that carries the ferrofluid with the
+//     flow used the most diffusive limiter there is, and laid a haze of a few
+//     hundredths to a half over the clear liquid (phaseAdvect in
+//     src/gpu/wgsl/fluid/phase.ts). Part of that is under the filmy band, which
+//     starts at 0.12, and the rest grew by less than the band's own bar, yet real
+//     ferrofluid is already dark at a few hundredths. What a haze cannot do is leave
+//     the clear part of the dish clear, so that is what is counted: cells holding
+//     under 0.02. A red here says the clear part shrank, whichever step did it; an
+//     even haze thinner than 0.02 is not seen.
+//  4. The same pour with Thin Gap off (PLAN 9aa-7). Under Thin Gap the ferrofluid
+//     is carried by phaseAdvectPlan for every step but the first, so 3 says next to
+//     nothing about phaseAdvect, the plain copy a deep plate runs: put minmod back
+//     in that copy alone and 3 reads 33.9% clear where it read 34.0%. A deep plate
+//     loses more of its clear dish than a thin one, because its separation still
+//     has one mobility everywhere (phaseCH, PLAN 29c-1), so it has its own bar.
+//  5. Six clear pours onto 3's plate (PLAN 9aa-6). The glass must rise by what was
+//     poured, and the ferrofluid's amount, its share times the gap, must not move
+//     though its mean share falls. A plate that kept the share instead would read
+//     the amount up by as much as the glass rose, an eighth, against a bar of 0.1%
+//     (+12.6%, FAIL, read 2026-12-26 with the solver's `phaseVolume` off for the pours).
+//  6. The separation by itself on a scalloped pool (PLAN 9aa-5): it must pull the
+//     edge round, which is what a mobility that stops the leak can cost.
 //
 // The grids are small and the readings are the ferrofluid's own share, never a
 // picture, so software WebGPU reads them as a real GPU does. What the picture
@@ -58,8 +84,35 @@
 //   lone thin cells, .0154 as laid         .0074        .0154 FAIL   .0074
 //   Ferro Paint's film, step 1 to 40       +.125 FAIL   +.038        +.040
 //
-// Both kernels read the same. So the check fails both on the fault and
-// on the cure that throws the filter away.
+// Both kernels of the filter read the same. So the check fails both on the fault
+// and on the cure that throws the filter away.
+//
+// And 2026-12-26, the filter as it is now, by what carries the ferrofluid:
+//
+//                                        minmod       superbee
+//   Ferro Paint's film, step 1 to 40       +.037        -.004
+//   its clear dish, step 1 to 40           -.146 FAIL   -.080
+//
+// (The first table was read before the pour settled into full and empty.)
+//
+// And the same day, the carry as it is now and the separation by its mobility
+// (phaseCHVolume, PLAN 9aa-5): 4m(1 - m) of the two cells' mean share, which is
+// not nothing beside an empty cell and so let the edge leak into one; the product
+// of the two cells' own, 16 p(1 - p) q(1 - q), which stops that and slows every
+// edge's rounding with it; and the smaller of the two cells' own, which ships.
+//
+//                                        mean         product       smaller of
+//                                        share                      the two
+//   Ferro Paint's film, step 1 to 40       -.004        -.026         -.023
+//   its clear dish, step 1 to 40           -.080 FAIL   -.032         -.034
+//   a scalloped pool's line, smoothed      92%          66% FAIL      75%
+//
+// With a minmod carry over the product the film grows .021 and the clear dish
+// loses .108 FAIL.
+//
+// With no separation at all the clear dish loses .016, so half of what is left is
+// the carry's. Thin Gap off, by the plain carry's limiter, superbee and minmod:
+// the film +.044 and +.080 FAIL, the clear dish -.164 and -.193 FAIL.
 import { openLab } from './lab.mjs';
 
 const N = 128;
@@ -75,11 +128,11 @@ const check = (name, ok, detail = '') => {
 const film = (d) => d.reduce((n, v) => n + (v > 0.12 && v <= 0.5 ? 1 : 0), 0) / d.length;
 
 // ---- 3, run first: it is what makes the thin gap the second copy reads. ----
-const poured = await page.evaluate(async (N) => {
+const pourFerroPaint = (thinGap, lift = false) => page.evaluate(async ({ N, thinGap, lift }) => {
   const { settings, pour } = window.lab.look('ferro-paint');
   // The rates App gives the solver for a plate at rest, as ferrofront.mjs has them.
   const app = {
-    thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3,
+    thinGap, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3,
     meanDensity: 0, maxCurrent: 0.75 / (0.003 * 0.45 * (N - 2)), currentDamp: 0.99,
   };
   for (const k of ['buoyancy', 'phaseSharp', 'magnetX', 'magnetY', 'magnetHeight', 'magnetStrength', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace']) {
@@ -96,14 +149,30 @@ const poured = await page.evaluate(async (N) => {
   await window.lab.step(39, app);
   const last = await window.lab.phase();
   const gap = await window.lab.squeeze();
+  let lifted = null;
+  if (lift) {
+    const read = async () => ({ phase: (await window.lab.phase()).data, gap: (await window.lab.squeeze()).gap, ...window.lab.coverState() });
+    const before = await read();
+    for (let k = 0; k < 6; k++) {
+      window.lab.solver().pour(0.5 + 0.25 * Math.cos(k * Math.PI / 3), 0.5 + 0.25 * Math.sin(k * Math.PI / 3), 0.05, 4, null, true);
+      await window.lab.step(10, app);
+    }
+    await window.lab.step(20, app);
+    lifted = { before, after: await read() };
+  }
   return {
+    lifted,
     n: last.n, first: first.data, last: last.data, gap: gap?.gap ?? null, standing,
-    failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan'].filter((k) => window.lab.failed(k)),
+    // The carry's own kernels are asked for too, and the separation's: the solver skips
+    // a step whose kernel did not build, and a ferrofluid nothing carries, or nothing
+    // separates, keeps the clearest dish of all.
+    failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan', 'phaseAdvect', 'phaseAdvectPlan', 'phasePlan', 'phaseFaces', 'phaseMu', 'phaseCH', 'phaseCHVolume'].filter((k) => window.lab.failed(k)),
   };
-}, N);
+}, { N, thinGap, lift });
+const poured = await pourFerroPaint(1, true);
 
 console.log(`ferrofilter: ${poured.n} cells a side`);
-check("the filter and the magnet's layer built, and the plate has a gap to run it in", poured.failed.length === 0 && poured.standing && poured.gap?.length === N * N && poured.n === N,
+check("the filter, the carry and the magnet's layer built, and the plate has a gap to run it in", poured.failed.length === 0 && poured.standing && poured.gap?.length === N * N && poured.n === N,
   poured.failed.length ? `failed to build: ${poured.failed.join(', ')}` : '');
 
 // ---- 1 and 2: laid by hand. ----
@@ -132,8 +201,9 @@ const grain = (d) => {
 for (const which of ['phaseSeparate', 'phaseGrid']) {
   const run = (data, times, gap = null, held = false) => page.evaluate((a) => window.filterAlone(...a), [which, data, N, times, gap, held]);
   // What each copy must keep: the shallow-water one the share, the thin-gap one
-  // the share times the gap it stands in, which is the actual amount of liquid.
-  const amount = (d, gap = poured.gap) => d.reduce((s, v, k) => s + v * (which === 'phaseGrid' ? Math.max(gap[k], 0.004) : 1), 0);
+  // the share times the gap it stands in, which is the actual amount of liquid. That
+  // is the glass as line 5's pours left it, which is what the kernel reads here.
+  const amount = (d, gap = poured.lifted.after.gap) => d.reduce((s, v, k) => s + v * (which === 'phaseGrid' ? Math.max(gap[k], 0.004) : 1), 0);
 
   const after = await run(pool, 100);
   const moved = Math.max(...after.map((v, k) => Math.abs(v - pool[k])));
@@ -164,11 +234,88 @@ for (const which of ['phaseSeparate', 'phaseGrid']) {
   check(`${which}: and stands aside where the magnet's own layer holds the ferrofluid`, stirred < 1e-5, `most any cell moved ${stirred.toExponential(1)} (bar 1e-5)`);
 }
 
+const deep = await pourFerroPaint(0);
 const f1 = film(poured.first), f40 = film(poured.last);
+const clear = (d) => d.reduce((n, v) => n + (v < 0.02 ? 1 : 0), 0) / d.length;
+const mean = (d) => d.reduce((s, v) => s + v, 0) / d.length;
+const c1 = clear(poured.first), c40 = clear(poured.last);
 const black = poured.last.filter((v) => v > 0.5).length / poured.last.length;
 const stirred = poured.last.reduce((s, v, k) => s + Math.abs(v - poured.first[k]), 0) / poured.last.length;
 check('Ferro Paint: the pour does not smear into a film', f40 - f1 < 0.06 && black > 0.2 && stirred > 0.005,
   `filmy share ${f1.toFixed(3)} at step 1, ${f40.toFixed(3)} at step 40 (grew ${(f40 - f1).toFixed(3)}, bar 0.06); solid ferrofluid ${black.toFixed(3)} (bar 0.2); the plate ran, moving ${stirred.toFixed(3)} a cell (bar 0.005)`);
+// 3.4% of the plate, where the separation that leaked into empty cells lost 8.0%
+// and a minmod carry 10.8% (the last table above). The bar was 11% while the leak
+// was in, and sits between the leak and its mending now, so either fault is red. The
+// start is held too because a plate with no clear dish to lose would pass, and the
+// amount because ferrofluid that vanished, or that a fault wrote as nothing, would
+// read as clear dish.
+const held40 = mean(poured.last) / mean(poured.first) - 1;
+check('Ferro Paint: the clear dish stays clear', c1 - c40 < 0.055 && c1 > 0.35 && Math.abs(held40) < 0.02 && stirred > 0.005,
+  `${(c1 * 100).toFixed(1)}% of the plate clear at step 1 (bar over 35%), ${(c40 * 100).toFixed(1)}% at step 40 (lost ${((c1 - c40) * 100).toFixed(1)}%, bar 5.5%); the ferrofluid ${held40 >= 0 ? '+' : ''}${(held40 * 100).toFixed(2)}% (bar 2%)`);
+
+// ---- 4: the deep plate, for the plain carry. ----
+const df = film(deep.last) - film(deep.first), d1 = clear(deep.first), d40 = clear(deep.last);
+const heldDeep = mean(deep.last) / mean(deep.first) - 1;
+const stirredDeep = deep.last.reduce((s, v, k) => s + Math.abs(v - deep.first[k]), 0) / deep.last.length;
+check('Ferro Paint with Thin Gap off: the plain carry keeps the film and the clear dish too', deep.failed.length === 0 && deep.standing && df < 0.06 && d1 - d40 < 0.18 && d1 > 0.35 && Math.abs(heldDeep) < 0.02 && stirredDeep > 0.005,
+  `the film grew ${df.toFixed(3)} (bar 0.06); ${(d1 * 100).toFixed(1)}% clear at step 1 (bar over 35%), ${(d40 * 100).toFixed(1)}% at step 40 (lost ${((d1 - d40) * 100).toFixed(1)}%, bar 18%); the ferrofluid ${heldDeep >= 0 ? '+' : ''}${(heldDeep * 100).toFixed(2)}% (bar 2%); the plate ran, moving ${stirredDeep.toFixed(3)} a cell (bar 0.005)`);
+
+// ---- 5: a pour lifts the glass, and the ferrofluid is still all there. ----
+// Reported off the running look (PLAN 9aa-6): Ferro Paint's mean share fell from .449
+// to .363 in 70 s of music, and held in silence, so something seemed to be taking the
+// ferrofluid. Nothing was. On Metal its amount, the share times the gap it stands in,
+// read the same at every sample of that minute, and the gap went from .0300 to .0362:
+// the music's pours add liquid, the cover glass floats up on it (38r-5), and the same
+// ferrofluid in a deeper gap covers less of the plate. The mean share is the wrong
+// thing to watch. This holds the right one, and holds that the glass did rise by what
+// was poured over the area it covers, or the amount would keep for want of a pour.
+const stand = (r) => {
+  let share = 0, gap = 0, amount = 0;
+  for (let k = 0; k < r.phase.length; k++) { share += r.phase[k]; gap += r.gap[k]; amount += r.phase[k] * r.gap[k]; }
+  return { share: share / r.phase.length, gap: gap / r.phase.length, amount: amount / r.phase.length, plate: r.plate, added: r.added };
+};
+const low = stand(poured.lifted.before), high = stand(poured.lifted.after);
+const rose = high.gap / low.gap, putIn = high.added / low.added, amountMoved = high.amount / low.amount - 1;
+check('Ferro Paint: six clear pours lift the glass and take none of the ferrofluid', Math.abs(amountMoved) < 0.001 && putIn > 1.1 && Math.abs(rose / putIn - 1) < 0.01 && high.share < low.share * 0.95,
+  `${((high.added - low.added) * 1e6).toFixed(1)} mL poured on ${(low.added * 1e6).toFixed(1)}; the gap ${low.gap.toFixed(4)} to ${high.gap.toFixed(4)} (${rose.toFixed(3)}x, the liquid ${putIn.toFixed(3)}x, bar within 1%); the mean share ${low.share.toFixed(3)} to ${high.share.toFixed(3)}; the amount, share times gap, ${amountMoved >= 0 ? '+' : ''}${(amountMoved * 100).toFixed(4)}% (bar 0.1%)`);
+
+// ---- 6: an edge pulls itself round. ----
+// Two liquids that do not mix shorten the line between them, and in the maze looks the
+// separation is all that does it here (phaseCapillary is off, PLAN 9h). A mobility that
+// mended the leak by slowing every face passed all the lines above and left both looks
+// torn when they were filmed. So: a pool 64 cells across with twenty scallops in its
+// edge, the separation run a thousand times by itself, and how much of the line's extra
+// length over a round pool's of the same area is gone. 75% now, 92% with the leak, 66%
+// with the slow one, none with no separation. It is held to be a pool still, since a
+// line that faded out would be the shortest of all: by its area, and by the film
+// round it, .023 of the plate, which a plain blur in the separation's place leaves at
+// .104 with the line round and the area within its bar, and this mobility with the
+// energy's two wells taken out at .041.
+const scalloped = at((x, y) => {
+  const dx = x - 63.5, dy = y - 63.5;
+  return 0.5 * (1 - Math.tanh((Math.hypot(dx, dy) - 32 * (1 + 0.1 * Math.cos(20 * Math.atan2(dy, dx)))) / 0.7));
+});
+/** Phase Edge's most a pass is 0.018 (phaseCHPlan). */
+const RATE = 0.018;
+/** The length of the line at half full, cut between cells, in cells. */
+const lineOf = (d) => {
+  let length = 0;
+  for (let y = 0; y + 1 < N; y++) for (let x = 0; x + 1 < N; x++) {
+    const ring = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]], cuts = [];
+    for (let i = 0; i < 4; i++) {
+      const p = ring[i], q = ring[(i + 1) % 4], a = d[p[0] + p[1] * N], b = d[q[0] + q[1] * N];
+      if ((a > 0.5) !== (b > 0.5)) { const t = (a - 0.5) / (a - b); cuts.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+    }
+    for (let i = 0; i + 1 < cuts.length; i += 2) length += Math.hypot(cuts[i][0] - cuts[i + 1][0], cuts[i][1] - cuts[i + 1][1]);
+  }
+  return length;
+};
+const areaOf = (d) => d.filter((v) => v > 0.5).length;
+const extra = (d) => lineOf(d) / (2 * Math.sqrt(Math.PI * areaOf(d))) - 1;
+const settled = await page.evaluate((a) => window.separateAlone(...a), [scalloped, N, 1000, RATE]);
+const e0 = extra(scalloped), e1 = extra(settled), kept = areaOf(settled) / areaOf(scalloped);
+check("the separation pulls a scalloped pool's edge round", 1 - e1 / e0 > 0.7 && e1 > -0.05 && Math.abs(kept - 1) < 0.05 && film(settled) < 0.03,
+  `the line is ${(e0 * 100).toFixed(1)}% longer than a round pool's as laid, ${(e1 * 100).toFixed(1)}% after 1000 passes (${((1 - e1 / e0) * 100).toFixed(0)}% of it gone, bar 70%); the pool ${kept.toFixed(3)}x its area (bar within 5%), film round it ${film(settled).toFixed(3)} of the plate (bar 0.03)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;

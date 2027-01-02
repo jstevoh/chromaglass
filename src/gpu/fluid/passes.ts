@@ -16,12 +16,12 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidAirDonor } from './airDonor';
-import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, capStiffOf, VOTE_S_LEAST, CAP_PACE_RATE } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
-function spreadOf(S: number): number { return capSpreadFor(S); }
+function spreadOf(S: number, one = false): number { return capSpreadFor(S, one); }
 import type { SlumpPlan } from './slump';
 import { thinSolve, type ThinLevel, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
@@ -52,10 +52,8 @@ export class FluidPasses extends FluidAirDonor {
   protected airCarry = false;
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
-  // capSpread's three (a wide body's law, a thread's, a film's along its edge).
+  // capSpread's four: a whole edge's pull and weight summed plain, by its slope east and by its slope north, and a thread's with the vote.
   private capS: GPUTexture[] = [];
-  // The vote's sums along x (capSpread), the edges' weight round each cell and its thin reads'.
-  private capV: GPUTexture | null = null;
   // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
   private capKs: GPUTexture[] = [];
   // Each cell's σκ, this step's and last step's (capCurve writes one, reads the other).
@@ -68,7 +66,7 @@ export class FluidPasses extends FluidAirDonor {
   private readonly airTex: GPUTexture[] = [];
   private readonly noAirTex: GPUTexture[] = [];
   /** The planned substeps' arguments with the air (airArgs), and their buffers' names, made once. */
-  private readonly airArgBufs: GPUBuffer[] = [];
+  protected readonly airArgBufs: GPUBuffer[] = [];
   private readonly airArgNames = Array.from({ length: 1 + 2 * this.substepPairs }, (_, i) => `body advect thin @${i}`);
 
   /**
@@ -619,11 +617,24 @@ export class FluidPasses extends FluidAirDonor {
    */
   protected stepSpecies(pass: GPUComputePassEncoder, carry = true): void {
     const sp = this.species!;
-    if (carry) this.carrySubsteps(pass, 'bodyAdvect', sp, this.arg('species advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    /*
+      With air on the plate (PLAN 15g-8e), the species carried alone gets the
+      same per-substep air arguments `airArgs` wrote for the colour's carries,
+      so `carrySubsteps` runs `airGive`, `solveDonor` and `bodyAdvectSubAir`
+      for each substep against that substep's own air (and still falls back to
+      the plain `bodyAdvectSub` if `bodyAdvectSubAir` is not built yet). With
+      no bubble on the plate `this.airCarry` is false, so `argsAt` is undefined
+      and nothing changes. `airArgBufs` is already filled once per substep by
+      `step` before the advect stage and is not overwritten by any stage before
+      here, so each substep keeps its own buffer and no array is allocated.
+      The ouzo and garden fall-back carries below take the same `argsAt`.
+    */
+    const argsAt = this.airCarry ? this.airArgBufs : undefined;
+    if (carry) this.carrySubsteps(pass, 'bodyAdvect', sp, this.arg('species advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, argsAt);
     this.run(pass, 'speciesSplat', sp.write, [sp.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
     sp.swap();
-    if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent);
-    if (this.gardenLive && this.garden) this.stepGarden(pass, this.garden);
+    if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent, argsAt);
+    if (this.gardenLive && this.garden) this.stepGarden(pass, this.garden, argsAt);
   }
 
   /**
@@ -654,8 +665,8 @@ export class FluidPasses extends FluidAirDonor {
    * then the reaction (`gardenReact`); then the view the thin solve and the
    * plate are handed in the species' place.
    */
-  private stepGarden(pass: GPUComputePassEncoder, g: PingPong): void {
-    if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+  private stepGarden(pass: GPUComputePassEncoder, g: PingPong, argsAt?: GPUBuffer[]): void {
+    if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, argsAt);
     this.gardenCarried = false;
     /*
       The pascals one unit of drag·|u| makes across a cell, for the
@@ -692,8 +703,8 @@ export class FluidPasses extends FluidAirDonor {
    * change and the rim in one pass (`ouzoCloud`), then the droplets'
    * scattering onto the species for the plate.
    */
-  private stepOuzo(pass: GPUComputePassEncoder, v: PingPong): void {
-    if (!this.solventCarried) this.carrySubsteps(pass, 'bodyAdvect', v, this.arg('solvent advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+  private stepOuzo(pass: GPUComputePassEncoder, v: PingPong, argsAt?: GPUBuffer[]): void {
+    if (!this.solventCarried) this.carrySubsteps(pass, 'bodyAdvect', v, this.arg('solvent advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, argsAt);
     this.solventCarried = false;
     this.run(pass, 'ouzoCloud', v.write, [v.read, this.squeeze.read], this.arg('none', [0, 0, 0, 0]));
     v.swap();
@@ -759,6 +770,7 @@ export class FluidPasses extends FluidAirDonor {
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
       this.oilMeniscus(pass, meniscus, has[1]) ?? this.blankR!,
+      this.air?.field ?? this.blankRGBA!,
     ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
   }
 
@@ -843,9 +855,12 @@ export class FluidPasses extends FluidAirDonor {
   }
 
   protected stepParticles(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    const stepDisp = stepDisplacement(p.dt, p.advection, this.N);
+    this.lastDisp = stepDisp;
+    this.lastMagnetSeconds = p.magnetSeconds ?? 1 / 60;
     this.stepSurfaceHeight(enc, p);
     // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, 47a-2, fineDye.ts).
-    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
+    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisp, p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
     const want = Math.max(0, Math.min(1, p.particles ?? 0));
     if (want <= 0) {
       if (this.particles) { this.particles.dispose(); this.particles = null; }
@@ -859,7 +874,7 @@ export class FluidPasses extends FluidAirDonor {
       // would pick up a colour that is mostly the plate's own floor and lay
       // it back down as a haze.
       floor: 0.02,
-      disp: stepDisplacement(p.dt, p.advection, this.N),
+      disp: stepDisp,
       dt: p.dt,
       seed: 0x9e3779b9,
     }, this.stageTimings ? this.particleTiming : undefined);
@@ -1388,6 +1403,9 @@ export class FluidPasses extends FluidAirDonor {
   /** Hook overridden by `FluidCover` to stamp air cells, curvature and rim jump before divergence. */
   protected wetPrepPass(_pass: GPUComputePassEncoder, _p: GpuStepParams, _disp: number): void {}
 
+  /** The slowest step rate this step's oil edge holds at, 0 with none laid (PLAN 53-16r): why, and who hears it, in lib/carryWatch.ts (`holds`). */
+  protected edgeLaid = 0;
+
   /**
    * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b, on a
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
@@ -1396,13 +1414,13 @@ export class FluidPasses extends FluidAirDonor {
    * rim's ring and the oil; `a` is (σ, the thread's cap, σ times Film Hold for its push at the faces, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
+    this.edgeLaid = this.mixLive ? CAP_PACE_RATE : 0;
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
     // then by capFace over it once capSpread has read it; each cell's σκ, two likewise; and the spreads between.
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
-      this.capV = this.capField('capillary vote');
+      this.capS = ['sum', 'east', 'north', 'slow'].map((k) => this.capField(`capillary spread, ${k}`, 'rgba32uint'));
     }
     // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
@@ -1411,14 +1429,16 @@ export class FluidPasses extends FluidAirDonor {
     // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
     // own step's (a[3]; fluid/bottle.ts, 2).
     const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    // On a fine grid the widths are the deepest glass's, where the pull is strongest (capStiffOf); a bottle has no dome.
+    const wide = a[3] > 0 ? S60 : S60 * capStiffOf(S60, this.coverGap, p.plateCurve);
     const stick = filmStickDepth(p.filmStick);
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 + stick : -stick]);
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
-      this.runTo(pass, 'capSpread', [...this.capS, this.capV!], [now], args);
-      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+      this.runTo(pass, 'capSpread', this.capS, [now], args);
+      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last], args);
       return now;
     };
     // A step with none before it has no vote to go by, so it is laid twice, the first only for its vote (capFace.ts says why).

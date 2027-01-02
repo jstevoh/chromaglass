@@ -209,9 +209,10 @@ export function spikeReachPx(energy: number, airy: number, width: number, arms =
 }
 
 /** The side lamp's colour, linear RGB at unit luminance-ish: the hue (degrees) at a lamp gel's saturation. */
-export function sideLampColour(hue: number): [number, number, number] {
+export function sideLampColour(hue: number, gel = 1): [number, number, number] {
   const h = (((hue % 360) + 360) % 360) / 60;
-  const s = 0.85;
+  // How deep the gel is: none and the lamp is its own white, so paint in raking light keeps its colours.
+  const s = 0.85 * Math.min(1, Math.max(0, gel));
   const c = s;
   const x = c * (1 - Math.abs((h % 2) - 1));
   const m = 1 - c;

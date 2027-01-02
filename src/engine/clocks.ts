@@ -32,7 +32,7 @@ import type { FluidSimulation } from '../sim/fluidSimulation';
 import { type DropLaid, type RemoteHoldMap, freshLaid } from '../sim/tools';
 import type { VisualizerSettings } from '../types';
 import type { Accent, BarGrid } from '../lib/barGrid';
-import type { AreaHands } from '../lib/areaCords';
+import type { AirAt, AreaHands } from '../lib/areaCords';
 import type { AudioReading } from '../lib/audioFeatures';
 import type { BackLook } from '../lib/backLook';
 import type { BeadField } from '../lib/beads';
@@ -52,6 +52,8 @@ import { showEpochS } from '../lib/showClock';
 import type { SongEvent, SongShape } from '../lib/songShape';
 import type { SoundLearn } from '../lib/soundLearn';
 import type { StageClocks } from '../lib/stageClocks';
+import { layFire } from '../lib/fireLamp';
+import { layEdge } from '../lib/edgeLamp';
 import type { StepClock } from '../lib/stepClock';
 
 /** The boxes the two resets write, each the component's ref of the same name, and the stage's clocks. */
@@ -61,12 +63,14 @@ export interface ClockRefs {
   lastThinRef: Box<number>;
   lastFloodRef: Box<number>;
   musicDropsRef: Box<{ x: number; y: number }[]>;
+  musicAirRef: Box<AirAt>;
   bzSeedAtRef: Box<number>;
   liesSeedAtRef: Box<number>;
   magnetWalkAtRef: Box<number>;
   magnetHandRef: Box<{ x: number; y: number; at: number } | null>;
   remoteHoldsRef: Box<RemoteHoldMap>;
   handoffRef: Box<unknown>;
+  handFadeRef: Box<unknown>;
   backLookRef: Box<BackLook>;
   backDyesRef: Box<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[] } | null>;
   backHandoffRef: Box<{ start: number; dur: number; last: number; poured: number; seed: Float32Array[] | null } | null>;
@@ -139,8 +143,8 @@ export interface Clocks {
 
 export function makeClocks(refs: ClockRefs): Clocks {
   const {
-    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
-    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
+    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, musicAirRef, bzSeedAtRef, liesSeedAtRef,
+    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, handFadeRef, backLookRef,
     backDyesRef, backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef,
     flashRef, flashGainRef, fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef,
     songShapeRef, hitSourceRef, melodyWalkRef, melodyQueueRef, barGridRef, accentRef,
@@ -202,12 +206,15 @@ export function makeClocks(refs: ClockRefs): Clocks {
     lastThinRef.current = -1e9;
     lastFloodRef.current = -1e9;
     musicDropsRef.current.length = 0;
+    musicAirRef.current.drive = 0;
+    musicAirRef.current.fired = false;
     bzSeedAtRef.current = 0;
     liesSeedAtRef.current = 0;
     magnetWalkAtRef.current = 0;
     magnetHandRef.current = null;
     remoteHoldsRef.current.clear();
     handoffRef.current = null;
+    handFadeRef.current = null;
     /*
       The back plate's own look (§16a), let go of. A render lays its look on
       every plate, as the look says, from its seed: a back plate on a look of
@@ -315,6 +322,8 @@ export function makeClocks(refs: ClockRefs): Clocks {
     lampRef.current = { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 };
     clocks.gel = clocks.moire = clocks.cut = clocks.lumia = 0;
     clocks.cutPace = -1;
+    layFire(clocks.fire);
+    layEdge(clocks.edge);
     setLamps(clocks.lamps, settingsRef.current);
     kaleidoPhaseRef.current = 0;
     filmLevelRef.current = 0.3;

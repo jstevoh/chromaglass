@@ -13,7 +13,7 @@ import { DEFAULT_LIQUID_TYPES } from './types';
 import { lookOpening } from './lib/lookOrigin';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
-import { CUT_LOOKS } from './presetsCut';
+import { CUT_LOOKS, LOGO_STENCIL_LOOK } from './presetsCut';
 import { VIDEO_BASE } from './presetsVideo';
 import { STACK_BASE } from './presetsStacked';
 import { KIND_BASE } from './presetsKinds';
@@ -66,16 +66,16 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'comet':              [17, 21, 20, 18, 16, 7],  // amber head, coral, magenta, ultramarine, teal and icy tail (28i-7: one pink hue on black)
   'galaxy':             [7, 17, 18, 21, 20, 8],  // an ice-blue arm and a gold one (the seed's two arms are the first two), ultramarine, coral, magenta; 28i-7: blue-violet wisps read as Jellyfish Bloom
   'cyberpunk':          [2, 20, 10, 18, 7],       // hot pink, magenta, purple, ultramarine, ice: one neon arc (28i-7: lime and orange summed it to grey-teal)
-  'acid-trip':          [18, 20, 2, 21, 6, 10],   // no amber: its one amber body was Solar Flare's look (28i-7)
+  'acid-trip':          [2, 0, 16, 10, 1, 18],    // psychedelic neon: hot pink, yellow, teal, purple, orange, ultramarine
   'bass-drop':          [4, 11, 20, 18, 9, 7],
-  'microscopic-chaos':  [20, 2, 17, 0, 10],      // a counterstain: amber and yellow beside the violets, as picric acid is in Van Gieson's (28i-7: all purple)
+  'microscopic-chaos':  [16, 21, 17, 18, 2, 6],   // bioluminescent dark-field slide: teal, coral, amber, ultramarine, hot pink, emerald
   'aurora-borealis':    [19, 6, 16, 23, 20],      // oxygen's green low, nitrogen's violet and pink on the top edge; 28i-7: seven dyes kept the violet out of the window
   'solar-flare':        [17, 0, 1, 21, 3, 4],
   'jellyfish-bloom':    [20, 2, 23, 10, 16, 7],
-  'fractal-dream':      [17, 21, 20, 10, 16, 19],
+  'fractal-dream':      [18, 10, 20, 7, 16, 23],  // cohesive cosmic jewel family: ultramarine, purple, magenta, icy blue, teal, lavender
   'velvet-underground': [18, 20, 11, 23, 21, 10],   // ultramarine, magenta, raspberry; then each pool's second: lavender, coral, purple (PLAN 25h)
   'neon-coral-reef':    [21, 2, 17, 0, 16, 7],
-  'stardust-collapse':  [17, 21, 20, 7, 16, 2],
+  'stardust-collapse':  [18, 16, 20, 10, 8],       // deep ultramarine, electric teal, nebula magenta, royal purple and cosmic blue-cyan (zero yellow/orange/brown)
   'turing-print':       [16, 17, 20, 8, 2],       // teal, amber, magenta, blue and hot pink pools for the print to carve through
   'poster-1969':        [1, 21, 17, 18, 10],
   'fillmore-wash':      [5, 10, 9],
@@ -89,25 +89,54 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'chemical-clock':     [16, 20, 19, 8, 3],   // teal, magenta, emerald, ultramarine and red indicator pools under the ferroin waves
   'magnet-garden':      [17, 1, 0],           // one warm family: a bright gold for the dark ferrofluid to stand on
   'ferro-paint':        [0, 1, 21, 7, 9],     // yellow, orange, coral, icy blue, cobalt: warm and cool kept in separate cells (PLAN 9ag; 28i-7 took cool out because alternating warm/cool cells went brown)
-  'ferro-drop':         [7, 23, 20],          // icy blue, lavender, magenta: bright neighbours for one black drop (PLAN 29e)
+  'ferro-drop':         [16, 18, 20],          // jewel teal, ultramarine, vivid magenta: rich backlit contrast for thin deliberate ferrofluid channels (PLAN 29e)
   'lava-lamp':          [4, 1, 20, 17, 21, 11],  // the wax: crimson, orange, magenta, amber, coral, raspberry
   'roy':                [3, 0, 9],            // red, yellow, cobalt: the three a comic was printed in (the print snaps to them anyway)
   'home-movie':         [1, 21, 17, 0, 16, 19], // the colours a Super 8 cartridge loved
   'clock-glass':        [10, 3, 17, 9, 21, 16], // purple water; red, amber, cobalt, coral and teal oil (the seed lays the first as the water; 28i-7: a second family)
   'splodascope':        [9, 0, 6, 3, 2],        // thinner cobalt water (47z-1e, SPLOD_WASH = 0.18); yellow, green, red and hot pink oil
+  'tide-pool':          [23, 11, 21, 17, 16, 18, 12, 22],  // a wash each of lavender, raspberry, coral, amber, teal and ultramarine, rust and midnight for the marks (lib/tideLay.ts names them in this order)
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
+  'mica-silk':          [10, 6, 0, 19, 18],        // royal purple, electric green, sunshine yellow, deep jade and ultramarine silk (34a-11)
+  'schlieren-plume':    [1, 16, 20, 18, 0],        // vivid rainbow knife-edge Schlieren: orange, teal, magenta, ultramarine, yellow (34a-11)
+  'polymer-whip':       [7, 20, 17, 6, 18],        // electric cyan, magenta, amber, emerald and ultramarine polymer webs (34a-11)
+  'oobleck-drop':       [18, 2, 16, 10, 1],        // ultramarine, vibrant hot pink, jewel teal, royal purple and molten orange speaker-cone fingers (34a-11)
+  'living-silk':        [18, 17, 2, 16, 20, 6],    // rich multi-order Michel-Lévy birefringence: ultramarine, amber, hot pink, teal, magenta, emerald (34a-11)
+  'black-opal':         [18, 16, 20, 6, 10],       // Australian Lightning Ridge black-opal obsidian fire: ultramarine, jewel teal, vivid magenta, electric emerald, royal purple (34a-11)
+  'opal-lava':          [4, 16, 20, 10, 1, 6],     // rich obsidian-opal Bragg lava: deep crimson, electric teal, hot magenta, royal purple, molten orange and emerald (34a-11)
+  'mica-tide':          [18, 16, 20, 9, 17],       // rich abyssal ultramarine, jewel teal, vivid magenta, deep cobalt and molten amber mica (34a-11)
+  'schlieren-cinema':   [2, 7, 17, 18, 6],         // vibrant color-slide Schlieren thermal plumes: hot pink, icy cyan, amber, ultramarine, emerald (34a-11)
+  'velvet-whip':        [7, 20, 17, 6, 18],        // dark-field ferrofluid labyrinth with electric cyan, hot magenta, molten gold, emerald and ultramarine (34a-11)
+  'quantum-walkers':    [16, 10, 2, 18, 0],        // jewel teal, royal purple, hot magenta, ultramarine and gold pilot-wave corrals (34a-12)
+  'chiral-edge':        [16, 20, 17, 18, 2, 7],    // multi-spectral jewel chiral edge waves: teal, magenta, gold, ultramarine, hot pink, cyan (34a-12)
+  'glass-pearls':       [7, 20, 17, 16, 23],       // prismatic cyan, magenta, amber, teal and lavender refracting pearls (34a-12)
+  'star-in-a-jar':      [7, 20, 18, 17, 10],       // electric cyan, magenta plasma, ultramarine, amber spark and violet sonoluminescence (34a-12)
+  'ebru-marble':        [9, 3, 17, 16, 15],        // cobalt, vermilion, ochre gold, teal and cream for combed Ebru marbling (34a-17)
+  'glass-slip':         [9, 20, 1, 16, 18],        // deep cobalt, vivid magenta, molten orange, jewel teal and ultramarine stick-slip ribbons (34a-17)
+  'magnetic-lattice':   [16, 2, 0, 18, 10],        // vibrant multi-hue crystal superlattice: electric teal, hot pink, sunshine yellow, ultramarine and royal purple (34a-18)
+  'mercury-dew':        [18, 7, 22, 16, 23],       // abyssal indigo, chrome cyan, midnight, teal and lavender for 3D SSFR mercury droplets (34a-20)
+  'xenon-caustics':     [15, 7, 17, 2, 16],        // xenon white, cyan, amber, hot pink and teal for forward chromatic photon caustics (34a-20)
+  'opal-milk':          [21, 17, 23, 15, 11],      // warm coral, amber, lavender, pearl white and raspberry for dipole SSS emulsion (34a-20)
+  'slime-veins':        [6, 17, 16, 18, 0],        // emerald, amber gold, teal, abyssal indigo and yellow for Physarum chemotaxis veins (34a-21)
+  'frost-garden':       [7, 15, 16, 18, 23],       // icy blue, crystal white, teal, indigo and lavender for DLA frost crystal dendrites (34a-21)
+  'fractal-tunnel':     [17, 20, 16, 10, 4, 6],    // molten gold, nebula magenta, electric teal, royal purple, crimson and emerald for 3D KIFS fractal corridor
+  'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
+  'embers':             [17, 1, 4, 21, 12],         // over a fire: amber and orange, crimson and coral, and sienna oil; one warm family, so what mixes stays an ember's colour (62-2)
+  'edge-light':         [16, 20, 17, 18, 2],       // vivid jewel trace in the oil rims: teal, magenta, amber, ultramarine, hot pink (62-4)
   'chemical-garden':    [9, 16, 12, 19],           // cobalt, copper's teal, iron's sienna and nickel's green: each a salt's own colour (48t)
   'vortex-rings':       [22, 7],                   // the two rings' dyes, magenta and icy blue, as their light (56-1b)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
-  'spark-field':        [18, 20],                  // the faint light behind the sparks, ultramarine into magenta (59-18)
+  'spark-field':        [18, 20, 16, 17],          // rich lumia nebula behind the sparks: ultramarine, magenta, teal and amber (59-18)
   'fizz':               [7, 16, 18],               // ice, teal and ultramarine over Oil & Water's dish: on its amber the small bubbles read as dirt (59-18)
   'drifting-light':     [21, 18, 2, 16],           // coral folding into ultramarine through mauve, then hot pink and teal as the hue walk goes; coral with teal met in grey (59-18)
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
   'saffron-lace':       [23, 9, 21, 7],
+  'windblown':          [9, 23, 21, 17, 19, 22, 12], // cobalt, lavender, coral, amber, jade, midnight, sienna: what its paints are mixed from (sim/paintLay.ts, PAINTS)
+  'spiral-galaxy':      [18, 0, 10, 20, 17],       // ultramarine arms, a yellow middle with a little amber (all amber went red in 15 s), purple, magenta round the middle (sim/areaLays.ts)
   // Fully saturated sets only: white and graphite wash out fast under
   // subtractive mixing, and at this magnification the highlights and the
   // blacks come from the cell rings and lacing, not from the dye. The three
@@ -115,7 +144,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // ground and its own family, so the three read as three.
   'macro-bead':         [16, 17, 20, 1, 18, 2],
   'cell-bloom':         [20, 23, 18, 17],
-  'lace-run':           [17, 4, 1, 3, 0, 11],     // amber over crimson, as its description: 28i-7, the blues and pinks screened to one lilac sheet
+  'lace-run':           [17, 20, 16, 1, 7, 18],    // molten amber, magenta, teal, orange, icy cyan and ultramarine lacing veins
   // Six dyes of six families rather than one: the point of this one is that
   // a person gets a colour of their own.
   'crowd-plate':        [17, 20, 16, 21, 18, 6],
@@ -123,10 +152,13 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // interference hues for the film, and slow deep dyes for the shear.
   'milk-marble':        [0, 17, 2, 20, 8, 16, 6],
   'soap-film':          [21, 17, 20, 2, 23, 16], // 28i-7: warmer until 28i-4 (was violet strands on black)
-  // Two moiré looks with dyes of their own (28i-7), so a pair laid on one house
-  // look stops reading as one: Waves goes to the sea, Ripple to a pond.
-  'moire-waves':        [7, 16, 9, 19, 18, 23], // ice, teal, cobalt, jade, ultramarine, lavender
-  'moire-ripple':       [16, 7, 2, 0],          // teal water; ice, hot pink and yellow oil
+  // Derived looks with bespoke palettes so each reads with its own vivid identity:
+  'moire-waves':        [16, 20, 17, 18, 7, 2],  // jewel teal, magenta, amber, ultramarine, cyan, hot pink
+  'moire-ripple':       [3, 9, 7, 18, 16, 20],   // vivid red water base contrasted with abundant cobalt, icy blue, ultramarine, teal and magenta blobs
+  'moire-groove':       [17, 2, 16, 18, 21, 0],  // high-contrast amber, hot pink, teal, ultramarine, coral, gold
+  'gel-tiles':          [2, 16, 17, 18, 6, 20],  // rich multi-hue liquid under the turning gel tiles
+  'slit-gate':          [20, 7, 17, 18, 2, 16],  // electric psychedelic star-gate streaks
+  'slit-tunnel':        [18, 2, 17, 16, 7, 20],  // fast neon liquid streaks rushing down the tunnel
   // The owner's saved looks (presetsOwner.ts, PLAN 34b-7). Their saved dyes
   // could not be read off the Mac (the app's storage is closed to this, and a
   // set's file carries only looks in the set), so each is the family the
@@ -134,7 +166,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // Mushy Mushy's lavender, cobalt and jade, Soapy Mess's amber and blue,
   // with the neighbours that keep a mix from going to mud.
   'classical-vibe':     [17, 16, 12, 7, 21],    // amber, teal, sienna, ice, coral: warm and cool, the plate as it played
-  'mushy-mushy':        [23, 9, 19, 20, 18],    // lavender, cobalt, jade, magenta, ultramarine
+  'mushy-mushy':        [23, 16, 20, 17, 9, 21], // rich lavender, teal, magenta, amber, cobalt, coral diversity
   'soapy-mess':         [17, 8, 20, 16, 7],     // amber, blue, magenta, teal, ice: a soap film's own orders of colour
 };
 
@@ -171,8 +203,16 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'drifting-light': [0, 0, 0],
   // Spark Field (59-18): clear water, so every spark is on black.
   'spark-field': [0, 0, 0],
+  // Windblown: its paint is laid in strokes at the solver's own grid (sim/paintLay.ts), so no discs.
+  'windblown': [0, 0, 0],
+  // Glow Ink (62-1): clear water; its opening is a dozen strokes of its own needle (sim/solverLay.ts layPlainPreset).
+  'glow-ink': [0, 0, 0],
+  // Edge Light (62-4): clear water, so all that is between the rims is black.
+  'edge-light': [0, 0, 0],
   // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
   'vortex-rings': [0, 0, 0],
+  // Tide Pool lays its own washes (lib/tideLay.ts), and nothing else is painted over them.
+  'tide-pool': [0, 0, 0],
 };
 const PLAIN_SEED_DEFAULT = [5, 15, 2.0] as const;
 
@@ -215,15 +255,44 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'home-movie':         ['drop', 'pour'],
   'clock-glass':        ['drop'],                 // drops that find the middle of the dome on their own
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
+  'tide-pool':          ['drop'],
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
   'foam-light':         ['drop'],
+  'glow-ink':           ['drop'],                 // a drop now and then; the needle draws the rest (62-1)
+  'embers':             ['drop'],
+  'edge-light':         ['drop'],
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
+  'mica-silk':          ['drop', 'pour'],
+  'schlieren-plume':    ['drop'],
+  'polymer-whip':       ['pour', 'drop'],
+  'oobleck-drop':       ['drop', 'pour'],
+  'living-silk':        ['drop'],
+  'black-opal':         ['drop', 'pour'],
+  'opal-lava':          ['drop'],
+  'mica-tide':          ['drop'],
+  'schlieren-cinema':   ['drop'],
+  'velvet-whip':        ['drop', 'pour'],
+  'quantum-walkers':    ['drop'],
+  'chiral-edge':        ['drop', 'pour'],
+  'glass-pearls':       ['drop'],
+  'star-in-a-jar':      ['drop'],
+  'ebru-marble':        ['drop', 'pour'],
+  'glass-slip':         ['drop', 'pour'],
+  'magnetic-lattice':   ['pour', 'drop'],
+  'mercury-dew':        ['drop'],
+  'xenon-caustics':     ['drop', 'pour'],
+  'opal-milk':          ['drop', 'pour'],
+  'slime-veins':        ['drop', 'pour'],
+  'frost-garden':       ['drop'],
+  'fractal-tunnel':     ['drop', 'pour'],
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
   'spark-field':        ['drop'],
   'drifting-light':     ['drop'],                 // a hand's drop: nothing pours here by itself (59-18)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
+  'windblown':          ['drop'],
+  'spiral-galaxy':      ['drop'],
   'classical-vibe':     ['pour', 'drop'],
   'mushy-mushy':        ['drop', 'splatter'],
   'soapy-mess':         ['pour', 'drop'],
@@ -325,10 +394,38 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // More oil into the crowd, and now and then the soapy water that holds the films.
   'splodascope':        ['oil', 'oil', 'water'],
   // More oil presses a new cell in among the others; the water wets the films.
+  'tide-pool':          ['oil'],                  // its bodies, which its lay pours itself (engine/lay.ts doses no more): a drop of water punches a hole through a wash
   'foam-cells':         ['oil', 'water'],
   'foam-light':         ['oil', 'water'],
   // Sea water with drifting plankton patches, thinned by clear water drops (PLAN 48c-1, 48c-2).
   'night-sea':          ['plankton', 'water', 'water'],
+  'mica-silk':          ['glycerine', 'water'],
+  'schlieren-plume':    ['syrup', 'water'],
+  'polymer-whip':       ['glycerine', 'oil'],
+  'oobleck-drop':       ['syrup', 'oil'],
+  'living-silk':        ['oil', 'glycerine'],
+  'black-opal':         ['oil', 'water'],
+  'opal-lava':          ['oil', 'water', 'oil', 'syrup'],
+  'mica-tide':          ['plankton', 'glycerine', 'water'],
+  'schlieren-cinema':   ['syrup', 'water'],
+  'velvet-whip':        ['ferrofluid', 'glycerine', 'oil'],
+  'quantum-walkers':    ['oil', 'water'],
+  'chiral-edge':        ['oil', 'glycerine'],
+  'glass-pearls':       ['oil', 'syrup', 'water'],
+  'star-in-a-jar':      ['water', 'glycerine'],
+  'ebru-marble':        ['oil', 'water', 'oil', 'glycerine'],
+  'glass-slip':         ['oil', 'syrup', 'water'],
+  'magnetic-lattice':   ['ferrofluid', 'oil', 'water'],
+  'mercury-dew':        ['oil', 'glycerine', 'water'],
+  'xenon-caustics':     ['oil', 'water', 'glycerine'],
+  'opal-milk':          ['milk', 'ouzo', 'oil'],
+  'slime-veins':        ['oil', 'glycerine', 'water'],
+  'frost-garden':       ['oil', 'water', 'glycerine'],
+  'fractal-tunnel':     ['oil', 'water'],
+  'glow-ink':           ['water'],
+  'embers':             ['syrup', 'oil'],
+  // A drop of oil is a new rim; the water between keeps the oils from closing into one.
+  'edge-light':         ['oil', 'water'],
   // A third of the drops are Ouzo, which bloom white in the water; a third Alcohol, which thins a
   // bloom it lands on and clears it at the second drop (presetsOuzo.ts has the sums; PLAN 48s).
   // 48s-7: still half Ouzo, so the cloud leads, and a third Alcohol (a quarter before), which
@@ -345,11 +442,14 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
   'saffron-lace':       ['glycerine', 'soap', 'oil', 'alcohol'],
+  'windblown':          ['water', 'glycerine'],    // colour in the paint: a soap or an oil would open a hole in the strokes
+  'spiral-galaxy':      ['glycerine', 'water'],    // colour only: soap and alcohol open the film, oil thickens it
   // The owner's looks: Classical Vibe a thin water, nothing but dye; Mushy Mushy
   // thick, with the activator that sets its reaction going; Soapy Mess soap on water.
   'classical-vibe':     ['water'],
   'mushy-mushy':        ['syrup', 'water', 'activator'],
   'soapy-mess':         ['soap', 'water', 'water'],
+  'moire-ripple':       ['oil', 'oil', 'silicone', 'water'],
 };
 
 /*
@@ -394,7 +494,7 @@ export const phasePourShape = (presetId: string): PhasePourShape => PRESET_PHASE
  * plate draws from its own dice (`plate.fluid.<layer>`, FluidSimulation's
  * rng), so the back foam's cells are not the front's.
  */
-export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light']);
+export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light', 'tide-pool']);
 
 /** Liquid id to its definition, for the dose the automation pours. */
 export const LIQUIDS_BY_ID = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l]));
@@ -425,7 +525,7 @@ export const AUTO_DOSE = 0.35;
   PLAN 59-18) is a house look's dish with one machine in front of it or behind
   it, so its plate is its house look's too.
 */
-const MOIRE_BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...CUT_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]);
+const MOIRE_BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...CUT_LOOKS.map(m => [m.id, m.from] as const), [LOGO_STENCIL_LOOK.id, LOGO_STENCIL_LOOK.from] as const, ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]);
 /*
   28i-7: a pack look may name its own dyes above its house look's (the film of
   2026-11-11 found Star and Waves the same rainbow grid, both Classic's dyes):

@@ -141,7 +141,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const {
     fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef, turingDriftRef, harmonyLockRef,
     presetContractRef, paletteWindowRef, journeyRef, backLookRef, backDyesRef, backHandoffRef, platesScratchRef,
-    bubblesRef, bubbleDebugRef, beadsRef, rockRef, coverRef, lampRef, postForceRef, postTestRef, fxFrameRef,
+    bubblesRef, bubbleDebugRef, beadsRef, rockRef, coverRef, dropMoveRef, lampRef, postForceRef, postTestRef, fxFrameRef,
     fxSeedRef, fxHoldRef, flashRef, flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef,
     filmStirRef, lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
     markRef, videoPourRef, pourFrameRef, inkTitleRef, videoFlowRef, filmRef, videoPourReadsRef, injectStyleRef, plateLiquidsRef,
@@ -149,7 +149,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef, selfHealsRef, plateKeptRef, liquidRingRef, gridCapRef,
     plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
     blowStepsRef, remoteHandsRef, extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef,
-    beatClockRef, tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
+    beatClockRef, tempoMulRef, bzSeedAtRef, musicDropsRef, musicAirRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
     kickCountRef, heardKicksRef, musicBubblesRef, soundLearnRef, songShapeRef, hitSourceRef, melodyWalkRef,
     melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songEventsRef, songSeqRef, songClockRef, barGridRef,
     accentRef, phrasingRef, phraseRef, lastFloodRef, frameBubblesRef, paceTargetRef, paceNowRef, lastThinRef,
@@ -159,7 +159,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     stageRef, resizeRef, reladderRef, renderingRef, renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef,
     drawnRectRef, plateAtRef, wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef,
     magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, phaseByHandRef,
-    phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
+    phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, handFadeRef, hearingRef,
   } = state;
   const {
     settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
@@ -208,8 +208,8 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
   // is a function of its seed, look, settings and song, and not of the evening before it.
   const { resetStamps, resetPlateClocks } = makeClocks({
-    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
-    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
+    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, musicAirRef, bzSeedAtRef, liesSeedAtRef,
+    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, handFadeRef, backLookRef, backDyesRef,
     backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef, flashRef, flashGainRef,
     fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
     melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
@@ -456,7 +456,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // PLAN 50c-7d-5), made once per effect run beside the clocks; the frame's values its arguments.
   const drainFrame = makeDrain({
     fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
-    macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
+    beadsRef, macroCamRef, activeLayerRef, dropMoveRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
   });
   // The frame's grid and governor's rung, moved to the engine as they were (src/engine/frame/grid.ts,
   // PLAN 50c-7d-6), made once per effect run beside the drain; the frame's values its arguments.
@@ -501,20 +501,20 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // The component's own refs and helpers as they are; the frame's values its arguments.
   const stepPlate = makeStep({
     c01, fluidsRef, noise2D, lastSeedCount, seedCountRef, drainFrameRef, harmonyRef,
-    harmonyLockRef, presetContractRef, journeyRef, backDyesRef, backHandoffRef, harmonyOf,
+    harmonyLockRef, presetContractRef, journeyRef, backDyesRef, backHandoffRef, platesScratchRef, harmonyOf,
     stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids, pourIntoArea,
     layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, bubblesRef, beadsRef, rockRef,
-    coverRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,
+    coverRef, dropMoveRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,
     platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, markRef, injectStyleRef,
-    plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
+    plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef, handFadeRef,
     settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
     isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-    blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef,
-    songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
+    blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef, musicAirRef,
+    songShapeRef, songEventsRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
     barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
     autoEventsRef, autoStrokeRef, emit, gestureFrameRef, beadFrameRef,
     dropClockRef, dropLaidRef, macroCamRef, simMsRef, magnetHandRef, remoteHoldsRef, layPhaseRef,
-    handPoursFerro,
+    handPoursFerro, clocks,
   });
 
   // The frame loop itself, moved to the engine as it was (src/engine/frame/loop.ts, PLAN 50c-7d-9):

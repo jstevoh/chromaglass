@@ -275,3 +275,4 @@ of §17's anticipation. On the phone a long press on Go arms "on the bar" with a
 counting down, and the Looks sheet gets the T-bar. *Measure:* `npm run setlist` for the
 arming and the count; `npm run downbeat`'s song for a Go that lands within a frame of the
 one; `npm run desk` for the T-bar's soft takeover.
+       - 2026-12-26, #2467: the check's other line has the same fault. "Turned up to full, Evolve answers within half a minute" reads one draw (seed 5: 4.0 s). Over seeds 1 to 60 on an untouched `main` the first move comes after 13 s in the middle case, but later than 30 s on 22 of the 60 and as late as 259.5 s. So half a minute is not a promise the planner keeps, and any dial added to its pool can turn the line red by reshuffling. Not loosened here: the planner should move its next change up when the dial is turned up, and the check should ask over many seeds.

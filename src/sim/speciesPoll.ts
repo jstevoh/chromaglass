@@ -16,9 +16,9 @@ import type { PouredLiquid, SpeciesSnapshot } from '../lib/bubbleLiquid';
 import type { LiquidPhase } from '../lib/liquidPhase';
 import { DISH_GAP_METRES, DISH_METRES } from '../lib/turntable';
 import type { VisualizerSettings } from '../types';
-import { GRID_SCALE, GRID_SIZE, particleFlowScale } from './constants';
+import { GRID_SIZE, particleFlowScale } from './constants';
 import type { FluidSimulation } from './fluidSimulation';
-import { bubbleSqueeze } from './pressLay';
+import { requestGapRead } from './sheetGapSync';
 
 export interface SolverSpeciesSnap extends SpeciesSnapshot {
   poured: PouredLiquid;
@@ -131,8 +131,8 @@ function samplePlateWarmth(bx: number, by: number): number {
 
 /**
  * Step the plate's `BubbleField` for one simulation step, handing it the
- * species snapshot on a thin gap (and `null` otherwise), then applying each
- * bubble's footprint squeeze and pop collapse to the lead layer.
+ * species snapshot on a thin gap (and `null` otherwise), then handing the
+ * field to the lead layer for pop collapse.
  */
 export function stepPlateBubbles(
   bubbles: BubbleField,
@@ -146,8 +146,14 @@ export function stepPlateBubbles(
   bubbles.dishMetres = lead?.gpu?.dishMetres ?? DISH_METRES;
   // The curve the gap field was laid with, so the pack reads each pocket's own gap (38h-16e).
   bubbles.gapCurve = lead?.gpu?.restCurve ?? 0;
-  bubbles.liquid(currentSettings);
   const thinGap = (currentSettings.thinGap ?? 1) > 0 && !!lead?.thinGap;
+  // Keep the solver's async gap readback warm while bubbles sit on a thin gap (38h-16w).
+  requestGapRead(lead?.gpu ?? null, thinGap && bubbles.bubbles.length > 0);
+  const gapView = thinGap && lead?.gpu && (lead.gpu.rbGapLanded ?? -1) >= 0 ? lead.gpu.rbGapView : undefined;
+  const gapSide = gapView ? Math.round(Math.sqrt(gapView.length)) : 0;
+  bubbles.gapField = gapView && gapSide * gapSide === gapView.length ? gapView : null;
+  bubbles.gapFieldSize = bubbles.gapField ? gapSide : 0;
+  bubbles.liquid(currentSettings);
   const snap = thinGap && lead ? lead.speciesPoll.latest : null;
   bubbles.species(snap, snap ? snap.poured : null);
   sampleVx = lead?.readVx;
@@ -163,59 +169,49 @@ export function stepPlateBubbles(
     sampleHeat = undefined;
   }
   /*
-    A bubble is air between the plates: the dye cannot sit under it. On the
-    old plate (Thin Gap off) a standing squeeze on each footprint keeps
-    pumping the dye out to the rim, so the field flows round the bubbles
-    instead of sliding underneath them as if they were painted on. The
-    bubble's press, not the hand's (lib/squish.ts Presser): a held Blow's
-    straw bubble is one, and `npm run tools` counts the hand's alone. Held
-    every step, so laid as this step's share of a rate (bubbleSqueeze, PLAN
-    18a-5).
+    No standing squeeze is laid under a bubble on either plate (PLAN 15g-8g,
+    19ak-38d-2). A bubble spans the gap: it is air standing between the two
+    glasses, and nothing about it presses the cover down. On a thin gap the
+    solve already gives standing air no mobility (15g-8d), so the liquid goes
+    round it by itself, and the lab measured the flow round a drifting bubble
+    the same with the press and without it (`npm run bubbleair`: 0.03%). On
+    the old plate (Thin Gap off), the air carries its colour directly since
+    2026-12-25 (`npm run bubblecarry`, `airExclude`, 15g-8c / 38h-16ag): with
+    no press, a bubble of radius 0.04 or 0.08 drifting a fifth of the plate
+    keeps the total to 0.000%, leaves 0.0000 inside, and peaks at 1.0402 and
+    1.1015 of the pool (where the standing press piled cells over 1.25 at
+    0.08: 1.3339 bowl, 1.5048 flat).
 
-    Not on a thin gap (PLAN 15g-8g, 19ak-38d-2). A bubble there spans the
-    gap: it is air standing between the two glasses, and nothing about it
-    presses the cover down. The solve already gives standing air no
-    mobility (15g-8d), so the liquid goes round it by itself, and the lab
-    measured the flow round a drifting bubble the same with the press and
-    without it to 0.09% (`npm run bubbleair`). What the press did add was a
-    dent: at sixty steps a second 0.0035 a step against the gap's spring,
-    and on a slow machine twice that and more (a rate, so 0.0063 a step at
-    GitHub's Mac's 0.03 s), which held the gap under every bubble at the
-    solver's floor (0.004 of a 0.03 rest). Beside the kick's whole-glass
-    press that was a cliff from 0.004 to 0.02 within two cells, and the
-    liquid squeezed out of the dent ran through the cells at its edge at up
-    to a thousand times the plate's speed (the lab, Classic's dish, the
-    kicks and their bubbles at the Mac's pace: the fastest cell always three
-    cells from a bubble's middle, the carries capped from the third second).
-    On GitHub's Mac the face reached 1e29, the carries clamped, the colour's
-    floor made dye until the whole dish sat at its cap of 6, and the music's
-    regulator, seeing a full plate, laid no more drops, so no kick released
-    air (`npm run kickbubbles`, 0 on the plate). With the press gone only
-    there, bubbles alone and the glass alone, both of which never capped a
-    carry, are what the two together are.
+    What the press did add on a thin gap was a dent: at sixty steps a second
+    0.0035 a step against the gap's spring, and on a slow machine twice that
+    and more (a rate, so 0.0063 a step at GitHub's Mac's 0.03 s), which held
+    the gap under every bubble at the solver's floor (0.004 of a 0.03 rest).
+    Beside the kick's whole-glass press that was a cliff from 0.004 to 0.02
+    within two cells, and the liquid squeezed out of the dent ran through the
+    cells at its edge at up to a thousand times the plate's speed (the lab,
+    Classic's dish, the kicks and their bubbles at the Mac's pace: the
+    fastest cell always three cells from a bubble's middle, the carries
+    capped from the third second). On GitHub's Mac the face reached 1e29, the
+    carries clamped, the colour's floor made dye until the whole dish sat at
+    its cap of 6, and the music's regulator, seeing a full plate, laid no
+    more drops, so no kick released air (`npm run kickbubbles`, 0 on the
+    plate).
   */
-  if (lead && !lead.thinGap) {
-    const squeeze = bubbleSqueeze(simStepS);
-    const bs = bubbles.bubbles;
-    for (let i = 0; i < bs.length; i++) {
-      const b = bs[i];
-      if (b.r < 1.2) continue;
-      const bx = Math.round(b.x), by = Math.round(b.y);
-      if (bx > 2 && by > 2 && bx < GRID_SIZE - 3 && by < GRID_SIZE - 3) lead.applySquish(bx, by, Math.max(1, b.r * 0.85 / GRID_SCALE), squeeze, 0, false, 'press', 'bubble');
-    }
-  }
   /*
     A pop used to push the liquid in as well (`popBubble`): an inward kick
     over the pocket's disc plus a swirl whose sign came from the parity of
     its cell, "an annular vortex ring". Between two glasses neither is
-    there. The pocket's air going is a sink with no curl, and the liquid
-    closes in because the squeeze each pocket holds on its footprint (the
-    loop above) stops and the gap the solver sees opens back up to the
-    liquid; the thin gap's own pressure then fills the hole. A swirl that
+    there. The pocket's air going is a sink with no curl. It shuts as fast
+    as its surface can pull the liquid in, and the liquid, still coming when
+    it meets, piles up where the pocket was and comes back down
+    (lib/bubbleClose.ts). The hole reaches the solve as air that shrinks and
+    the pile as the gap it opens (`popsFrom`, the simulation's liftStep), so
+    the projection makes the flow and nothing here kicks it. A swirl that
     turns one way or the other by which cell the pop fell in is no flow a
     pop makes (PLAN 15g-17). The pop events stay on `bubbles.events` for
     the checks that count them; nothing turns them into velocity.
   */
+  if (lead) lead.popsFrom = bubbles;
 }
 
 /**
@@ -226,7 +222,8 @@ export function stepPlateBubbles(
 export function syncBubblesGpu(lead: FluidSimulation | undefined, bubbles: BubbleField): void {
   const gpu = lead?.gpu;
   if (!(gpu instanceof WebGPUFluid)) return;
-  if (bubbles.bubbles.length <= 0 && !gpu.airLive) return;
+  if (bubbles.bubbles.length <= 0) requestGapRead(gpu, false);
+  if (bubbles.bubbles.length <= 0 && bubbles.closing.length <= 0 && !gpu.airLive) return;
   const live = Math.min(bubbles.pack(), MAX_BUBBLES);
-  gpu.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);
+  gpu.setBubbles(bubbles.packed, live, bubbles.packedFinger, bubbles.packedShape);
 }

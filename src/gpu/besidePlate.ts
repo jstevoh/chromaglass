@@ -12,11 +12,12 @@ import { soapFilmStep } from './soapFilmPlate';
 import { tankStep, type TankStepParams } from './tankPlate';
 import { faradayStep, type FaradayStepParams } from './faraday';
 import { glowStep, type GlowStepParams } from './glow';
+import { PHYSICS_LENS_IDS, physicsLensOn } from '../lib/physicsLens';
 import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
-type DryStepParams = { dryTime?: number; pourSweep?: number };
-type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
+type DryStepParams = { dryTime?: number; pourSweep?: number; shearThickening?: number; oddViscosity?: number; oilPartition?: number; stickSlip?: number; activeNematic?: number; nematicSeen?: boolean };
+type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & Omit<DryStepParams, 'nematicSeen'> & { physicsLens?: number; physicsLensType?: number };
 
 type BesideStepResult = ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
@@ -31,8 +32,25 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
   // Pour Sweep (PLAN 59-20f): the share of the colour a pour's film carries. Passed on only when the look
   // turned it down, so every other look's step is the object it always was; absent reads as 1 in the solver.
   const sweep = Number.isFinite(s.pourSweep) && (s.pourSweep as number) < 1 ? (s.pourSweep as number) : undefined;
+  // Two-way thin-gap coupling (PLAN 34a-15): Wyart–Cates DST jamming and parity-breaking odd/Hall viscosity.
+  // Absent when 0 so every existing look passes the exact same step object; read here because fluidSimulation.ts is at its size ceiling.
+  const thick = Number.isFinite(s.shearThickening) && (s.shearThickening as number) > 0 ? Math.min(1, s.shearThickening as number) : undefined;
+  const odd = Number.isFinite(s.oddViscosity) && Math.abs(s.oddViscosity as number) > 1e-5 ? Math.max(-1, Math.min(1, s.oddViscosity as number)) : undefined;
+  // Marbling partitioning & hand-on-glass stick-slip kinematics (PLAN 34a-17); absent when 0 so default step objects stay identical.
+  const part = Number.isFinite(s.oilPartition) && (s.oilPartition as number) > 0 ? Math.min(1, s.oilPartition as number) : undefined;
+  const slip = Number.isFinite(s.stickSlip) && (s.stickSlip as number) > 0 ? Math.min(1, s.stickSlip as number) : undefined;
+  // Lazy 2D Q-tensor active nematics pass (PLAN 34a-18): front plate only, absent when 0.
+  const nem = layer === 0 && Number.isFinite(s.activeNematic) && (s.activeNematic as number) > 0.001 ? Math.min(1, s.activeNematic as number) : undefined;
+  // And the liquid crystal itself whenever the lens that looks at it is on, whatever its activity (PLAN 34a-22-nematics).
+  const seen = (layer === 0 && physicsLensOn(s) && PHYSICS_LENS_IDS[Math.round(s.physicsLensType ?? 0)] === 'active-nematics') || undefined;
   if (out) {
     out.pourSweep = sweep;
+    out.shearThickening = thick;
+    out.oddViscosity = odd;
+    out.oilPartition = part;
+    out.stickSlip = slip;
+    out.activeNematic = nem;
+    out.nematicSeen = seen;
     if (layer > 0) {
       out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmElastic = undefined; out.soapFilmThin = undefined;
     } else {
@@ -47,6 +65,6 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
     out.dryTime = dry;
     return out as BesideStepResult;
   }
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}) };
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined && thick === undefined && odd === undefined && part === undefined && slip === undefined && nem === undefined && seen === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}), ...(thick !== undefined ? { shearThickening: thick } : {}), ...(odd !== undefined ? { oddViscosity: odd } : {}), ...(part !== undefined ? { oilPartition: part } : {}), ...(slip !== undefined ? { stickSlip: slip } : {}), ...(nem !== undefined ? { activeNematic: nem } : {}), ...(seen ? { nematicSeen: seen } : {}) };
 }

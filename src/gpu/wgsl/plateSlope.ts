@@ -83,10 +83,19 @@ const AIR_HELD: f32 = 1.0;
   kept the same at each (27.69 levels, the control's). 12 holds every texel
   whose dye the solver has emptied within a second (air from 1/12 up: a
   0.5% remainder). The bubble's wall itself is the bubble pass's to draw.
-*/
-const AIR_WALL: f32 = 12.0;
 
-fn airShare(a: f32) -> f32 { return clamp(a * AIR_WALL, 0.0, 1.0) * AIR_HELD; }
+  Since 38h-16f the solver takes the dye out by the air's change, not its
+  amount every step, so a texel a tenth air keeps nine tenths of its dye; and
+  since 38h-16ck the pack gives that tenth back (wgsl/airFill.ts). A texel on
+  the rim is liquid again and its slope is real: held, it hid the edge of a
+  drop beside a bubble. What the fill cannot know is a texel mostly air, so
+  the hold runs from half air to nine tenths. The oil's share is held by the
+  same rule where the derive pass turns it into index (plate/derive.ts).
+*/
+const AIR_WALL: f32 = 2.5;
+const AIR_WALL_FROM: f32 = 0.5;
+
+fn airShare(a: f32) -> f32 { return clamp((a - AIR_WALL_FROM) * AIR_WALL, 0.0, 1.0) * AIR_HELD; }
 
 fn heldAt(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, dC: f32, hasAir: bool) -> f32 {
   let d = decodeDensity(tex2(t, uv).a);

@@ -466,7 +466,7 @@ const stacked = fold(
 );
 
 // ── Steps ──
-// The folds only take whole steps — the sheet offers Off, 2, 4, 6 and 8 — so a
+// The folds only take whole steps — the sheet offers Off, 2, 4, 6, 8, 10 and 12 — so a
 // patch riding them lands on one. After the sum rather than per patch: two
 // patches that each add most of a fold are, together, a fold, and rounding each
 // on its own would lose both.
@@ -478,11 +478,11 @@ const folds = (patches, bass) => {
 };
 const onFolds = (depth) => P({ source: 'sound', feature: 'bass', setting: 'kaleidoscope', depth });
 const foldSweep = [0, 20, 40, 60, 80, 100].map(b => folds([onFolds(1)], b));
-const mostOfOne = folds([onFolds(0.225)], 50);                  // 0.9 of a fold
-const twoOfThose = folds([onFolds(0.225), onFolds(0.225)], 50); // 1.8
+const mostOfOne = folds([onFolds(0.15)], 50);                   // 0.9 of a fold (0.5 * 12 * 0.15)
+const twoOfThose = folds([onFolds(0.15), onFolds(0.15)], 50);   // 1.8
 
 checks.push(
-  ['a patch on the folds lands on a fold the sheet offers', foldSweep.every(v => [0, 2, 4, 6, 8].includes(v)) && foldSweep.at(-1) === 8],
+  ['a patch on the folds lands on a fold the sheet offers', foldSweep.every(v => [0, 2, 4, 6, 8, 10, 12].includes(v)) && foldSweep.at(-1) === 12],
   ['and most of a fold on its own is no fold', mostOfOne === 0],
   ['but two patches that each add most of one add up to one', twoOfThose === 2],
 );

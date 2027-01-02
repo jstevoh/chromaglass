@@ -117,6 +117,43 @@ try {
   const near = (a, b) => Math.abs(a - b) < 1e-9;
 
   /*
+    The strip over the preview that says what is on the wall, with its Send
+    button (PLAN.md 55-10): Send was reachable only as ⌘⏎, and in Preview
+    nothing on the desk showed the wall being built against. It was held by a
+    read of the source (scripts/panelShowBar.mjs), which cannot say whether
+    the thumbnail and the button are on screen, above the preview, and not
+    under anything. `onTop` asks the page what a finger at the button's middle
+    would hit.
+  */
+  const strip = () => page.evaluate(() => {
+    const el = (id) => document.querySelector(`[data-testid="${id}"]`);
+    const box = (n) => {
+      if (!n) return null;
+      const r = n.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return {
+        y: r.y, bottom: r.bottom, w: r.width, h: r.height,
+        seen: r.width > 0 && r.height > 0 && r.bottom <= innerHeight && getComputedStyle(n).visibility !== 'hidden',
+        onTop: !!hit && n.contains(hit),
+      };
+    };
+    const send = el('send-to-wall');
+    const dot = el('dot-wall');
+    return {
+      thumb: box(el('wall-preview-thumb')),
+      send: box(send),
+      says: send ? send.innerText.replace(/\s+/g, ' ').trim() : '',
+      preview: box(el('desk-preview')),
+      // Which side of the switch is selected, so a line about Live or Preview
+      // cannot pass in the other one because a click did not take.
+      mode: ['live', 'preview'].find((m) => el(`plate-mode-segmented-${m}`)?.getAttribute('aria-selected') === 'true') ?? null,
+      dot: dot ? { tag: dot.tagName, inButton: !!dot.closest('button') } : null,
+    };
+  });
+  const noStrip = (t) => !!t.preview?.seen && !t.thumb && !t.send;
+  const stripSays = (t) => `in ${t.mode}, thumbnail ${t.thumb ? 'drawn' : 'absent'}, Send ${t.send ? 'drawn' : 'absent'}`;
+
+  /*
     Two clears in Live before anything else (PLAN.md 50d-5b-3), so every
     count this check compares below starts away from zero: the wall's engine,
     a receiver and the copy Preview opens all count from where the desk's
@@ -135,6 +172,11 @@ try {
     clearsLive.wall === clearsAtLoad.wall + 2 && clearsLive.sent === clearsAtLoad.sent + 2 && clearsLive.wall === clearsLive.sent,
     `the wall's engine ${clearsAtLoad.wall} → ${clearsLive.wall}, a receiver ${clearsAtLoad.sent} → ${clearsLive.sent}`);
 
+  await page.click('[data-testid="plate-mode-segmented-live"]');
+  await page.waitForTimeout(300);
+  let t = await strip();
+  check('in Live with no wall there is no wall thumbnail and no Send to wall', t.mode === 'live' && noStrip(t), stripSays(t));
+
   // Build ships in Preview (desklayout's check); say so here too, rather than measure Live by accident.
   await page.click('[data-testid="plate-mode-segmented-preview"]');
   await page.waitForTimeout(300);
@@ -142,6 +184,8 @@ try {
   let s = await state();
   check('with no wall up, Preview is one engine', s.draft === null && s.canvases === 1 && s.main && !s.main.hidden,
     `${s.canvases} canvas${s.canvases === 1 ? '' : 'es'}, copy ${s.draft ? 'up' : 'none'}`);
+  t = await strip();
+  check('nor in Preview with no wall', t.mode === 'preview' && noStrip(t), stripSays(t));
 
   // The wall, opened as the desk opens it.
   const [wall] = await Promise.all([
@@ -169,6 +213,14 @@ try {
     !!copyOpened && clearsLive.sent > 0 && copyOpened.clears === clearsLive.sent,
     copyOpened ? `the copy's engine ${copyOpened.clears}, the desk's ${clearsLive.sent}` : 'no copy engine to read');
   check('and the wall\'s engine is hidden from the desk, still mounted', !!s.main && s.main.hidden, s.main ? `hidden ${s.main.hidden}` : 'gone');
+  t = await strip();
+  check('with the wall up, Preview shows the wall\'s thumbnail and Send to wall ⌘⏎ above the preview, uncovered',
+    !!t.thumb?.seen && !!t.send?.seen && t.thumb.onTop && t.send.onTop && !!t.preview
+      && t.thumb.bottom <= t.preview.y + 1 && t.send.bottom <= t.preview.y + 1
+      && t.says.includes('Send to wall') && t.says.includes('⌘⏎'),
+    `${stripSays(t)}; thumbnail ends at ${t.thumb?.bottom.toFixed(0)}, Send at ${t.send?.bottom.toFixed(0)}, preview starts at ${t.preview?.y.toFixed(0)}; the button says "${t.says}"`);
+  check('and the header\'s Wall dot is a status, not a button', t.dot?.tag === 'SPAN' && !t.dot.inButton,
+    t.dot ? `<${t.dot.tag.toLowerCase()}>${t.dot.inButton ? ' inside a button' : ''}` : 'no dot-wall');
 
   /*
     Count what the projector window draws from: its own drawImage, patched in
@@ -299,6 +351,26 @@ try {
     (between.length ? `, the first between ${(between[0] / 1000).toFixed(2)} s after the key` : ''));
   check('and the copy stays up for the next look', !!s.draft && !s.draft.hidden);
 
+  /*
+    The same Send from the button, which the lines above never press. Sent
+    out and sent back, so every line below starts from the look it expects.
+  */
+  const clicked = +(newSpeed * 1.25).toFixed(4);
+  const clickSend = async (v) => {
+    await page.evaluate((v) => window.chromaglassSettings({ globalSpeed: v }), v);
+    await page.waitForTimeout(400);
+    const held = (await state()).wall.speed;
+    await page.click('[data-testid="send-to-wall"]');
+    await page.waitForFunction((v) => Math.abs(window.chromaglassDebug().settings.globalSpeed - v) < 1e-9, v, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    return { held, landed: (await state()).wall.speed };
+  };
+  const out = await clickSend(clicked);
+  check('clicking Send to wall sends the draft too', !near(out.held, clicked) && near(out.landed, clicked),
+    `the wall was at ${out.held} with ${clicked} on the desk, ${out.landed} after the click`);
+  await clickSend(newSpeed);
+  s = await state();
+
   // More changes on the copy (a look setting, a clear, a plate), then Live: the desk goes back to the wall.
   const tried = +(newSpeed * 2).toFixed(4);
   const beforeLive = s;
@@ -324,6 +396,8 @@ try {
   s = await state();
   check('Live takes the copy down and shows the wall\'s engine', s.draft === null && s.canvases === 1 && s.main && !s.main.hidden,
     `${s.canvases} canvas(es), main hidden ${s.main?.hidden}`);
+  t = await strip();
+  check('and in Live with the wall up there is no thumbnail and no Send to wall', t.mode === 'live' && noStrip(t), stripSays(t));
   check('and puts the desk back on the wall\'s look, so Live changes nothing on the wall',
     near(s.desk.speed, newSpeed) && near(s.wall.speed, newSpeed), `desk ${s.desk.speed}, wall ${s.wall.speed} (tried ${tried})`);
   const seen = await page.evaluate((mark) => {
@@ -371,6 +445,8 @@ try {
   await page.waitForTimeout(600);
   s = await state();
   check('the wall closing takes the copy down', s.draft === null && s.canvases === 1 && s.main && !s.main.hidden);
+  t = await strip();
+  check('and the thumbnail and Send to wall with it, still in Preview', t.mode === 'preview' && noStrip(t), stripSays(t));
   check('and the desk keeps what it was building', near(s.desk.speed, building) && near(s.wall.speed, building),
     `desk ${s.desk.speed}, the one engine ${s.wall.speed}`);
 

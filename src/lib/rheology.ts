@@ -103,6 +103,15 @@ export function carreau(rate: number, n: number, floor: number): number {
 }
 
 /**
+ * Carreau's exponent (n − 1)/2 for a poured liquid's own index `n` (PLAN
+ * 37x-12a): 0 at n = 1 (Newtonian), clamped down to SHEAR_INDEX_LEAST.
+ */
+export function indexPower(n: number): number {
+  const c = Number.isFinite(n) ? Math.max(SHEAR_INDEX_LEAST, Math.min(1, n)) : 1;
+  return (c - 1) / 2;
+}
+
+/**
  * What hsPrep needs of the dial (src/gpu/wgsl/thinShear.ts): the law's
  * exponent (n − 1)/2, 0 with the dial off, which is what the kernel tests.
  */
@@ -119,4 +128,51 @@ export function shearPower(dial: number): number {
  */
 export function shearScale(dishMetres: number, disp: number, gapMetres: number): number {
   return SHEAR_TIME_S * SHEAR_WALL * dishMetres * disp / gapMetres;
+}
+
+/*
+  Two-way solver coupling for discontinuous shear thickening and odd/Hall
+  viscosity (PLAN 34a-15).
+
+  1. Discontinuous Shear Thickening (Wyart & Cates, PRL 112, 2014): dense
+     suspensions like cornstarch-in-water (Oobleck) stay runny under gentle
+     drift and lock into a frictional solid once wall shear exceeds a
+     critical rate γ̇_c. In the thin gap's dimensionless rate λ γ̇ (with
+     λ = SHEAR_TIME_S = 0.1 s), JAM_RATE_CRIT = 2.6 sets γ̇_c = 26 /s —
+     matching dense cornstarch suspensions — so gentle drift stays fluid
+     while a brisk press, kick, or fast stream crosses the jamming knee
+     across high-shear lobes. The steep frictional contact fraction
+     f_jam = r⁶ / (1 + r⁶) (r = λ γ̇ / JAM_RATE_CRIT) scales the cell's drag
+     k·Δt by 1 + jamGain · f_jam up to (1 + JAM_MAX_GAIN) = 221×, shrinking
+     local mobility c = 1 / (1 + k·Δt) so the elliptic pressure solve routes
+     surrounding flow around the jammed solid plug.
+
+  2. Odd / Hall Viscosity (Avron, J. Stat. Phys. 92, 1998; Banerjee et al.,
+     Nat. Commun. 8, 2017): a chiral active fluid of spinning constituents
+     breaks parity without adding dissipation, contributing a perpendicular
+     momentum stress ν_o ∇² u⊥ and a divergence-free Darcy–Hall transverse
+     pressure flux q_Hall = α_H ∇⊥(M p) in Hele-Shaw flow. ODD_VISC_MAX =
+     1.65 gives a Hall ratio α_H = ν_o / ν_e up to ±1.65 (±59° spiral
+     deflection of radial squeeze flow, flipping handedness with sign).
+*/
+
+/** Dimensionless λ γ̇ jamming threshold (γ̇_c = 26 /s at λ = 0.1 s). */
+export const JAM_RATE_CRIT = 2.6;
+
+/** Peak Wyart–Cates drag gain at full Shear Thickening dial (221× peak drag). */
+export const JAM_MAX_GAIN = 220;
+
+/** Peak dimensionless Darcy–Hall ratio α_H = ν_o / ν_e at ±1 Odd Viscosity dial. */
+export const ODD_VISC_MAX = 1.65;
+
+/** Wyart–Cates jamming gain packed into `shearLaw.z`: 0 at dial 0, quadratic up to JAM_MAX_GAIN. */
+export function jamGain(dial: number): number {
+  const d = Number.isFinite(dial) ? Math.max(0, Math.min(1, dial)) : 0;
+  return d > 0 ? JAM_MAX_GAIN * d * d : 0;
+}
+
+/** Signed Darcy–Hall odd viscosity coefficient packed into `shearLaw.w`: 0 at dial 0, linear to ±ODD_VISC_MAX. */
+export function oddViscCoeff(dial: number): number {
+  const d = Number.isFinite(dial) ? Math.max(-1, Math.min(1, dial)) : 0;
+  return Math.abs(d) > 1e-5 ? ODD_VISC_MAX * d : 0;
 }

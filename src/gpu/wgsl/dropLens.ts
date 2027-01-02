@@ -33,6 +33,7 @@ fn dropLens(uv: vec2f, cam: f32) -> vec4f {
     check's crowd). Held to the biggest drop, a wall shows a nearby patch.
   */
   let R = min(inverseSqrt(g2), DROP_BIGGEST);
+  dropIn = normalize(g);
   // toC runs from here to the centre, r radii long.
   let toC = normalize(g) * r * R;
   /*

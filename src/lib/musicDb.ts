@@ -15,10 +15,12 @@ const FINGERPRINTS = 'fingerprints';
 const PERFORMANCES = 'performances';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+/** How long a backup waits on a store that says nothing. Five songs are read in milliseconds; a whole season of takes in a second or two. */
+const READ_WAIT_MS = 10_000;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -27,18 +29,39 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(FINGERPRINTS)) db.createObjectStore(FINGERPRINTS, { keyPath: 'isrc' });
       if (!db.objectStoreNames.contains(PERFORMANCES)) db.createObjectStore(PERFORMANCES, { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // A connection the browser drops is not kept either: every read after it
+      // would be refused on a database that is there and would answer a new one.
+      req.result.onclose = () => { if (dbPromise === opening) dbPromise = null; };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
-  return dbPromise;
+  // A refusal is not kept. It was, so one failed open cost the page its song
+  // memory until it was started again, and backing up a second time, which is
+  // what a short backup asks for (54n-2h), could never have gone better.
+  opening.catch(() => { if (dbPromise === opening) dbPromise = null; });
+  dbPromise = opening;
+  return opening;
 }
 
+/**
+ * One request in a transaction of its own. A read answers with the request; a
+ * write answers when its transaction has committed, because a browser reports
+ * a full disk there: the request succeeds, the commit is then refused, and the
+ * record is not kept. Answering at the request said "saved" for a song that
+ * was gone (PLAN 54n-2e).
+ */
 function txRequest<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
   return openDb().then(db => new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(store, mode);
+    let tx: IDBTransaction;
+    // Refused here, the connection is a dead one that sent no word of it: ask for another next time.
+    try { tx = db.transaction(store, mode); } catch (e) { dbPromise = null; reject(e); return; }
     const req = fn(tx.objectStore(store));
-    req.onsuccess = () => resolve(req.result as T);
+    if (mode === 'readonly') req.onsuccess = () => resolve(req.result as T);
+    else tx.oncomplete = () => resolve(req.result as T);
     req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error ?? req.error ?? new Error('the write was not kept'));
   }));
 }
 
@@ -51,9 +74,10 @@ export async function getSongMap(isrc: string): Promise<SongMap | undefined> {
   catch (e) { console.warn('musicDb.getSongMap failed', e); return undefined; }
 }
 
-export async function putSongMap(map: SongMap): Promise<void> {
-  try { await txRequest(SONG_MAPS, 'readwrite', s => s.put(map)); }
-  catch (e) { console.warn('musicDb.putSongMap failed', e); }
+/** Each `put` answers whether the record is on the disk, and never throws: a restore counts them (54n-2e). */
+export async function putSongMap(map: SongMap): Promise<boolean> {
+  try { await txRequest(SONG_MAPS, 'readwrite', s => s.put(map)); return true; }
+  catch (e) { console.warn('musicDb.putSongMap failed', e); return false; }
 }
 
 export async function getTrackState(isrc: string): Promise<TrackEvolutionState | undefined> {
@@ -61,9 +85,9 @@ export async function getTrackState(isrc: string): Promise<TrackEvolutionState |
   catch (e) { console.warn('musicDb.getTrackState failed', e); return undefined; }
 }
 
-export async function putTrackState(state: TrackEvolutionState): Promise<void> {
-  try { await txRequest(TRACKS, 'readwrite', s => s.put(state)); }
-  catch (e) { console.warn('musicDb.putTrackState failed', e); }
+export async function putTrackState(state: TrackEvolutionState): Promise<boolean> {
+  try { await txRequest(TRACKS, 'readwrite', s => s.put(state)); return true; }
+  catch (e) { console.warn('musicDb.putTrackState failed', e); return false; }
 }
 
 export async function getAllTrackStates(): Promise<TrackEvolutionState[]> {
@@ -71,9 +95,9 @@ export async function getAllTrackStates(): Promise<TrackEvolutionState[]> {
   catch (e) { console.warn('musicDb.getAllTrackStates failed', e); return []; }
 }
 
-export async function putFingerprint(fp: TrackFingerprint): Promise<void> {
-  try { await txRequest(FINGERPRINTS, 'readwrite', s => s.put(fp)); }
-  catch (e) { console.warn('musicDb.putFingerprint failed', e); }
+export async function putFingerprint(fp: TrackFingerprint): Promise<boolean> {
+  try { await txRequest(FINGERPRINTS, 'readwrite', s => s.put(fp)); return true; }
+  catch (e) { console.warn('musicDb.putFingerprint failed', e); return false; }
 }
 
 export async function getAllFingerprints(): Promise<TrackFingerprint[]> {
@@ -104,6 +128,42 @@ export async function deletePerformance(id: string): Promise<void> {
 export async function getAllSongMaps(): Promise<SongMap[]> {
   try { return await txRequest<SongMap[]>(SONG_MAPS, 'readonly', s => s.getAll()); }
   catch (e) { console.warn('musicDb.getAllSongMaps failed', e); return []; }
+}
+
+/** The four stores, by the names a backup file carries them under. */
+export interface SongMemory {
+  songMaps: SongMap[];
+  tracks: TrackEvolutionState[];
+  performances: SavedPerformance[];
+  fingerprints: TrackFingerprint[];
+}
+
+/**
+ * All of the song memory, and which of its stores would not be read
+ * (PLAN 54n-2h). The `getAll…` above answer a refusal with an empty list, which
+ * is right for a screen that draws what there is and wrong for a backup, where
+ * "none" and "could not look" are different files. Each store is read by
+ * itself, so one that is refused does not take the others with it.
+ */
+export async function readSongMemory(): Promise<{ music: SongMemory; unread: (keyof SongMemory)[] }> {
+  const unread: (keyof SongMemory)[] = [];
+  const all = async <T>(store: keyof SongMemory): Promise<T[]> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A database can also never answer (another page holding it, a disk gone
+    // away), and the backup then made no file and said nothing for as long as
+    // anyone waited. Past the limit the store is unread like any other, and
+    // the next try asks for a connection of its own.
+    const silence = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { dbPromise = null; reject(new Error('no answer')); }, READ_WAIT_MS);
+    });
+    try { return await Promise.race([txRequest<T[]>(store, 'readonly', s => s.getAll()), silence]); }
+    catch (e) { console.warn(`musicDb.readSongMemory failed on ${store}`, e); unread.push(store); return []; }
+    finally { clearTimeout(timer); }
+  };
+  const [songMaps, tracks, performances, fingerprints] = await Promise.all([
+    all<SongMap>(SONG_MAPS), all<TrackEvolutionState>(TRACKS), all<SavedPerformance>(PERFORMANCES), all<TrackFingerprint>(FINGERPRINTS),
+  ]);
+  return { music: { songMaps, tracks, performances, fingerprints }, unread };
 }
 
 export async function deleteSongMap(isrc: string): Promise<void> {

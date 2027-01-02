@@ -59,19 +59,29 @@ import { downloadText } from './userPresets';
 import { isCustomLiquid, liquidToSpec } from './liquidFile';
 import type { LiquidType } from '../types';
 import {
-  type SongMap, type TrackEvolutionState, type SavedPerformance, type TrackFingerprint
-} from './musicTypes';
-import {
-  getAllSongMaps, putSongMap,
-  getAllTrackStates, putTrackState,
-  getAllPerformances, putPerformance,
-  getAllFingerprints, putFingerprint
+  readSongMemory, putSongMap, putTrackState, putPerformance, putFingerprint, type SongMemory
 } from './musicDb';
+import { NAME_MOST, fileText, openFile, words } from './strangerFile';
 
 export const SHOW_KIT_FORMAT = 'chromaglass-show';
 /** 2: the stores' own strings (54n-2). 1 (#1114) is still read, and merged. */
 export const SHOW_KIT_VERSION = 2;
 export const SHOW_KIT_EXT = '.chromaglass-show.json';
+/**
+ * The biggest whole-show backup opened, in letters. A shared file stops at
+ * eight million, which would turn away a real show, because a backup carries
+ * the map of every song the show has heard and nothing ever takes one out.
+ *
+ * The number comes from the file as `exportShowKit` writes it, a number to a
+ * line: a four-minute song is about 186,000 letters that way, not the hundred
+ * thousand it is with the spaces out. Eighty million, the first limit here,
+ * was 430 such songs, a few months of long nights, and the backup made after
+ * that would have saved without a word and then been refused on the day it was
+ * needed. This is about 1,300, and still well under the half a gigabyte a
+ * browser can hold as one text. Past it, `backUpShow` says so while the show
+ * is still here to be asked about.
+ */
+const BACKUP_MOST = 250_000_000;
 
 /** Each store the backup carries, with what it is in a sentence the summary can say. */
 export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
@@ -80,6 +90,8 @@ export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
   { key: 'chromaglass-setlist', what: 'the set' },
   { key: 'chromaglass-sets', what: 'saved sets' },
   { key: 'chromaglass-sequences', what: 'sequences' },
+  // The starred looks (14z-7, lib/favorites.ts): what Shuffle moves through is part of the show.
+  { key: 'chromaglass-favorites', what: 'starred looks' },
   { key: 'chromaglass-song-shows', what: 'song shows' },
   { key: 'chromaglass-action-sets', what: 'action sets' },
   { key: 'chromaglass-follow-songs', what: 'Follow songs' },
@@ -127,6 +139,9 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-account-keys-declined': 'the account\'s prompts, per machine',
   'chromaglass-cloud-sync': 'cloud sync\'s own stamps; a restore is an edit it sends',
   'chromaglass-cloud-sync-off': 'cloud sync is set per machine',
+  'chromaglass-logo-library': 'uploaded logo binaries live in IndexedDB on this machine rather than inside JSON show backups',
+  'chromaglass-saved-logos-v1': 'localStorage fallback for uploaded logo binaries on this machine',
+  'chromaglass-active-logo-id-v1': 'last picked local logo id for this machine\'s logo shelf',
   'chromaglass.tvKey': 'the TV pairing secret: never in a file',
   'chromaglass-laptop': 'the phone\'s link to its laptop, per phone',
   'chromaglass-audio-input': 'a microphone\'s device id, random per browser profile',
@@ -137,6 +152,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-film-camera': 'a camera\'s device id, random per browser profile',
   'chromaglass-scene-on': 'the room camera asks for its grant again on a new machine',
   'chromaglass.live.upload': 'the last stream\'s numbers on this network',
+  'chromaglass.lightsOut': 'the lighting node address and venue rig patch for this room machine (exported separately as .chromaglass-rig.json, PLAN 63-3)',
   'chromaglass-phone-screen': 'the phone\'s own screen',
   'chromaglass-phone-off': 'the phone\'s own screen',
   'chromaglass-remote-view': 'the phone remote\'s own view',
@@ -149,6 +165,11 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
+  'chromaglass-maker': 'who made things on this device, never carried in a backup another person might open',
+  'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
+  'chromaglass-cartridges': 'which cartridge this machine has on and where its dials stand; a show backup carries looks, and a cartridge\'s dials are not yet part of a look (34a-10e)',
+  'chromaglass:tv-ear-calib:v1': 'the phone TV Ear room calibration, measured per room and microphone',
+  'chromaglass:tv-night:v1': 'the TV receiver\'s late-night warm gel level, per living room',
 };
 
 export interface KeyStore {
@@ -157,12 +178,7 @@ export interface KeyStore {
   removeItem(key: string): void;
 }
 
-export interface MusicDump {
-  songMaps: SongMap[];
-  tracks: TrackEvolutionState[];
-  performances: SavedPerformance[];
-  fingerprints: TrackFingerprint[];
-}
+export type MusicDump = SongMemory;
 
 export interface ShowBackup {
   format: typeof SHOW_KIT_FORMAT;
@@ -194,10 +210,10 @@ const CARRIED = new Set(BACKUP_KEYS.map(k => k.key));
  * build whose list has since lost it), is refused or dropped here rather than
  * half-restored.
  */
-export function readBackup(text: string): ShowBackup {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('This is not a ChromaGlass backup: it is not JSON.'); }
+export function readBackup(text: string, most: number = BACKUP_MOST): ShowBackup {
+  const raw = openFile(text, () => 'This is not a ChromaGlass backup: it is not JSON.', most);
   if (!isObj(raw) || raw.format !== SHOW_KIT_FORMAT) throw new Error('This is not a ChromaGlass backup.');
+  if (typeof raw.version === 'number' && !Number.isFinite(raw.version)) throw new Error('This is not a ChromaGlass backup.');
   const version = typeof raw.version === 'number' ? raw.version : 1;
   if (version > SHOW_KIT_VERSION) throw new Error('This backup is from a newer ChromaGlass. Update the app, then import it.');
   const music = isObj(raw.musicDb) ? musicOf(raw.musicDb) : undefined;
@@ -206,8 +222,10 @@ export function readBackup(text: string): ShowBackup {
   if (isObj(raw.keys)) for (const [k, v] of Object.entries(raw.keys)) if (CARRIED.has(k) && typeof v === 'string') keys[k] = v;
   return {
     format: SHOW_KIT_FORMAT, version,
-    made: typeof raw.made === 'string' ? raw.made : undefined,
-    app: typeof raw.app === 'string' ? raw.app : undefined,
+    // Header strings end up in the confirm box, so they are bounded to one clean line;
+    // the stores inside `keys` and `musicDb` stay untouched byte for byte.
+    made: words(raw.made, 40),
+    app: words(raw.app, NAME_MOST),
     keys, ...(music ? { musicDb: music } : {}),
   };
 }
@@ -318,8 +336,94 @@ const count = (raw: string | undefined): number => {
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** What a file holds, in the words the desk and the phone show before and after an import. */
-export function backupSummary(b: ShowBackup): string {
+/**
+ * What a file's song memory lost on its way into this machine (PLAN 54n-2e).
+ * A song is `lost` when its map did not go in (or, for one the file has no map
+ * of, its fingerprint). `part` counts the songs that are here without
+ * everything the file had on them: the fingerprint, or how the look had grown
+ * with the listens. The names are the titles the file has for them, which may
+ * be fewer: a song learnt by ear alone can have none.
+ */
+export interface MusicLost { songs: number; part: number; performances: number; songNames?: string[]; partNames?: string[] }
+
+const isrcOf = (r: unknown): unknown => (r as { isrc?: string }).isrc;
+/** The songs a file remembers, each once, by map or by fingerprint. */
+const songsIn = (m: MusicDump): Set<unknown> => new Set([...m.songMaps, ...m.fingerprints].map(isrcOf));
+
+/** The titles a file has for these songs. They come out of a file, so one that is a page long, or has line breaks in it, is cut to a name's size. */
+function namesOf(ids: Iterable<unknown>, rows: readonly { isrc?: string; title?: string; artist?: string }[]): string[] {
+  const tidy = (s: unknown) => { const t = typeof s === 'string' ? s.slice(0, 200).replace(/\s+/g, ' ').trim() : ''; return t.length > 60 ? `${t.slice(0, 59)}…` : t; };
+  const names = new Map<unknown, string>();
+  for (const r of rows) {
+    const title = names.has(r.isrc) ? '' : tidy(r.title), by = tidy(r.artist);
+    if (title) names.set(r.isrc, by ? `${title} by ${by}` : title);
+  }
+  return [...ids].flatMap(id => names.get(id) ?? []);
+}
+const NAMES_SHOWN = 6;
+/** "A, B and 3 more" for `total` songs of which these have names; nothing when none has. */
+const listed = (names: readonly string[] | undefined, total: number): string => {
+  if (!names?.length) return '';
+  const shown = names.slice(0, NAMES_SHOWN), more = total - shown.length;
+  return `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+};
+const everyRow = (m: MusicDump) => [...m.songMaps, ...m.fingerprints, ...m.tracks];
+
+/** Counts it from the records the database would not keep. */
+export function musicLost(m: MusicDump, refused: ReadonlySet<unknown>): MusicLost {
+  const gone = (rows: readonly unknown[]) => new Set(rows.filter(r => refused.has(r)).map(isrcOf));
+  const mapped = new Set(m.songMaps.map(isrcOf));
+  const lost = gone([...m.songMaps, ...m.fingerprints.filter(f => !mapped.has(isrcOf(f)))]);
+  const part = [...gone([...m.fingerprints, ...m.tracks])].filter(id => !lost.has(id));
+  return {
+    songs: lost.size, part: part.length, performances: m.performances.filter(p => refused.has(p)).length,
+    songNames: namesOf(lost, everyRow(m)), partNames: namesOf(part, everyRow(m)),
+  };
+}
+
+/** The loss in words, or null where there was none. */
+export function lostWords(l: MusicLost): string | null {
+  const parts = [
+    l.songs ? plural(l.songs, 'song') : '',
+    l.part ? `part of what was learnt about ${plural(l.part, l.songs ? 'other song' : 'song')}` : '',
+    l.performances ? plural(l.performances, 'saved take') : '',
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  const part = listed(l.partNames, l.part);
+  const names = [listed(l.songNames, l.songs), part && l.songs ? `in part: ${part}` : part].filter(Boolean).join('; ');
+  return `${parts.join(' and ')} could not be saved on this machine${names ? ` (${names})` : ''}`;
+}
+
+/**
+ * What a backup is without, because this machine's song memory would not be
+ * read, in words with what to do about it; null when all of it was
+ * (PLAN 54n-2h). The songs are named where another of the four stores still
+ * has their titles, and not counted: those stores need not know them all.
+ * Where none has a title, nobody can say whether there were any, and it says
+ * "any songs".
+ */
+export function unreadWords(m: MusicDump, unread: readonly (keyof MusicDump)[]): string | null {
+  if (!unread.length) return null;
+  const parts: string[] = [];
+  let names = '', many = true;
+  if (unread.includes('songMaps')) {
+    const known = new Set(everyRow(m).map(isrcOf));
+    parts.push(known.size ? 'what this show has learnt of its songs' : 'any songs this show has learnt');
+    many = !known.size;
+    const found = namesOf(known, everyRow(m));
+    names = found.length ? `among them ${listed(found, found.length)}` : '';
+  } else {
+    if (unread.includes('fingerprints')) parts.push('the fingerprints it knows its songs by');
+    if (unread.includes('tracks')) { parts.push('how the look has grown with each of its songs'); many = false; }
+  }
+  if (unread.includes('performances')) parts.push('any takes saved from your performances');
+  const what = parts.join(' and ');
+  return `${what[0].toUpperCase()}${what.slice(1)} could not be read, so ${many || parts.length > 1 ? 'they were' : 'it was'} left out of this file${names ? ` (${names})` : ''}. `
+    + 'The rest of the show is in it. Back up again. If it says this again, close ChromaGlass, open it and back up once more, before you rely on the file.';
+}
+
+/** What a file holds, in the words the desk and the phone show before and after an import; after one, `lost` is the songs that did not go in. */
+export function backupSummary(b: ShowBackup, lost = 0): string {
   const k = b.keys;
   const parts = [
     plural(count(k['chromaglass-user-presets']), 'saved look'),
@@ -329,8 +433,8 @@ export function backupSummary(b: ShowBackup): string {
   ];
   if (k['chromaglass-midi-map']) parts.push('the MIDI map');
   if (k['chromaglass-output']) parts.push('the projector\'s layout');
-  const songs = b.musicDb ? new Set([...b.musicDb.songMaps, ...b.musicDb.fingerprints].map(s => (s as { isrc?: string }).isrc)).size : 0;
-  if (songs) parts.push(plural(songs, 'song', 'songs') + ' remembered');
+  const songs = b.musicDb ? songsIn(b.musicDb).size : 0;
+  if (songs) parts.push(`${lost ? `${songs - lost} of ` : ''}${plural(songs, 'song')} remembered`);
   return parts.join(', ');
 }
 
@@ -338,44 +442,73 @@ export const backupFileName = (made: Date): string => `chromaglass-backup-${made
 
 // ── In the app: localStorage and IndexedDB ─────────────────────────
 
-async function readMusic(): Promise<MusicDump | null> {
-  try {
-    const [songMaps, tracks, performances, fingerprints] = await Promise.all([
-      getAllSongMaps(), getAllTrackStates(), getAllPerformances(), getAllFingerprints(),
-    ]);
-    return { songMaps, tracks, performances, fingerprints };
-  } catch { return null; /* a private window or a refused database: the rest still goes */ }
-}
-
-/** The show as one file's text, from this machine. */
-export async function exportShowKit(app: string): Promise<{ text: string; name: string; summary: string }> {
+/**
+ * The show as one file's text, from this machine. A private window or a
+ * refused database costs it the song memory and nothing else, and `missed`
+ * then says so (54n-2h); it is null when all of it was read.
+ */
+export async function exportShowKit(app: string): Promise<{ text: string; name: string; summary: string; missed: string | null }> {
   const made = new Date();
-  const b = backupOf(localStorage, await readMusic(), made, app);
-  return { text: JSON.stringify(b, null, 1), name: backupFileName(made), summary: backupSummary(b) };
+  const { music, unread } = await readSongMemory();
+  const b = backupOf(localStorage, music, made, app);
+  // With their maps unread the file remembers no songs, and how many there were is not known: `missed` says it, and no count does.
+  const counted = unread.includes('songMaps') ? { ...b, musicDb: undefined } : b;
+  return { text: JSON.stringify(b, null, 1), name: backupFileName(made), summary: backupSummary(counted), missed: unreadWords(music, unread) };
 }
 
 /**
  * A file into this machine. The caller reloads the page after: every module
  * holds its store in React state from the first render, and only a fresh
  * start reads them all again from what was just written.
+ *
+ * The song memory goes in after the stores, a record at a time and as many as
+ * will fit: the looks and the set are the show, and three songs of five are
+ * better than none. So `missed` says in words what did not go in, and is null
+ * when everything did. It was the file's count that was said before, and a
+ * full disk read "5 songs remembered" over a machine that had three (54n-2e).
+ *
+ * No size is asked here. `pickBackup` has asked it of a file somebody chose;
+ * the other caller is the hand-over from the older Mac app, whose kit this app
+ * wrote itself a moment ago, and refusing that one for its size would open the
+ * new app with none of the show and only a line in the console to say why.
  */
-export async function importShowKit(text: string): Promise<{ summary: string; result: RestoreResult }> {
-  const b = readBackup(text);
+export async function importShowKit(text: string): Promise<{ summary: string; missed: string | null; result: RestoreResult }> {
+  const b = readBackup(text, Infinity);
   const result = restoreInto(b, localStorage);
-  if (b.musicDb) {
-    for (const sm of b.musicDb.songMaps) await putSongMap(sm);
-    for (const t of b.musicDb.tracks) await putTrackState(t);
-    for (const p of b.musicDb.performances) await putPerformance(p);
-    for (const fp of b.musicDb.fingerprints) await putFingerprint(fp);
-  }
-  return { summary: backupSummary(b), result };
+  if (!b.musicDb) return { summary: backupSummary(b), missed: null, result };
+  const refused = new Set<unknown>();
+  const keep = async <T>(rows: readonly T[], put: (row: T) => Promise<boolean>) => {
+    for (const row of rows) if (!await put(row)) refused.add(row);
+  };
+  await keep(b.musicDb.songMaps, putSongMap);
+  await keep(b.musicDb.tracks, putTrackState);
+  await keep(b.musicDb.performances, putPerformance);
+  await keep(b.musicDb.fingerprints, putFingerprint);
+  const lost = musicLost(b.musicDb, refused);
+  return { summary: backupSummary(b, lost.songs), missed: lostWords(lost), result };
 }
 
-/** Back Up Everything: the file handed to the browser (the Mac apps put it in Downloads). */
-export async function backUpShow(app: string): Promise<string> {
-  const { text, name, summary } = await exportShowKit(app);
-  downloadText(name, text);
-  return `${name}: ${summary}.`;
+/**
+ * Back Up Everything: the file handed to the browser (the Mac apps put it in
+ * Downloads), and the outcome in words. `ok` is false when the file is short of
+ * some of the song memory: the words then open with that, and whoever shows
+ * them has to see that they are read, since a file short of its songs looks
+ * like any other until it is opened on another machine (54n-2h). It is false
+ * too when the file is bigger than a restore opens (61b-6). A file that
+ * could not be made is said the same way and never thrown, so the desk and
+ * the phone cannot word it differently or forget to.
+ */
+export async function backUpShow(app: string): Promise<{ text: string; ok: boolean }> {
+  try {
+    const { text, name, summary, missed } = await exportShowKit(app);
+    downloadText(name, text);
+    // The file is still handed over: what is in it is right, and a later ChromaGlass may open more.
+    const tooBig = text.length > BACKUP_MOST ? 'This backup is too big for ChromaGlass to restore: the show has learnt more songs than one file may carry. Keep this machine\'s show as it is, and do not rely on the file.' : null;
+    const wrong = [tooBig, missed].filter(Boolean).join('\n\n');
+    return { text: `${wrong ? `${wrong}\n\n` : ''}${name}: ${summary}.`, ok: !wrong };
+  } catch (err) {
+    return { text: `The backup was not made: ${err instanceof Error ? err.message : String(err)}`, ok: false };
+  }
 }
 
 /**
@@ -383,10 +516,14 @@ export async function backUpShow(app: string): Promise<string> {
  * this machine's show, then write it and start the page again. One function
  * for the desk's Set menu and the phone's More sheet, so the two cannot
  * restore differently. `ask` is window.confirm on both (the Mac app's WebKit
- * answers it, ShowWindow.swift); `report` hears the outcome in words.
+ * answers it, ShowWindow.swift); `report` hears the outcome in words, with
+ * `ok` false for anything the person has to act on. A restore that went in
+ * short of some songs is one of those, and the page still starts again after
+ * it, so it comes with `again` true: whoever shows it has to hold the page
+ * until it is read, since the words go with the page (54n-2e).
  */
 export function pickBackup(
-  report: (message: string, ok: boolean) => void,
+  report: (message: string, ok: boolean, again: boolean) => void,
   ask: (question: string) => boolean = (q) => window.confirm(q),
   reload: () => void = () => window.location.reload(),
 ): void {
@@ -397,15 +534,18 @@ export function pickBackup(
     const file = el.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
+      const text = await fileText(file, BACKUP_MOST);
       const b = readBackup(text);
+      const name = words(file.name, NAME_MOST) ?? 'this file';
       const from = b.made ? ` made ${b.made.slice(0, 16).replace('T', ' ')} UTC${b.app ? ` by ${b.app}` : ''}` : '';
-      if (!ask(`Replace this machine's show with ${file.name}${from}?\n\n${backupSummary(b)}.`)) return;
-      const { summary } = await importShowKit(text);
-      report(`Restored ${summary}. Starting again…`, true);
+      if (!ask(`Replace this machine's show with ${name}${from}?\n\n${backupSummary(b)}.`)) return;
+      const { summary, missed } = await importShowKit(text);
+      report(missed
+        ? `Restored ${summary}. ${missed[0].toUpperCase()}${missed.slice(1)}: its storage may be full. Make room, then restore this file again. Starting again…`
+        : `Restored ${summary}. Starting again…`, !missed, true);
       setTimeout(reload, 700);
     } catch (err) {
-      report(`That file did not restore: ${err instanceof Error ? err.message : String(err)}`, false);
+      report(`That file did not restore: ${err instanceof Error ? err.message : String(err)}`, false, false);
     }
   };
   el.click();

@@ -62,12 +62,16 @@ import { songAudioTrack } from '../src/lib/songTrack.ts';
 import { stream } from '../src/lib/rng.ts';
 import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, kickSqueeze, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { blendLooks } from '../src/lib/lookFade.ts';
 import { PRESS_ONLY, POURS } from '../src/presetsBeat.ts';
 import { PRESET_AREAS, areaFamily } from '../src/lib/plateAreas.ts';
 import { BASS_PRESS } from '../src/lib/squish.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
+
+// The looks kept aside too (the old Galaxy, which Howlround and Scan Relief are made from, and any on hold): they are still laid.
+const PRESETS = [...SHELF, ...HELD_PRESETS];
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -208,7 +212,7 @@ REF.sceneMappings = musicCordsFor(REF, null);
   const squeeze = [kickSqueeze('bass', false)];
   const loudNoKick = play([...squeeze, ...role('pulse')], { sound: { ...LOUD, bass: 100 }, kick: 0 });
   const kicked = play(squeeze, { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
-  // A kick at step 0 of each half second, 3 steps long: the glass is down by step 3 (attack 0.02 s after the hit's 0.05) and up again by 0.05 + 0.25 s.
+  // A kick at step 0 of each half second, 3 steps long: the glass is down by step 3 (the attack is 0.05 s) and up again by 0.05 + 0.25 s.
   const p = kicked.presses, beats = [];
   for (let b = 30; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
   const downIn = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * kicked.press);
@@ -345,6 +349,49 @@ REF.sceneMappings = musicCordsFor(REF, null);
   check('at Kick Bloom 0.2, Sound Drive 0.1 or a breakdown every kick still blooms, Kick Bloom 0.2 a fifth as big',
     full.slugs === K && low.slugs === K && soft.slugs === K && lull.slugs === K && Math.abs(ratio - 0.2) < 0.02,
     `kicks that bloomed ${full.slugs}, ${low.slugs}, ${soft.slugs}, ${lull.slugs} of ${K}; x${f3(ratio)} at 0.2`);
+}
+
+// ── 7b. A kick's dose of the bottle's own liquid lands in one of that kick's drops, and never kick after kick on one spot ──
+/*
+  Every slug doses its bottle's own liquid, and the dose went to the hand's
+  exact middle whatever the slug's drops did (found 2026-12-26 in Lava Pop).
+  Water carries no dye by design (`pourTint`), so forty kicks were forty discs
+  of clear liquid on one cell, pushing the dye off it. Measured on every hand the music has at the middle, the
+  pulse's one drop as well as the bloom's eight, and both in one look: two
+  hands that share a kick must not share a spot either.
+
+  Two readings, because either alone can pass on the fault. The dose is IN a
+  drop (within a cell), which a dose thrown anywhere at all would fail; and of
+  the kicks' doses no more than a quarter may cover any one cell, which a dose
+  that follows a drop that never moves would fail. `DOSE_R` is the disc a dose
+  lays: water's 3 cells of 128 (bottles.ts), at the 192 these hands play on.
+*/
+{
+  const K = 40, DOSE_R = 3 * 192 / 128;
+  const spots = (step, what) => [...step.matchAll(new RegExp(`(?:^|;)${what}(-?\\d+),(-?\\d+):`, 'g'))].map(m => [+m[1], +m[2]]);
+  for (const [name, roles] of [['the pulse', ['pulse']], ['the bloom', ['bloom']], ['the two together', ['pulse', 'bloom']]]) {
+    const cords = REF.sceneMappings.filter(m => roles.includes(m.role));
+    const got = play(cords, { seconds: K / 2 });
+    const doses = [];
+    let dry = 0;
+    for (const step of got.trace) {
+      const drops = spots(step, 's');
+      for (const q of spots(step, 'q')) {
+        doses.push(q);
+        if (!drops.some(d => Math.hypot(d[0] - q[0], d[1] - q[1]) <= 1)) dry++;
+      }
+    }
+    // The cell the most doses cover: always one a dose was laid on or beside, so the doses' own neighbourhoods are all there is to search.
+    let worst = 0;
+    for (const [qx, qy] of doses) for (let y = qy - 4; y <= qy + 4; y++) for (let x = qx - 4; x <= qx + 4; x++) {
+      let c = 0;
+      for (const [px, py] of doses) if (Math.hypot(px - x, py - y) <= DOSE_R) c++;
+      if (c > worst) worst = c;
+    }
+    check(`${name}: each kick's dose lands in one of its own drops, and no cell is under more than a quarter of them`,
+      cords.length === roles.length && doses.length === K * roles.length && dry === 0 && worst <= doses.length / 4,
+      `${cords.length} cords, ${doses.length} doses in ${K} kicks, ${dry} outside every drop, ${worst} over the worst cell`);
+  }
 }
 
 // ── 8. A render forgets the hands: the same song twice lays the same, step for step ──
@@ -515,9 +562,11 @@ REF.sceneMappings = musicCordsFor(REF, null);
     and the other follows the bass they are two cords on one spot (lib/lookFade.ts pairs a role's cords
     only when their modes match). When the deeper won, the glass let up in the middle of the fade to
     half of either look's own press; summed, it is held through the fade as either look holds it.
+    Only palms that stay on the one spot are asked: Lava Pop's snare leans somewhere else each time
+    (presetsCrowd.ts, 38h-16al), so it is a third palm in another place, which the lines above cover.
   */
   {
-    const look = id => PRESETS.find(p => p.id === id).settings, own = s => (s.sceneMappings ?? []).filter(m => m.setting === 'areaPress');
+    const look = id => PRESETS.find(p => p.id === id).settings, own = s => (s.sceneMappings ?? []).filter(m => m.setting === 'areaPress' && !m.wander);
     const from = look('classic'), to = look('comet'), loud = { sound: FULL, kick: 1 };
     const ends = [play(own(from), loud).press, play(own(to), loud).press];
     const mid = [0.25, 0.5, 0.75].map(t => { const cords = own(blendLooks(from, to, t)); return { t, n: cords.length, press: play(cords, loud).press, deepest: Math.max(...cords.map(c => play([c], loud).press)) }; });

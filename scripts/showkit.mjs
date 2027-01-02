@@ -44,7 +44,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import {
   BACKUP_KEYS, LEFT_OUT, SHOW_KIT_FORMAT, SHOW_KIT_VERSION,
-  backupOf, readBackup, restoreInto, backupSummary,
+  backupOf, readBackup, restoreInto, backupSummary, lostWords, musicLost, unreadWords,
 } from '../src/lib/showKit.ts';
 import { makeUserPreset, saveUserPresets, loadUserPresets } from '../src/lib/userPresets.ts';
 import { saveSetList, loadSetList, storeSavedSets, loadSavedSets, starterSet, writeSetListFile } from '../src/lib/setList.ts';
@@ -73,6 +73,24 @@ const NOT_STORES = new Set([
   // back from a dead native helper, and the page swaps its engine in place
   // (src/components/plateMac.ts, 13-native-6b-14i). Nothing is saved under it.
   'chromaglass:plate-taken-back',
+  // The name of the public repository the downloads, the loops and the films sit
+  // in (19ak-96), quoted in the comments of src/lib/macApp.ts, tvLoops.ts and
+  // tvFilms.ts. A place on the web; nothing in the browser is saved under it.
+  'chromaglass-releases',
+  // What an add-on file says it is, in its `format` line (src/lib/addonFile.ts,
+  // 61c-2). The reader compares against it and saves nothing. The shelf that
+  // will hold a person's add-ons is a store, and has to be carried or left out
+  // by its own name when it is built.
+  'chromaglass-addon',
+  // File format tag inside `.chromaglass-rig.json` (src/lib/lightsRig.ts, 63-3);
+  // never a localStorage store (the machine's venue rig store is `chromaglass.lightsOut`).
+  'chromaglass-rig',
+  // What a cartridge file says it is, in its `schema` line (src/lib/cartridgeFile.ts,
+  // 34a-10b), as an add-on file does above; the shelf's store is `chromaglass-cartridges`.
+  'chromaglass-cartridge',
+  // The built-in Fractal Tunnel cartridge's own id in its maker block
+  // (src/lib/cartridgeTunnel.ts); a name inside a manifest, never a key in the browser.
+  'chromaglass.fractal-tunnel',
 ]);
 const files = [];
 (function walk(dir) {
@@ -126,6 +144,7 @@ const OTHERS = {
   'chromaglass-song-shows': '[{"id":"s1","song":{"title":"Dark Star"},"actions":[]}]',
   'chromaglass-action-sets': '[{"id":"a1","name":"Kick blooms","actions":[]}]',
   'chromaglass-follow-songs': '0',
+  'chromaglass-favorites': '["classic","user-x"]',
   'chromaglass-custom-liquids': '[{"id":"custom-honey","name":"Honey"}]',
   'chromaglass-tool-amounts': '{"dropper":0.4}',
   'chromaglass-music-settings': '{"drive":0.7}',
@@ -225,6 +244,42 @@ check('the song memory is in the file whole', JSON.stringify(back.musicDb) === J
 check('the file says when and from which build', back.made === '2026-12-06T18:00:00.000Z' && back.app === '1.3.2200');
 const said = backupSummary(back);
 check('the summary counts what is in it', /2 saved looks/.test(said) && /2 saved sets/.test(said) && /1 sequence\b/.test(said) && /2 songs remembered/.test(said), said);
+/*
+  What did not go in, in words (54n-2e). A song is lost by its map; one that
+  lost only its fingerprint, or how it had grown, is here in part, and is not
+  counted a second time when its map is gone too. The database itself is
+  `npm run restoresongs`.
+*/
+{
+  const row = (isrc) => ({ isrc }), m = { songMaps: ['A', 'B'].map(row), tracks: ['A', 'B'].map(row), performances: [{ id: 'p' }], fingerprints: ['A', 'B', 'C'].map(row) };
+  const lose = (...rows) => musicLost(m, new Set(rows));
+  const cases = [
+    ['nothing', lose(), null, /, 3 songs remembered$/],
+    ['a map with its fingerprint and its growth', lose(m.songMaps[0], m.fingerprints[0], m.tracks[0]), '1 song could not be saved on this machine', /, 2 of 3 songs remembered$/],
+    ['the fingerprint of a song with no map', lose(m.fingerprints[2]), '1 song could not be saved on this machine', /, 2 of 3 songs remembered$/],
+    ['one map, another\'s growth and a take', lose(m.songMaps[0], m.tracks[1], m.performances[0]), '1 song and part of what was learnt about 1 other song and 1 saved take could not be saved on this machine', /, 2 of 3 songs remembered$/],
+  ];
+  const bad = cases.filter(([, l, words, sum]) => lostWords(l) !== words || !sum.test(backupSummary({ ...back, keys: {}, musicDb: m }, l.songs)));
+  // Named where the file has a title for it, six at most and none longer than a name: the file may be a stranger's.
+  const song = (n, title = `Song ${n}`) => ({ isrc: `S${n}`, title, artist: 'Band' }), many = { songMaps: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => song(n)), tracks: [], performances: [], fingerprints: [row('S1'), song(9, `x\n${'y'.repeat(5000)}`)] };
+  const named = [
+    [musicLost(many, new Set([many.songMaps[0], many.fingerprints[0], many.songMaps[1]])), '2 songs could not be saved on this machine (Song 1 by Band, Song 2 by Band)'],
+    [musicLost(many, new Set([many.fingerprints[0], many.songMaps[1]])), '1 song and part of what was learnt about 1 other song could not be saved on this machine (Song 2 by Band; in part: Song 1 by Band)'],
+    [musicLost(many, new Set(many.songMaps)), '8 songs could not be saved on this machine (Song 1 by Band, Song 2 by Band, Song 3 by Band, Song 4 by Band, Song 5 by Band, Song 6 by Band and 2 more)'],
+    [musicLost(many, new Set([many.fingerprints[1]])), `1 song could not be saved on this machine (x ${'y'.repeat(57)}… by Band)`],
+  ].filter(([l, words]) => lostWords(l) !== words);
+  check('and the songs are named, six at most, whatever the file calls them', !named.length, named.map(([l]) => lostWords(l)).join('; ') || '4 losses');
+  // And a backup whose maps would not be read names them from the stores that were (54n-2h). The database itself is `npm run backupsongs`.
+  const none = { songMaps: [], tracks: [], performances: [], fingerprints: [] };
+  const unread = [[unreadWords(many, []), /^null$/], [unreadWords({ ...many, songMaps: [] }, ['songMaps']), /^What this show has learnt of its songs could not be read, so it was left out of this file \(among them x y+… by Band\)\./],
+    [unreadWords(none, ['songMaps', 'tracks', 'performances', 'fingerprints']), /^Any songs this show has learnt and any takes saved from your performances could not be read, so they were left out of this file\./],
+    // One store alone says which: a person whose songs are all in the file is not told that they are missing.
+    [unreadWords({ ...many, fingerprints: [] }, ['fingerprints']), /^The fingerprints it knows its songs by could not be read, so they were left out of this file\. The rest/],
+    [unreadWords(many, ['tracks']), /^How the look has grown with each of its songs could not be read, so it was left out of this file\. The rest/],
+    [unreadWords(many, ['performances']), /^Any takes saved from your performances could not be read, so they were left out of this file\. The rest/]].filter(([said, want]) => !want.test(String(said)));
+  check('a backup short of its songs names those it can, and claims none it cannot', !unread.length, unread.map(([said]) => said).join('; ') || '6 backups');
+  check('what the song memory lost is counted once a song and said', !bad.length, bad.map(([n, l]) => `${n}: ${lostWords(l)}`).join('; ') || `${cases.length} losses`);
+}
 console.log(`      ${(text.length / 1024).toFixed(1)} KB for this show`);
 
 // ── 5. All of it or none, on a storage that is full ──────────────────

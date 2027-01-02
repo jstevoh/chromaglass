@@ -26,7 +26,7 @@
  * The plate, the size and the camera are the check's own.
  */
 import { openLab } from './lab.mjs';
-import { BEFORE_LAMP, POOLS } from './lampcontrol.mjs';
+import { BEFORE_LAMP, POOLS, lampControlBuilds } from './lampcontrol.mjs';
 
 const id = process.argv[2] ?? 'poster-1969';
 const S = 192;
@@ -55,6 +55,7 @@ const renderAll = (lab) => lab.page.evaluate(async ([id, pools, S]) => {
   return out;
 }, [id, POOLS, S]);
 
+await lampControlBuilds(); // a lamp line that moved is said now, not after the first lab
 const now = await openLab();
 let a;
 try { a = await renderAll(now); } finally { await now.close(); }

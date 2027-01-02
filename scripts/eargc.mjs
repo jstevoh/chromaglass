@@ -52,6 +52,7 @@ import { BeatClock } from '../src/lib/beatClock.ts';
 import * as chroma from '../src/lib/chroma.ts';
 import { chromaAgainstSort } from './eargcchroma.mjs';
 import { busyBubbles, busyAlone, mergeHeavyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS, MERGE_PAIRS, MERGE_STEPS } from './eargcbubbles.mjs';
+import { SPOILT, rockedDish } from './eargcDish.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -682,12 +683,13 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts'; export { routeOfHit } from './src/lib/musicCords.ts';",
+        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { SongShape } from './src/lib/songShape.ts'; export { BarGrid } from './src/lib/barGrid.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts'; export { routeOfHit } from './src/lib/musicCords.ts'; export { restingHand, hearRock, kickRock, stepRock } from './src/lib/plateRock.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily, routeOfHit } = await import(pathToFileURL(out).href);
+    const app = await import(pathToFileURL(out).href);
+    const { makeStepMusic, SongShape, BarGrid, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily, routeOfHit } = app;
     const poster = PRESETS.find((p) => p.id === 'poster-1969');
     const areas = PRESET_AREAS['poster-1969'];
     // Poster's hands with its press and pulse following their route's level, as
@@ -701,12 +703,13 @@ if (!gc) {
       : m);
     const following = posterHands.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
     const dyes = [0, 1, 2, 3];
-    const counts = { colours: 0, pressed: 0, letUp: 0, poured: 0, melody: 0, notes: 0, heated: 0, slugs: 0, paddled: 0 };
+    const counts = { colours: 0, pressed: 0, letUp: 0, poured: 0, melody: 0, notes: 0, heated: 0, slugs: 0, paddled: 0, leant: 0 };
     const zero = () => { for (const c in counts) counts[c] = 0; };
     const plates = [0, 1].map(() => ({ meanDensity: 0.25, seedMean: 0.3, seedBudget: 0.85, pressBass(_x, _y, _r, d) { if (d > 0) counts.pressed++; else counts.letUp++; } }));
     const sink = { heat() { counts.heated++; }, paddle() { counts.paddled++; }, liquid() {}, dose() {}, dye() { counts.poured++; }, drop(_x, _y, _a, _c, slug) { if (slug) counts.slugs++; else counts.poured++; } };
     // One melody drop, pushed back on the queue every step: the queue's array keeps its room, so the push makes nothing.
     const drop = { x: 0.5, y: 0.5, along: 0, pitch: 60, strength: 1, at: 0 };
+    const { dish, ways, stages, swayed } = rockedDish(app);   // the hand that rocks it, and how a lean is known to have been read (57-32d)
     const make = (cords) => {
       const refs = {
         fluidsRef: { current: plates }, drainFrameRef: { current: 0 }, backDyesRef: { current: null },
@@ -716,8 +719,10 @@ if (!gc) {
         areaHandsRef: { current: new AreaHands() }, areaSinksRef: { current: new WeakMap(plates.map((p) => [p, sink])) },
         platesAreaRef: { current: [] }, cordMastersRef: { current: {} }, layOptsRef: { current: {} }, musicSink: (_f, b) => b,
         areaKicksRef: { current: 0 }, activeLayerRef: { current: 0 }, isActiveRef: { current: true },
+        songShapeRef: { current: new SongShape() }, barGridRef: { current: new BarGrid() },   // where the straws go is the song's to say (airSong, 57-31)
         melodyQueueRef: { current: [] }, melodyLineRef: { current: null }, noteVoicesRef: { current: { slots: [] } },
-        voiceDropsRef: { current: [] }, musicDropsRef: { current: [] },
+        voiceDropsRef: { current: [] }, musicDropsRef: { current: [] }, musicAirRef: { current: { drive: 0, fired: false, x: 0, y: 0, r: 0 } },
+        rockRef: { current: dish[0] },
       };
       return { step: makeStepMusic(refs), refs, settings: { ...poster.settings, melodyWalk: 1, sceneMappings: cords } };
     };
@@ -736,7 +741,11 @@ if (!gc) {
         // A kick every half second and a snare between (small integers, so the harness boxes nothing): the gated hands' hits.
         feats.kickHit = i % 60 === 0 ? 1 : 0;
         feats.snareHit = i % 60 === 30 ? 1 : 0;
+        const lean = m.refs.areaHandsRef.current.song.lean, at = i % dish.length;
+        m.refs.rockRef.current = dish[at];
+        lean.rocking = false; lean.way = SPOILT;
         m.step(i & 1, 1 / 120, m.settings, s, ctx, 0, false);
+        if (lean.rocking && lean.way === ways[at]) counts.leant++;
       }
     };
     const measure = (cords) => leastOf3(async () => {
@@ -766,9 +775,9 @@ if (!gc) {
     const BAR = 540;
     const live = await measure(following);
     const liveB = live.kb * 1024 / N;
-    check(`50c-7c-6: on Poster's ${following.length} following cords the music's step makes under ${BAR} B a step (3,209 before 50c-7c-6, 649 before 50c-7c-8), reading the note every step, pouring, pressing the plate it plays every step and letting up the other`,
-      live.during === 0 && liveB < BAR && following.length === 5 && live.poured === 3 * N && live.colours === 3 * N && live.notes === N && live.pressed === N && live.letUp === N,
-      `${liveB.toFixed(0)} B a step, ${live.during} collections; ${live.poured} pours, ${live.colours} colours, ${live.notes} notes read, ${live.pressed} presses, ${live.letUp} let up`);
+    check(`50c-7c-6: on Poster's ${following.length} following cords the music's step makes under ${BAR} B a step (3,209 before 50c-7c-6, 649 before 50c-7c-8), reading the note every step, pouring, pressing the plate it plays every step and letting up the other, the dish's lean read every step`,
+      live.during === 0 && liveB < BAR && following.length === 5 && live.poured === 3 * N && live.colours === 3 * N && live.notes === N && live.pressed === N && live.letUp === N && live.leant === N && stages === 8 && swayed > 100,
+      `${liveB.toFixed(0)} B a step, ${live.during} collections; ${live.poured} pours, ${live.colours} colours, ${live.notes} notes read, ${live.pressed} presses, ${live.letUp} let up, ${live.leant} leans read (${stages} parts of a stroke, ${swayed} steps of a sway)`);
 
     const hand = posterHands.filter((m) => isAreaCord(m) || isPlateHand(m));
     const heats = hand.filter((m) => m.setting === 'areaHeat').length, gates = hand.filter((m) => gated(m)).length;
@@ -776,9 +785,9 @@ if (!gc) {
     const all = await measure(hand);
     const allB = all.kb * 1024 / N;
     // The heat cord heats its disc every step, the gated pour pours its disc while a kick holds its gate open, the bloom lets go a slug on every kick and the snare's paddle stirs: each lay path ran in the window.
-    check(`50c-7c-6/7: on all ${hand.length} of Poster's hands (its heat cord and its ${gates} gated hands with the ${hand.length - gates - heats} that follow) the music's step makes under ${ALL_BAR.toLocaleString('en-US')} B a step (122,829 before 50c-7c-6/7, 1,425 before 50c-7c-8), heating every step, pouring through a kick's gate, letting go the bloom's drops and stirring on the snare`,
-      all.during === 0 && allB < ALL_BAR && hand.length === 9 && heats === 1 && gates === 3 && all.heated >= 100 * N && all.heated % N === 0 && all.poured > 3 * N && all.slugs >= 5 * (N / 60) && all.paddled > 0 && all.pressed === N && all.letUp === N,
-      `${allB.toFixed(0)} B a step, ${all.during} collections; ${all.heated / N} cells heated a step, ${all.poured} pours, ${all.slugs} bloom drops on ${N / 60} kicks, ${all.paddled} paddle strokes`);
+    check(`50c-7c-6/7: on all ${hand.length} of Poster's hands (its heat cord and its ${gates} gated hands with the ${hand.length - gates - heats} that follow) the music's step makes under ${ALL_BAR.toLocaleString('en-US')} B a step (122,829 before 50c-7c-6/7, 1,425 before 50c-7c-8), heating every step, pouring through a kick's gate, letting go the bloom's drops and stirring on the snare, the dish's lean read every step`,
+      all.during === 0 && allB < ALL_BAR && hand.length === 10 && heats === 1 && gates === 4 && all.heated >= 100 * N && all.heated % N === 0 && all.poured > 3 * N && all.slugs >= 5 * (N / 60) && all.paddled > 0 && all.pressed === N && all.letUp === N && all.leant === N,
+      `${allB.toFixed(0)} B a step, ${all.during} collections; ${all.heated / N} cells heated a step, ${all.poured} pours, ${all.slugs} bloom drops on ${N / 60} kicks, ${all.paddled} paddle strokes, ${all.leant} leans read`);
 
     /*
       The disc's cells and weights as `Math.hypot` laid them (PLAN 50c-7c-7):

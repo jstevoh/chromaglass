@@ -24,6 +24,7 @@ import { type SoundBinding } from '../lib/midi';
 import { adoptIntro, introOut } from '../lib/intro';
 import { FluidSimulation } from '../sim/fluidSimulation';
 import { GRID_SIZE } from '../sim/constants';
+import { RECOVERY_TRIES } from '../sim/stepping';
 import { doseLiquid, type HandTool } from '../sim/tools';
 import { DICE } from '../sim/dice';
 
@@ -207,6 +208,11 @@ import type { LiquidVisualizerHandle, PlateSnapshot } from '../engine/handle';
 import { NeedsWebGpu } from './NeedsWebGpu';
 
 export type { LiquidVisualizerHandle, PlateSnapshot };
+
+function formatRecoveryLeft(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`;
+}
 
 
 // ─── React Component ────────────────────────────────────────
@@ -399,8 +405,25 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
   // soon as there is one, and gone the moment there is a reason to say why
   // there will be no plate, which it would otherwise cover.
   useLayoutEffect(() => { adoptIntro(introSlotRef.current); }, []);
-  useEffect(() => { if (gpuFailure) introOut('failure'); }, [gpuFailure]);
-  const [glLost, setGlLost] = useState(false);
+  const [lostState, setLostState] = useState<{ lost: boolean; until: number | null }>({ lost: false, until: null });
+  const glLost = lostState.lost;
+  const setGlLost = useState(() => (lost: boolean, leftMs?: number) => {
+    setLostState(lost ? { lost: true, until: leftMs !== undefined ? Date.now() + leftMs : null } : { lost: false, until: null });
+  })[0];
+  const [lostLeftS, setLostLeftS] = useState<number | null>(null);
+  useEffect(() => { if (gpuFailure || glLost) introOut('failure'); }, [gpuFailure, glLost]);
+  useEffect(() => {
+    if (!glLost || lostState.until === null) { setLostLeftS(null); return; }
+    const until = lostState.until;
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      setLostLeftS((prev) => (prev === s ? prev : s));
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [glLost, lostState.until]);
+  const shownLeftS = lostLeftS ?? (lostState.until !== null ? Math.max(0, Math.ceil((lostState.until - Date.now()) / 1000)) : null);
   const [glEpoch, setGlEpoch] = useState(0);
   /** What the engine says of its device, the page's or the worker's, back into the three above (PLAN 50d-5c-1). */
   const onDevice = useState(() => hearDevice({ setFailure: setGpuFailure, setLost: setGlLost, setEpoch: setGlEpoch }))[0];
@@ -500,12 +523,23 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     */
   }, [noise2D, glEpoch]);
 
+  const plateFrameRef = useRef<HTMLDivElement>(null);
+  const [inFullscreen, setInFullscreen] = useState(false);
+  useEffect(() => {
+    const syncFs = () => setInFullscreen(document.fullscreenElement === plateFrameRef.current && plateFrameRef.current !== null);
+    document.addEventListener('fullscreenchange', syncFs);
+    return () => document.removeEventListener('fullscreenchange', syncFs);
+  }, []);
+
   // The new element goes to the same worker (PLAN 54r-4g): not through the mount above, which would close it, and its
   // liquid with it, to open another.
   useLayoutEffect(() => { if (canvasKey) workerPlate?.renew(canvasRef.current); }, [canvasKey, workerPlate]);
 
+  const framed = !!frame && !inFullscreen;
+
   return (
     <div
+      ref={plateFrameRef}
       // No transition on the box.
       //
       // It used to glide over 300ms when the plate became a preview, and the
@@ -528,11 +562,11 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
       // hole it was measured into: it covers the preview and nothing else, and
       // stays under the sheets (z-50) and the palette (z-80). Unframed it is
       // the whole window with no desk above it, so it stays where it was.
-      className={`fixed bg-black overflow-hidden ${frame ? 'z-20 rounded-xl border border-white/10' : 'inset-0 w-full h-full'}`}
+      className={`fixed bg-black overflow-hidden ${framed ? 'z-20 rounded-xl border border-white/10' : 'inset-0 w-full h-full'}`}
       // Hidden, the wall's engine still draws at its own size: `visibility`
       // rather than `display: none`, which would measure the box as nothing
       // and resize the canvas to it (PLAN.md 8b).
-      style={{ ...(frame ? { top: frame.top, left: frame.left, width: frame.width, height: frame.height } : {}), ...(hidden ? { visibility: 'hidden', pointerEvents: 'none' } : {}) }}
+      style={{ ...(framed && frame ? { top: frame.top, left: frame.left, width: frame.width, height: frame.height } : {}), ...(hidden ? { visibility: 'hidden', pointerEvents: 'none' } : {}) }}
       data-testid={draft ? 'plate-frame-draft' : 'plate-frame'}
       data-hidden={hidden ? 'true' : undefined}
     >
@@ -564,7 +598,10 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
           onRetry={() => {
             // A worker's plate is built again in the worker, which asks for a new canvas to build it on (PLAN 50d-5e, 54r-4g).
             if (workerPlate) { setGlLost(true); setGpuFailure(null); workerPlate.retry(); return; }
-            recoveryTriesRef.current = 0;
+            // One direct try: the performer already waited out the ladder to reach
+            // "The GPU stopped", so a dead GPU brings the page straight back instead
+            // of hiding it behind another two minutes (PLAN 55-20a).
+            recoveryTriesRef.current = RECOVERY_TRIES;
             gpuSupportedRef.current = null;
             glLostRef.current = true;
             setGlLost(true);
@@ -573,9 +610,13 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
           }}
         />
       )}
-      {glLost && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" data-testid="gl-lost">
-          <span className="font-mono text-[12px] tracking-widest text-dim">rebuilding the plate…</span>
+      {glLost && !gpuFailure && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 text-center" data-testid="gl-lost">
+          <span className="max-w-sm rounded-full bg-black/70 px-3 py-1 font-mono text-[12px] tracking-wide text-white/75">
+            {shownLeftS !== null
+              ? `The GPU dropped out — trying again (${formatRecoveryLeft(shownLeftS)} left)`
+              : 'The GPU dropped out — trying again…'}
+          </span>
         </div>
       )}
     </div>

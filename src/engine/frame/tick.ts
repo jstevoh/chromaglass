@@ -43,6 +43,7 @@ import type { Box } from '../types';
 import type { Emit } from '../inbox';
 import type { BarGrid } from '../../lib/barGrid';
 import { tellBar } from '../../lib/barGrid';
+import { followBar } from '../../lib/beatFollow';
 import type { DrawGate } from '../../lib/drawGate';
 import { lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../../lib/dyeTarget';
 import type { QualityGovernor } from '../../lib/governor';
@@ -223,7 +224,8 @@ export function makeTick(refs: TickRefs) {
       // tells a new beat from a held one).
       const tempoNow = clockIsFixed() ? null : tempoRef?.current?.read(nowMs) ?? null;
       beatClockRef.current.setExternal(nowMs, tempoNow);
-      kickRef.current = beatClockRef.current.update(nowMs, heardAt, trust, Math.max(0, currentSettings.beatLead ?? 0));
+      const drum = kickAt === earReading?.onsets?.kick?.at;
+      kickRef.current = beatClockRef.current.update(nowMs, heardAt, trust, Math.max(0, currentSettings.beatLead ?? 0), drum);
       if (kickRef.current.kick) kickCountRef.current++;
       /*
         Sound learn's triggers, right after the clock has decided this
@@ -244,7 +246,9 @@ export function makeTick(refs: TickRefs) {
       const songEvents = songShapeRef.current.update(heard, songClockRef.current);
       barGridRef.current.update(heard, songClockRef.current);
       tellBar(barGridRef.current, tempoNow, nowMs, songClockRef.current);
-      hitSourceRef.current.update(heard, songClockRef.current);
+      // And where the grid is sure of the beat, next frame's clock keeps to it.
+      followBar(beatClockRef.current, barGridRef.current, heard, currentAudioData?.passage, trust, nowMs, clockIsFixed() ? nowMs - songClockRef.current * 1000 : 0);
+      hitSourceRef.current.update(heard, songClockRef.current, barGridRef.current);
       /*
         The melody hears every reading whatever the setting, so turning
         Melody Walk up mid-song finds its armed note as it is; it queues drops only while the dial is up, and only a few (a

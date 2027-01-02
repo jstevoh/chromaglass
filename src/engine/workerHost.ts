@@ -83,17 +83,19 @@ import { governorReading } from './governorReading';
 import { attachDebug } from './debug';
 import { isReportCall } from './reportParts';
 import { fitLayers, layersWanted } from './layers';
-import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
+import { pixelsFrom, sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
 import type { PlateSnapshot } from './handle';
 import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
 import { askLogoReveal } from '../lib/logoReveal';
+import { applyCartridgeAsk, carryCartridgeReport } from '../lib/cartridgeBridge';
 import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
 import { frameCopied, holdFrameCopies } from '../lib/copies/frameCopies';
+import { RECOVERY_TRIES } from '../sim/stepping';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -122,6 +124,8 @@ export function runEngine(
   crashLog.carryTo((carry) => post({ type: 'crashLog', carry }));
   // The opening picture is the page's and this frame loop has no document: say the first frame (`lib/intro.ts`).
   introCarry(() => emit({ type: 'event', at: performance.now(), event: { event: 'plateFrame' } }));
+  // What a cartridge's shader compiled to is the page's to show (`lib/cartridgeBridge.ts`, 34a-10b).
+  carryCartridgeReport((r) => emit({ type: 'event', at: performance.now(), event: { event: 'cartridge', id: r.id, ok: r.ok, error: r.error } }));
   // The film's acts are the page's (`components/plateFilm.ts`): a worker has no `<video>` (50d-5e-2).
   const noFilm = {
     loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {},
@@ -246,6 +250,7 @@ export function runEngine(
       case 'applyPreset': acts.applyPreset(c.presetId, c.extras, c.phase); break;
       case 'adoptPreset': acts.adoptPreset(c.presetId, c.extras); break;
       case 'handoff': acts.handoff(c.seconds, c.phase); break;
+      case 'handBlend': acts.handBlend(c.blend); break;
       case 'rack': return { what: 'rack', plan: acts.rack(c.seconds, c.back, c.two) };
       case 'deck': acts.deck(c.seconds, c.to); break;
       case 'pinBack': return { what: 'pinBack', pinned: acts.pinBack(c.presetId, c.name) };
@@ -261,8 +266,12 @@ export function runEngine(
       case 'stepDyes': acts.stepDyes(); break;
       case 'pace': acts.pace(c.sample); break;
       case 'pourText': {
-        const logo = c.logo && c.logo.picture.kind === 'bitmap'
-          ? { source: c.logo.picture.bitmap as ImageBitmap, aspect: c.logo.aspect } : undefined;
+        // A bitmap in a web worker, its pixels in the Mac app's helper (13-native-6c-4);
+        // pixels cut short on the way are no logo, and the words pour without it.
+        const p = c.logo?.picture;
+        const px = p?.kind === 'pixels' ? pixelsFrom(p) : null;
+        const logo = c.logo && p?.kind === 'bitmap' ? { source: p.bitmap as ImageBitmap, aspect: c.logo.aspect }
+          : c.logo && px ? { source: null, pixels: px, aspect: c.logo.aspect } : undefined;
         acts.pourText(c.rows, { colour: c.colour, logo });
         break;
       }
@@ -273,6 +282,8 @@ export function runEngine(
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       // The Logo Reveal's press, asked again here where the frame that takes it runs (lib/logoReveal.ts, "when the plate is not in this realm").
       case 'logoReveal': askLogoReveal(c.beats); break;
+      // The page's ask of the cartridge slot, done here where the frame reads it (lib/cartridgeBridge.ts, "when the plate is not in this realm").
+      case 'cartridge': applyCartridgeAsk(c.ask); break;
       case 'stage': acts.setStage(c.size); break;
       case 'snapshot':
         if (c.act === 'take') snapshots.set(c.snapshotId, acts.takeSnapshot?.() ?? null);
@@ -295,6 +306,7 @@ export function runEngine(
       case 'songShape': return { what: 'songShape', report: acts.songShape() };
       case 'macroCentre': return { what: 'macroCentre', centre: acts.macroCentre() };
       case 'layerReport': return { what: 'layerReport', layers: acts.layerReport() };
+      case 'motionReport': return { what: 'motionReport', motion: acts.motionReport(), zones: acts.zonesReport() };
       case 'dyeRoom': return { what: 'dyeRoom', room: acts.dyeRoom() };
       case 'describePlate': return { what: 'describePlate', ...acts.describePlate() };
       case 'plateReading': return { what: 'plateReading', reading: acts.plateReading(a.voices) };
@@ -342,20 +354,24 @@ export function runEngine(
     sixtieth of a turn off on a shot one frame old, and three on one sent ten
     times a second. With it, when they change, the drawing buffer's size and
     the letterbox (`drawn`, the host's lane).
+
+    And after a frame the wall asked for (`draw` below): a projector over the
+    show's window stops this thread's animation frames while the wall goes on
+    asking, and a hand from the phone would be placed by the camera and the
+    dishes of the moment the window was covered (50d-5e-1e).
   */
   const { macroShotRef, rotationAnglesRef, layer1ViewRef, stageRef } = state;
   let shotFrame = 0, shotId = 0;
-  let sent: { cx: number; cy: number; zoom: number; whip: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
+  let sent: { cx: number; cy: number; zoom: number; whip: number; dishSpread?: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
   let drawnW = -1, drawnH = -1, drawnBoxed = false;
-  const shoot = () => {
-    shotFrame = requestAnimationFrame(shoot);
+  const tell = () => {
     const s = macroShotRef.current, turns = rotationAnglesRef.current, v = layer1ViewRef.current;
-    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip
+    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip && sent.dishSpread === s.dishSpread
       && sent.dx === v.dx && sent.dy === v.dy && sent.vz === v.zoom && sent.turns.length === turns.length;
     if (same) for (let i = 0; i < turns.length; i++) if (sent!.turns[i] !== turns[i]) { same = false; break; }
     if (!same) {
-      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
-      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
+      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, dishSpread: s.dishSpread, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
+      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, dishSpread: s.dishSpread, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
     }
     const boxed = !!stageRef.current || !!lends.frameRef.current;
     if (canvas.width !== drawnW || canvas.height !== drawnH || boxed !== drawnBoxed) {
@@ -363,6 +379,7 @@ export function runEngine(
       post({ type: 'drawn', width: drawnW, height: drawnH, boxed });
     }
   };
+  const shoot = () => { shotFrame = requestAnimationFrame(shoot); tell(); };
   shotFrame = requestAnimationFrame(shoot);
 
   return (m: ToWorker) => {
@@ -441,7 +458,7 @@ export function runEngine(
         return;
       }
       case 'picture': pictures.picture(m); return;
-      case 'draw': frameAsk?.(m.ts); return;
+      case 'draw': frameAsk?.(m.ts); tell(); return;
       case 'earPort': ear.port(m.port); return;
       case 'handMark': ear.hand(m.at); return;
       case 'visibility': globals.visibility(m.visibility); return;
@@ -458,7 +475,10 @@ export function runEngine(
       case 'copies': holdFrameCopies(m.wants, (stack) => post({ type: 'copyFrame', stack }, stack ? [stack] : [])); return;
       case 'copied': frameCopied(); return;
       case 'retry':
-        state.recoveryTriesRef.current = 0;
+        // One direct try: the performer already waited out the ladder to reach
+        // "The GPU stopped", so a dead GPU brings the page straight back instead
+        // of hiding it behind another two minutes (PLAN 55-20a).
+        state.recoveryTriesRef.current = RECOVERY_TRIES;
         state.gpuSupportedRef.current = null;
         state.glLostRef.current = true;
         post({ type: 'lost', lost: true });

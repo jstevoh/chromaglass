@@ -26,12 +26,15 @@
  *     the `ImageData` the handle's `injectImage` takes (the CPU's pour of a
  *     picture, `lib/videoFlow.ts` `pourPictureCpu`). A 2D canvas keeps colour
  *     premultiplied, so where the still is not opaque its colour comes back
- *     within a level of colour × alpha, which is what the pour lays by;
+ *     within a level of colour × alpha, which is what the pour lays by. To a
+ *     thread that takes no bitmap (the Mac app's helper) it comes as `pixels`
+ *     (PLAN 13-native-6c-4), which are those bytes already, and is poured
+ *     from them with no canvas asked for;
  *   - the mark (`use: 'mark'`) handed to the handle's `loadMark` as its
- *     source, with the size the page gave for it. To a thread that takes no
- *     bitmap (the Mac app's helper) it comes as `pixels` instead (PLAN
- *     37x-12e) and goes in `markRef` as pixels with no source: enough for
- *     the reveal and the melt, and no watermark (`picture` below says why).
+ *     source, with the size the page gave for it. As `pixels` (PLAN 37x-12e)
+ *     it goes in `markRef` as pixels with no source: the reveal and the melt
+ *     read those, and since 13-native-6c-4 so does the watermark, whose
+ *     texture is written from the bytes (`gpu/pixels.ts`).
  *
  * A film's or a pour's bitmap is closed when the next one takes its place:
  * each holds a decoded frame, thirty a second, and the collector would let
@@ -50,7 +53,7 @@
  * the GPU (`WebGPUPlate.setSourceTexture`): no pixel of the film reaches the
  * CPU. A web worker is given no `surface` and drops such a message, as before.
  */
-import { bytesFromB64, type FilmKind, type PictureMsg } from './messages';
+import { pixelsFrom, type FilmKind, type PictureMsg } from './messages';
 import type { FilmFrame, HostPicture } from '../sim/frameTypes';
 import type { EngineState } from './state';
 
@@ -169,23 +172,35 @@ export function makeWorkerPictures(
       }
       if (p.kind === 'pixels') {
         /*
-          The mark for a thread that takes no bitmap (PLAN 37x-12e): the Mac
-          app's helper. Reveal logo poured nothing there (the owner,
-          2026-12-23) because the logo never left the page; it comes now as
-          its pixels, once, small (`components/plateWorkerPictures.ts` says
-          how small). It is put in the mark's box as pixels and no picture:
-          the reveal and the melt read pixels (`lib/logoMelt.ts`,
-          `logoRaster`), and the watermark, which wants a texture's picture,
-          is not drawn from it (`drawnLogo`). The handle's `loadMark` is not
-          asked, because what it takes is a picture a canvas can draw. Only
-          the mark comes this way: a still as pixels is nobody's yet.
+          A picture for a thread that takes no bitmap: the Mac app's helper.
+          Reveal logo poured nothing there (the owner, 2026-12-23) because the
+          logo never left the page; it comes as its pixels, once, small
+          (`components/plateWorkerPictures.ts` says how small), and so does a
+          still poured (PLAN 13-native-6c-4). One cut short on the way is
+          none, and not a torn one.
+
+          The mark is put in its box as pixels and no source, and marked new,
+          so the next frame gives it to the plate's texture and the chain's.
+          Until 6c-4 it was marked old and drawn by the reveal and the melt
+          only, because both uploads took what a canvas can draw. The handle's
+          `loadMark` is still not asked, for that reason: what it takes is a
+          canvas's picture.
+
+          The still goes to the handle's own `injectImage`, which wants an
+          `ImageData` and reads a width, a height and bytes from it. Those
+          are what came, and Node has no `ImageData` to put them in.
         */
-        if (m.use !== 'mark' || !(p.width > 0) || !(p.height > 0)) return;
-        const data = bytesFromB64(p.rgba);
-        if (data.length < p.width * p.height * 4) return;   // cut short on the way: no mark, and not a torn one
+        const px = m.use === 'film' ? null : pixelsFrom(p);
+        if (!px) return;
+        if (m.use === 'image') {
+          seen.got.image++;
+          seen.image = { width: px.width, height: px.height, bytes: px.width * px.height <= 4096 ? Array.from(px.data) : null };
+          acts.injectImage(px as unknown as ImageData);
+          return;
+        }
         seen.got.mark++;
-        markRef.current = { source: null, pixels: { width: p.width, height: p.height, data }, aspect: p.width / p.height, dirty: false };
-        seen.mark = { aspect: p.width / p.height, width: p.width, height: p.height };
+        markRef.current = { source: null, pixels: px, aspect: px.width / px.height, dirty: true };
+        seen.mark = { aspect: px.width / px.height, width: px.width, height: px.height };
         return;
       }
       if (p.kind !== 'bitmap') return;

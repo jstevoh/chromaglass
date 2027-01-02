@@ -65,6 +65,7 @@
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { HandTool } from '../sim/tools';
 import type { LookPhase, FrameDigest } from '../sim/frameTypes';
+import type { HandBlend } from '../lib/handFade';
 import type { AudioReading } from '../lib/audioFeatures';
 import type { TempoReading } from '../lib/tempo';
 import type { SoundBinding, MidiEvent, MidiTarget } from '../lib/midi';
@@ -74,6 +75,7 @@ import type { PaceSample } from '../lib/scenePacing';
 import type { SceneReading } from '../lib/sceneSense';
 import type { DissolvePlan } from '../lib/focusDissolve';
 import type { ReportCall, ReportArg } from './reportParts';
+import type { CartridgeAsk } from '../lib/cartridgeBridge';
 
 /** Bumped when a message changes shape; `hello` carries it and the engine refuses another. */
 export const ENGINE_WIRE_VERSION = 1;
@@ -294,6 +296,7 @@ export type Command =
   | { op: 'applyPreset'; presetId: string; extras?: PresetExtras; phase?: LookPhase }
   | { op: 'adoptPreset'; presetId: string; extras?: PresetExtras }
   | { op: 'handoff'; seconds: number; phase?: LookPhase }
+  | { op: 'handBlend'; blend: HandBlend | null }
   | { op: 'rack'; seconds: number; back?: boolean; two?: boolean }
   | { op: 'deck'; seconds: number; to: 0 | 1 }
   | { op: 'pinBack'; presetId: string; name: string }
@@ -324,6 +327,13 @@ export type Command =
     out, not undefined: a line of JSON has no undefined to carry).
   */
   | { op: 'logoReveal'; beats?: number }
+  /*
+    What the page asks of the cartridge slot (PLAN 34a-10b, lib/cartridgeBridge.ts):
+    play a file's shader, play one the engine holds built in, move its dials,
+    or take it off. Like the Logo Reveal's press it was module state on the
+    page that no engine in another realm could read. The ask is JSON whole.
+  */
+  | { op: 'cartridge'; ask: CartridgeAsk }
   | { op: 'stage'; size: { width: number; height: number } | null }
   | { op: 'snapshot'; act: 'take' | 'restore' | 'drop'; snapshotId: number };
 export interface CommandMsg { type: 'command'; at: SenderMs; source: InputSource; id?: number; command: Command }
@@ -376,7 +386,10 @@ export interface SceneMsg { type: 'scene'; at: SenderMs; which: 'room' | 'film';
  * whoever decodes it: the page on the web, the app on the Mac, 13-native-6b-3),
  * or the mark (`mark`, a logo or title card, once). A film's frame never
  * goes as `pixels`: a small one is 300 KB of base64, seven megabytes a second
- * at the film's rate, which is the lane the pictures were taken off.
+ * at the film's rate, which is the lane the pictures were taken off. A still
+ * and the mark do, to the Mac app's helper, once each and at a bounded size
+ * (`components/plateWorkerPictures.ts` `POUR_PIXELS`, `MARK_PIXELS`), and so
+ * does the logo poured with words (`pourText`).
  *
  * A poured video's frame (`pour`, 50d-5e-2b) is a film's frame in all of
  * that but where it goes: onto the plate as liquid, every frame until the
@@ -443,6 +456,7 @@ export type Ask =
   | { what: 'songShape' }
   | { what: 'macroCentre' }
   | { what: 'layerReport' }
+  | { what: 'motionReport' }
   | { what: 'dyeRoom' }
   | { what: 'describePlate' }
   | { what: 'plateReading'; voices: number }
@@ -469,13 +483,13 @@ export interface ReadyMsg { type: 'ready'; adapter: string; features: string[]; 
 
 /**
  * Each frame, what the page needs to place a pointer on the plate and to
- * draw the desk's overlays: the closeup camera (`MacroShot`), each layer's
- * turn, the back layer's view. With it the page answers `wallToPlate` and
+ * draw the desk's overlays: the closeup camera and the dishes' spread as
+ * drawn (`MacroShot`), each layer's turn, the back layer's view. With it the page answers `wallToPlate` and
  * `drawnRect` itself, at once, as it did. About 150 bytes.
  */
 export interface ShotMsg {
   type: 'shot'; frame: number; at: SenderMs;
-  cx: number; cy: number; zoom: number; whip: number;
+  cx: number; cy: number; zoom: number; whip: number; dishSpread?: number;
   turns: number[]; layer1View: { zoom: number; dx: number; dy: number };
 }
 
@@ -513,7 +527,14 @@ export type EngineEvent =
    * no document to take the picture down in (13-native-1h-13: under the helper
    * it stood over a lit plate for its whole sixty second cap).
    */
-  | { event: 'plateFrame' };
+  | { event: 'plateFrame' }
+  /**
+   * What a cartridge's shader came to when the GPU compiled it (34a-10b): the
+   * page shows a stranger's file as playing only once this says `ok`, and the
+   * error's first lines when it does not. Said only by an engine away from the
+   * page; an engine on the page tells the page's listeners itself.
+   */
+  | { event: 'cartridge'; id: string; ok: boolean; error: string };
 export interface EventMsg { type: 'event'; at: SenderMs; event: EngineEvent }
 
 /** The answer to an `ask`, a `command` with an id, or a `render` act; `error` in place of `value` when it failed. */
@@ -522,6 +543,7 @@ export type AnswerValue =
   | { what: 'songShape'; report: unknown }
   | { what: 'macroCentre'; centre: { x: number; y: number } | null }
   | { what: 'layerReport'; layers: { index: number; fill: number; colour: string }[] }
+  | { what: 'motionReport'; motion: { speed: number; turning: number; driftX: number; driftY: number } | null; zones?: { left: string; centre: string; right: string; top: string; bottom: string; edge: string[] } | null }
   | { what: 'dyeRoom'; room: number }
   | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null }
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
@@ -646,6 +668,12 @@ export function bytesFromB64(s: string): Uint8Array {
   const bin = atob(s), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return u;
+}
+/** A `pixels` picture's bytes read back; null where it has no size, or fewer bytes than its size says (cut short on the way). */
+export function pixelsFrom(p: Extract<PictureRef, { kind: 'pixels' }>): { width: number; height: number; data: Uint8Array } | null {
+  if (!(p.width > 0) || !(p.height > 0)) return null;
+  const data = bytesFromB64(p.rgba);
+  return data.length < p.width * p.height * 4 ? null : { width: p.width, height: p.height, data };
 }
 
 /** The camera's reading as the wire carries it: its flow lattices as bytes, its motion lattice left behind. */

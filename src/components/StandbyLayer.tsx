@@ -37,8 +37,11 @@ export function StandbyLayer({ on }: { on: boolean }) {
     const v = videoRef.current;
     if (!v) return;
     if (!on) { v.pause(); setRunning(false); return; }
+    // A kept clip that failed to load once refuses every play until it is told to load again (PLAN 54r-0c-2g): without this
+    // the desk's own clip came back on the next press and said the card was up, and the wall went on showing the plate.
+    if (v.error) v.load();
     // From its first frame, which is the one that says "please stand by".
-    try { v.currentTime = 0; } catch { /* not loaded yet: it starts there anyway */ }
+    else try { v.currentTime = 0; } catch { /* not loaded yet: it starts there anyway */ }
     v.muted = true;
     v.play().catch(() => { /* refused or missing: the plate stays up */ });
   }, [on, wanted]);

@@ -264,8 +264,8 @@ export function makeStepHands(refs: StepRefs) {
               ferrofluid (PLAN.md §15g), and it lays no bubbles: air
               over a film this thin pushes it aside and folds none in
               (lib/breath.ts). With no way to blow (a press not yet
-              the straw, a second finger held still) it is a puff,
-              which on a thin gap waits on the jet's dimple (15g-2).
+              the straw, a second finger held still) it lays
+              nothing on a thin gap yet: the straw is coming.
             */
             const carried = aim || !af.thinGap ? af.blowWind(x, y, BLOW_RADIUS, BLOW_STRENGTH * k, aim ? dir.x : 0, aim ? dir.y : 0) : 0;
             blowStepsRef.current.carried += carried;

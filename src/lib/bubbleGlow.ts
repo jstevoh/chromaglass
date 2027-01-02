@@ -16,6 +16,13 @@
  *    real one; past it the aperture opens to 0.95, a lens no projector has,
  *    and the whole rim's light arrives. That half is the "past real" half.
  *
+ * Every bubble gets the whole distance, the smallest too: a projector has one
+ * focal plane. For a while a ball narrower than the gap took only a share of it,
+ * because at the full throw the smallest stood as dark specks. What was missing
+ * in them was the light that comes in from round a small ball at that focus
+ * (wgsl/bubbleShade.ts, 38h-16cu); with it drawn, the share only left a bright
+ * colored point in the middle of each one, and it is gone (38h-16cw).
+ *
  * The dial only goes toward the wall. The lamp's side was built and looked at
  * first: there the light gathers inside the window, which is already the
  * brightest thing on the plate, so it showed nothing at half the dial. Projector

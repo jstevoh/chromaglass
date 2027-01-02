@@ -6,9 +6,10 @@ import {
   MIDI_BANKS, MIDI_FILE_EXT, MIDI_FORMAT, MIDI_MAP_KEY, settingLed, curveOf, valueAt, travelOf, CHANNEL_PRESSURE,
   type FactoryMapId,
   type MidiAction, type MidiBinding, type MidiEvent, type MidiMap, type MidiRealtime, type MidiSource, type MidiTarget,
-  type SoundBinding,
+  type RigMidiParam, type SoundBinding,
 } from '../lib/midi';
 import { SurfaceWatcher, buildAutoMap } from '../lib/autoMap';
+import { MPE_SLIDE_CC, createMpeTracker } from '../lib/mpe';
 import { useCloudSyncReload } from '../lib/cloudSyncApp';
 import { PIN_RANGE, onStep } from '../lib/deskPins';
 import { PALETTE } from '../constants';
@@ -22,6 +23,8 @@ import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../li
 import { darkDeck } from '../lib/deckDissolve';
 import { trustStamp } from '../lib/inputStamp';
 import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type SavedPorts } from '../lib/midiPorts';
+import { fileText } from '../lib/strangerFile';
+import { handByTurns, handForLed, handFromFader } from '../lib/handFadeStore';
 
 // Two distinct palette hues rather than two brightnesses of one, so on/off and
 // which deck is dark read apart across a dark room (PLAN 51c-5, 30c-7).
@@ -100,6 +103,16 @@ export interface MidiHost {
   pickHand?: (target: HandTarget) => void;
   toolAmount?: (tool: AmountTool) => number;
   setToolAmount?: (tool: AmountTool, amount: number) => void;
+  /**
+   * Read an add-on dial's current value and bounds for MIDI knobs and feedback,
+   * or null when that add-on or dial is not on the shelf (PLAN 61c-2).
+   */
+  getAddonDial?: (addon: string, dial: string) => { value: number; min: number; max: number; step?: number } | null;
+  /** Move an add-on dial through the shelf's existing door without starting a stopped add-on. */
+  setAddonDial?: (addon: string, dial: string, value: number) => void;
+  /** Live Stage Lights Rig Ceiling / Rig Energy (0..1, PLAN 63-3). */
+  rigParam?: (param: Exclude<RigMidiParam, 'fade'>) => number;
+  setRigParam?: (param: Exclude<RigMidiParam, 'fade'>, value: number) => void;
   /** Let go of every held pad: the grid's layout changed under them. */
   releasePads?: () => void;
 }
@@ -258,12 +271,52 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   // ── Handling a message ─────────────────────────────────────────
   /** Bank ◀ ▶'s layout step, set below once `setPadLayout` exists. */
   const stepPadLayoutRef = useRef((step: 1 | -1) => { void step; });
+  const mpeRef = useRef(createMpeTracker());
+  const findVoiceBinding = useCallback((channel: number): Extract<MidiTarget, { kind: 'voices' }> | null => {
+    const map = mapRef.current;
+    const bank = bankRef.current;
+    const matchCh = (ch: number) => {
+      const inBank = map.bindings.find((b) => b.target.kind === 'voices' && b.source.kind === 'note' && b.source.channel === ch && b.bank === bank);
+      if (inBank && inBank.target.kind === 'voices') return inBank.target;
+      const base = map.bindings.find((b) => b.target.kind === 'voices' && b.source.kind === 'note' && b.source.channel === ch && b.bank === undefined);
+      return base && base.target.kind === 'voices' ? base.target : null;
+    };
+    const direct = matchCh(channel);
+    if (direct) return direct;
+    // MPE member channels inherit the voice binding from their zone's master channel (0 or 15).
+    const master = mpeRef.current.masterFor(channel);
+    return master !== null ? matchCh(master) : null;
+  }, []);
   const handle = useCallback((e: MidiEvent) => {
-    // Aftertouch reaches no binding: it presses harder on a hold a note-on began (PLAN 30c).
-    if (e.kind === 'pressure') {
-      if (!watchRef.current) hostRef.current.padPressure?.(e.channel, e.number === CHANNEL_PRESSURE ? null : e.number, e.value / 127);
+    const mpe = mpeRef.current;
+    if (e.kind === 'pitchbend') {
+      mpe.pitchBend(e.channel, e.value);
+      if (!watchRef.current) {
+        const vt = findVoiceBinding(e.channel);
+        if (vt) hostRef.current.noteVoice?.(e, vt);
+      }
       return;
     }
+    // Aftertouch reaches no binding: it presses harder on a hold a note-on began (PLAN 30c)
+    // and modulates MPE voice pressure on active voice channels (PLAN 54x-5).
+    if (e.kind === 'pressure') {
+      mpe.pressure(e.channel, e.value);
+      if (!watchRef.current) {
+        hostRef.current.padPressure?.(e.channel, e.number === CHANNEL_PRESSURE ? null : e.number, e.value / 127);
+        const vt = findVoiceBinding(e.channel);
+        if (vt) hostRef.current.noteVoice?.(e, vt);
+      }
+      return;
+    }
+    if (e.kind === 'cc') {
+      const kind = mpe.cc(e.channel, e.number, e.value);
+      if (kind === 'slide' && e.number === MPE_SLIDE_CC && !watchRef.current) {
+        const vt = findVoiceBinding(e.channel);
+        if (vt) hostRef.current.noteVoice?.(e, vt);
+      }
+    }
+    if (e.kind === 'noteon') mpe.noteOn(e.channel, e.number);
+    if (e.kind === 'noteoff') mpe.noteOff(e.channel, e.number);
     /*
       A note-off lets go of its pad's hold ahead of everything else. The
       binding that started the hold may not be the one live now: Shift
@@ -304,8 +357,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     const learn = learningRef.current;
     if (learn && e.kind !== 'noteoff') {
       if (learn.target.kind === 'voices' && src.kind !== 'note') return;
-      // toolAmount only handles CC messages below, so ignore accidental notes/pads while learning it.
-      if (learn.target.kind === 'toolAmount' && src.kind !== 'cc') return;
+      // toolAmount, add-on dials, and rig only handle CC messages below, so ignore accidental notes/pads while learning them.
+      if ((learn.target.kind === 'toolAmount' || learn.target.kind === 'addon' || learn.target.kind === 'rig') && src.kind !== 'cc') return;
       const key = sourceKey(src);
       // Learn onto the layer that is live. Bank 1 is the base layer and its
       // bindings are always live (`bank: undefined`), so a map made by
@@ -339,6 +392,11 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     // driving two settings at once, which on a stage reads as the app having
     // a mind of its own.
     const live = liveBindings(mapRef.current, src, bankRef.current);
+    // MPE member-channel note-on/note-off routes to the zone master's voice binding when unbound directly (PLAN 54x-5).
+    if (live.length === 0 && (e.kind === 'noteon' || e.kind === 'noteoff') && mpe.isMemberChannel(e.channel)) {
+      const vt = findVoiceBinding(e.channel);
+      if (vt) { h.noteVoice?.(e, vt); return; }
+    }
     for (const b of live) {
       // Annotated, and that is not decoration: without it `t` is `any` here,
       // so nothing in the switch below was checked at all — not the property
@@ -366,7 +424,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           const curve = curveOf(t.key);
           /*
             A control that only takes whole steps — the folds — rides them as
-            detents: the sheet offers Off, 2, 4, 6 and 8, so a fader lands on
+            detents: the sheet offers Off and the even counts to 12, so a fader lands on
             those and nothing between. The step is the registry's; the travel
             is the binding's, which `parseMidiMap` has already brought up to
             the same range.
@@ -434,7 +492,56 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           h.setToolAmount?.(t.tool, amountOfKnob(v01));
           break;
         }
+        case 'rig': {
+          if (e.kind !== 'cc') break;
+          /*
+            The look fade (PLAN 10-go-t) is a lever and not a level: it takes
+            the plate over where the hand fade is, always, whatever the soft
+            takeover switch says, because a fader that jumped here would
+            throw half a look at the wall (lib/handFadeStore.ts).
+          */
+          if (t.param === 'fade') {
+            const has = b.mode === 'relative' ? handByTurns(relativeDelta(e.value) / 100) : handFromFader(b.id, e.value / 127, takeover);
+            if (!has) { touch(touchKey(t), handForLed(), now, 'pickup'); held = true; }
+            break;
+          }
+          const cur = h.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
+          const v01 = b.mode === 'relative'
+            ? Math.max(0, Math.min(1, cur + relativeDelta(e.value) / 100))
+            : e.value / 127;
+          h.setRigParam?.(t.param, Math.round(v01 * 100) / 100);
+          break;
+        }
         case 'padLayout': if (pressed) stepPadLayoutRef.current(t.step); break;
+        case 'addon': {
+          if (e.kind !== 'cc') break;
+          const spec = h.getAddonDial?.(t.addon, t.dial);
+          if (!spec) break;
+          const span = spec.max - spec.min || 1;
+          const stepped = { min: spec.min, max: spec.max, step: spec.step };
+          const cur01 = travelOf(spec.value, spec.min, spec.max, 1);
+          if (b.mode === 'relative') {
+            const d = relativeDelta(e.value);
+            if (d === 0) break;
+            const by = spec.step ?? span / 100;
+            const v = Math.max(spec.min, Math.min(spec.max, spec.value + d * by));
+            h.setAddonDial?.(t.addon, t.dial, onStep(stepped, v));
+            break;
+          }
+          let in01 = e.value / 127;
+          if (spec.step) in01 = travelOf(onStep(stepped, valueAt(in01, spec.min, spec.max, 1)), spec.min, spec.max, 1);
+          if (softRef.current) {
+            const v = takeover.ride(b.id, in01, cur01);
+            if (v === null) {
+              touch(touchKey(t), spec.value, now, 'pickup');
+              held = true;
+              break;
+            }
+            in01 = v;
+          }
+          h.setAddonDial?.(t.addon, t.dial, onStep(stepped, valueAt(in01, spec.min, spec.max, 1)));
+          break;
+        }
         // A binding whose kind has no case here is a control that does
         // nothing when it is touched, and says nothing about why.
         default: unhandled('a MIDI binding', t);
@@ -448,10 +555,17 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         that is a fader moving, which is exactly when you want to see which
         one you have hold of.
       */
-      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' ? e.kind !== 'noteoff' : pressed)) {
+      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' || t.kind === 'addon' || t.kind === 'rig' ? e.kind !== 'noteoff' : pressed)) {
         // The value goes with it, so the activity view can say where a fader
         // landed without reading the setting back and racing the update.
-        touch(touchKey(t), t.kind === 'setting' ? hostRef.current.getSetting(t.key) : undefined);
+        const val = t.kind === 'setting'
+          ? hostRef.current.getSetting(t.key)
+          : t.kind === 'addon'
+            ? hostRef.current.getAddonDial?.(t.addon, t.dial)?.value
+            : t.kind === 'rig'
+              ? t.param === 'fade' ? handForLed() : hostRef.current.rigParam?.(t.param)
+              : undefined;
+        touch(touchKey(t), val);
       }
     }
   }, [setMap, takeover]);
@@ -696,6 +810,12 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         level = f.inHand?.(t) ? 1 : 0;
       } else if (t.kind === 'toolAmount' && b.source.kind === 'cc' && b.mode !== 'relative') {
         level = Math.round(knobOfAmount(hostRef.current.toolAmount?.(t.tool) ?? 1) * 127);
+      } else if (t.kind === 'addon' && b.source.kind === 'cc' && b.mode !== 'relative') {
+        const spec = hostRef.current.getAddonDial?.(t.addon, t.dial);
+        if (spec) level = settingLed(spec.value, spec.min, spec.max, 1);
+      } else if (t.kind === 'rig' && b.source.kind === 'cc' && b.mode !== 'relative') {
+        const cur = t.param === 'fade' ? handForLed() : hostRef.current.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
+        level = Math.round(Math.max(0, Math.min(1, cur)) * 127);
       } else if (t.kind === 'dye' && b.source.kind === 'note' && b.source.number === 0x33) {
         // Track Select's LEDs are one colour: lit for the dye in hand, dark for the rest (Liquids × Tools).
         level = f.dyeIndex === t.paletteIndex ? 1 : 0;
@@ -862,7 +982,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     downloadText(`${slug}${MIDI_FILE_EXT}`, serializeMidiMap(m));
   }, []);
   const importFile = useCallback(async (file: File) => {
-    const m = parseMidiMap(await file.text());
+    const m = parseMidiMap(await fileText(file));
     setMap(prev => withLoadedMap(prev, m));
     takeover.reset();
   }, [setMap, takeover]);

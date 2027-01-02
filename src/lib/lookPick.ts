@@ -25,9 +25,12 @@ import { VIDEO_BASE } from '../presetsVideo';
  * So a pick is weighted, not counted:
  *
  *  - a house look weighs 1;
- *  - an art pack weighs `PACK_WEIGHT` looks *in all*, shared among its looks,
- *    so the moiré pack comes up about once in sixteen picks however many looks
- *    it grows to, and it is still there to be found;
+ *  - an art pack takes `PACK_SHARE` of the picks *in all*, shared among its
+ *    looks, so the moiré pack comes up about once in sixteen picks however many
+ *    looks it or the house grows to, and it is still there to be found. It was
+ *    a weight, two looks' worth, until 62-2: right beside the thirty or so house looks it
+ *    was set against (5.8%), and thinner with each one added since, 3.9% of
+ *    20,000 picks at 61. A share holds where a count drifts;
  *  - looks that share a liquid weigh 1 between them, for the pack's reason:
  *    Pop Mandala (presetsKinds.ts) is Lava Pop's dish in a mirror and Howlround
  *    (presetsVideo.ts) is Galaxy with a camera on it. At 1 each such a liquid
@@ -42,14 +45,20 @@ import { VIDEO_BASE } from '../presetsVideo';
  * Moiré Star after Classic is the same dish twice. The look now on the plate
  * and the last `RECENT` picks are left out by that liquid, which is what makes
  * a run of presses read as a tour of the looks rather than a coin with seven
- * faces landing on the same one. When everything is excluded (a pool of two),
- * the memory gives way before the pick does.
+ * faces landing on the same one. When a pool has no more liquids than `RECENT`,
+ * remembering all `RECENT` empties the pool and drops straight to anything but
+ * the plate — bouncing between two looks — so the filter gives way from the
+ * oldest end to half the pool's liquids (`floor(n / 2)`), keeping the pick
+ * random while touring the pool. Pools larger than `RECENT` (the shipped set
+ * among them) keep the full `RECENT` memory. When everything is still excluded
+ * (a pool of one liquid, or a `currentId` outside a tiny pool), the memory
+ * gives way before the pick does.
  *
  * Every pick is a whole shipped look, tuned by hand, so a random pick is as
  * physically plausible as choosing one from the menu: nothing here mixes them.
  */
-export const PACK_WEIGHT = 2;
-export const RECENT = 6;
+export const PACK_SHARE = 1 / 16;
+export const RECENT = 53;
 
 /**
  * The looks a visit may open on. A first impression is the liquid, so none of
@@ -79,26 +88,46 @@ export function pickLook(
   rand: () => number,
   { currentId = null, locked = () => false }: { currentId?: string | null; locked?: (pack: Preset['pack']) => boolean } = {},
 ): Preset | undefined {
-  const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
-  const packSize = new Map<string, number>();
-  for (const p of playable) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
+  const playable: Preset[] = [];
+  const liquids = new Set<string>();
+  for (const p of pool) {
+    if (p.settings.macroMode || locked(p.pack)) continue;
+    liquids.add(liquidOf(p.id));
+    if (p.id !== currentId) playable.push(p);
+  }
   const dishSize = new Map<string, number>();
   for (const p of playable) if (!p.pack) dishSize.set(liquidOf(p.id), (dishSize.get(liquidOf(p.id)) ?? 0) + 1);
-  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1 / (dishSize.get(liquidOf(p.id)) ?? 1));
+  const houseWeight = (p: Preset): number => 1 / (dishSize.get(liquidOf(p.id)) ?? 1);
 
-  const away = new Set(recent);
+  // Only pools up to RECENT need a smaller window; larger pools keep the full
+  // RECENT memory (not floor(n / 2), which would cut a 70-liquid pool to 35).
+  const memory = liquids.size > RECENT ? RECENT : Math.floor(liquids.size / 2);
+  const away = new Set(memory > 0 ? recent.slice(-memory) : []);
   if (currentId) away.add(liquidOf(currentId));
   let fresh = playable.filter(p => !away.has(liquidOf(p.id)));
   if (!fresh.length && currentId) fresh = playable.filter(p => liquidOf(p.id) !== liquidOf(currentId));
   if (!fresh.length) fresh = playable;
   if (!fresh.length) return undefined;
 
+  // A pack's share is taken of what this pick can land on, so the packs are counted here, after the looks just
+  // played are out. With no house look left to share with, the packs' looks are even.
+  const packSize = new Map<string, number>();
+  for (const p of fresh) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
+  const house = fresh.reduce((sum, p) => sum + (p.pack ? 0 : houseWeight(p)), 0);
+  const packWeight = house > 0 ? (house * PACK_SHARE) / (1 - PACK_SHARE * packSize.size) : 1;
+  const weight = (p: Preset): number => (p.pack ? packWeight / (packSize.get(p.pack) ?? 1) : houseWeight(p));
+
   const total = fresh.reduce((sum, p) => sum + weight(p), 0);
   let r = rand() * total;
   let chosen = fresh[fresh.length - 1];
   for (const p of fresh) { r -= weight(p); if (r < 0) { chosen = p; break; } }
 
-  recent.push(liquidOf(chosen.id));
+  // Keep one entry per liquid, newest last, without shrinking the shared show
+  // memory when one pick comes from a smaller pool.
+  const picked = liquidOf(chosen.id);
+  const prior = recent.indexOf(picked);
+  if (prior !== -1) recent.splice(prior, 1);
+  recent.push(picked);
   if (recent.length > RECENT) recent.shift();
   return chosen;
 }

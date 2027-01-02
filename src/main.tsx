@@ -40,7 +40,8 @@ const params = new URLSearchParams(window.location.search);
 // A TV at home (PLAN 12-tv): `/tv` on the laptop's show server plays the
 // show's picture as video, with no visualizer and no GPU of its own.
 const tv = /^\/tv\/?$/.test(appPath());
-const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('guest') && !params.has('signInFor') && !tv;
+const lamp = params.has('lamp');
+const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('tvear') && !params.has('guest') && !params.has('signInFor') && !tv && !lamp;
 // The intro `index.html` painted, listened to from here on: a key or a press
 // on it takes it away, and the plate's first frame does (lib/intro.ts).
 installIntro(show);
@@ -51,6 +52,8 @@ if (show) installTitleTips(document);
 // The phone loads only the control surface — no visualizer, no solver.
 const Root = tv
   ? lazy(() => import('./components/TvDisplay'))
+  : lamp
+  ? lazy(() => import('./components/LampStage'))
   : params.has('remote')
   ? lazy(() => import('./components/RemoteControl'))
   // A guest's pad (PLAN 14m-guest): three hands and no desk, so none of the desk is sent.
@@ -62,6 +65,10 @@ const Root = tv
     // (PLAN.md 12-tv-signin). Its own sign-in, no engine.
     : params.has('tvlink')
       ? lazy(() => import('./components/phone/TvLink'))
+      // The phone app's TV-ear page: listens for a TV on the home Wi-Fi and
+      // sends eight numbers describing the sound thirty times a second. No engine.
+      : params.has('tvear')
+        ? lazy(() => import('./components/phone/PhoneTvEar'))
       // What the Mac app's sign-in tab passes through on its way to Google or
       // Apple (PLAN.md 23.17f-4). The name is HOSTED_SIGN_IN_PARAM's, spelled out
       // so the first look at the address pulls no sign-in code in.
@@ -155,6 +162,8 @@ const meetsLanding = landingFirst(false);
 if (show && !meetsLanding) {
   askGpuEarly();
   preloadApp();
+} else if (lamp) {
+  askGpuEarly();
 } else if (meetsLanding) {
   /*
     Once the webpage is drawn: its own chunk in and run, and the pictures it
@@ -655,7 +664,7 @@ const render = () => createRoot(document.getElementById('root')!).render(
 */
 const macBridge = show ? (window as Window & { __CHROMAGLASS_NATIVE__?: HandoverBridge }).__CHROMAGLASS_NATIVE__ : undefined;
 if (macBridge && typeof macBridge.handoverKit === 'function') {
-  const taken = takeHandoverKit(macBridge, (text) => import('./lib/showKit').then((m) => m.importShowKit(text)));
+  const taken = takeHandoverKit(macBridge, (text) => import('./lib/showKit').then((m) => m.importShowKit(text)), (words) => window.alert(words));
   let drawn = false;
   const draw = () => { if (!drawn) { drawn = true; render(); } };
   setTimeout(draw, 3000);

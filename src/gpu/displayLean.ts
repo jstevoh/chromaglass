@@ -130,6 +130,12 @@ const GATES: readonly Gate[] = [
   // shutting this gate folds both to `false` and `wgslStrip.ts` drops their branches. Default is 0
   // (only Foam Light sets it), and `darkField` is a cordable target (`src/lib/midi.ts`).
   { test: 'U.darkField > 0.001', may: above('darkField'), corded: ['darkField'] },
+  // 62-1: the black light (`blackLightOver` and its six bands, plateBlackLight.ts). Default 0; Glow Ink sets it.
+  { test: 'U.uvLamp > 0.001', may: above('uvLamp'), corded: ['uvLamp'] },
+  // 62-2: the fires' sum over the plate, and the black water in the dish (plateFireLight.ts). Default 0; Embers sets both.
+  { test: 'U.fireLamp > 0.001', may: above('fireLamp'), corded: ['fireLamp'] },
+  { test: 'U.edgeLamp > 0.001', may: above('edgeLamp'), corded: ['edgeLamp'] },
+  { test: 'U.inkWater > 0.001', may: above('inkWater'), corded: ['inkWater'] },
 ];
 
 /** All of them on: the whole display. */
@@ -257,6 +263,58 @@ export function displayNeeds(bytes: ArrayBuffer): number {
 /** Whether a display built for `mask` draws a frame needing `needs` exactly. */
 export const leanCovers = (mask: number, needs: number): boolean =>
   ((needs % word32) & ~(mask % word32)) === 0 && (Math.floor(needs / word32) & ~Math.floor(mask / word32)) === 0;
+
+/** `a` with every gate of `b` added (`a | b`, over more than 32 bits). */
+export const maskOr = (a: number, b: number): number =>
+  (((a % word32) | (b % word32)) >>> 0) + (Math.floor(a / word32) | Math.floor(b / word32)) * word32;
+
+/*
+  A renderer that cannot build the whole display (PLAN 19ak-a9b).
+
+  What was reported: in a cloud session, on software WebGPU, the GPU process
+  ended with signal 11 some twenty seconds after a lens look was turned on,
+  with any lens shader, on the desk and the phone, and the page saw its
+  device lost ("A valid external Instance reference no longer exists"). It
+  was put down to the lens's own pass.
+
+  What was measured: it is the whole display, and nothing about the lens.
+  With the lens's module and pipeline never made the process still ended;
+  film stock alone ended it; so did `?lean=0` with no effect on, and `npm run
+  leandisplay` in the lab. SwiftShader compiles a draw's pixel program on the
+  first draw that uses it, with a small JIT (Subzero) that allows one program
+  524,288 bytes of stack. A debugger on the GPU process, stopped where that
+  limit is tested, read 634,392 bytes for the whole display and 274,104 for
+  Classic's lean one. Past the limit the JIT records "Stack size limit
+  exceeded", the renderer does not look, and the draw calls a program whose
+  address is zero. The whole display went over on 2026-12-23 (a bisect of the
+  lab's check: the wide blur's texel-dense Gaussian, #2002) and has grown
+  since, so taking that blur out again no longer brings it under.
+
+  Why this and not a smaller whole display: every effect added to the plate
+  is added to the whole display, so a diet holds only until the next one,
+  and the limit is the renderer's to move, not ours. A lean display is the
+  same picture wherever its gates cover the draw (`npm run leandisplay`
+  holds that on a real GPU), so on this renderer the plate asks for a lean
+  display wide enough for the draw instead (`plate.ts`, `widerLean`), and
+  the whole one is never drawn. Real GPUs compile the whole display with
+  their own compilers and are left exactly as they were.
+
+  Read from the device itself (`adapterInfo`, which a device has carried
+  since Chrome 131), so the app's engine, the worker's and the lab answer
+  alike and nothing is passed between domains. A browser without it says
+  no, which is today's behaviour.
+*/
+const tooBig = new WeakMap<GPUDevice, boolean>();
+/** Whether this device's compiler cannot build the whole display: SwiftShader, as measured above. */
+export function wholeDisplayTooBig(device: GPUDevice): boolean {
+  let b = tooBig.get(device);
+  if (b === undefined) {
+    const info = (device as { adapterInfo?: { architecture?: string } }).adapterInfo;
+    b = /swiftshader/i.test(info?.architecture ?? '');
+    tooBig.set(device, b);
+  }
+  return b;
+}
 
 /** The gates, by their tests, for a harness to print. */
 export const displayGateTests = (): string[] => GATES.map((g) => g.test);

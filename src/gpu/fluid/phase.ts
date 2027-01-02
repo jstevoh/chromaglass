@@ -309,6 +309,39 @@ export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Ar
  * 0.5, and the rounding a narrow edge lacks comes from MIX_PHASE_CH.
  */
 export const MIX_PHASE_EPS = 0.5;
+/*
+  Which way an edge faces (PLAN 38h-16cv). What was reported: a fine dotted grid in pale
+  patches of oil. The direction n in Jain's flux was taken from the two cells of a face
+  alone and was then a whole unit for any difference at all, a thousandth as much as a
+  rim. In oil mixed evenly at a share c the packing is then c(1 - c), and the spreading
+  only meets it once two neighbours differ by 2c(1 - c): 0.48 at 0.6,
+  0.23 at 0.87. So a grid of single cells was where the step came to rest. On a still dish
+  at a 1024 grid's cell 63% of the cells of oil at 0.6 stood in one after ten steps and 73%
+  at 0.87 after thirty (`npm run oilgrid`). A running liquid is worse, since the step's
+  pace grows with its speed: at the pace of 0.3 a third of the cells were still in it after
+  400 steps in a model of this step alone.
+
+  Two things are different now. The slope of psi is taken at each cell from the cells on
+  both sides of it, made a unit there and averaged to the face, which is how Jain has it:
+  a grid's two sides are alike, so it faces nowhere and only the spreading acts on it. By
+  itself that left 6.5% of the cells at ten steps, and dots three cells wide after, for a
+  whole unit off a slope of nothing packs whatever noise there is as fast as a rim. So the
+  unit is whole from a slope of a half a cell up and in proportion under it. An edge at rest
+  has a slope of 1/MIX_PHASE_EPS, 2 a cell, so this is an edge spread to four times its
+  width: down to there the packing is what it was, and a drop smeared by the carry is a
+  drop again as soon as it was before. Below it the packing is four times the spreading,
+  no longer without bound, and evenly mixed oil is left to Cahn-Hilliard, the law it does
+  have, and comes apart later and into spots several cells wide. The four matters: with the
+  packing only equal to the spreading there, drops two and three cells in radius melted in
+  a model of the step (30 s), and at twice the spreading a smeared drop healed slower.
+*/
+/*
+  And only at an edge (PLAN 38h-16aw). Jain's flux takes the slope's direction at unit
+  length, so it packs a smear of a few per cent as hard as it packs a rim, and holds it:
+  the pale specks in Classic's dye. Where the cells about a face do not hold both liquids
+  it stands aside, both of its terms, and the Cahn-Hilliard step below takes the trace
+  home (`atEdge`, wgsl/fluid/oil.ts, which has the measurements; `npm run oiltrace`).
+*/
 /** Baseline interface regularization speed in m/s at rest (paced by seconds/dx, matching oilpace's n/384 scaling). */
 export const MIX_PHASE_GAMMA = 0.0012;
 /** Flow-coupled regularization multiplier in Jain (2022): Gamma = Gamma_0 + MIX_PHASE_FLOW * |u|. */

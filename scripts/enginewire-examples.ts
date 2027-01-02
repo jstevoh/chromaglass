@@ -56,6 +56,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     applyPreset: { op: 'applyPreset', presetId: 'classic', extras, phase },
     adoptPreset: { op: 'adoptPreset', presetId: 'lava', extras: { contract: null, injectStyles: null, liquids: null } },
     handoff: { op: 'handoff', seconds: 8, phase },
+    handBlend: { op: 'handBlend', blend: { at: 0.02, side: 0, start: { from: phase, to: { id: 'mike-kills', phase } } } },
     rack: { op: 'rack', seconds: 4, back: true, two: false },
     deck: { op: 'deck', seconds: 2, to: 1 },
     pinBack: { op: 'pinBack', presetId: 'night-sea', name: 'Night Sea' },
@@ -74,11 +75,12 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     envelopes: { op: 'envelopes', velocity: 0.9, from: 'pad' },
     noteVoice: { op: 'noteVoice', event: { kind: 'noteon', channel: 1, number: 60, value: 100 }, target: { kind: 'voices', tool: 'dropper', liquid: 'oil', attack: 0.02, release: 0.4, cap: 8, area: 0.3 } },
     film: { op: 'film', kind: 'camera' }, stopFilm: { op: 'stopFilm' }, clearMark: { op: 'clearMark' }, logoReveal: { op: 'logoReveal', beats: 8 },
+    cartridge: { op: 'cartridge', ask: { builtIn: { id: 'fractal-tunnel', params: [0.8, 6, 1, 1, 1, 1, 1, 1, 0.5], mix: 1 } } },
     stage: { op: 'stage', size: { width: 3840, height: 2160 } },
     snapshot: { op: 'snapshot', act: 'take', snapshotId: 3 },
   };
   const asks: ByKey<Ask, 'what'> = {
-    kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' },
+    kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' }, motionReport: { what: 'motionReport' },
     dyeRoom: { what: 'dyeRoom' }, describePlate: { what: 'describePlate' }, plateReading: { what: 'plateReading', voices: 4 },
     digest: { what: 'digest' }, debug: { what: 'debug', key: 'governor' }, debugCall: { what: 'debugCall', key: 'throwFrames', args: [10] },
     reportGpu: { what: 'reportGpu' }, reportGrab: { what: 'reportGrab', maxWidth: 960 },
@@ -88,6 +90,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     songShape: { what: 'songShape', report: { now: { section: 'verse', energy: 0.4 }, bar: { n: 32 }, events: [{ kind: 'drop', seq: 3 }] } },
     macroCentre: { what: 'macroCentre', centre: { x: 0.51, y: 0.49 } },
     layerReport: { what: 'layerReport', layers: [{ index: 0, fill: 0.62, colour: '#ff8800' }, { index: 1, fill: 0.2, colour: '#2233ff' }] },
+    motionReport: { what: 'motionReport', motion: { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 } },
     dyeRoom: { what: 'dyeRoom', room: 0.37 },
     describePlate: { what: 'describePlate', contract: null, injectStyles: ['swirl'], liquids: ['water'], fromPreset: 'lava-lamp' },
     plateReading: { what: 'plateReading', reading: { wetness: 0.7, colour: [0.9, 0.4, 0.1], cells: [1, 2, 3, 4], flow: 0.3, swirl: 0.1 } },
@@ -110,6 +113,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     manualGesture: { event: 'manualGesture', gesture: { tool: 'blow', x: 0.3, y: 0.6, dx: 0.02, dy: -0.01, color: '#44ccff', clear: false } },
     staged: { event: 'staged', staged: true },
     plateFrame: { event: 'plateFrame' },
+    cartridge: { event: 'cartridge', id: 'fractal-tunnel', ok: false, error: 'line 12: unresolved value' },
   };
   const renderActs: ByKey<RenderAct, 'act'> = {
     begin: { act: 'begin', fps: 30, width: 1920, height: 1080, stepRate: 60, grid: null, lookId: 'classic', digest: true },
@@ -139,7 +143,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
   };
   const OUT: ByType<EngineOut> = {
     ready: { type: 'ready', adapter: 'GPU (Metal)', features: ['shader-f16', 'subgroups', 'float32-filterable'], grid: 512, stepRate: 120 },
-    shot: { type: 'shot', frame: 123456, at, cx: 0.5123, cy: 0.4877, zoom: 1.5, whip: 0.25, turns: [0.1234, -0.05], layer1View: { zoom: 1, dx: 0.01, dy: -0.02 } },
+    shot: { type: 'shot', frame: 123456, at, cx: 0.5123, cy: 0.4877, zoom: 1.5, whip: 0.25, dishSpread: 0.4137, turns: [0.1234, -0.05], layer1View: { zoom: 1, dx: 0.01, dy: -0.02 } },
     status: { type: 'status', status },
     phase: { type: 'phase', phase },
     event: { type: 'event', at, event: events.soundTrigger },
@@ -158,6 +162,10 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     ...Object.values(renderActs).map((render, i): EngineIn => ({ type: 'render', id: i, render })),
     // The Reveal logo press with no beats of its own: the engine holds it for the setting's (37x-12e).
     { type: 'command', at, source: 'desk', id: 98, command: { op: 'logoReveal' } },
+    // The cartridge slot's other three asks: a file's own shader, the dials moved, and off (34a-10b).
+    { type: 'command', at, source: 'desk', id: 99, command: { op: 'cartridge', ask: { play: { id: 'a-file', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(uv, param(0u), 1.0); }', params: [0.5], palette: ['#112233', '#445566', '#778899'], mix: 0.75, usesFeedback: false } } } },
+    { type: 'command', at, source: 'desk', id: 100, command: { op: 'cartridge', ask: { set: { params: [0.25], mix: 0.5 } } } },
+    { type: 'command', at, source: 'desk', id: 101, command: { op: 'cartridge', ask: { stop: true } } },
     { type: 'picture', at, use: 'mark', picture: pixels },
     { type: 'picture', at, use: 'image', picture: surface },
     { type: 'picture', at, use: 'pour', source: '1:clip', picture: surface },

@@ -179,9 +179,16 @@ if (isMain && process.argv.includes('--list')) {
   // port, as two shards on one Mac would, each with its runner's `.env`
   // inherited. Different blocks both listen; the same block is the collision
   // this is for, and must still be one (else the first test proves nothing).
+  // On a number no harness has and no other copy of this selftest holds
+  // (spareports.mjs, 50h-28): it was 4357, a real harness's, so two copies on
+  // one Mac met on 14357, and the second read a fault that was not there.
+  const { claim } = await import('./spareports.mjs');
+  const spare = await claim(Array.from({ length: 200 }, (_, i) => 9999 - i).filter((b) => !bases.has(b))
+    .map((b) => ({ lock: b, ports: [1, 2].map((n) => b + n * BLOCK) })));
+  const base = spare.lock;
   const listen = `import { port } from ${JSON.stringify(path.join(HERE, 'ports.mjs'))};
     import { createServer } from 'node:net';
-    const s = createServer(); const p = port(4357);
+    const s = createServer(); const p = port(${base});
     s.once('error', (e) => { console.log(p, e.code); process.exit(3); });
     s.listen(p, '127.0.0.1', () => { console.log(p, 'listening'); setTimeout(() => s.close(), 1500); });`;
   const pair = (a, b) => {
@@ -207,16 +214,16 @@ if (isMain && process.argv.includes('--list')) {
   // is named, and a port nothing ever answers on fails in its time.
   const { createServer } = await import('node:http');
   const late = createServer((q, a) => a.end('ok'));
-  setTimeout(() => late.listen(port(4357, undefined, { HARNESS_PORT_SHIFT: '30000' }), '127.0.0.1'), 1200);
-  const took = await untilServing(34357, { ms: 10_000 }).catch((e) => e.message);
+  setTimeout(() => late.listen(port(base, undefined, { HARNESS_PORT_SHIFT: '20000' }), '127.0.0.1'), 1200);
+  const took = await untilServing(base + 20000, { ms: 10_000 }).catch((e) => e.message);
   late.close();
   check('a preview that listens 1.2 s late is waited for, not refused', typeof took === 'number' && took >= 1 && took < 5, `${typeof took === 'number' ? took.toFixed(1) + ' s' : took}`);
   const dead = spawn(process.execPath, ['-e', 'process.exit(7)']);
   await new Promise((r) => dead.on('exit', r));
-  const died = await untilServing(34357, { child: dead, ms: 5000 }).then(() => 'answered', (e) => e.message);
+  const died = await untilServing(base + 20000, { child: dead, ms: 5000 }).then(() => 'answered', (e) => e.message);
   check('a preview that exited is named as exited', /exited \(7\)/.test(died), died);
-  const never = await untilServing(34357, { ms: 800 }).then(() => 'answered', (e) => e.message);
-  check('a port nothing answers on fails in its time', /nothing answered on localhost:34357/.test(never), never);
+  const never = await untilServing(base + 20000, { ms: 800 }).then(() => 'answered', (e) => e.message);
+  check('a port nothing answers on fails in its time', never.includes(`nothing answered on localhost:${base + 20000} `), never);
 
   console.log(`\n${fails ? `${fails} FAILED` : 'all passed'}`);
   process.exit(fails ? 1 : 0);

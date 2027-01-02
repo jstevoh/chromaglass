@@ -105,6 +105,18 @@ export interface GpuStepParams {
   oilThickness?: number;
   /** Shear Thinning, 0..1: the clear liquid thins as it is sheared, by Carreau's law with index 1 − 0.9 × this (lib/rheology.ts; left out or 0, a Newtonian liquid, the plate as it was). PLAN 53-17. */
   shearThinning?: number;
+  /** Shear Thickening, 0..1: Wyart–Cates discontinuous shear thickening (Oobleck jamming) in hsPrep; 0 off (PLAN 34a-15). */
+  shearThickening?: number;
+  /** Odd Viscosity, −1..1: parity-breaking chiral odd/Hall viscosity in hsPrep + divergence-free Darcy–Hall flux in hsGradient; 0 off (PLAN 34a-15). */
+  oddViscosity?: number;
+  /** Oil Partition, 0..1: hydrophobic oil/water dye barrier + conservative TVD marbling sharpening; 0 off (PLAN 34a-17). */
+  oilPartition?: number;
+  /** Stick-Slip, 0..1: Coulomb/Stribeck static-vs-kinetic glass adhesion on cover & hand motion; 0 off (PLAN 34a-17). */
+  stickSlip?: number;
+  /** Active Nematic, 0..1: lazy 2D Beris–Edwards Q-tensor active nematics pass docked to oil menisci; 0 off (PLAN 34a-18). */
+  activeNematic?: number;
+  /** The nematic lens is on: the liquid crystal is there to be seen with Active Nematic at 0, still but for what moves it (PLAN 34a-22-nematics). */
+  nematicSeen?: boolean;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
@@ -132,6 +144,10 @@ export interface GpuStepParams {
    * plate would be computed and never seen (PLAN 20b-5).
    */
   clearFilm?: number;
+  /** The film fed as a spiral galaxy, 0 none (Film Arms, fluid/filmArms.ts), and the music's two strikes on it: a kick's front out along the arms, a clap's new stars. */
+  clearFilmArms?: number;
+  clearFilmPulse?: number;
+  clearFilmStars?: number;
   /** The dish's dust under the clear film: 1 in a show; 0 a clean dish, for a check. */
   filmDust?: number;
   /** Marangoni flow: liquid pulled away from where soap lowers the tension. */
@@ -415,6 +431,8 @@ export interface PlateSolver {
    */
   layDye?(dye: Float32Array, oil: Float32Array | null): boolean;
   layShare?(k: number): void;
+  /** Fresh strokes over the plate (sim/brushwork.ts): in each box, in cells with rows from the foot, a cell keeps `keep` of its dye and takes `add` in layDye's format. Boxes must not overlap. */
+  layOver?(patches: readonly { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array }[]): void;
   /**
    * A pour on a thin gap (PLAN 18c, 18d): `take` of the column at the middle
    * comes in as new liquid, its volume pushing the plate's aside and out
@@ -433,12 +451,13 @@ export interface PlateSolver {
   readonly coverUnits?: number;
   pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number; plankton?: number }, plateSigma?: number): void;
   /**
-   * A fresh pour's surfactant film alone, with no volume (PLAN 38w-3, 47g-9):
-   * what an open dish's pool takes from a bottle whose tension sits below the
-   * water's (milk, glycerine), the film whose Marangoni pull Pool Depth's layer
-   * moves. `take` is the pour's share of the pool's column. Plate units.
+   * A fresh pour's surfactant film and volume on an open dish's pool (PLAN
+   * 38w-3, 47g-9, 47g-17): the film is laid at `take` (capped at one pool's
+   * depth) past the heap's edge, and the liquid is added as a rounded cap of
+   * peak height `pool` (uncapped, defaulting to `take`) in a pool of `depthMm`
+   * millimetres (creating the layer at rest if none exists yet). Plate units.
    */
-  layPourSurface?(x: number, y: number, radius: number, take: number, what: { tension?: number; interfacial?: number; ethanol?: number; soap?: number; magnetic?: number }): void;
+  layPourSurface?(x: number, y: number, radius: number, take: number, what: { tension?: number; interfacial?: number; ethanol?: number; soap?: number; magnetic?: number }, pool?: number, depthMm?: number): void;
   /** Whether a pour's volume can be laid now without compiling on the frame that asks: its kernel is built behind the show (fluid.ts), and until it is, a drop is laid as a stamp (sim/dropSplash.ts). */
   pourReady?(): boolean;
   /** The share of the dish that is poured liquid, read back (PLAN 18d-2): the automation's headroom for thick liquids. */
@@ -462,6 +481,10 @@ export interface PlateSolver {
    * (lib/squish.ts). Optional because only the WebGPU solver has one.
    */
   readonly thinGapLive?: boolean;
+  /** Nothing holds the glass down any more: the dent the thin gap carries is forgotten at its next update (sim/gapLays.ts). */
+  dentsAtRest?(): void;
+  /** Lay the glass's change of dent on a thin gap (the clock glass, the piles), landing at the next flush: `add` adds it to the grid it is handed and says how many cells it laid, which this returns. */
+  layGlass?(add: (out: Float32Array) => number): number;
   /**
    * A press's bowl in the glass on a thin gap, at the solver's own cells
    * (PLAN 18a-14): centre and radius in logical cells, unrounded, the bowl
@@ -503,9 +526,10 @@ export interface PlateSolver {
    * A frame of the video pour, its dye and its motion worked out on the GPU
    * and added to the CPU's deltas at the next flush (PLAN 14ab-2). Optional:
    * without it the app pours the frame through the CPU's arrays
-   * (lib/videoFlow.ts). False when it poured nothing.
+   * (lib/videoFlow.ts). False when it poured nothing. `angle` is the dish's
+   * turn in radians so the film and its flow land level on screen (37x-12e-j).
    */
-  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number): boolean;
+  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number, angle?: number): boolean;
   /**
    * A title poured as ink (PLAN 37x-10, lib/inkTitle.ts): `mask` n × n of
    * coverage 0..1, row 0 at the plate's bottom, sampled onto the solver's own
@@ -517,7 +541,7 @@ export interface PlateSolver {
    * species field under the same mask (`share` of the column at coverage 1,
    * its ln(ν/ν_water) and refractive index), so thick ink holds its letters.
    */
-  pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number }): boolean;
+  pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array; shearIndex?: number }): boolean;
   step(p: GpuStepParams, deltasApplied: boolean): void;
   /**
    * `hands`, when a hand is in the liquid on a thin gap: L²×4 of (Σ χ·U, Σ χ, 0),

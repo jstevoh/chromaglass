@@ -62,6 +62,8 @@ declare global {
     chromaglassDebug?: () => unknown;
     /** The ride's counters themselves, read every frame by `npm run renders` (the report is too much to build per frame). No grid (frame/step counters). */
     __cgRiding?: unknown;
+    /** Other people's add-ons, on and off, until the panel is there to press (app/addonsNow.ts, PLAN 61c-1). `?debug` only. */
+    __cgAddons?: { on: (a: import('../app/addonsNow').AddonAsk) => void; off: (id: string) => void; allOff: () => void; now: () => import('../app/addonsNow').AddonNow[] };
     /** The Mac touch screen's finger counts (engine/nativeFingers.ts, `npm run nativefingers`). No solver grid (touch screen pixel & chord counts). */
     __cgNativeFingers?: () => import('../engine/nativeFingers').FingerStats;
     /** Turn the plates to given angles in radians, to reproduce a report's plate exactly. No grid (dish angles in radians). */
@@ -156,6 +158,8 @@ declare global {
     __cgOpenExternal?: (url: string) => void;
     /** Stands in for the phone apps' camera: the text a scanned code says, or null for a cancel (`lib/appLink.ts`, `scanLaptopCode`; `npm run controller`, part scan). No grid. */
     __cgScan?: () => Promise<string | null>;
+    /** Stands in for the native `TvNear` plugin on the TV-ear page (`lib/tvNear.ts`, `components/phone/PhoneTvEar.tsx`). Also shows the entry outside the phone app. No grid. */
+    __tvNear?: import('./tvNear').TvNearPlugin;
 
     // ── Elsewhere (the file and its gate on each line; no solver grid unless noted) ──
 

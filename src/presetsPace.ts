@@ -109,9 +109,91 @@ export const PACE: Readonly<Record<string, Pace>> = {
   'home-movie':    { plateRock: 0.8,  beatSqueeze: 0.5,  automateRate: 0.3,  gapThickness: 0.3 },
 };
 
+/*
+  How each look's dish is rocked (PLAN 57-30, lib/rockStyles.ts). Every look
+  was rocked the same way, a tip on the one and the three with the direction
+  turning by the golden angle, so forty looks danced one dance. The hand that
+  is right depends on what is in the dish:
+
+    - sway, one slow lean a bar: thick or layered liquid, which a quick tip
+      cannot move before the next one takes it back (Oil & Water), and the
+      looks whose picture is a hanging or drifting thing (the aurora's curtain,
+      the jellyfish, Velvet Underground's syrup, the swell of Night Sea, and
+      Soap Film, whose bands slide down the way the film leans).
+    - swirl, the lean's direction running round once a bar: a glass turned in
+      the hand. Red Cabbage because that is how a chemist mixes an indicator,
+      Galaxy because its arms already wind that way.
+    - rock, as it was, for everything else, and for every look about a kick.
+
+  And the one of them where the liquid itself may run with the song, by name
+  (`FRAME_MOVING_LOOKS`, lib/plateRock.ts, which says why, how small, and which
+  two were filmed and left out).
+
+  And how far the pool leans under each (Rock Depth, PLAN 57-30f,
+  lib/coverLean.ts). The rock above could be seen on few of these: a tip moves
+  a heavy colour past a light one, and in a dish of one weight nothing. The
+  pool deepening on the low side shows in any colour. The numbers are not one
+  number because the liquids are not: each is set so that the loud part of a
+  made song (`npm run rockbeat`, 95 frames in 100) leans the pool by a third
+  to a half at the rim, a tenth to a fifth of the light at the picture's sides,
+  and the quiet part by almost nothing. Oil at Thickness 0.45 is slow to run
+  to the low side and wants two thirds of the dial, a film of about 2.5 mm; the
+  thin dishes run at once and want a tenth of it, a glass held close.
+
+  Without it, and why:
+    - Bass Drop and Red Cabbage slide with the rock already (Frame Sway).
+    - The mandalas and the camera loops, which are named 0 where they are made
+      (presetsKinds.ts, presetsVideo.ts): a mirror shows one side of the dish
+      everywhere, so its deepening is the whole picture dimming on the beat,
+      and a loop feeds the brighter side back to itself.
+    - Light on bare glass, gels and cut card, and Soap Film's bare film: there is
+      no colour in the pool to deepen. Glow Ink and Spark Field make their own.
+    - Milk Marbling and Turing Print, which are named and rocked as calm.
+    - The closeups (Macro Bead, Lace Run, Ferro Drop): a frame that is a tenth
+      of the dish sees the whole of its picture deepen together.
+    - The owner's own saved looks (presetsOwner.ts), kept as they were saved.
+*/
+export type Rocking = Pick<VisualizerSettings, 'rockStyle' | 'frameSway' | 'rockDepth' | 'dropMove' | 'dropAmount'>;
+
+export const ROCKING: Readonly<Record<string, Rocking>> = {
+  'soap-film':          { rockStyle: 'sway' },
+  'red-cabbage':        { rockStyle: 'swirl', frameSway: 0.2 },
+  'spiral-galaxy':      { rockStyle: 'swirl', rockDepth: 0.7 },
+  'oil-and-water':      { rockStyle: 'sway', rockDepth: 0.18 },
+  'aurora-borealis':    { rockStyle: 'sway', rockDepth: 0.7 },
+  'jellyfish-bloom':    { rockStyle: 'sway', rockDepth: 0.75 },
+  'velvet-underground': { rockStyle: 'sway', rockDepth: 0.75 },
+  'night-sea':          { rockStyle: 'sway', rockDepth: 0.15 },
+  // tide-pool sways too, from its own row (presetsTide.ts).
+  'tide-pool':          { rockDepth: 0.7 },
+  // Lava Pop gets Stir at amount 1 (`STIR_DIAL` = 0.14 in lib/dropMoves.ts): held at 0.5 it ran 6.8× faster at 6.4× the cost and 38w-1 filmed its cells tearing into smears within a second, and 0.25 ran at 2.97× the Courant cost; 0.14 runs 1.84× faster at 1.92× the cost (inside the twice-cost bar), with under 3% solid rotation. The film (57-70c) still judges cell crispness.
+  'classic':            { rockDepth: 0.8, dropMove: 'stir', dropAmount: 1 },
+  'comet':              { rockDepth: 0.7 },
+  'cyberpunk':          { rockDepth: 0.7 },
+  'acid-trip':          { rockDepth: 0.7 },
+  'microscopic-chaos':  { rockDepth: 0.7 },
+  'solar-flare':        { rockDepth: 0.7 },
+  'neon-coral-reef':    { rockDepth: 0.7 },
+  'stardust-collapse':  { rockDepth: 0.7 },
+  'poster-1969':        { rockDepth: 0.65 },
+  'cell-bloom':         { rockDepth: 0.7 },
+  'crowd-plate':        { rockDepth: 0.12 },
+  'chemical-clock':     { rockDepth: 0.7 },
+  'magnet-garden':      { rockDepth: 0.7 },
+  'home-movie':         { rockDepth: 0.12 },
+  'clock-glass':        { rockDepth: 0.7 },
+  'splodascope':        { rockDepth: 0.7 },
+  'foam-cells':         { rockDepth: 0.7 },
+  'foam-light':         { rockDepth: 0.7 },
+  'louche':             { rockDepth: 0.7 },
+  'chemical-garden':    { rockDepth: 0.6 },
+  'ferro-paint':        { rockDepth: 0.7 },
+  'saffron-lace':       { rockDepth: 0.7 },
+};
+
 export function layPaceLooks(looks: Preset[]): void {
   for (const look of looks) {
-    const pace = PACE[look.id];
-    if (pace) look.settings = { ...look.settings, ...pace };
+    const pace = PACE[look.id], rocking = ROCKING[look.id];
+    if (pace || rocking) look.settings = { ...look.settings, ...pace, ...rocking };
   }
 }

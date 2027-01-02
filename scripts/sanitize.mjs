@@ -9,13 +9,15 @@
  * socket, the MIDI map loader and a loaded look alike.
  */
 import {
-  DEFAULT_SETTINGS, BLEND_MODES, LED_MODES, ON_NEW_SONG_MODES, VISCOSITY_MODES,
+  DEFAULT_SETTINGS, BLEND_MODES, LED_MODES, ON_NEW_SONG_MODES, LOOK_SHUFFLE_MODES, GO_ON_MODES, VISCOSITY_MODES,
   MACRO_CAMERA_MODES, MIX_BLENDS, AUDIO_FEATURES, RENDER_STYLES, PLATE_SCALES, STOCK_TYPES,
 } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import { CUT_KINDS } from '../src/lib/cutGels.ts';
 import { SLIT_SHAPES } from '../src/lib/slitScan.ts';
 import { MOIRE_SHEETS } from '../src/lib/moire.ts';
+import { ROCK_STYLES } from '../src/lib/rockStyles.ts';
+import { DROP_MOVE_IDS } from '../src/lib/dropMoves.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
 import { parseRemoteGesture } from '../src/lib/remoteProtocol.ts';
 import { parseMidiMap } from '../src/lib/midi.ts';
@@ -107,9 +109,16 @@ const check = (name, ok, detail = '') => {
   */
   const lists = [
     ['blendMode', BLEND_MODES], ['ledMode', LED_MODES], ['onNewSong', ON_NEW_SONG_MODES],
+    // Shuffle (14z-8): Off, On a Timer, On a Drop.
+    ['lookShuffle', LOOK_SHUFFLE_MODES],
+    // When a Go lands (PLAN 10-go).
+    ['goOn', GO_ON_MODES],
     ['viscosity', VISCOSITY_MODES], ['macroCamera', MACRO_CAMERA_MODES], ['renderStyle', RENDER_STYLES],
     // The plate's two scales (58-1), Regular and Macro.
     ['plateScale', PLATE_SCALES],
+    // How the hand rocks the dish (PLAN 57-30).
+    ['rockStyle', ROCK_STYLES],
+    ['dropMove', DROP_MOVE_IDS],
     // The moiré pack's two sheets (PLAN 45a), every design either side.
     ['moireSheetA', MOIRE_SHEETS.map(x => x.id)], ['moireSheetB', MOIRE_SHEETS.map(x => x.id)],
     // Cut Gels' pieces and the slits (PLAN 59-20).
@@ -213,7 +222,7 @@ const check = (name, ok, detail = '') => {
       { id: 'b2', source: { kind: 'cc', channel: 0, number: 2 }, target: { kind: 'setting', key: 'blendMode', min: 0, max: 1 } },
       { id: 'b3', source: { kind: 'cc', channel: 0, number: 3 }, target: { kind: 'setting', key: 'constructor', min: 0, max: 1 } },
       { id: 'b4', source: { kind: 'cc', channel: 0, number: 4 }, target: { kind: 'setting', key: '__proto__', min: 0, max: 1 } },
-      { id: 'b5', source: { kind: 'cc', channel: 0, number: 5 }, target: { kind: 'action', action: 'play' } },
+      { id: 'b5', source: { kind: 'cc', channel: 0, number: 5 }, target: { kind: 'action', action: 'play-toggle' } },
     ]
   }));
   check('parseMidiMap keeps only LEARNABLE_BY_KEY with spec min/max',

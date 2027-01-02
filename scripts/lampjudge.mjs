@@ -100,7 +100,7 @@ export const OWNER = {
 
 export const INTENT = {
   classic: ['dish', '"lit from below by the projector\'s lamp": dye in a dish'],
-  galaxy: ['light', '"spiral arms of starlight swirl through the void"'],
+  'spiral-galaxy': ['dish', '"glowing lace ... on black": a clear film in a dish, lit from the side'],
   cyberpunk: ['light', '"neon fluids": neon is light, not a filter'],
   'acid-trip': ['dish', '"under a turning colour gel": a gel is a filter on a lamp'],
   'bass-drop': ['dish', '"crimson and ultramarine thrown across ice": dye in a dish'],
@@ -113,6 +113,7 @@ export const INTENT = {
   'neon-coral-reef': ['dish', '"a reaction grows coral across the glass"'],
   'stardust-collapse': ['light', '"motes of white, lavender and amber dust": glints of light'],
   lumia: ['light', '"Thomas Wilfred\'s aurora: slow folded sheets of light"'],
+  windblown: ['dish', '"Thick brush strokes in sky and meadow colors": opaque paint on the glass, lit from the side'],
   'poster-1969': ['dish', '"two opaque dyes on a single plate"'],
   'macro-bead': ['dish', '"one travelling bead ... on a deep sea-green ground": a dish, close up'],
   'cell-bloom': ['dish', '"paint cells ... across a magnified violet pool"'],

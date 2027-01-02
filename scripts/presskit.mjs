@@ -359,7 +359,7 @@ check('the TV\'s sample films are the webpage\'s films, in the same order', site
   [...siteFilms.filter((f) => !pageFilms.includes(f)), ...pageFilms.filter((f) => !siteFilms.includes(f))].join('; '));
 const hostingConf = JSON.parse(fs.readFileSync('firebase.json', 'utf8')).hosting;
 const filmsRedirect = (hostingConf.redirects ?? []).find((r) => r.source === `${TV_FILMS_PATH}:file`);
-check('the site redirects /films/ to the films\' release', filmsRedirect?.destination === `https://github.com/jstevoh/chromaglass/releases/download/${TV_FILMS_RELEASE}/:file` && filmsRedirect.type === 302,
+check('the site redirects /films/ to the films\' release', filmsRedirect?.destination === `https://github.com/jstevoh/chromaglass-releases/releases/download/${TV_FILMS_RELEASE}/:file` && filmsRedirect.type === 302,
   JSON.stringify(filmsRedirect ?? null));
 const shadowed = TV_FILMS.filter((f) => fs.existsSync(pub(`${TV_FILMS_PATH}${f.id}.mp4`)));
 check('no file under public/films/ stands in front of the redirect', shadowed.length === 0, shadowed.map((f) => f.id).join(', '));
@@ -386,7 +386,7 @@ check('both TV apps fetch the loops from tvLoops.ts\'s address', javaOrigin === 
   `Loops.java ${javaOrigin}, CalmLoops.swift ${swiftOrigin}, tvLoops.ts ${TV_LOOP_ORIGIN}`);
 const loopsPath = new URL(TV_LOOP_ORIGIN).pathname;
 const loopsRedirect = (hostingConf.redirects ?? []).find((r) => r.source === `${loopsPath}:file`);
-check('the site redirects /loops/ to the loops\' release', loopsRedirect?.destination === `https://github.com/jstevoh/chromaglass/releases/download/${TV_LOOP_RELEASE}/:file` && loopsRedirect.type === 302,
+check('the site redirects /loops/ to the loops\' release', loopsRedirect?.destination === `https://github.com/jstevoh/chromaglass-releases/releases/download/${TV_LOOP_RELEASE}/:file` && loopsRedirect.type === 302,
   JSON.stringify(loopsRedirect ?? null));
 const loopShadowed = TV_LOOPS.filter((l) => fs.existsSync(pub(`${loopsPath}${l.id}.mp4`)));
 check('no file under public/loops/ stands in front of the redirect', loopShadowed.length === 0, loopShadowed.map((l) => l.id).join(', '));

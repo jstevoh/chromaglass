@@ -174,7 +174,7 @@ final class Projectors {
         let w = min(size.width, visible.width), h = min(size.height, visible.height)
         let frame = NSRect(x: visible.maxX - w, y: visible.minY, width: w, height: h)
 
-        let made = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let made = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         made.title = "ChromaGlass Projector (Metal)"
         made.backgroundColor = .black
         made.isReleasedWhenClosed = false
@@ -223,7 +223,7 @@ final class Projectors {
         guard let newest = all.last else { return false }
         note("fill", newest.window)
         guard let on = Self.id(of: newest.window.screen) else { return false }
-        if newest.on == on { return true }
+        if newest.on == on && (newest.window.styleMask == [.borderless] || newest.window.styleMask.contains(.fullScreen)) { return true }
         if on == showScreen {
             if !newest.window.styleMask.contains(.fullScreen) { newest.window.toggleFullScreen(nil) }
             if let at = index(newest.window) { all[at].on = on; all[at].system = true }
@@ -278,6 +278,15 @@ final class Projectors {
         window.setFrame(Self.rect(Screens.parked(on: visible)), display: true)
         if let show = showWindow() { window.order(.below, relativeTo: show.windowNumber) } else { window.orderFront(nil) }
         if let at = index(window) { all[at].on = nil; all[at].system = false }
+    }
+
+    /// The window entered macOS's full screen (by the green button, menu, or `fillNewest`).
+    func enteredFullScreen(_ window: NSWindow) {
+        note(index(window) == nil ? "entered full screen, not listed" : "entered full screen", window)
+        if let at = index(window), let on = Self.id(of: window.screen) {
+            all[at].on = on
+            all[at].system = true
+        }
     }
 
     /// The window left macOS's full screen: do what was waiting for that.

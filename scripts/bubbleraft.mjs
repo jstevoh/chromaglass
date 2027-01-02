@@ -276,10 +276,10 @@ try {
     for (const [name, set] of Object.entries(sets)) {
       const where = new Float32Array(160), film = new Float32Array(160);
       set.forEach(([u, v, r, f], i) => { where.set([u, v, r, 1], i * 4); film.set([0, 0, 0, f], i * 4); });
-      lab.solver().setBubbles(where, set.length, 0.25, film);
+      lab.solver().setBubbles(where, set.length, film);
       await lab.step(1, { bubbleClear: 0 });
       // macroAmount 0: past 1.5 the zoom is a camera's, whose focus and black middles are not this question.
-      const px = await lab.render(SIZE, { iridescence: 1, lampGround: 1 },
+      const px = await lab.render(SIZE, { iridescence: 1, lampGround: 1, bubbleGlow: 0, bubbleTint: 0 },
         { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 });
       let s = '';
       for (let i = 0; i < px.length; i += 8192) s += String.fromCharCode(...px.slice(i, i + 8192));

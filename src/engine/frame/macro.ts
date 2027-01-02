@@ -35,7 +35,7 @@
  */
 import { roomSway } from '../../lib/plateRock';
 import { ferroDropAt, type MacroShot } from '../../lib/macroCamera';
-import { GRID_SIZE, macroAmountOf, macroZoomOf } from '../../sim/constants';
+import { GRID_SIZE, dishSpreadOf, macroAmountOf, macroZoomOf } from '../../sim/constants';
 import { filmGainOf, filmLevels } from '../../sim/filmExposure';
 import type { VisualizerSettings } from '../../types';
 import type { ClockRefs } from '../clocks';
@@ -204,6 +204,15 @@ export function makeMacro(refs: MacroRefs) {
       macroShotRef.current = { cx: 0.5, cy: 0.5, zoom: 1, whip: 0 };
     }
     const shot = macroShotRef.current;
+    /*
+      The dishes as this frame draws them, beside the camera (PLAN 50d-5e-1e).
+      The settings here are the corded ones; every hand on the plate has only
+      the settings as they were set. With the kick on Dish Spread the wall's
+      dish jumped and the colour landed where it had been, 112 cells away.
+      Both branches above made this object this frame, so it is written to in
+      place.
+    */
+    shot.dishSpread = dishSpreadOf(currentSettings);
 
     // ── Macro film exposure ───────────────────────────────────
     // The solver spreads dye into a wash whose absolute density depends on

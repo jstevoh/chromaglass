@@ -83,6 +83,32 @@ async function filterAlone(which: Filter, data: number[], N: number, times: numb
 }
 
 /**
+ * Lay `data` as the ferrofluid and run the thin gap's separation over it `times` times,
+ * with nothing else of the step and no magnet or maze in it: what the two liquids'
+ * tension alone does to a line. `rate` is the kernel's own share of a cell moved a pass.
+ */
+async function separateAlone(data: number[], N: number, times: number, rate: number): Promise<number[]> {
+  const s = lab.solver() as Inside;
+  s.device.queue.writeTexture({ texture: s.phase.read }, new Float32Array(data), { bytesPerRow: N * 4 }, [N, N]);
+  const blank = (label: string, format: GPUTextureFormat) => s.device.createTexture({ label, size: [N, N], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING });
+  const psi = blank('no repulsion', 'r32float'), mazeK = blank('no maze', 'rg32float'), mu = blank('mu, alone', 'rg32float'), stand = blank('stand, empty', 'r32float');
+  // The solver skips a kernel that is not there, which would leave the line as laid.
+  for (const name of ['phaseMu', 'phaseCHVolume']) if (!s.pipeline(name)) throw new Error(`no ${name} pipeline`);
+  const args = s.arg8('separation alone', 0.5, 0.5, 9, 0, rate, 0, 0, 0);
+  const enc = s.device.createCommandEncoder();
+  const pass = enc.beginComputePass();
+  for (let k = 0; k < times; k++) {
+    s.run(pass, 'phaseMu', mu, [s.phase.read, psi, mazeK], args);
+    s.run(pass, 'phaseCHVolume', s.phase.write, [s.phase.read, mu, s.squeeze.read, stand], args);
+    s.phase.swap();
+  }
+  pass.end();
+  s.device.queue.submit([enc.finish()]);
+  for (const t of [psi, mazeK, mu, stand]) t.destroy();
+  return (await lab.phase()).data;
+}
+
+/**
  * Wait for the magnet's standing layer, which a step makes and the driver builds in its
  * own time. Every later step then has it, as a plate that has run a moment does, instead
  * of from whichever step the build happened to finish on.
@@ -93,4 +119,4 @@ async function standingReady(): Promise<boolean> {
   return !!layer?.isReady();
 }
 
-Object.assign(window, { filterAlone, standingReady });
+Object.assign(window, { filterAlone, separateAlone, standingReady });

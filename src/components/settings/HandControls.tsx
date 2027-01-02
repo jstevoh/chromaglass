@@ -1,6 +1,6 @@
 import React from 'react';
 import type { CordMaster, SceneMapping, VisualizerSettings } from '../../types';
-import { CORD_MASTERS, HAND_VOLUME_MAX, isAreaTarget, reachOf } from '../../lib/areaCords';
+import { CORD_MASTERS, HAND_VOLUME_MAX, hasSpot, isAreaTarget, placeOf, reachOf, spotPatch } from '../../lib/areaCords';
 import { LIT } from '../ui';
 import { sameMapping } from './patchLists';
 
@@ -51,6 +51,8 @@ export const HandControls = React.memo(function HandControls({ m, i, onPatch, se
     if (gatedPour && (m.volume ?? 0) > 0) rows.push(['drops', 'Drops', 1, 16, 1, m.drops ?? 1, v => `${Math.round(v)}`]);
   }
   const has = (k: CordMaster) => (m.masters ?? []).includes(k);
+  const showSpot = hasSpot(m);
+  const spot = showSpot ? placeOf(m) : null;
   return (
     <div className="mt-2 flex flex-col gap-1.5" data-testid={`patch-hand-${i}`}>
       {rows.map(([key, label, min, max, step, value, show]) => (
@@ -72,6 +74,35 @@ export const HandControls = React.memo(function HandControls({ m, i, onPatch, se
           <span className="text-[12px] font-mono text-dim w-12 text-right">{show(value)}</span>
         </div>
       ))}
+      {spot && (
+        <div className="flex flex-col gap-1.5" data-testid={`patch-at-${i}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] text-white/60">Spot</span>
+            <span className="text-[12px] text-dim">on the dish, with no area</span>
+          </div>
+          {([
+            [0, 'Across', 'patch-at-x'],
+            [1, 'Down', 'patch-at-y'],
+          ] as const).map(([axis, label, id]) => {
+            const v = spot[axis];
+            return (
+              <div key={id} className="flex items-center gap-2">
+                <span className="text-[12px] text-white/60 w-12">{label}</span>
+                <input
+                  type="range" min={-1} max={1} step={0.01}
+                  value={v}
+                  aria-label={`Spot ${label.toLowerCase()}`}
+                  onChange={(e) => put(spotPatch(m, axis, parseFloat(e.target.value)))}
+                  className="set-range flex-1"
+                  style={{ '--fill': `${Math.round(50 * (v + 1))}%` } as React.CSSProperties}
+                  data-testid={`${id}-${i}`}
+                />
+                <span className="text-[12px] font-mono text-dim w-12 text-right">{`${Math.round(v * 100)}%`}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2 min-h-[28px]">
         <span className="text-[12px] text-white/60">Rides</span>
         <div className="flex items-center gap-1">
@@ -97,7 +128,7 @@ export const HandControls = React.memo(function HandControls({ m, i, onPatch, se
 }, handControlsEqual);
 
 const ROLE_NAMES: Record<string, string> = {
-  pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle', dose: 'Dose',
+  pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle', dose: 'Dose', spin: 'Spin', blow: 'Blow', air: 'Air', stone: 'Air stone', needle: 'Needle',
 };
 
 type MusicHandsFoldProps = { roles: readonly string[]; open: boolean; onToggle: () => void };
@@ -119,19 +150,20 @@ function musicHandsFoldEqual(a: MusicHandsFoldProps, b: MusicHandsFoldProps): bo
 */
 export const MusicHandsFold = React.memo(function MusicHandsFold({ roles, open, onToggle }: MusicHandsFoldProps) {
   if (roles.length === 0) return null;
-  const names = [...new Set(roles)].map(r => ROLE_NAMES[r] ?? r).join(', ');
+  const names = [...new Set(roles)].map(r => ROLE_NAMES[r] ?? r).join(' · ');
   return (
     <button
       onClick={onToggle}
       aria-expanded={open}
-      className="w-full text-left rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 p-2"
+      title={`${names}, on Sound Drive`}
+      className="w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/10"
       data-testid="music-hands-fold"
     >
       <div className="flex items-center justify-between text-[12px] font-medium text-text">
-        <span>The music's hands, {roles.length} cords</span>
+        <span>Music hands · {roles.length}</span>
         <span className={open ? 'text-text-2' : 'text-dim'}>{open ? 'Fold' : 'Open'}</span>
       </div>
-      <div className="text-[12px] text-dim mt-0.5">{names}, on Sound Drive</div>
+      <div className="mt-0.5 truncate text-[12px] text-dim">{names}</div>
     </button>
   );
 }, musicHandsFoldEqual);

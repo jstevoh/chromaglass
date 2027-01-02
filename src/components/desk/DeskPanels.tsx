@@ -9,11 +9,14 @@ import {
   mixerBodyEqual, recipeEqual, ridesEqual, sectionBodyEqual, toolsEqual,
 } from './deskEqual';
 import { GuestsControls } from '../GuestsControls';
+import { GadgetsPanel } from '../GadgetsList';
 import { useDeskNow } from '../../app/deskNow';
 import { QrCodeImage } from './QrCodeImage';
 import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { ReadyPanel } from '../ReadyPanel';
+import { AddonsPanel } from '../AddonsPanel';
+import { CartridgesPanel } from '../CartridgesPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
 import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
@@ -21,6 +24,10 @@ import { TOOL_AMOUNT } from '../../lib/toolAmount';
 import { readSetting } from '../../lib/readout';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { FADE_CHOICES } from '../../lib/lookFade';
+import { GoOnPicker, GoStatus, useGoLabel } from '../GoOnMusic';
+import { useGoWaiting } from '../../lib/goWait';
+import { HandFade } from '../HandFade';
+import { useHandFadeOn } from '../../lib/handFadeStore';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
@@ -36,6 +43,7 @@ import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { Bottle, LiveBottle } from '../ui/Playful';
 import { LookChip } from '../ui/LookChip';
+import { PartRolls } from './PartRolls';
 import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
 import { at } from '../../lib/basePath';
@@ -176,21 +184,30 @@ const DeskControl = memo(function DeskControl({
  * the panel's: Rides are faders, these are knobs, whatever each is learned
  * to. `npm run panelkinds` renders every panel and fails one that draws both.
  */
-function ControlGrid({ keys, p, prefix }: { keys: (keyof VisualizerSettings)[]; p: DeskProps; prefix: string }) {
+function ControlGrid({ keys, p, prefix, seven }: { keys: (keyof VisualizerSettings)[]; p: DeskProps; prefix: string; seven?: boolean }) {
   const specs = keys.map(k => RANGE.get(String(k))).filter((s): s is DeskSpec => !!s);
   if (specs.length === 0) return null;
   /*
     Three to a row when narrow (under 280 px inside, e.g. a side column),
     four in a 352 px knobs panel (`326 px` inside, ~78 px per knob so long
     single-word names like Iridescence, Evaporation and Birefringence fit
-    without breaking mid-word), and six when 370 px wide inside (Macro at
-    400 px, PLAN 35c-6b, keeping its eleven dials in two rows so every dial
-    fits without scrolling, `npm run deskreach`'s macro). A container query
-    follows the panel's own width wherever it is docked (PLAN 55-13).
+    without breaking mid-word), and six when 370 px wide inside. A container
+    query follows the panel's own width wherever it is docked (PLAN 55-13).
+
+    Macro takes seven there. The deck is two rows of knobs tall, and one
+    click on Macro's name must show every one of its dials (PLAN 35c-6b,
+    `npm run deskreach`'s macro); six to a row held twelve, so Fine Edges,
+    the thirteenth (47a-3), fell to a third row under "All of Macro
+    Closeup". It is seven for Macro alone because a cell is then 50 px:
+    room for the longest word in Macro's names (Length, Across), and not for
+    Iridescence or Birefringence on the other panels. The panel is not made
+    wider instead because 400 px is the most a deck panel may be (`npm run
+    desklayout`). Fourteen dials fit; a fifteenth needs another answer.
   */
+  const wide = seven ? '@min-[370px]:grid-cols-7' : '@min-[370px]:grid-cols-6';
   return (
     <div className="@container">
-      <div className="grid grid-cols-3 justify-items-center gap-x-1 gap-y-1 pt-0.5 @min-[280px]:grid-cols-4 @min-[370px]:grid-cols-6">
+      <div className={`grid grid-cols-3 justify-items-center gap-x-1 gap-y-1 pt-0.5 @min-[280px]:grid-cols-4 ${wide}`}>
         {specs.map(s => {
           const isZoom = s.key === 'macroZoom';
           const scale = isZoom ? plateScaleOf(p.settings) : undefined;
@@ -207,6 +224,8 @@ function ControlGrid({ keys, p, prefix }: { keys: (keyof VisualizerSettings)[]; 
 
 const scroller = 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden cg-scroll';
 const FADE_OPTIONS = FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`] as const);
+/** Go's words, on their own so the wait redraws these and not the cue panel (GoOnMusic.tsx). */
+function GoLabel({ next }: { next: { name: string } | null | undefined }) { return <>{useGoLabel(next)}</>; }
 
 // ── Cues ─────────────────────────────────────────────────────────────
 
@@ -222,6 +241,10 @@ function readSavedOpen(inSideColumn: boolean): boolean {
 }
 
 const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
+  // Back and Go stay live while a look waits for the music, whatever else would grey them (lib/goWait.ts).
+  // Back and Go have something to do while a look waits for the music, and while one is part way in by hand.
+  const inHand = useHandFadeOn();
+  const goWaiting = useGoWaiting() || inHand;
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
@@ -256,8 +279,22 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
   const next = p.cues.find(c => c.id === p.nextId)
     ?? (p.cuedLook ? { id: p.cuedLook.id, name: p.cuedLook.name } : null);
   return (
-    <div className="-mx-3 -mb-2.5 flex min-h-0 flex-1 flex-col" data-testid="cue-list">
-      <div className="relative flex shrink-0 flex-col gap-1.5 px-3 pb-2">
+    <div className="-mx-2.5 -mb-2 flex min-h-0 flex-1 flex-col" data-testid="cue-list">
+      {/*
+        All but Back and Go, in a box that scrolls when the panel is too short
+        for it. Docked in the deck this panel has 189px, and its fixed rows
+        (the set's name and buttons 66, Fade, Go on and Go 121) left the looks
+        8px, the list's own bottom padding, once Go on came in (PLAN 10-go):
+        none of a set's 48 looks could be reached there. It had been 38px
+        before that, half a chip, so a shorter row would only have put the
+        half chip back, and the next row in the footer would have taken it
+        again. Now the looks keep the height of a chip with its name whatever
+        the footer holds, the rest moves up under a scroll, and Go stays
+        where the hand expects it. In a panel with the room nothing here
+        overflows and it is laid out as it was.
+      */}
+      <div className={`${scroller} flex flex-col`} data-testid="cue-body">
+      <div className="relative flex shrink-0 flex-col gap-1 px-2.5 pb-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           {renaming ? (
             <input
@@ -281,7 +318,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
               {p.setName}
             </button>
           )}
-          <span className="ml-auto shrink-0 whitespace-nowrap pl-2 font-mono text-[12px] text-faint" data-testid="set-count">{p.cues.length} {p.cues.length === 1 ? 'item' : 'items'}</span>
+          <span className="ml-auto shrink-0 whitespace-nowrap pl-2 font-mono text-[12px] text-faint" data-testid="set-count">{p.cues.length}</span>
           {p.cues.length > 0 && (
             <button
               type="button"
@@ -339,7 +376,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
           </div>
         )}
       </div>
-      <div className={`${scroller} px-2 pb-2`}>
+      <div className={`${scroller} min-h-[104px] px-2 pb-2`}>
         {/*
           The set as round chips (PLAN 34b-6, the owner 2026-11-27: the rows
           took a ton of room). Each chip is a picture of its look, in the
@@ -413,6 +450,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
               {p.songNow && <MenuItem onClick={() => itemAct('link-song')} testId="cue-menu-link-song">Goes up when “{p.songNow}” plays</MenuItem>}
               {c?.song && <MenuItem onClick={() => itemAct('unlink-song')} testId="cue-menu-unlink-song">Unlink from {c.song}</MenuItem>}
               <MenuItem onClick={() => itemAct('capture')} testId="cue-menu-capture">Keep the controls as they are now</MenuItem>
+              <MenuItem onClick={() => itemAct('keep-addons')} testId="cue-menu-addons">Keep the add-ons that are on now</MenuItem>
               <MenuItem onClick={() => itemAct('up')} testId="cue-menu-up">Move up</MenuItem>
               <MenuItem onClick={() => itemAct('down')} testId="cue-menu-down">Move down</MenuItem>
               <MenuItem onClick={() => itemAct('remove')} testId="cue-menu-remove">Remove from the set</MenuItem>
@@ -420,9 +458,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             </div>
           );
         })()}
-        {p.cues.length > 0 ? (
-          <p className="px-2 pt-1 text-[12px] text-faint">Right-click or long-press a look for its song, controls and order; Edit removes.</p>
-        ) : (
+        {p.cues.length === 0 && (
           <div className="px-3 py-8 text-center text-[13px] text-muted" data-testid="set-empty">
             <p>This set is empty.</p>
             <p className="mt-1 text-[12px] text-faint">+ Add looks to it, or start from all of them in the ⋯ menu.</p>
@@ -486,7 +522,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
         as a visible control beside Go so returning from an accidental fade or
         look change never depends on remembering ⌫ during a set.
       */}
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border px-3 py-2" data-testid="cue-go">
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border px-2.5 pt-1.5">
         <div className="flex items-center gap-2">
           <span className="shrink-0 text-[12px] text-muted">Fade</span>
           <Segmented
@@ -498,13 +534,20 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             testId="fade-segmented"
           />
         </div>
+        {/* When the Go lands (PLAN 10-go): Now is the Go it always was. */}
+        <GoOnPicker value={p.goOn} onChange={p.onGoOn} height={28} testId="go-on-segmented" />
+        <GoStatus testId="go-status" />
+        <HandFade height={28} testId="hand-fade" />
+      </div>
+      </div>
+      <div className="shrink-0 px-2.5 py-1.5" data-testid="cue-go">
         <div className="flex items-center gap-1.5">
           {p.onBack && (
             <Button
               height={36}
               kbd="⌫"
               onClick={p.onBack}
-              disabled={!p.canBack}
+              disabled={!p.canBack && !goWaiting}
               midiKey="action:revert"
               testId="back-button"
               title="Back to the previous look"
@@ -516,11 +559,11 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             <Button
               variant="primary" full height={36} kbd="Space"
               onClick={p.onGo}
-              disabled={!next}
+              disabled={!next && !goWaiting}
               midiKey="action:go"
               testId="go-button"
             >
-              <span className="min-w-0 truncate">{next ? `Go to ${next.name}` : 'Nothing cued'}</span>
+              <span className="min-w-0 truncate"><GoLabel next={next} /></span>
             </Button>
           </div>
         </div>
@@ -560,11 +603,11 @@ const RidesBody = memo(function RidesBody({ p, narrow = false }: { p: DeskProps;
   const mixerOut = whereIs(p.layout, 'mixer') !== null;
   const side = !narrow && where === 'left' ? 'left' : 'right';
   return (
-    <div className="-mx-3 -mb-2.5 flex min-h-0 flex-1 flex-col" data-testid="rides">
+    <div className="-mx-2.5 -mb-2 flex min-h-0 flex-1 flex-col" data-testid="rides">
       {picking ? (
         <PickList chosen={p.rideKeys} onChange={p.onRideKeys} testId="ride-picker" />
       ) : (
-        <div className={`${scroller} px-3`}>
+        <div className={`${scroller} px-2.5`}>
           {p.rideKeys.length === 0 && (
             <p className="py-3 text-[13px] leading-relaxed text-dim">
               Nothing on the strip. <span className="text-text">Choose</span> picks what rides here.
@@ -734,11 +777,11 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
   // And so are the controls themselves: one control, one place on a tab (`drawnElsewhere`).
   const elsewhere = drawnElsewhere(p.layout, 'recipe', p.recipeKeys.map(String), p.rideKeys.map(String), p.recipeKeys.map(String));
   return (
-    <div className="-mx-3 -mb-2.5 flex min-h-0 flex-1 flex-col" data-testid="recipe">
+    <div className="-mx-2.5 -mb-2 flex min-h-0 flex-1 flex-col" data-testid="recipe">
       {picking ? (
         <PickList chosen={p.recipeKeys} onChange={p.onRecipeKeys} testId="recipe-picker" />
       ) : (
-        <div className={`${scroller} px-3`}>
+        <div className={`${scroller} px-2.5`}>
           {p.recipeKeys.length === 0 && (
             <p className="py-3 text-[13px] leading-relaxed text-dim">
               Nothing on the recipe. <span className="text-text">Choose</span> picks what is here.
@@ -795,6 +838,7 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
           Randomise
         </Button>
       </div>
+      <PartRolls onRoll={p.onRandomise} />
     </div>
   );
 }, (a, b) => recipeEqual(a.p, b.p));
@@ -803,29 +847,20 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
 
 const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
   /*
-    Each bottle as wide as its name at every height and width, wrapping across
-    rows with the row's slack shared out (PLAN 35c-6c extended to tall desks
-    for PLAN 55-13). In four fixed columns at 1440×900 a label only had 37 px
-    and seven of the eighteen cut (Plankton, Alcohol, Turing Reagent,
-    Silicone, BZ Activator, Glycerine, Ferrofluid); wrapped by their own
-    widths all eighteen fit whole in five rows at both 1440×900 and 1280×800
-    while keeping all eight Rides visible below (`npm run layout`,
-    `npm run deskreach`'s rides1280).
-
-    On short windows (`short-desk`, under 900 px tall) the bottles are 24 px
-    tall, the least a target can be (WCAG 2.5.8, PLAN 55-47b), and fit in
-    four rows. They had been 20 px in five rows so the last ride stayed above
-    the fold at 1280×800, which left rows 22 px apart, so no bottle could
-    own a 24 px target however its padding was drawn, and the last ride
-    2 px from the fold. The gap between bottle and name is 1 px here rather
-    than 2: eighteen chips a pixel narrower wrap into four rows of the
-    Bench's 315 px at 1280 wide, and four rows of 24 (102 px with their gaps)
-    take less height than five of 20 (108), so the rides gained 6 px of
-    slack (last ride 448 → 442 against a fold at 450; deskreach's
-    bottle-target line and rides1280).
+    Even 3×6 grid of tactile bottle tiles on standard & Mac app desks (>= 840 px
+    tall): all eighteen bottles align into six crisp, equal-width rows with
+    distinct borders, surfaces, and full-cell hit targets. On ultra-short laptop
+    viewports (`compact-desk`, < 840 px tall, e.g. 1280×800), falls back to a
+    compact four-row wrapped tile shelf (24 px tall, WCAG 2.5.8) so all eight
+    Rides below remain above the fold (`npm run deskreach` rides1280 & hitLines).
   */
   return (
-    <div className="flex flex-wrap gap-0.5" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
+    <div
+      className="grid grid-cols-3 gap-1 compact-desk:flex compact-desk:flex-wrap compact-desk:gap-0.5"
+      role="radiogroup"
+      aria-label="Bottles"
+      data-testid="bench-left"
+    >
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
         <button
           role="radio"
@@ -834,8 +869,10 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[24px] short-desk:gap-px short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
-            p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
+          className={`flex min-h-[28px] min-w-0 items-center gap-[3px] rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[24px] short-desk:py-0 compact-desk:flex-auto compact-desk:gap-px compact-desk:px-1 ${
+            p.bottleId === l.id
+              ? LIT
+              : 'border-border bg-elevated/85 text-text-2 hover:border-border-strong hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
         >
@@ -846,9 +883,9 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
             budget; the others stand full.
           */}
           {p.bottleId === l.id
-            ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} testId="bottle-in-hand" />
-            : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} />}
-          <span className="whitespace-nowrap text-[12px] font-medium leading-[1.15]">{l.name}</span>
+            ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} height={15} testId="bottle-in-hand" />
+            : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} height={15} />}
+          <span className="whitespace-nowrap text-xs font-medium leading-[1.15] tracking-[-0.025em]">{l.name}</span>
         </button>
       ))}
     </div>
@@ -870,7 +907,7 @@ const DyesBody = memo(function DyesBody({ p }: { p: DeskProps }) {
   const paletteName = p.paletteLock === null ? 'Auto' : (p.palettes[p.paletteLock]?.name ?? 'Auto');
   const paletteColours = p.paletteLock === null ? [] : (p.palettes[p.paletteLock]?.colours ?? []);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       {/*
         The bottle's own colour with no dye in it (lib/liquidColour.ts): what
         it pours until a dye is picked, and the way back after.
@@ -880,25 +917,23 @@ const DyesBody = memo(function DyesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onDye(bottle.own!)}
           role="radio"
           aria-checked={natural}
-          className={`flex h-8 w-full items-center gap-2 rounded-md border px-2 text-left text-[13px] transition-colors ${
+          className={`flex h-7 w-full items-center gap-2 rounded-md border px-2 text-left text-[12px] transition-colors ${
             natural ? LIT : 'border-border text-muted hover:bg-hover hover:text-text'
           }`}
           data-testid="dye-natural"
-          title={`${bottle.name} as it is, with no dye in it`}
+          title={`${bottle.name} as it is, with no dye in it (${isClearLiquid(bottle) ? 'clear' : 'its own colour'})`}
         >
           <span
-            className="h-3.5 w-3.5 shrink-0 rounded-full border border-dashed border-border-strong"
+            className="h-3 w-3 shrink-0 rounded-full border border-dashed border-border-strong"
             style={isClearLiquid(bottle) ? { background: 'transparent' } : { background: bottle.own }}
           />
-          Natural · {isClearLiquid(bottle) ? 'clear' : 'its own colour'}
+          Natural
         </button>
       )}
       {/*
-        As many swatches a row as fit at 28px or more: eight across a column,
-        fewer in a panel floated narrow or popped out small, rather than eight
-        squeezed under a fingertip.
+        As many swatches a row as fit at 26px or more: dense yet above the 24px target bar.
       */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] gap-1.5" role="radiogroup" aria-label="Dye swatches">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(26px,1fr))] gap-1" role="radiogroup" aria-label="Dye swatches">
         {p.swatches.map((c, i) => (
           <Swatch
             key={c.hex}
@@ -908,7 +943,7 @@ const DyesBody = memo(function DyesBody({ p }: { p: DeskProps }) {
             // The grid is the palette in order, so the index *is* the palette
             // index a dye pad fires.
             midiKey={`dye:${i}`}
-            className="aspect-square h-auto min-h-[28px] w-full"
+            className="aspect-square h-auto min-h-[26px] w-full"
             title={c.name}
             testId={`swatch-${c.hex.replace('#', '')}`}
           />
@@ -924,7 +959,7 @@ const DyesBody = memo(function DyesBody({ p }: { p: DeskProps }) {
             ? { top: r.bottom + 4, left, maxHeight: below }
             : { bottom: window.innerHeight - r.top + 4, left, maxHeight: above });
         }}
-        className="flex h-8 w-full items-center gap-2 rounded-md bg-elevated px-2.5 text-left text-[13px] text-muted transition-colors hover:bg-hover hover:text-text"
+        className="flex h-7 w-full items-center gap-2 rounded-md bg-elevated px-2 text-left text-[12px] text-muted transition-colors hover:bg-hover hover:text-text"
         title="The colour harmony the music draws from. Auto: the music picks."
         data-testid="palette-button"
       >
@@ -967,29 +1002,31 @@ const DyesBody = memo(function DyesBody({ p }: { p: DeskProps }) {
         </>,
         portalBody,
       )}
-      {p.onPicturePalette && (
-        <PicturePaletteButton
-          onFile={p.onPicturePalette}
-          className="h-8 w-full rounded-md border border-dashed border-border-strong text-[13px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-65"
-          testId="picture-palette"
-        >
-          <Palette size={13} className="mr-1.5 inline" /> Palette from a picture or video…
-        </PicturePaletteButton>
-      )}
-      <div className="flex gap-1.5">
+      <div className="flex gap-1">
+        {p.onPicturePalette && (
+          <PicturePaletteButton
+            onFile={p.onPicturePalette}
+            className="h-7 flex-1 rounded-md border border-dashed border-border-strong px-1.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-text disabled:opacity-65"
+            testId="picture-palette"
+          >
+            <Palette size={12} className="mr-1 inline" /> Media…
+          </PicturePaletteButton>
+        )}
         <button
           onClick={p.onImageDye}
-          className="h-8 flex-1 rounded-md border border-dashed border-border-strong text-[13px] text-muted transition-colors hover:bg-hover hover:text-text"
+          title="Pour an image as dye"
+          className="h-7 flex-1 rounded-md border border-dashed border-border-strong px-1.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-text"
           data-testid="image-dye"
         >
-          <ImagePlus size={13} className="mr-1.5 inline" /> Image…
+          <ImagePlus size={12} className="mr-1 inline" /> Image…
         </button>
         <button
           onClick={p.onVideoDye}
-          className="h-8 flex-1 rounded-md border border-dashed border-border-strong text-[13px] text-muted transition-colors hover:bg-hover hover:text-text"
+          title="Pour a video as dye"
+          className="h-7 flex-1 rounded-md border border-dashed border-border-strong px-1.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-text"
           data-testid="video-dye"
         >
-          <Video size={13} className="mr-1.5 inline" /> Pour a video…
+          <Video size={12} className="mr-1 inline" /> Video…
         </button>
       </div>
       {/* The video loaded (PLAN 14ag), from Pour a video… here or Video file
@@ -1008,14 +1045,14 @@ const ToolsBody = memo(function ToolsBody({ p }: { p: DeskProps }) {
   /** A tool's own options, open by a right-click on it or the Amount chip. */
   const [toolMenu, setToolMenu] = useState<{ tool: string; at: { x: number; y: number } } | null>(null);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       {/*
         The tools as a grid of buttons, with their keys printed on them. The
         test ids are the segmented row's (`tool-segmented-…`) the desks drew
         before, so a right-click on one still finds its tool (`toolUnder`).
       */}
       <div
-        className="grid grid-cols-4 gap-1.5"
+        className="grid grid-cols-4 gap-1"
         role="tablist"
         data-testid="tool-segmented"
         onContextMenu={(e) => {
@@ -1037,15 +1074,15 @@ const ToolsBody = memo(function ToolsBody({ p }: { p: DeskProps }) {
               title={`${label} (${k}). Right-click for its options.`}
               data-testid={`tool-segmented-${id}`}
               aria-keyshortcuts={k}
-              className={`relative flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border pt-0.5 text-[12px] font-medium transition-[transform,box-shadow,background-color] duration-[120ms] ${
+              className={`relative flex h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border pt-0.5 text-[12px] font-medium transition-[transform,box-shadow,background-color] duration-[120ms] ${
                 held
                   ? `${LIT} translate-y-[2px] shadow-none`
                   : 'border-border bg-elevated text-muted shadow-[0_2px_0_0_rgba(0,0,0,.6)] hover:bg-hover hover:text-text-2'
               }`}
             >
-              <ToolGlyph id={id} size={18} />
+              <ToolGlyph id={id} size={16} />
               <span className="max-w-full truncate px-0.5 leading-none">{label}</span>
-              <kbd className={`pointer-events-none absolute right-1 top-0.5 font-mono text-[12px] leading-none ${held ? 'text-on-lit' : 'text-faint'}`}>{k}</kbd>
+              <kbd className={`pointer-events-none absolute right-1 top-0.5 font-mono text-[11px] leading-none ${held ? 'text-on-lit' : 'text-faint'}`}>{k}</kbd>
             </button>
           );
         })}
@@ -1059,14 +1096,14 @@ const ToolsBody = memo(function ToolsBody({ p }: { p: DeskProps }) {
           plate, so a pour and a tip can go together.
         */}
         <div
-          className="col-span-2 flex h-12 min-w-0 items-center gap-2 rounded-md border border-border bg-elevated px-1.5"
+          className="col-span-2 flex h-10 min-w-0 items-center gap-1.5 rounded-md border border-border bg-elevated px-1.5"
           data-testid="tool-tip"
           title="Tip the dish: drag the dot toward an edge and the liquid runs there; let go and it sloshes back. A first grab turns Slosh up to half if it was off."
         >
-          <TipPad settings={p.settings} onSetting={p.onSetting} size={40} reach={72} testId="tip-pad" />
+          <TipPad settings={p.settings} onSetting={p.onSetting} size={38} reach={72} testId="tip-pad" />
           <span className="min-w-0 truncate text-[12px] font-medium leading-tight text-muted">
             Tip
-            <span className="block font-mono text-[12px] font-normal text-faint" data-testid="tip-slosh">slosh {Math.round((p.settings.slosh ?? 0) * 100)}%</span>
+            <span className="block font-mono text-[11px] font-normal text-faint" data-testid="tip-slosh">slosh {Math.round((p.settings.slosh ?? 0) * 100)}%</span>
           </span>
         </div>
       </div>
@@ -1153,7 +1190,7 @@ const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps 
             />
           </label>
         )}
-        <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" />
+        <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" seven={id === 'macro'} />
         {oilGroundNote && (
           <p className="mt-2 text-[11px] leading-snug text-dim" data-testid="desk-clear-film-ground-note">
             {oilGroundNote}
@@ -1360,6 +1397,7 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
           {hasRelay && info && (
             <GuestsControls origin={`http://${guestAddress(info)}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
           )}
+          <GadgetsPanel className="mt-2 border-t border-border pt-3" />
         </>
       )}
     </div>
@@ -1379,6 +1417,15 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
     case 'phone': return <PhoneBody p={p} />;
     case 'live': return <LiveShowPanel />;
     case 'ready': return <ReadyPanel />;
+    // Cartridges share the Add-ons panel for now: both are what other makers bring, and a panel of their own needs its line in the layout check (34a-10h).
+    case 'addons': return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-dim">Cartridges</div>
+        <CartridgesPanel />
+        <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-dim">Add-ons</div>
+        <AddonsPanel />
+      </div>
+    );
     case 'score': return p.score ? <SongScore {...p.score} onOpenSound={p.onSound} /> : null;
     case 'songs': return p.screens.songs;
     case 'sequences': return p.screens.sequences;

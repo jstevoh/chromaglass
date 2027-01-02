@@ -155,7 +155,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'lamp', name: 'Lamp & Light', category: 'look',
     terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep side light heat' },
   { id: 'darkfield', name: 'Dark Field & Polarisers', category: 'look',
-    terms: 'dark field rheinberg ring gels foam optics plateau polariser polarisers polarized analyser quarter wave birefringence dish stress cellophane photoelastic microscope' },
+    terms: 'dark field black light blacklight uv ultraviolet fluorescent glow neon fire candle hearth flame ember flicker black water ink edge side lamp rim torch outline rheinberg ring gels foam optics plateau polariser polarisers polarized analyser quarter wave birefringence dish stress cellophane photoelastic microscope' },
   { id: 'camera', name: 'Lens', category: 'look',
     terms: 'camera photograph paper focus aperture bloom chromatic aberration refraction droplets thin film lens depth of field' },
   { id: 'macro', name: 'Macro Closeup', category: 'look',
@@ -171,7 +171,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     and the controls that stayed are the ones the name was always about.
   */
   { id: 'squish', name: 'Squish Plate', category: 'chemistry',
-    terms: 'plate pressure press squeeze film hele-shaw gap thin gap thickness plate shape dome depth drag press lift viscosity thick thin smear glass drip rain' },
+    terms: 'plate pressure press squeeze film hele-shaw gap thin gap thickness plate shape dome depth drag press lift viscosity thick thin smear glass drip rain shear thinning thickening oobleck jamming odd hall chiral spiral oil partition marbling ebru suminagashi stick-slip friction adhesion' },
   { id: 'oil', name: 'Oil & Soap', category: 'chemistry',
     terms: 'oil tension bodies soap bursts breakdown half-life surfactant clear film lace hold apart polarity repulsion repel immiscible mix dyes water alcohol surface tension' },
   { id: 'ferro', name: 'Ferrofluid', category: 'chemistry',
@@ -203,7 +203,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // Rate, Heat Decay): the heat they set is the heat Heat Spread spreads and
   // Buoyancy lifts, which were already here.
   { id: 'physics', name: 'Fluid Physics', category: 'motion',
-    terms: 'viscosity diffusion vorticity fingering advection damping friction heat slide temperature buoyancy convection evaporation' },
+    terms: 'viscosity diffusion vorticity fingering advection damping friction heat slide temperature buoyancy convection evaporation physics lens mica rheoscopic kalliroscope schlieren polymer elastic turbulence oobleck shear thickening nematics active cholesteric opal iridescence cartridge pilot wave quantum walkers odd viscosity chiral edge contact line pearls plateau rayleigh sonoluminescence cavitation star in a jar' },
   // The bottles themselves: design one, load one from a file, save them.
   { id: 'liquids', name: 'Liquids', category: 'pour',
     terms: 'liquid liquids bottle bottles shelf custom design make create own import upload load export save file json ferrofluid magnetic oil water soap polarity weight' },

@@ -20,7 +20,10 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     if (closeup) {
       flow1 = fluidFlow(vel1, fuv1) * macroAmt;
     }
+    // The back dish stands on the same table and tips with the front one (Rock Depth, leanDepth), so its pool deepens the same way.
+    gapScale = leanDepth(vec2f(U.leanX1, U.leanY1), fuv1);
     var fluid1 = backFluid(fuv1, phasePx1, blurFluid, useBlur, dof);
+    gapScale = 1.0;
     let through1 = dyeThrough;
     let tint1 = fluid1.rgb;
     let alpha1 = fluid1.a;
@@ -45,12 +48,13 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     var grainScale1 = 1.0;
     if (U.granulation > 0.002 && fluid1.a > 0.004) {
       let preGrain1 = fluid1.a;
-      let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain1, fuv1) * 1.6);
+      let grain = grainAtLens(grain1, fuv1, bare1, vec2f(U.closeLens.y, U.closeLens.w));
       fluid1.a = min(1.0, fluid1.a * grainedDepth(bare1, grain));
       grainScale1 = fluid1.a / max(preGrain1, 1e-4);
       more1 *= grain;
       lampGrain1 = grain;
     }
+    if (U.uvLamp > 0.001) { uvBehind = throughScaled(through1, dish1.x * lampGrain1 * U.mixLevel.z); }   // the back dish's inks (plateBlackLight.ts)
 
     if (darkBlend) { fluid1.a *= 0.6; }
 
@@ -205,7 +209,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       let grad1 = clamp((1.0 - normal1.z) * 5.0, 0.0, 1.0);
       var camK1 = 0.0;
       if (sharp1 && U.derivedOn > 0.5 && U.macroRelief > 0.005) { camK1 = camLap(derived1, air1, fuv1, U.macroRelief * CAMERA_DEFOCUS); }
-      fluid1 = mix(fluid1, macroDetail(fluid1.rgb, fluid1.a, grain1, fuv1, flow1, normal1, grad1, dof, camK1), macroAmt);
+      fluid1 = mix(fluid1, macroDetail(fluid1.rgb, fluid1.a, grain1, fuv1, flow1, normal1, grad1, dof, camK1, vec2f(U.closeLens.y, U.closeLens.w)), macroAmt);
     }
 
     // The mixer's grade and level for the back plate, on its own picture.
@@ -253,7 +257,6 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         let effBg1 = mix(outColor, vec3f(1.0), rKM1);
         painted1 = mix(effBg1, blended, fluid1.a);
       }
-      let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       /*
         On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
         each through its own plate from its own lamp, added in linear light
@@ -265,9 +268,13 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         rides a var so grainedDepth keeps its one use (Metal folded it).
       */
       if (U.lampGround > 0.001) {
+        let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
         let relief1 = select(vec3f(reliefOf(fluid1.rgb, tint1, alpha1)), reliefVec, allBands);
         // wall1: the plate's own caustics on everything its filter passes (52-8c); 1 under the ring.
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * relief1 * wall1;
+        // On one lamp the back dish filters the light entering the front dish's bubbles too (38h-16cg);
+        // Two Projectors adds its own beam via wallB and leaves backFilt at 1.
+        if (!(U.twoProjectors > 0.5 && U.layerCount > 1)) { backFilt = filt1; }
         var lit1 = outColor * filt1;
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;

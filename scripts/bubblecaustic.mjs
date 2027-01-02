@@ -20,7 +20,7 @@
  * plane the lens is focused on. The shader bends the whole ray at the bubble's
  * middle plane, a shortcut it states, so the two agree closely on the real lens
  * and less closely once the dial has opened the lens far past a real one. The
- * bars sit between what the two read (0.001 and 0.006 of the bubble's light) and
+ * bars sit between what the two read (up to 0.002 and 0.009 of the bubble's light) and
  * the nearest a wrong focus comes (0.022 and 0.087).
  *
  * What is read: the pass's own target, on the app's own plate in the lab, at two
@@ -67,12 +67,10 @@ const N_OIL = 1.472;
 /** The projector's lens and the bulb's picture in it, as sines. */
 const LENS = 0.25;
 const BULB = 0.9 * LENS;
-/** The lamp's half angle as a point of the plate sees it, which blurs what lands. */
-const LAMP = 0.02;
-/** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture. */
+/** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture; and the bubbles (in cells) whose light a lamp eleven times narrower would land more than the bar away. A wide one's hardly moves: 0.006. */
 const DIALS = [
-  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, name: 'on the real lens (Bubble Glow 0.5)' },
-  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, name: 'on the lens opened past real (Bubble Glow 1)' },
+  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, narrow: [0.8, 3], name: 'on the real lens (Bubble Glow 0.5)' },
+  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, narrow: [3], name: 'on the lens opened past real (Bubble Glow 1)' },
 ];
 /** Bubbles: a small ball, a ball's worth over the gap, a wide pancake. */
 const BUBBLES = [
@@ -163,11 +161,27 @@ function taken(at, na) {
   return inside / all;
 }
 
-/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. The lamp's disc is laid over each landing in two dimensions. */
-function trace(R, D, na, circles, n = N) {
+/**
+ * Points of equal share over half the bulb's picture (the other half lands as its mirror image), as sines off a ray's own.
+ *
+ * This is the same bulb whose share the lens takes in above, and it has to be: what lands is each of its points sent on
+ * from where the ray left, if the lens takes that point in. It was a second lamp, the liquid caustics', a cone of 0.02
+ * where the bulb's is 0.23, laid whole over a landing worked out from the bulb's middle. The shader had the same two
+ * lamps, so the two agreed on light no dish was lit by (PLAN 38h-16ar).
+ */
+const BULB_POINTS = Array.from({ length: 8 * 16 }, (_, k) => {
+  const q = BULB * Math.sqrt(((k >> 4) + 0.5) / 8), t = (((k & 15) + 0.5) / 16) * Math.PI;
+  return [q * Math.cos(t), q * Math.sin(t)];
+});
+
+/** The narrow lamp both sides once had, the liquid caustics' half angle of 0.02: the bar has to tell it from the bulb. */
+const NARROW_POINTS = BULB_POINTS.map(([a, b]) => [(a * 0.02) / BULB, (b * 0.02) / BULB]);
+
+/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. */
+function trace(R, D, na, circles, n = N, bulb = BULB_POINTS) {
   const got = circles.map(() => 0), gotDyed = circles.map(() => 0); let all = 0, dyed = 0;
   const L = Math.min(R, HALF_GAP), flat = R - L;
-  const STEPS = 4000, blur = Math.abs(D) * LAMP;
+  const STEPS = 2000;
   for (let i = 0; i < STEPS; i += 1) {
     const r = ((i + 0.5) / STEPS) * R, w = (2 * r) / (R * STEPS);
     const l = ray(r, R, D, n);
@@ -178,11 +192,16 @@ function trace(R, D, na, circles, n = N) {
     // Dyed liquid stands over and under the air: none above a pancake's window, the whole gap at its edge.
     const wet = e * (1 - (L / HALF_GAP) * Math.sqrt(1 - (Math.max(r - flat, 0) / L) ** 2));
     dyed += wet;
+    const from = l.x - (D * l.sin) / Math.sqrt(1 - l.sin ** 2), lands = [];
+    for (const [a, b] of bulb) {
+      const sq = (l.sin + a) ** 2 + b * b;
+      if (sq <= na * na) lands.push(Math.hypot(from + (D * (l.sin + a)) / Math.sqrt(1 - sq), (D * b) / Math.sqrt(1 - sq)));
+    }
+    // A sliver of the bulb thinner than the points: it lands where the lens's edge sends it.
+    if (!lands.length) lands.push(Math.abs(from + (D * na) / Math.sqrt(1 - na * na)));
     for (const [k, c] of circles.entries()) {
-      for (let j = 0; j < 12; j += 1) {
-        const t = ((j + 0.5) / 12) * Math.PI;
-        for (const q of [0.409, 0.707, 0.913]) if (Math.hypot(l.x + q * blur * Math.cos(t), q * blur * Math.sin(t)) <= c) { got[k] += e / 36; gotDyed[k] += wet / 36; }
-      }
+      const part = lands.filter((x) => x <= c).length / lands.length;
+      got[k] += e * part; gotDyed[k] += wet * part;
     }
   }
   return { got, gotDyed, all, dyed };
@@ -206,13 +225,13 @@ const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }
   for (let k = 0; k < 3; k += 1) lab.solver().addMix(pool.u, pool.v, 0.1, { oil: 1 });
   const lay = async () => {
     lab.flush(); await lab.step(8);
-    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
   await lay();
   const mix = await lab.chemistry('mix'), oil = mix ? mix.data[4 * (Math.floor(pool.u * mix.n) + Math.floor(pool.v * mix.n) * mix.n)] : 0;
   const SIZE = 384;
-  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
+  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
   /** Mean of the three colours by distance from the picture's middle, a pixel a step. */
   const rings = (p) => {
     const sum = new Float64Array(SIZE), n = new Float64Array(SIZE);
@@ -291,11 +310,21 @@ for (const [i, d] of DIALS.entries()) {
   const g = read.light[i];
   if (!g) { check(`the bent light is drawn ${d.name}`, false, 'the pass made no target'); continue; }
   for (const [j, b] of BUBBLES.entries()) {
-    const m = g.out[j], t = trace(b.mm, d.throwMm, d.na, m.circles);
+    // Every bubble's light is thrown the same distance, as one lens focused at one place throws it. For a while a bubble
+    // smaller than half the gap was thrown the fourth power of its size instead (38h-16ce), here and in the shader, to
+    // hide that the whole throw drew the small ones as black specks. It drew a bright coloured point in the middle of
+    // each instead (38h-16cw). What had made them black was the landed light's own two faults, the second lamp named at
+    // BULB_POINTS and a tint taken from the wrong place, and with those gone one lens does for all of them.
+    const throwMm = d.throwMm;
+    const m = g.out[j], t = trace(b.mm, throwMm, d.na, m.circles);
     if (process.env.VERBOSE) console.log(`   circles ${m.circles.map(f2)}\n   drawn   ${m.got.map(f2)} all ${f2(m.all)}\n   traced  ${t.got.map(f2)} all ${f2(t.all)}`);
-    const back = trace(b.mm, -d.throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
+    const back = trace(b.mm, -throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
+    if (d.narrow.includes(b.cells)) {
+      const narrow = trace(b.mm, throwMm, d.na, m.circles, N, NARROW_POINTS);
+      check(`  and the narrow lamp it was once lit by would miss it`, worst(m.got, narrow.got) > d.bar, `${f2(worst(m.got, narrow.got))} off`);
+    }
     check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
     check(`  and as much of it came through dye as the trace says`, Math.abs(m.dyed - t.dyed) <= 0.01, `${f2(m.dyed)} drawn, ${f2(t.dyed)} traced (within 0.01)`);
     check(`  and it is centred on the bubble`, m.off <= m.mm, `${f2(m.off)} mm off (at most a texel, ${f2(m.mm)})`);
@@ -339,6 +368,100 @@ for (const [k, b] of [BUBBLES[1], BUBBLES[2]].entries()) {
   const T = all4(g.off) / all4(g.clear), want = 1 + density * T ** (share - 1);
   check(`on an even grey dish all four sides of the ${b.cells} cell bubble brighten alike`, Math.max(...gains) - Math.min(...gains) <= 0.03, `${gains.map(f2).join(', ')} times brighter (within 0.03)`);
   check('  and by the light the trace lands there', want > 1.03 && Math.abs(all4(gains) - want) <= 0.03, `${f2(all4(gains))} times, ${f2(want)} traced (${f2(density)} of the lamp lands, ${f2(share)} of it dyed, through dye passing ${f2(T)}; clear liquid is drawn at ${f2(all4(g.clear))})`);
+}
+/*
+  The same pass on a GPU whose arithmetic is a hair off (38h-16bn). The software GPU here divides exactly, so 1 - n/n is
+  0 and a power of it is 0. On the owner's Mac it was not a number, the rings added it to every texel they touched, and
+  the dial at 1 turned 97% of the plate black while every line above passed. So the shader is handed over with each
+  power of nothing, or of less than nothing, made not-a-number, which WGSL allows a GPU to do: the pass has to have
+  none left in it, and its light has to come to what it comes to untouched, since an empty target has no broken number
+  in it either. One of the bubbles is lobed, and turned so that a sector's edge stands at the very foot of a trough, where
+  the rim's raised cosine is nothing; the rim's own floor is made to keep a not-a-number, for the reason below. Two
+  passes read that rim, the light a bubble throws and the shade it leaves (38h-16cu), so the floor is found twice, and
+  the shade's own target is searched with the light's. Then the ends' own values are
+  taken out again, to see that this would have found the fault, and that a plate handed a list with such numbers in it
+  still shows its picture. For that the plate's own max(light, 0) is made to keep a not-a-number too: here it gives the
+  0, WGSL lets a GPU give either, and with the 0 the plate's guard could be taken away and nothing would tell.
+*/
+const hair = async (how) => {
+  const torn = how === 'torn', plain = how === 'plain';
+  const { page, close } = await openLab();
+  const got = await page.evaluate(async ({ torn, plain, bubbles, dials, DISH }) => {
+    let tex = null, shade = null, device = null, powers = 0, ends = 0, kept = 0, rims = 0, shades = 0;
+    const make = GPUDevice.prototype.createTexture, compile = GPUDevice.prototype.createShaderModule;
+    GPUDevice.prototype.createTexture = function (d) {
+      const t = make.call(this, d);
+      if (d.label === 'bubble caustic') { tex = t; device = this; t.destroy = () => {}; }
+      if (d.label === 'bubble shade') { shade = t; t.destroy = () => {}; }
+      return t;
+    };
+    GPUDevice.prototype.createShaderModule = function (d) {
+      if (plain) return compile.call(this, d);
+      if (torn && d.code.includes('fn landedAt')) {
+        const code = d.code.replace('max(l.y, 0.0)', () => { kept += 1; return 'select(l.y, 0.0, l.y < 0.0)'; });
+        return compile.call(this, { ...d, code });
+      }
+      if (!d.code.includes('P.throwUv')) return compile.call(this, d);
+      let code = d.code.replace(/\bpow\(/g, () => { powers += 1; return 'hairPow('; });
+      if (torn) code = code.replace(/if \(i >= n\) \{ return 1\.0; \}/, () => { ends += 1; return ''; });
+      code = code.replace('return sqrt(max(0.05, ', () => { rims += 1; return 'return sqrt(hairFloor(0.05, '; });
+      if (torn) code = code.replace('return vec4f(covered(', () => { shades += 1; return 'return vec4f(hairPow(0.0, 2.0) + covered('; });
+      code += '\nfn hairFloor(low: f32, x: f32) -> f32 { return select(x, low, x < low); }';
+      code += '\nfn hairPow(x: f32, y: f32) -> f32 { if (x < 1e-6) { return bitcast<f32>(0x7fc00000u | (P.rings & 1u)); } return pow(x, y); }\n';
+      return compile.call(this, { ...d, code });
+    };
+    await lab.create(192);
+    lab.dyeDisc(0.5, 0.5, 0.45, [0.5, 0.5, 0.5], 0.3);
+    lab.flush(); await lab.step(8);
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    await lab.step(2, { bubbleClear: 1 });
+    const out = [];
+    for (const bubbleGlow of [0, ...dials]) {
+      const p = new Uint8ClampedArray(await lab.render(384, { lampGround: 1, bubbleGlow }, { zoom: 1, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8, keepPlate: true }));
+      let sum = 0, black = 0;
+      for (let i = 0; i < p.length; i += 4) { const c = p[i] + p[i + 1] + p[i + 2]; sum += c / 3; if (c <= 6) black += 1; }
+      let broken = 0, light = 0, shadeBroken = 0, hidden = 0;
+      if (tex) {
+        const side = tex.width, buf = device.createBuffer({ size: side * side * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = device.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: side * 4 }, [side, side]);
+        device.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        for (const h of new Uint16Array(buf.getMappedRange())) {
+          const e = (h >> 10) & 31, m = h & 1023;
+          if (e === 31) broken += 1;
+          else light += e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15);
+        }
+        buf.unmap(); buf.destroy();
+      }
+      if (shade) {
+        const side = shade.width, buf = device.createBuffer({ size: side * side * 2, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = device.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: shade }, { buffer: buf, bytesPerRow: side * 2 }, [side, side]);
+        device.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        for (const h of new Uint16Array(buf.getMappedRange())) {
+          const e = (h >> 10) & 31, m = h & 1023;
+          if (e === 31) shadeBroken += 1;
+          else hidden += e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15);
+        }
+        buf.unmap(); buf.destroy();
+      }
+      out.push({ drawn: tex !== null && shade !== null, broken, light, shadeBroken, hidden, mean: (4 * sum) / p.length, black: (4 * black) / p.length });
+    }
+    return { out, powers, ends, kept, rims, shades };
+  }, { torn, plain, bubbles: [...BUBBLES, { ...LOBED, rim: [0.6, 5, 0, 0] }], dials: DIALS.map((d) => d.dial), DISH });
+  await close();
+  return got;
+};
+const plain = await hair('plain'), off = await hair('hair'), torn = await hair('torn');
+for (const [i, d] of DIALS.entries()) {
+  const g = off.out[i + 1], t = torn.out[i + 1], rest = torn.out[0], as = plain.out[i + 1];
+  check(`no ring's light is a broken number where a power of nothing is one, at ${d.dial}`, off.powers > 0 && g.drawn && g.broken === 0, `${g.broken} broken halves in the target (${off.powers} powers changed), plate mean ${g.mean.toFixed(1)} of 255`);
+  check('  and the light it lays is all there', off.rims === 2 && as.light > 0 && Math.abs(g.light / as.light - 1) <= 0.001, `${g.light.toFixed(0)} summed over the target, ${as.light.toFixed(0)} untouched (within 0.1%)`);
+  check('  and this would have found the one that was', torn.ends === 1 && t.broken > 0, `${t.broken} broken halves with the last edge worked out by the power`);
+  check('  and the shade is all there too, with no broken number in it', g.shadeBroken === 0 && as.hidden > 0 && Math.abs(g.hidden / as.hidden - 1) <= 0.001 && torn.shades === 1 && t.shadeBroken > 0, `${g.hidden.toFixed(0)} summed, ${as.hidden.toFixed(0)} untouched, ${g.shadeBroken} broken; ${t.shadeBroken} where it is made to have some`);
+  check('  and the plate shows its picture even then', torn.kept > 0 && t.mean >= 0.97 * rest.mean && t.black <= rest.black + 0.001, `mean ${t.mean.toFixed(1)} of 255, ${rest.mean.toFixed(1)} with the dial at 0; black ${(100 * t.black).toFixed(2)}% of the plate, ${(100 * rest.black).toFixed(2)}% at 0`);
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);

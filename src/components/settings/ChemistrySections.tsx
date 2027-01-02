@@ -7,6 +7,7 @@ import type { SectionCtx } from './props';
 import { COVER_FULL_ML, COVER_GLASS_G } from '../../lib/cover';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
 import { DEFAULT_SETTINGS } from '../../types';
+import { settingDisabledReason } from '../../lib/settingGate';
 
 /*
   Chemistry: the liquid itself. The squish plate, oil and soap, the ferrofluid and
@@ -137,6 +138,70 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
             settingKey="shearThinning"
           />
         )}
+        {/* Two-way thin-gap solver coupling (PLAN 34a-15): Wyart–Cates DST jamming and parity-breaking odd/Hall viscosity. */}
+        {(settings.thinGap ?? 1) > 0.5 && (
+          <>
+            <Slider
+              label="Shear Thickening"
+              value={settings.shearThickening ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ shearThickening: v })}
+              settingKey="shearThickening"
+            />
+            <Slider
+              label="Odd Viscosity"
+              value={settings.oddViscosity ?? 0}
+              min={-1}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ oddViscosity: v })}
+              settingKey="oddViscosity"
+            />
+            <Slider
+              label="Oil Partition"
+              value={settings.oilPartition ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ oilPartition: v })}
+              settingKey="oilPartition"
+            />
+            <Slider
+              label="Stick-Slip"
+              value={settings.stickSlip ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ stickSlip: v })}
+              settingKey="stickSlip"
+            />
+            <Slider
+              label="Active Nematic"
+              value={settings.activeNematic ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ activeNematic: v })}
+              settingKey="activeNematic"
+            />
+          </>
+        )}
+        {/* The wind over the liquid in two speeds, each its own dial so each can follow its own part of the sound. */}
+        {(settings.thinGap ?? 1) > 0.5 && (
+          <>
+            <Slider label="Wind" value={settings.wind ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ wind: v })}
+              settingKey="wind"
+            />
+            <Slider label="Wind Flutter" value={settings.windFlutter ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ windFlutter: v })}
+              settingKey="windFlutter"
+            />
+          </>
+        )}
+        <Slider label="Brushwork" value={settings.brushwork ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ brushwork: v })}
+          settingKey="brushwork"
+        />
         {/* The liquid under the cover and the glass on it (PLAN 38r-5): the gap is what they make. */}
         <Slider
           label="Liquid"
@@ -423,6 +488,40 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
             />
           </div>
         )}
+        {/*
+          The film as a spiral galaxy (PLAN 59-60): how firmly it is held as two
+          arms, and the two strikes the music gives it, which a hand can too.
+        */}
+        <Slider
+          label="Film Arms"
+          value={settings.clearFilmArms ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ clearFilmArms: v })}
+          settingKey="clearFilmArms"
+          disabled={settingDisabledReason('clearFilmArms', settings)}
+        />
+        <Slider
+          label="Film Pulse"
+          value={settings.clearFilmPulse ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ clearFilmPulse: v })}
+          settingKey="clearFilmPulse"
+          disabled={settingDisabledReason('clearFilmPulse', settings)}
+        />
+        <Slider
+          label="Film Stars"
+          value={settings.clearFilmStars ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ clearFilmStars: v })}
+          settingKey="clearFilmStars"
+          disabled={settingDisabledReason('clearFilmStars', settings)}
+        />
         <Slider
           label="Hold Apart"
           value={settings.holdApart ?? 0}
@@ -699,6 +798,67 @@ export const ReactionsSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ turingDrift: v })}
           settingKey="turingDrift"
+        />
+        {/* Real-physics GPU Living Matter solvers (PLAN 34a-21): Lagrangian tracers, Physarum chemotaxis & DLA crystal dendrites. */}
+        <div className="col-span-full mt-2 pt-2 border-t border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Living Matter &amp; GPU Particles
+        </div>
+        <Slider
+          label="Lagrangian Tracers"
+          value={settings.particleTracers ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ particleTracers: v })}
+          settingKey="particleTracers"
+        />
+        <Slider
+          label="Mica Shimmer"
+          value={settings.tracerShimmer ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ tracerShimmer: v })}
+          settingKey="tracerShimmer"
+          disabled={settingDisabledReason('tracerShimmer', settings)}
+        />
+        <Slider
+          label="Slime Network"
+          value={settings.physarum ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ physarum: v })}
+          settingKey="physarum"
+        />
+        <Slider
+          label="Forage Reach"
+          value={settings.physarumSense ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ physarumSense: v })}
+          settingKey="physarumSense"
+          disabled={settingDisabledReason('physarumSense', settings)}
+        />
+        <Slider
+          label="Crystal Growth"
+          value={settings.dlaGrowth ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dlaGrowth: v })}
+          settingKey="dlaGrowth"
+        />
+        <Slider
+          label="Dendrite Branching"
+          value={settings.dlaBranching ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dlaBranching: v })}
+          settingKey="dlaBranching"
+          disabled={settingDisabledReason('dlaBranching', settings)}
         />
       </section>
       )}

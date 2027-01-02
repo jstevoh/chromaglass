@@ -285,3 +285,84 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **55-47d** — **Shipped** 2026-12-23, #2097 (`docs/plan/log/2026-12/23-laws-of-ux-hits-captions-doherty.md`). (S, ag-ui): the phone pads' captions truncate ("Spla…", "Mag…") at 12 px in a
   40.5 px swatch; a two-line caption or a shorter name per pad, so a performer reads the pad
   without learning its colour first.
+
+## Show safety and what the performer sees (ranked)
+
+- **55-10** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-55-40-55-10-showcontrols.md`). *(M, Antigravity; 16)* *Previewing sees the wall, and sending is a labelled
+  button.* In Preview the desk shows the copy being built, and nothing shows what the wall is
+  showing; the send itself is a click on the header's 6 px "Wall" dot, which in Live does
+  something else (brings the wall window forward; `DeskHeader.tsx:214-221`). Every VJ tool the
+  buyers know shows program beside preview and has a labelled Take. Chosen by the owner on
+  2026-12-05 ("All three"), which reverses the 2026-10-29 call of no Send to wall on the plate
+  bar. **Fix:** in Preview only, a small live thumbnail of the wall above the plate and a
+  labelled "Send to wall ⌘⏎" beside it; in Live neither shows. The Wall dot goes back to status
+  only. The phone's Preview, where it has one, gets the same button. Pass mark: `npm run desk`
+  finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
+  sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
+  - 2026-12-25, #2332: Check move and new check owed are recorded in `docs/plan/needs/55-40-55-10-checks.md`: `scripts/panel.mjs:1695` still asserts `onWall={p.onSendToWall}` and `!/send-to-wall/`, and the Preview-with-wall thumbnail + `Send to wall ⌘⏎` / status-only `dot-wall` check is owed. `WallPreviewStrip` mirrors `#liquid-canvas` via 2D `drawImage`; verify live thumbnail frames on a real GPU (and alongside the native Mac Metal-backed wall) on the Mac.
+
+## The Mac apps (read in the code; verify on the Mac)
+
+- **55-20** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-55-20-gpu-stopped-page.md`). *(S, Claude; 9)* *After a long GPU loss, the screen talks to a performer.*
+  After eight tries (about two minutes, `engine/start.ts:186-193`) the plate falls to the
+  first-run "ChromaGlass needs WebGPU… runs in Chrome or Edge" page, which offers "Be the
+  laptop's remote" on the laptop itself; the crash chip says "The plate stopped" even when it
+  recovered (`CrashReportButton.tsx:83`). **Fix:** a mid-show page ("The GPU stopped. Try again
+  or reload; your set is kept") with Try again and Reload, and the chip saying "recovered" when
+  it did. `npm run crashlog` (or the crash-triage skill's check) gains the line.
+  - 2026-12-25, #2332: the item's "`npm run crashlog` (or the crash-triage skill's check) gains the line": there is no `crashlog` script; the lines went into `scripts/crash.mjs` (`npm run crash`), the check `crashLog.ts` and `CrashReportButton.tsx` already map to, and `docs/checks-map.md` now maps `NeedsWebGpu.tsx` to it as well.
+  - 2026-12-25, #2332: Out-of-memory and a failed heal reach the same page through `failGpu`, so they now read "The GPU stopped" mid-show too. True enough for a performer, but the page's one line of cause is the same for all three. [S]
+  - 2026-12-25, #2332: PR 2131 changes the same chip and label lines of `CrashReportButton.tsx` and adds to `crash.mjs` at the same places; whichever lands second resolves it by hand.
+
+- **55-20d** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-small-check-faults.md`). (S, open): `crash.beats()` and `chromaglassDebug().webgpu.frames` both count turns of the loop, not presented frames (`engine/frame/loop.ts` raises both before the canvas test, the solver and the present). Any check that reads either as "the plate draws" passes on a plate that is black. `crash.mjs`'s own `drawing` (thirty beats in twenty seconds) is one. [M, checks]
+  - 2026-12-25, #2332: the gap's wording had one half wrong: the engine's loop raises `crash.beats()` before   the canvas test, but not `webgpu.frames`, which the stage raises after its submit. Both still   counted a black plate, for different reasons. `beats()` is left as it is: the page itself goes by   it to tell mid-show from first run, which is a question about the loop.
+  - 2026-12-25, #2332: a painted frame can still be a dark picture (a painter that drew an empty plate). The   lines that need a lit picture read pixels (`lit plate` in `macshell.mjs` and `desktop.mjs`).
+
+## Where the controls sit (seen on the Mac, 2026-12-05)
+
+- **55-40** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-55-40-55-10-showcontrols.md`). *(M, Antigravity; 13.5)* *The show's actions in one group; Save apart and quieter.*
+  Blackout is a plain button in the far top-right corner, Record at the left of the plate bar,
+  Live | Preview in its middle, and Save, the desk's one white primary button
+  (`Desk.tsx:556`, `variant="primary"`), right beside Live. The brightest thing on the desk is a
+  building action and the panic action is grey; "+ Panel" and the tab pencil, both layout
+  edits, sit between the tabs and the status dots. **Fix:** one show group at the plate bar's
+  right, always in this order: Live | Preview, Record, Blackout (Blackout with a red edge, the
+  same place on every tab); Save in the default style at the left, beside the look's name it
+  saves; + Panel and the pencil together as the desk's edit group. Goes with 55-2's on-air light
+  and with 55-10. Pass mark: `npm run desk` green and the three show actions
+  inside one 400 px span at 1280×800. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1710` asserting `header?.includes('blackout-button')` until Claude updates the check; baseline span measured at 528.6 × 86.5 px at 1280×800.)*
+  - 2026-12-25, #2332: Check moves and new checks owed are recorded in `docs/plan/needs/55-40-55-10-checks.md`: `scripts/panel.mjs:1695` still asserts `header?.includes('blackout-button')`, `scripts/layout.mjs:1252` measures `[data-testid="desk-tabs"]` without sibling `[data-testid="desk-edit-group"]`, and the 400 px show-group span check at 1280×800 is owed.
+  - 2026-12-25, #2332: the two check moves `docs/plan/needs/55-40-55-10-checks.md` asked for are made here;   the two new checks it asks for (the 400 px show-group span, the Preview wall strip) are still   owed and the needs file now lists only those.
+
+- **55-40-zoomchip** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-19ak-86-morning-reds.md`). (S, Antigravity, open) at 1024 wide the zoom chip is wider than the plate, so
+  `npm run layout` reads two lines red (`zoomed in on perform at 1024` and `on sequence at 1024`:
+  `chip outside the plate, 194 px down`). Measured on `main` at `e9e4585` before this carry: chip
+  264 to 735 px, plate 303 to 696 px; the carry reads the same boxes, so the chip is 471 px wide
+  against a 393 px plate. Which merge widened it was not looked for. Let the chip wrap or drop its
+  labels at that width. Pass mark: both lines ok, and the 1280 and 1440 lines still ok.
+
+## The Mac apps (read in the code; verify on the Mac)
+
+- **55-20a** — **Shipped** 2026-12-26, #2478 (`docs/plan/log/2026-12/26-55-20abh-gpugone.md`). (S, open): "Rebuilding the plate…" is still a developer's caption. While the ladder runs, and for two more minutes after a Try again with the GPU still gone, the performer sees the old caption and no count of how long is left. The mid-show page could come back at once on a retry that fails its first ask, or the caption could say "trying again, about two minutes". Check: `npm run gpugone` (`--owed=count,retry`): the time left has to be right to 20 s and fall with the clock; Try again has to bring the page or a time back within 12 s. [S]
+  - 2026-12-26, #2467: check written, `npm run gpugone -- --owed=count,retry`. The time left is the whole ladder's,   not the next ask's; a caption may say both.
+
+- **55-20b** — **Shipped** 2026-12-26, #2478 (`docs/plan/log/2026-12/26-55-20abh-gpugone.md`). (S, open): A first load whose GPU request times out (10 s, `src/gpu/device.ts`) gets the first-run page with no ladder. A performer who reloads onto a GPU that is still coming back is told about browsers. The stored crash log knows the load before drew; the page could use that. Check: `npm run gpugone` (`--owed=reload`), with the GPU silent and with it refused at once. Trap: `previous()` hands back only the last 40 lines of that load, and a GPU that goes while pipelines are still building logs more than 40 after "device lost", so read the whole stored log (`entries()`) or store a mark of its own. [S]
+  - 2026-12-26, #2478: on `?engine=worker`, the worker's `crashLog` copy carries lines to the page and keeps no ring of its own, so `priorLoadDrew()` covers the page engine only; `workerHost.ts`'s `case 'retry'` gets the single-try fix.
+  - 2026-12-26, #2467: check written, `npm run gpugone -- --owed=reload`. A trap for the fix: the crash log's   `previous()` is the last 40 lines of the load before, and in three runs of five more than forty lines   (a failed build for each pipeline still waiting) came after "device lost". The first trial fix read it   there and stayed red; reading the whole stored log passed. Not covered: a second reload in a row,   when the load before is one that never drew.
+
+- **55-20c** — **Shipped** 2026-12-26, #2489 (`docs/plan/log/2026-12/26-55-20c.md`). (S, open): `isComeback` takes any `recovery`-source line, and `standBy()` (`engine/start.ts`) writes two of them ("the stand-by card on…", "…off: the plate held"). Both follow a new device today, so the words are not wrong, but a stand-by line written at any other time would turn the chip to "recovered". A level or a tag on the real comeback line would close it; no check covered it. Check, 2026-12-26: `npm run comebackword` (`--owed=on,off`). [S]
+  - 2026-12-26, #2489: `docs/plan/55-ui-red-team.md:95` still carries `(\`--owed=on,off\`)` so this PR avoids editing a section file; the daily fold marks it shipped.
+  - 2026-12-26, #2489: `npm run quick -- --dry` selects `312 to run here, 188 on the Mac only` because `src/engine/start.ts` ships to the site; the full 312-check run (including browser/lab checks sharing `maclock`) was not run locally.
+  - 2026-12-26, #2467: , **53-2b-4**, **54n-2e**, **54i-2d-touch**, **50d-5e-1e**, **14g-1b**, **37x-12e-j**: check written, above.
+
+- **55-20g** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-restore-count-report-picture-corded-dishes.md`). (S, open): The report has no picture on a slow plate. Its screenshot gets two seconds; at one frame in three seconds it is always null (fourteen reports over 108 s, none with a picture). A report from a machine that is crawling, which is when one is sent, carries no frame. There are two waits of two seconds, `screenshot` in `src/lib/crashLog.ts` and `askNow` in `src/components/plateWorker.ts` (the engine in a worker), and both have to move. Check: `npm run slowreport` (`--owed=page,worker`). [S]
+  - 2026-12-26, #2467: how long the read-back takes on a real slow plate is still unread; a plate slower than   about 6 s a frame with two ahead of it would still go without.
+  - 2026-12-26, #2467: check written, `npm run slowreport -- --owed=page,worker`. It holds the wait to 30 s when   no frame ever comes, since a person is waiting on Save. Not covered: the real read-back on a real slow   machine.
+
+## Chosen on 2026-12-05, and what is parked
+
+- **55-20h** — **Shipped** 2026-12-26, #2478 (`docs/plan/log/2026-12/26-55-20abh-gpugone.md`). (S, open): the "GPU stopped" page comes up with other words printed across it. The
+  "rebuilding the plate…" caption is never taken down when the page goes up, so it runs through the
+  middle of the instructions, and on a desk that still shows its first tips the "Drag on the plate to
+  pour" card sits on Try again and Reload. The page has no ground of its own, so what is under it shows
+  too. Seen in the picture `gpugone` takes, 1280x800. Check: `npm run gpugone` (`--owed=over`).

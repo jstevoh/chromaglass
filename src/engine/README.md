@@ -68,10 +68,10 @@ Changing a piece is a later PR, never the same one.
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
-| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fourteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
+| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`; 57-70 added `realDt`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The fold before the steps | the frame's sound reading, the faders' ride, the patch bay's fold and `magnetFor` (221 lines) | `frame/fold.ts`, `frame/magnet.ts` | moved (50c-7d): `makeFold(refs)` and `makeMagnetFor(refs)`, made once per effect run; the frame calls `foldFrame(rendering)` and takes its five values back from one reused object, and hands the steps the one `magnetFor` |
 | The frame's clocks and step count | from `const now = showEpochS()` to the steps a second (233 lines): the frame's length, the beat clock's kick verdict, the song's shape, the bar, sound learn's triggers, the music's pace, the phrase and LFOs, the layers' per-frame values, the look's clock, the step count and its sixtieths | `frame/tick.ts` | moved (50c-7d-4): `makeTick(refs)`, made once per effect run; the frame calls `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`, `realDt`, `time`, `simSteps`, `sixtieths` back from one reused object; `frameS = realDt` and `stepsThisFrame = simSteps` stay in the component (two `renderFrame` lets the governor's sample reads), set right after the call |
-| The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer cleared) and the Clear press on the active layer (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
+| The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer and the oil beads cleared) and the Clear press on the active layer (bubbles, pour map, oil beads and `bare.hold()` on layer 0) (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
 | The grid and the governor's rung | the rung's pixel ratio and grid, each layer's `attachSolver`, what a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's pour, the bottle's word) and the engine's status (118 lines) | `frame/grid.ts` | moved (50c-7d-6): `makeGrid(refs)`, made once per effect run beside the drain; the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back `leadGpu`, which the chemistry reads |
 | The chemistry | Boyle's bench on the lead plate: the reaction seeded, stepped and its product deposited as dye, the print's drift slewed on the plate's own clock (61 lines) | `frame/chem.ts` | moved (50c-7d-6b): `makeChem(refs)`, made once per effect run beside the grid; the frame calls `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back |
 | The room's and the film's readings | one verdict a frame on the room's and the film's sensor readings, the room's hands (drop, press, puff once per reading) and the Video Pour (87 lines) | `frame/room.ts` | moved (50c-7d-6b): `makeRoom(refs)`, made once per effect run beside the chemistry; the frame calls `roomFrame(currentSettings, realDt)` and takes `roomDrive`, `roomReading`, `filmDrive`, `filmReading` back from one reused object for the steps |
@@ -105,8 +105,8 @@ that stood here is what it grew from. In short:
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render: `begin` with the page's `seed`, a `step` with that frame's sound, `settle`, `end`; each answered by its id, a frame as a transferred `VideoFrame`) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
-| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still, and for the mark where the thread takes no bitmap, at most 256 by 256, PLAN 37x-12e) | 2, 20, 30 |
-| engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
+| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels for the mark and a poured still where the thread takes no bitmap, PLAN 37x-12e, 13-native-6c-4) | 2, 20, 30 |
+| engine → page | `ready`, `shot` (each frame: the closeup camera, the dishes' spread as drawn, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
 The rules it keeps, each written at length in `messages.ts`:
 
@@ -149,7 +149,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
-- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes (168 since 50d-5e-2's `pourFrameRef`) the frame
+- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes (168 since 50d-5e-2's `pourFrameRef`, 170 with 38x-1's `musicAirRef`) the frame
   loop reads and writes that no prop or component helper fills (the hands, the clocks, the
   music's memories, the camera, the bubbles, beads and chemistry, the governor), moved from
   the component's `useRef`s verbatim but `useRef(` → `box(` (`useRef`'s overloads without
@@ -189,7 +189,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
   handle, so both call the same ones (Keep Full's hand and the noise keep state); `PlateHelpers`.
-  It makes, in order: `palette.ts` `makePalette(state, inbox)` (`Palette`: `noise2D`,
+  It makes, in order: `palette.ts` `makePalette(state, inbox, clocks)` (`Palette`: `noise2D`,
   `harmonyOf`, `stylesOf`, `liquidsOf`, `areasOf`, `areaDyeOf`, `heldBottle`, `areaColor`,
   `layAreaLiquids`, `pourIntoArea`, `layMelodyDrop`, `doseArea`, `keepFullRef`,
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
@@ -217,7 +217,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   are made in plain Node, wired to the state they were handed.
 - `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
   `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
-  layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), the spatial wall zone report (`zonesReport`, 5 stage areas + 8-point edge ring via `zonesFromLayers`, zero extra GPU readback, PLAN 63-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
   the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
@@ -226,7 +226,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   13-native-6b-14i-2, `npm run metalpage` line 17b) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
-  app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
+  app may ask of the plate (with `motionReport` since PLAN 61a-4), `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
   `components/LiquidVisualizer.tsx` re-exports the first two, so no importer changed.
   `governor()` answers a `GovernorReading` (the governor's numbers, below), not the object,
   since 50d-5e-3b: the desk reads the same fields off either plate.
@@ -305,8 +305,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
   film's frame in `filmRef.frame`, a bitmap or, on the Mac helper, a `HostPicture` its
   `SurfaceOpener` made of an IOSurface the app named (13-native-6b-3), the pour's in `pourFrameRef`, a still through
-  `injectImage`, the mark through `loadMark`, or, sent as its pixels by a page whose thread takes
-  no bitmap, kept as `markRef`'s `pixels` with no picture to draw, PLAN 37x-12e) and answers the worker's `__cgVideo`
+  `injectImage`, the mark through `loadMark`; either may be `pixels`, read by `messages.ts`'s
+  `pixelsFrom(p)` into `{ width, height, data }`, or null when the bytes are not the size it says, 13-native-6c-4) and answers the worker's `__cgVideo`
   (`WorkerPicturesSeen`; the worker's own `__cgVideo` adds `reveal`, the Logo Reveal's run, for `npm run engineworker`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
   frame not yet copied up: one box is refilled each frame, so a frame is new by its count `n`,
   not by the box (13-native-6b-3c); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
@@ -320,13 +320,16 @@ same engine runs on the page and each message is a call (Safari's worker support
   videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
   Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
   PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
-  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark is the other exception
-  (PLAN 37x-12e): to such a thread it goes once, when a logo is loaded, as a `pixels` picture read at no more
-  than `MARK_PIXELS` (256×256 of area, in the logo's own shape, never made larger) by a `PixelReader`
-  (`readPixels` by default, the sixth argument for a check's stand-in), so Reveal logo has a logo to
-  pour; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
+  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark and a poured still are the other exceptions
+  (PLAN 37x-12e, 13-native-6c-4): to such a thread each goes once, when it is given, as a `pixels` picture
+  read at no more than `MARK_PIXELS` (1024×1024 of area, in its own shape, never made larger) or
+  `POUR_PIXELS` (1024×1024 of area too: the HD pour pass draws a still from its own pixels, PLAN 37x-12e-k) by a `PixelReader`
+  (`readPixels` by default, the sixth argument for a check's stand-in), so the watermark is drawn, Reveal logo has a logo to
+  pour and a still from the desk lands; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
   the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
-  sends each press as the command `logoReveal`.
+  sends each press as the command `logoReveal`. The cartridge slot crosses the same way (34a-10b): it registers
+  `lib/cartridgeBridge.ts` `carryCartridge`, sends each ask as the command `cartridge`, and the engine's event
+  `cartridge` (what the GPU said of the shader) reaches the page through `plateInbox.ts` `hearCartridgeReport`.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -490,7 +493,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 
 - `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringUp` and `ringDrawn` (a new device's stage is up; the GPU has finished its first picture, which starts the fade), `ringFade` (the plate's dimmer factor: black until that picture, `HOLD_MS` at most, then a 0.6 s fade up), `ringReport` (`chromaglassDebug().ring()`, with `dark`, the last loss's dark in parts, `darkNow`, `opened`, each layer's `openedOnCarry`, `spareBytes`, and `failed` with `failedWith`, the keeps that threw and what the last one said, PLAN 54r-1n-t); `LiquidRing.spare` holds the memory of moments fallen off a layer's end, which `keepLiquid` hands to the next keep (`readKept`'s `take`, 54r-1n-l), so a full ring makes no fresh plain memory per keep; `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
 - `lossDark.ts`: how long the plate was dark after a GPU loss and where the time went (PLAN 54r-4b): `LossDark`, `makeLossDark()`, the marks `darkLost`, `darkAsked`, `darkDevice`, `darkReady`, `darkDrawn` (which returns the `DarkReading`: wait, device, pipelines, first picture) and `darkLine` (the crash log's sentence). Plain numbers, no GPU: `npm run lossdark`.
-- `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, tellDevice, failure)` (records `gpu.failure` alongside the page's failure screen, PLAN 50c-6b), `DeviceWord` and `TellDevice` (`failure`, `lost`, `rebuild`: what the engine tells its host of the device, PLAN 50d-5c-1): the GPU state the frame loop owns, one plain
+- `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, tellDevice, failure)` (records `gpu.failure` alongside the page's failure screen, PLAN 50c-6b), `DeviceWord` and `TellDevice` (`failure`, `lost` with optional `leftMs` for the recovery countdown, `rebuild`: what the engine tells its host of the device, PLAN 50d-5c-1, 55-20a): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
   frame's CPU cost, the two recovery timers, the device still being prepared and `failure`). Its
@@ -529,9 +532,25 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/shutter.ts`: `shutterFrame(plate, view, velocity, light)`, what the camera's shutter pass needs of this
   frame (the plate's turn, the camera, the mirrors, the flow's texture and scale), or null when there is
   no exposure to draw (PLAN 52-9b).
+- `frame/edgelight.ts`: the lamps round the dish (PLAN 62-4, the law in `lib/edgeLamp.ts`, the light in
+  `gpu/wgsl/plateEdgeLight.ts`). `makeEdgeWalk(edge)` returns the walk the frame calls once with the
+  settings, the sound, the shot and the lists of bubbles and beads; each kick and snare is taken once, by
+  the time it landed. It returns at once while Edge Lamps is 0.
+- `frame/firelight.ts`: the fire under the dish (PLAN 62-2, the law in `lib/fireLamp.ts`, the light in
+  `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
+  once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming
+  the liquid over it. Both return at once while Firelight is 0.
+- `frame/dropMove.ts`: what a look does at the drop (PLAN 57-70, the moves in `lib/dropMoves.ts`).
+  `makeDropMove(refs)` (`DropMoveRefs`) holds one `DropMoveState` per plate in `dropMoveRef` and returns
+  `step(count, patch, dt)` (called once per active frame before the step loop; reads each plate's own
+  `dropMove` and `dropAmount` from `platesScratchRef` while falling back to `patch.layer(li)` when a back
+  plate follows the front), `settings(li, base)` (adds `liquidMl` and `turbulenceScale` into a reused scratch
+  copy, returning `base` untouched when both are 0), `wrap(patch)` (a reused `{ layer(li) }` view over
+  `settings`), and `hand(li)` (the cover glass lift scaled by the clamped liquid really added, summed into
+  `fluid.coverHand` for the step and restored).
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
-  effect run; returns the arrow the frame calls with its own fourteen values (the step count
+  effect run; returns the arrow the frame calls with its own fifteen values (the step count
   and length, the clocks, the settings and sound, the patch bay, the magnet's walk, the
   room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
   part (the ink title, the room's and the film's stirs, the hue journey, Keep Full and a
@@ -571,8 +590,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   grid. A Drain press starts the run (macro camera reset, bubbles cleared, the next
   palette picked: the lock, else the look's contract, else a fresh harmony), each layer is
   handed how far through it is (`drainStep(t)`) and the run advances by the frame's
-  sixtieths, every layer cleared at its end; a Clear press clears the active layer, and the
-  bubbles with it on the lead plate. 5 KB.
+  sixtieths, every layer, the pour map and the oil beads cleared at its end (PLAN 37x-12o); a
+  Clear press clears the active layer, and the bubbles, pour map and oil beads with it on the
+  lead plate (layer 0), then calls `bare.hold()` so the look's own oil beads and
+  housekeeping's emergency dye wait until dye is seen again (PLAN 37x-12p). 6 KB.
 - `frame/grid.ts`: `makeGrid(refs)` (`GridRefs`, the steps' and the status publisher's ref
   shapes picked plus the effect's `gpu`, `publishStatus` and ten boxes of its own) returns
   `(rendering, currentSettings, stepRate, now) => leadGpu`: after the drain and before the
@@ -602,9 +623,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   and the one spin scratch) returns `(rendering, currentSettings, patch, currentAudioData,
   realDt, time) => boolean`: after the steps and the fields' readback, before the macro
   camera. Whether each plate has dye left (the lead plate gets a drop of the harmony every
-  five seconds when empty outside a drain), then each live plate's turning: the look's
+  five seconds when empty outside a drain or a Clear hold; layer 0 calls `bare.see(hasContent)`
+  each frame, PLAN 37x-12p-1), then each live plate's turning: the look's
   motor relaxed into on a flywheel dragged by its bed, Spin Wander on its own wall clock,
-  the music's push, the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
+  the music's push from the `role: 'spin'` cord in `sceneMappings` (38x-2; `readingFade` across a look change, depth scaling speed only), the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
   liquid following the whole dish, and the angle, spins and view half sizes handed to the
   solver. Returns `isDarkBlend`. 20 KB.
 - `frame/macro.ts`: `makeMacro(refs)` (`MacroRefs`, the steps', clocks' and pointer's ref shapes
@@ -615,7 +637,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   polling coarse phase readbacks through `readPhaseAsync` a few times a second, locating
   the drop with `ferroDropAt`, easing between reads and passing `drop`), the shot pulled to the middle
   over the travel in; then the film's exposure from the plate's density histogram, held
-  under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
+  under the patch in view and slewed. The shot carries `dishSpread` as this frame draws it, cords
+  in, which every hand is placed by (50d-5e-1e). `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
   object made once and refilled. 12 KB.
 - `frame/present.ts`: `makePresent(refs)` (`PresentRefs`, the steps', clocks', debug
   report's, start's and pointer's ref shapes picked, plus the canvas and `gpu`) returns
@@ -667,6 +690,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   its moves in `autoEvents.rested`. `npm run restingdish`.
 - `frame/stepHandover.ts`: `makeStepHandover(refs)` returns `()`: a look handing over on
   the front plate, the back plate taking a look of its own, and the seed trigger. 11 KB.
+- `frame/stepHandFade.ts`: `makeStepHandFade(refs)` returns `()`: a look faded in by hand (PLAN
+  10-go-t): thins what is in the dish and lays the look on the way in, or the old one again on the
+  way back, to the share `handDye.ts` (`newShare`, `thinFor`, `rearShare`, `dyeMoves`) gives the
+  bar's place. `handBlend.ts` (`makeHandBlend`, `handHas`) is the `handBlend` act behind it: the
+  palette changes at the middle and the old one is kept whole to be put back. Costs one test a
+  step when no hand has the bar. 9 KB. `npm run handfade`.
 - `frame/stepMusic.ts`: `makeStepMusic(refs)` returns `(simStep, simStepS, currentSettings,
   currentAudioData, patchCtx, patchNow, kickNow)`: the music's hands: the kick moving the bass to
   its next area, the area cords, the melody and the voices. 8 KB.

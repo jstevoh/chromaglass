@@ -18,8 +18,10 @@
  * the way the thing it describes does.
  */
 
+import { hypot } from '../lib/hypot';
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
-import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
+import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
+import { airListRoom } from './wgsl/filmRing';
 import type { Opening } from './opening';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
@@ -33,6 +35,15 @@ const NBR_PACK_BASE = 1024;
 
 /** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. `count` is how many it holds this frame. */
 export type AirGeo = { readonly data: GPUBuffer; count: number };
+
+/** The kept plate's own bubbles, copied out of the list for 8 s Undo (PLAN 38h-22c). */
+export interface AirSnapshot {
+  readonly count: number;
+  readonly rho: number;
+  readonly packed: Float32Array;
+  readonly fingers: Float32Array;
+  readonly shapes: Float32Array;
+}
 
 /**
  * The splat's pipeline, apart from the class so `WebGPUAir.prepare` builds
@@ -104,6 +115,8 @@ export class WebGPUAir {
   private readonly buffer: GPUBuffer;
   /** Each disc's rim: fingering, finger count, finger phase, 0 (bubbles.ts, packedFinger). */
   private readonly fingers: GPUBuffer;
+  /** Each disc's stretch: its long axis times how far past round it reaches, 0, 0 (bubbles.ts, packedShape). */
+  private readonly shapes: GPUBuffer;
   private readonly uniform: GPUBuffer;
   /*
     Two fields, and the second is not a convenience.
@@ -126,13 +139,14 @@ export class WebGPUAir {
   private readonly nbrCount: Uint8Array;
   private which = 0;
   private live = 0;
-  /** The largest disc's radius in the list, then in the field now and in the one before it (`widest`). */
+  /** The largest disc's radius in the list (its long half-axis if stretched), then in the field now and in the one before it (`widest`). */
   private wide = 0;
   private readonly wideIn = [0, 0];
   private clearLeft = 0;
   private boilTex: GPUTexture | null = null;
   /** The list as last handed over, for the coverage the source needs. */
   private packed = new Float32Array(0);
+  private static readonly EMPTY_PACKED = new Float32Array(0);
   private readonly emptyFingers: Float32Array;
   private readonly uniformData = new ArrayBuffer(16);
   private readonly uniformU32 = new Uint32Array(this.uniformData, 0, 1);
@@ -167,6 +181,11 @@ export class WebGPUAir {
       size: Math.max(1, capacity) * STRIDE,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     }));
+    this.shapes = this.disposer.track(device.createBuffer({
+      label: 'air shapes',
+      size: Math.max(1, capacity) * STRIDE,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    }));
     /*
       The list as the field was last stamped from it, for the plate to draw
       each bubble from its own disc (PLAN 38h-15, wgsl/bubbleShape.ts). A copy
@@ -175,23 +194,29 @@ export class WebGPUAir {
       handed over since may have lost a bubble and moved every index after it.
     */
     if (capacity > AIR_LOOK_SPAN) throw new Error(`WebGPUAir: room for ${capacity} bubbles, and the field's index holds ${AIR_LOOK_SPAN}`);
-    const cap = Math.max(1, capacity);
+    /*
+      Room for more bubbles than there can be: the dye round each one (PLAN
+      38h-16cf, wgsl/filmRing.ts) is laid by the plate where the discs of
+      those would lie, and every reader finds the later parts from the length.
+    */
+    const cap = airListRoom(Math.max(1, capacity));
     this.cap = cap;
     // First 2 * cap vec4fs are interleaved [disc, rim] pairs; the tail holds
     // AIR_GEO_NBR_VEC4S * cap vec4fs of touching-neighbour indices (PLAN 38g-2)
+    // and after them cap vec4fs of stretch (PLAN 38h-16ax),
     // so plateSurface.ts still indexes discs and rims untouched and the display
     // never loops over all 512 bubbles per pixel.
-    this.geoCpu = new Float32Array(cap * (2 + AIR_GEO_NBR_VEC4S) * 4);
+    this.geoCpu = new Float32Array(cap * AIR_GEO_VEC4S * 4);
     this.nbrIds = new Int16Array(cap * MAX_NBRS);
     this.nbrOv = new Float32Array(cap * MAX_NBRS);
     this.nbrCount = new Uint8Array(cap);
     this.geoStaging = this.disposer.track(device.createBuffer({
-      label: 'air geo staging', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
+      label: 'air geo staging', size: cap * AIR_GEO_VEC4S * STRIDE,
       usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     }));
     this.geo = {
       data: this.disposer.track(device.createBuffer({
-        label: 'air geo stamped', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
+        label: 'air geo stamped', size: cap * AIR_GEO_VEC4S * STRIDE,
         // Copied out of by bubbleCaustic.ts, which hands the plate the list and the bubbles' light as one buffer.
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
       })),
@@ -225,7 +250,7 @@ export class WebGPUAir {
       label: n,
       size: [grid, grid],
       format: 'rgba16float',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
     }));
     this.fields = [one('air a'), one('air b')];
   }
@@ -259,16 +284,24 @@ export class WebGPUAir {
    * real, `rho` half the layer's gap as a fraction of the plate: what a pocket
    * packed as the whole column takes its shape from (pocketShare, wgsl/air.ts).
    */
-  setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array, shape?: Float32Array): void {
     this.live = Math.max(0, Math.min(count, Math.floor(this.buffer.size / STRIDE)));
     this.packed = packed;
     this.wide = 0;
-    for (let i = 0; i < this.live; i++) if (packed[i * 4 + 3] > 0) this.wide = Math.max(this.wide, packed[i * 4 + 2]);
+    for (let i = 0; i < this.live; i++) {
+      const o = i * 4;
+      if (packed[o + 3] <= 0) continue;
+      // An ellipse reaches (1 + s) radii along its axis (stretchAt, wgsl/air.ts), and the donor solve has to reach as far.
+      const long = shape && shape.length >= this.live * 4 ? 1 + hypot(shape[o], shape[o + 1]) : 1;
+      this.wide = Math.max(this.wide, packed[o + 2] * long);
+    }
     if (this.live > 0) {
       this.device.queue.writeBuffer(this.buffer, 0, packed, 0, this.live * 4);
       // Round when nobody says otherwise.
       const f = finger && finger.length >= this.live * 4 ? finger : this.emptyFingers;
       this.device.queue.writeBuffer(this.fingers, 0, f, 0, this.live * 4);
+      const sh = shape && shape.length >= this.live * 4 ? shape : this.emptyFingers;
+      this.device.queue.writeBuffer(this.shapes, 0, sh, 0, this.live * 4);
       // Find touching pairs (|R - Q| < D < R + Q) once on the CPU so the plate
       // shader reads only a bubble's neighbours instead of scanning the full list.
       this.nbrCount.fill(0, 0, this.live);
@@ -290,12 +323,15 @@ export class WebGPUAir {
         }
       }
       const nbrFloatBase = this.cap * 8;
+      const shapeFloatBase = this.cap * (AIR_GEO_VEC4S - 1) * 4;
       for (let i = 0; i < this.live; i++) {
         const dst = i * 8, src = i * 4;
         this.geoCpu[dst] = packed[src]; this.geoCpu[dst + 1] = packed[src + 1];
         this.geoCpu[dst + 2] = packed[src + 2]; this.geoCpu[dst + 3] = packed[src + 3];
         this.geoCpu[dst + 4] = f[src]; this.geoCpu[dst + 5] = f[src + 1];
         this.geoCpu[dst + 6] = f[src + 2]; this.geoCpu[dst + 7] = f[src + 3];
+        const sBase = shapeFloatBase + src;
+        this.geoCpu[sBase] = sh[src]; this.geoCpu[sBase + 1] = sh[src + 1];
         const nBase = nbrFloatBase + i * NBR_FLOATS;
         const idBase = i * MAX_NBRS;
         const c = this.nbrCount[i];
@@ -308,6 +344,7 @@ export class WebGPUAir {
       }
       this.device.queue.writeBuffer(this.geoStaging, 0, this.geoCpu, 0, this.live * 8);
       this.device.queue.writeBuffer(this.geoStaging, this.cap * 2 * STRIDE, this.geoCpu, nbrFloatBase, this.live * NBR_FLOATS);
+      this.device.queue.writeBuffer(this.geoStaging, shapeFloatBase * 4, this.geoCpu, shapeFloatBase, this.live * 4);
     }
     if (this.any) this.clearLeft = 2;
     this.uniformU32[0] = this.live;
@@ -386,6 +423,8 @@ export class WebGPUAir {
       enc.copyBufferToBuffer(this.geoStaging, 0, this.geo.data, 0, this.live * 2 * STRIDE);
       const nbrOff = this.cap * 2 * STRIDE;
       enc.copyBufferToBuffer(this.geoStaging, nbrOff, this.geo.data, nbrOff, this.live * AIR_GEO_NBR_VEC4S * STRIDE);
+      const shapeOff = this.cap * (AIR_GEO_VEC4S - 1) * STRIDE;
+      enc.copyBufferToBuffer(this.geoStaging, shapeOff, this.geo.data, shapeOff, this.live * STRIDE);
     }
     const pass = enc.beginRenderPass({
       label: 'air splat',
@@ -399,7 +438,7 @@ export class WebGPUAir {
     });
     if (this.live > 0 && pipeline) {
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0, groupOf(this.device, pipeline, [this.uniform, this.buffer, this.fingers]));
+      pass.setBindGroup(0, groupOf(this.device, pipeline, [this.uniform, this.buffer, this.fingers, this.shapes]));
       pass.draw(4, this.live);
     }
     if (this.boilTex) {
@@ -411,6 +450,75 @@ export class WebGPUAir {
       }
     }
     pass.end();
+  }
+
+  /**
+   * Copy the plate's live bubble list for Undo (PLAN 38h-22c), or null when
+   * no bubbles are stamped on the plate. Read from `geoCpu` only when a
+   * snapshot is taken, so a frame with no undo does no extra work.
+   */
+  snapshot(): AirSnapshot | null {
+    const count = this.live;
+    if (this.disposed || count <= 0 || this.geo.count <= 0) return null;
+    const packed = new Float32Array(count * 4);
+    const fingers = new Float32Array(count * 4);
+    const shapes = new Float32Array(count * 4);
+    const shapeFloatBase = this.cap * (AIR_GEO_VEC4S - 1) * 4;
+    for (let i = 0; i < count; i++) {
+      const pair = i * 8;
+      const dst = i * 4;
+      packed[dst] = this.geoCpu[pair];
+      packed[dst + 1] = this.geoCpu[pair + 1];
+      packed[dst + 2] = this.geoCpu[pair + 2];
+      packed[dst + 3] = this.geoCpu[pair + 3];
+      fingers[dst] = this.geoCpu[pair + 4];
+      fingers[dst + 1] = this.geoCpu[pair + 5];
+      fingers[dst + 2] = this.geoCpu[pair + 6];
+      fingers[dst + 3] = this.geoCpu[pair + 7];
+      const sBase = shapeFloatBase + dst;
+      shapes[dst] = this.geoCpu[sBase];
+      shapes[dst + 1] = this.geoCpu[sBase + 1];
+    }
+    return { count, rho: this.uniformF32[0], packed, fingers, shapes };
+  }
+
+  /**
+   * Lay a kept plate's own bubbles into both air fields and `geo` so the
+   * first step after Undo sees them as standing rather than arriving (PLAN
+   * 38h-22c). Copies `snap.packed` so later callers cannot share the
+   * snapshot's backing array.
+   */
+  restore(enc: GPUCommandEncoder, snap: AirSnapshot): void {
+    if (snap.count <= 0) { this.clear(enc); return; }
+    this.setBubbles(new Float32Array(snap.packed), snap.count, snap.rho, snap.fingers, snap.shapes);
+    this.splat(enc);
+    enc.copyTextureToTexture({ texture: this.field }, { texture: this.prev }, [this.grid, this.grid]);
+    this.wideIn[1 - this.which] = this.wide;
+  }
+
+  /** Forget any bubbles that stood on the undone plate, leaving `boilTex` as the caller set it. */
+  clear(enc: GPUCommandEncoder): void {
+    this.live = 0;
+    this.wide = 0;
+    this.wideIn[0] = 0;
+    this.wideIn[1] = 0;
+    this.geo.count = 0;
+    this.packed = WebGPUAir.EMPTY_PACKED;
+    this.clearLeft = this.boilTex ? 2 : 0;
+    this.uniformU32[0] = 0;
+    this.device.queue.writeBuffer(this.uniform, 0, this.uniformData);
+    for (const tex of this.fields) {
+      const pass = enc.beginRenderPass({
+        label: 'air clear',
+        colorAttachments: [{
+          view: viewOf(tex),
+          loadOp: 'clear',
+          storeOp: 'store',
+          clearValue: { r: 0, g: 0, b: 0, a: 0 },
+        }],
+      });
+      pass.end();
+    }
   }
 
   dispose(): void {

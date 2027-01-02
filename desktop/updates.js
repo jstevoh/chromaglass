@@ -59,8 +59,8 @@
  * the orders it sends them, and what the app does about each.
  */
 
-/** Where the newest download lives when the feed is GitHub's: the same link the site gives (src/lib/macApp.ts). */
-export const RELEASES = 'https://github.com/jstevoh/chromaglass/releases/latest/download/';
+/** Where the newest download lives when the feed is GitHub's: the same link the site gives (src/lib/macApp.ts), in the public downloads repository. */
+export const RELEASES = 'https://github.com/jstevoh/chromaglass-releases/releases/latest/download/';
 /** The .dmg's name in every release: fixed, so the link above never changes (dmg.artifactName). */
 export const DMG = 'ChromaGlass-mac-arm64.dmg';
 /** How often a running app looks again: a show left up all weekend still hears of a fix. */
@@ -83,8 +83,8 @@ export function updatesOff({ packaged, env }) {
   return null;
 }
 
-/** Where a link from a release may point: this repo's releases, over https. */
-const RELEASES_HOME = 'https://github.com/jstevoh/chromaglass/releases/';
+/** Where a link from a release may point: the public downloads repository's releases, over https. */
+const RELEASES_HOME = 'https://github.com/jstevoh/chromaglass-releases/releases/';
 
 /**
  * The .dmg of the version found, as a link to open in the browser.
@@ -92,7 +92,7 @@ const RELEASES_HOME = 'https://github.com/jstevoh/chromaglass/releases/';
  * The name comes from the release's latest-mac.yml, and `new URL(name, base)`
  * keeps a name that is already a whole address, of any scheme and any host,
  * which would then go to shell.openExternal. The file is our own release's, so
- * this is defence in depth: a link that is not https under this repo's
+ * this is defence in depth: a link that is not https under those
  * releases (or under the feed the check serves) gives the fixed link instead.
  */
 export function downloadUrl(info, feed) {

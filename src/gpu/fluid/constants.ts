@@ -8,6 +8,7 @@
 import type { SolverCarry } from '../solverTypes';
 import type { KeepPool } from './keep';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
+import { OIL_TRACE } from '../wgsl/oilTrace';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
 import { OIL_THERMAL_DSIGMA, WATER_SIGMA } from '../../lib/liquidProps';
 
@@ -78,6 +79,8 @@ export interface FieldCarry extends SolverCarry {
   readonly solvent: GPUTexture | null;
   /** The chemical garden's metal, silicate and precipitate (PLAN 48t): null with no garden on the plate. */
   readonly garden: GPUTexture | null;
+  /** Poured shear-thinning liquids' sidecar (share, sum share*lnNu, sum share*(n-1)/2; PLAN 37x-12a): null with none poured. */
+  readonly pouredShear?: GPUTexture | null;
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;
@@ -1332,10 +1335,13 @@ export const SEAL_KERNEL_NAMES = ['sealSource', 'hsLiftRelax', 'sealFlow'];
 /*
   And Turbulence's stir on the thin gap (PLAN 18a-25, wgsl/fluid/stir.ts),
   relaxed on hsLiftRelax too: until they are in (stirReady) the thin gap is
-  not stirred, rather than stirred out through its open rim.
+  not stirred, rather than stirred out through its open rim. With it the
+  momentum carry's own solve, which runs only beside the stir (PLAN 62-2f,
+  carryMomentum in cover.ts).
 */
-export const STIR_KERNEL_NAMES = ['stirSource', 'hsLiftRelax', 'stirFlow'];
-export const LIFT_KERNELS = ['hsLiftSource', 'hsLiftRelax', 'hsLiftRelaxOil', 'sealSource', 'sealFlow', 'stirSource', 'stirFlow'];
+const CARRY_CLOSE_NAMES = ['carrySource', 'carryLevel', 'carryTail', 'carryFlow'];
+export const STIR_KERNEL_NAMES = ['stirSource', 'hsLiftRelax', 'stirFlow', ...CARRY_CLOSE_NAMES];
+export const LIFT_KERNELS = ['hsLiftSource', 'hsLiftRelax', 'hsLiftRelaxOil', 'sealSource', 'sealFlow', 'stirSource', 'stirFlow', ...CARRY_CLOSE_NAMES];
 /*
   The oil's own kinematic viscosity, from Oil Thickness (PLAN 38w-31): the
   same log scale as the clear liquid's Thickness, 10^(3t) times water's, so
@@ -1634,9 +1640,17 @@ export function bodyInside(dt: number, n2: number, plate = PLATE_METRES): number
   points the way (it saturates at a fifth of a cell's colour a face), and how
   many blurs make the field it follows, each reaching two cells further.
   Beyond the reach, colour with no oil anywhere near is the water's.
+
+  What is blurred is the oil's share times BODY_WAY, held at one: a cell of oil
+  with a trace of water in it, up to OIL_TRACE's full share, counts as all oil
+  (PLAN 38h-16aw). With a gain this steep any dip in the field is a way home, so
+  a trace of water inside a drop drew the water's colour in from all round to its
+  own middle and stood there as a dark spot. Now only water that is a liquid of
+  its own dips the field, and every way in it leads there, from the full reach.
 */
 export const BODY_DRIFT = 2000;
 export const BODY_REACH_BLURS = 4;
+export const BODY_WAY = 1 / (1 - OIL_TRACE.full);
 export const DISPLACE_INSIDE = 0.06;
 export const DISPLACE_ITERS = 2;
 export const PHASE_SUBSTEPS = 6;
@@ -1653,3 +1667,6 @@ export const GROOVE_DEPTH = 0.65;
 
 /** The Sim uniform, laid out as WGSL sees it (see SIM_STRUCT). */
 export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), Phase Edge's double well at 57 (phaseWellOf, PLAN QA-33b-3), the plate's width in metres at 58 (FluidCore.dishMetres, PLAN 58-2), Grooved Glass at 59 (PLAN 59-9), the last free one: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240
+/** Named word offsets in `Sim` (`SIM_STRUCT`, `src/gpu/wgsl/fluid/shared.ts`), shared by `writeSim` and `halfStep.ts`. */
+export const SIM_DISP = 4;
+export const SIM_LAMP_COOL = 54;

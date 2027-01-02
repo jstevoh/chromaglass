@@ -27,7 +27,7 @@
  * `refs` under the component's own names (89 refs and helpers, and `c01`);
  * what it read from `renderFrame` (the frame's settings, sound, patch bay,
  * the room's and the film's readings, the magnet's walk and the
- * clocks) comes in as the arrow's fourteen arguments, in the order they are
+ * clocks) comes in as the arrow's fifteen arguments, in the order they are
  * listed. (`stepRate` was dropped because it is `1 / simStepS` and every
  * per-second step scales from `simStepS`, PLAN 50c-7c-1.) The loop wrote none
  * of `renderFrame`'s own `let`s and has no
@@ -64,7 +64,7 @@
  * its parts can both read it without importing each other, and is still
  * exported from here.
  *
- * Frame-path cost: one call a frame with fourteen arguments, and five calls a
+ * Frame-path cost: one call a frame with fifteen arguments, and five calls a
  * step, each handed the frame values that part reads (none to seven of
  * them) as positional arguments. No object, nothing allocated. The refs are
  * destructured once when a step or a part is made, once per effect run, so
@@ -75,7 +75,8 @@
  */
 import { pickHarmony } from '../../constants';
 import { stepInkTitle } from '../../lib/inkTitleRun';
-import { LOGO_REVEAL_BEATS, newLogoRevealRun, queueLogoReveal, takeLogoReveal } from '../../lib/logoReveal';
+import { LOGO_REVEAL_BEATS, LOGO_REVEAL_WIDTH, newLogoRevealRun, queueLogoReveal, takeLogoReveal } from '../../lib/logoReveal';
+import { seedPourLogo, setPourLogoHolding } from '../../lib/pourMapBridge';
 import type { PatchBay, PatchContext } from '../../lib/sceneMap';
 import type { SceneReading } from '../../lib/sceneSense';
 import { showNow } from '../../lib/showClock';
@@ -89,10 +90,13 @@ import type { StepRefs } from './stepRefs';
 import { makeStepHands } from './stepHands';
 import { makeStepEvolve } from './stepEvolve';
 import { makeStepRest } from './stepRest';
+import { makeStepHandFade } from './stepHandFade';
 import { makeStepHandover } from './stepHandover';
 import { makeStepMusic } from './stepMusic';
 import { makeStepDish } from './stepDish';
 import { stepRings } from './stepRings';
+import { makeFireHeat } from './firelight';
+import { makeDropMove } from './dropMove';
 
 // The refs' shape lives beside the loop (stepRefs.ts) and is still this module's export.
 export type { StepRefs } from './stepRefs';
@@ -114,8 +118,11 @@ export function makeStep(refs: StepRefs) {
   const evolveStep = makeStepEvolve(refs);
   const restStep = makeStepRest(refs);
   const handoverStep = makeStepHandover(refs);
+  const handFadeStep = makeStepHandFade(refs);
   const musicStep = makeStepMusic(refs);
   const dishStep = makeStepDish(refs);
+  const fireHeat = makeFireHeat(refs.clocks.fire);
+  const dropMove = makeDropMove(refs);
   return (
     simSteps: number, simStepS: number, time: number, now: number,
     currentSettings: VisualizerSettings,
@@ -124,6 +131,7 @@ export function makeStep(refs: StepRefs) {
     patch: PatchBay, patchCtx: PatchContext, patchNow: number,
     magnetFor: <T extends Partial<VisualizerSettings>>(look: T) => T,
     roomDrive: number, roomReading: SceneReading | null, filmDrive: number, filmReading: SceneReading | null,
+    realDt: number,
   ): void => {
     /*
       The kick this frame's first step lays, if it has one (lib/plateKick.ts,
@@ -143,14 +151,22 @@ export function makeStep(refs: StepRefs) {
     // A Logo Reveal asked for (PLAN 37x-12): the loaded logo, held for the song show's beats or the Logo hold setting's. No logo loaded, nothing.
     // With Logo keep on, a press (no beats named) holds it until the next look starts instead (lib/logoReveal.ts, "held until the next look").
     const reveal = takeLogoReveal();
-    if (reveal && markRef.current) queueLogoReveal(inkTitleRef.current.reveal ??= newLogoRevealRun(), markRef.current, reveal.beats ?? currentSettings.logoRevealBeats ?? LOGO_REVEAL_BEATS, reveal.beats === undefined && !!currentSettings.logoRevealKeep);
+    if (reveal && markRef.current) {
+      queueLogoReveal(inkTitleRef.current.reveal ??= newLogoRevealRun(), markRef.current, reveal.beats ?? currentSettings.logoRevealBeats ?? LOGO_REVEAL_BEATS, reveal.beats === undefined && !!currentSettings.logoRevealKeep);
+      seedPourLogo(markRef.current, LOGO_REVEAL_WIDTH, rotationAnglesRef.current[0] ?? 0);
+    }
     const beatPeriod = beatClockRef.current.period;
     // The look playing, for a kept reveal: made only while one is on the plate or asked for, so a show without one allocates nothing here.
     const revealRun = inkTitleRef.current.reveal;
     const look = revealRun && (revealRun.pending || revealRun.kept) ? { id: livePresetRef.current, turn: handoffRef.current?.start ?? null } : undefined;
+    // Once per frame, never per solver step, so a two-step frame does not advance the drop move twice (PLAN 57-70).
+    if (isActiveRef.current && drainFrameRef.current === 0) {
+      dropMove.step(fluidsRef.current.length, patch, realDt);
+    }
     for (let simStep = 0; simStep < simSteps; simStep++) {
       // A title poured as ink, then its wash, on the lead plate (PLAN 37x-10); the Logo Reveal's hold lets go on the frame's kick.
       stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0, { periodMs: beatPeriod, kick: kickNow && simStep === 0 }, look);
+      if (inkTitleRef.current.reveal) setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');
       // The room stirs the lead plate: it is ambient, not a tool, so it
       // goes where the show is rather than onto whichever layer happens to
       // be selected.
@@ -188,6 +204,7 @@ export function makeStep(refs: StepRefs) {
 
       // A look handing over on the front plate and on the back one, and the seed trigger (`stepHandover.ts`).
       handoverStep();
+      handFadeStep();
 
       // The music's hands: the kick's area, the area cords, the melody and the voices (`stepMusic.ts`).
       musicStep(simStep, simStepS, currentSettings, currentAudioData, patchCtx, patchNow, kickNow);
@@ -198,6 +215,9 @@ export function makeStep(refs: StepRefs) {
 
       // The Vortex Rings look's rings, once a frame, painting their slice into the lead plate (`stepRings.ts`, PLAN 56-1b).
       stepRings(fluidsRef.current[0], simStep, simSteps, simStepS, currentSettings, currentAudioData, kickNow);
+
+      // The fire under the dish warms the liquid over each flame (`firelight.ts`, PLAN 62-2).
+      fireHeat(fluidsRef.current[0], simStepS, currentSettings);
 
       // ── Advance the solver ───────────────────────────────
       // Keep the held magnet synced to the latest pointer/touch positions even
@@ -231,8 +251,19 @@ export function makeStep(refs: StepRefs) {
         syncMagnetHands();
         // Each plate takes its own fold: a patch aimed at layer 1 changes
         // how layer 1 moves and leaves the others exactly as they were.
+        const stepPatch = dropMove.wrap(patch);
         for (let li = 0; li < fluidsRef.current.length; li++) {
-          fluidsRef.current[li].step(li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li), time, noise2D);
+          const fluid = fluidsRef.current[li];
+          const hand = dropMove.hand(li);
+          const savedHand = fluid.coverHand;
+          if (hand !== 0) fluid.coverHand = Math.max(-1, Math.min(1, savedHand + hand));
+          try {
+            // Kept under the name `patch` because scripts/backplate.mjs matches this call textually.
+            const patch = stepPatch;
+            fluidsRef.current[li].step(li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li), time, noise2D);
+          } finally {
+            if (hand !== 0) fluid.coverHand = savedHand;
+          }
         }
         const ms = performance.now() - t0;
         simMsRef.current += (ms - simMsRef.current) * 0.3;

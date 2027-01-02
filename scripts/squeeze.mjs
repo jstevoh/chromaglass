@@ -420,12 +420,14 @@ try {
       old discs (a plate sent back to the discs pumps the oil out to the rim,
       38w-35), and once it is up again it opened what it closed less the
       share the gap's spring gave back on its own (which the glass pressed
-      again each step): opened, and at most what it closed. On the old plate it is the discs, given back as
+      again each step): opened, and at most what it closed, to 1%: a dent the spring gives nothing back of
+      opens exactly what it closed, and the two sums, added in another order, tie at 1684.883 with the
+      last bit either way. On the old plate it is the discs, given back as
       much as they pressed, cell for cell.
     */
     const t = off.total;
     const discsBack = t.discKicks > 0 && t.glassKicks === 0 && Math.abs(t.given - t.depth) <= 0.01 * t.depth;
-    const glassBack = t.glassKicks > 0 && t.discKicks === 0 && !t.glassDown && t.glassOpened > 0 && t.glassOpened <= t.glassClosed;
+    const glassBack = t.glassKicks > 0 && t.discKicks === 0 && !t.glassDown && t.glassOpened > 0 && t.glassOpened <= 1.01 * t.glassClosed;
     check('every kick\'s gap given back, the glass\'s on a thin gap and the discs\' on the old plate', t.owed === 0 && t.depth > 0 && (t.thin ? glassBack : discsBack),
       `${t.thin ? 'thin gap' : 'old plate'}; discs: ${t.discKicks} kicks, ${t.given.toFixed(3)} given back against ${t.depth.toFixed(3)} pressed; glass: ${t.glassKicks} kicks, ${t.glassOpened.toFixed(3)} opened against ${t.glassClosed.toFixed(3)} closed${t.glassDown ? ', still down' : ''}`);
     check('with nothing pressed, nothing is given back', off.released === 0 && off.owed === 0, `${off.released} release steps, ${off.owed} owed`);

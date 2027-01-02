@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SceneReading, type SceneSenseOptions } from '../lib/sceneSense';
 import { VideoSampler, SENSE_FRAME } from '../lib/videoSense';
 import { cameraError, cameraPresent, openCamera } from '../lib/cameras';
@@ -26,10 +26,12 @@ import { hypot } from '../lib/hypot';
  *     rate it is nowhere near the budget, and if it ever needs to stop
  *     competing, the analysis is a pure function over a pixel buffer and moves
  *     to a worker as a transfer rather than a rewrite.
- *   - **A ref, not state.** The reading changes twenty times a second and only
- *     the render loop reads it; putting it in state would re-render the app on
- *     every frame of it. What the panel needs — a meter and a cost — comes back
- *     as state at a rate a person can read.
+ *   - **A ref and a store, not state (PLAN 46i).** The reading changes twenty
+ *     times a second and only the render loop reads it; putting it in state
+ *     would re-render the app on every frame of it. What the Room settings
+ *     panel needs — a meter, people count and cost — lives in a small external
+ *     store that only the panel's own meter leaf subscribes to while mounted,
+ *     so the App and desks never re-render while the camera runs.
  *
  * Frames are analysed in the page and never leave it. Nothing is recorded.
  */
@@ -63,6 +65,21 @@ export interface SceneCameraOptions extends SceneSenseOptions {
   preview?: React.RefObject<HTMLCanvasElement | null>;
 }
 
+export interface SceneTelemetry {
+  /** Milliseconds the last analysis took. */
+  ms: number;
+  /** Motion as the room's own range makes it, 0..1 — the meter. */
+  energy: number;
+  /** Motion before normalisation, so a dead camera is distinguishable from a still room. */
+  raw: number;
+  people: number;
+}
+
+export interface SceneTelemetryStore {
+  subscribe: (listener: () => void) => () => void;
+  get: () => SceneTelemetry;
+}
+
 export interface SceneCameraState {
   active: boolean;
   /** Why it is not running, in words that belong on screen. */
@@ -73,11 +90,11 @@ export interface SceneCameraState {
   fellBack: boolean;
   /** The camera was pulled out while it ran; it opens again when it is back. */
   lost: boolean;
-  /** Milliseconds the last analysis took. */
+  /** Milliseconds the last analysis took (kept for compatibility; live values come from `telemetry`). */
   ms: number;
-  /** Motion as the room's own range makes it, 0..1 — the meter. */
+  /** Motion as the room's own range makes it, 0..1 (live values come from `telemetry`). */
   energy: number;
-  /** Motion before normalisation, so a dead camera is distinguishable from a still room. */
+  /** Motion before normalisation (live values come from `telemetry`). */
   raw: number;
   people: number;
 }
@@ -86,10 +103,13 @@ export interface SceneCameraHandle {
   /** The latest reading. Null until the camera is running and has two frames. */
   reading: React.MutableRefObject<SceneReading | null>;
   state: SceneCameraState;
+  /** External store for the 120 ms meter readout so only the Room panel's meter re-renders (PLAN 46i). */
+  telemetry: SceneTelemetryStore;
   /** The open stream, so the film projector can show what the sensor sees. */
   stream: React.MutableRefObject<MediaStream | null>;
 }
 
+const ZERO_TELEMETRY: SceneTelemetry = { ms: 0, energy: 0, raw: 0, people: 0 };
 const IDLE: SceneCameraState = { active: false, error: null, device: null, fellBack: false, lost: false, ms: 0, energy: 0, raw: 0, people: 0 };
 
 export function useSceneCamera(opts: SceneCameraOptions): SceneCameraHandle {
@@ -98,6 +118,25 @@ export function useSceneCamera(opts: SceneCameraOptions): SceneCameraHandle {
   const [state, setState] = useState<SceneCameraState>(IDLE);
   /** Bumped to open the camera again: it came back, or the chosen one turned up. */
   const [retry, setRetry] = useState(0);
+
+  const latestRef = useRef<SceneTelemetry>({ ms: 0, energy: 0, raw: 0, people: 0 });
+  const snapRef = useRef<SceneTelemetry>(ZERO_TELEMETRY);
+  const listenersRef = useRef<Set<() => void>>(new Set());
+  const telemetry = useMemo<SceneTelemetryStore>(() => ({
+    subscribe: (listener) => {
+      const listeners = listenersRef.current;
+      if (listeners.size === 0) {
+        const cur = latestRef.current;
+        const snap = snapRef.current;
+        if (snap.ms !== cur.ms || snap.energy !== cur.energy || snap.raw !== cur.raw || snap.people !== cur.people) {
+          snapRef.current = { ms: cur.ms, energy: cur.energy, raw: cur.raw, people: cur.people };
+        }
+      }
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    get: () => snapRef.current,
+  }), []);
 
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -122,8 +161,20 @@ export function useSceneCamera(opts: SceneCameraOptions): SceneCameraHandle {
   }, [cameras, enabled, deviceId, state.lost, state.fellBack]);
 
   useEffect(() => {
+    const resetTelemetry = () => {
+      latestRef.current.ms = 0;
+      latestRef.current.energy = 0;
+      latestRef.current.raw = 0;
+      latestRef.current.people = 0;
+      if (snapRef.current !== ZERO_TELEMETRY) {
+        snapRef.current = ZERO_TELEMETRY;
+        for (const fn of listenersRef.current) fn();
+      }
+    };
+
     if (!enabled) {
       reading.current = null;
+      resetTelemetry();
       setState(IDLE);
       return;
     }
@@ -178,6 +229,7 @@ export function useSceneCamera(opts: SceneCameraOptions): SceneCameraHandle {
       track?.addEventListener('ended', () => {
         if (cancelled) return;
         reading.current = null;
+        resetTelemetry();
         setState({ ...IDLE, lost: true, error: 'The camera was unplugged. It comes back on when it is plugged in again.' });
       });
 
@@ -223,14 +275,22 @@ export function useSceneCamera(opts: SceneCameraOptions): SceneCameraHandle {
 
         if (o.preview?.current) drawPreview(o.preview.current, got.pixels, r);
 
-        // The panel gets a figure it can read, not one per analysis.
+        // The panel gets a figure it can read, not one per analysis — and only
+        // notifies the Room panel's own meter store when it is mounted (PLAN 46i).
         if (now - uiAt > 120) {
           uiAt = now;
-          setState(s => (
-            s.ms === r.ms && s.energy === r.energy && s.people === r.people.length
-              ? s
-              : { ...s, ms: r.ms, energy: r.energy, raw: r.raw, people: r.people.length }
-          ));
+          const peopleCount = r.people.length;
+          const cur = latestRef.current;
+          if (cur.ms !== r.ms || cur.energy !== r.energy || cur.raw !== r.raw || cur.people !== peopleCount) {
+            cur.ms = r.ms;
+            cur.energy = r.energy;
+            cur.raw = r.raw;
+            cur.people = peopleCount;
+            if (listenersRef.current.size > 0) {
+              snapRef.current = { ms: r.ms, energy: r.energy, raw: r.raw, people: peopleCount };
+              for (const fn of listenersRef.current) fn();
+            }
+          }
         }
       };
 
@@ -246,10 +306,11 @@ export function useSceneCamera(opts: SceneCameraOptions): SceneCameraHandle {
       if (video) { video.pause(); video.srcObject = null; }
       stream.current = null;
       reading.current = null;
+      resetTelemetry();
     };
   }, [enabled, deviceId, hz, userAsked, retry]);
 
-  return { reading, state, stream };
+  return { reading, state, telemetry, stream };
 }
 
 /**

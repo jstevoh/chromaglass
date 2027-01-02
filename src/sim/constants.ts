@@ -59,6 +59,17 @@ export function macroAmountOf(s: VisualizerSettings): number {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * How far apart the layers' dishes are drawn, 0 to 1: Dish Spread, gathered
+ * back to one plate as the closeup comes in, as `fillPlateMoirePart`
+ * (gpu/plateUniformsParts.ts) hands it to the shader. Given the frame's
+ * corded settings it is what the wall shows; given the set ones, only what it
+ * would show with no cord on either.
+ */
+export function dishSpreadOf(s: VisualizerSettings): number {
+  return Math.max(0, Math.min(1, s.dishSpread ?? 0)) * (1 - macroAmountOf(s));
+}
+
 export const GRID_SIZE = 192;                    // sim resolution — higher = smoother liquid edges
 
 export const GRID_SCALE = GRID_SIZE / 128;       // brush/seed geometry was tuned at 128

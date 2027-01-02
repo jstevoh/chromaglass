@@ -92,14 +92,23 @@
  *    step is taken on that first sweep, where the film is found, and the
  *    later sweeps only spread.
  *
- *  - `foamGasPass` moves the gas: through every face with water on both
- *    sides, a volume in proportion to the fall of g across it, out of the
- *    cell on the high side and into the cell on the low. With g settled, a
- *    film cell receives what it passes on, so what moves is oil off the last
- *    row of the cell at higher pressure and onto the first row of the cell
- *    at lower: the film walks towards the cell that is emptying, as a soap
- *    film does. Every face gives exactly what its other side takes, as
- *    volumes (share × gap, as mixUpdate's), so no oil is made or lost.
+ *  - `foamGasPass` moves the gas directly from the giving cell's oil edge to
+ *    the receiving cell's edge (and, once that edge fills, the water cell in
+ *    front of it), never depositing or drawing oil out of the film's interior.
+ *    Each water cell on the film's narrowest axis transfers `1 / (cells *
+ *    stepLen)` of the segment's steady Fick flux `rate * |g1 - g2| / (physL +
+ *    3)`, matching the old steady-state resistance `L + 3` of a film of `L`
+ *    cells with half-full edges, and weighted by `min(h_a, h_b)`. Because the
+ *    previous face-by-face pass ran on 4 Jacobi sweeps with a linear-distance
+ *    `rise` guess and per-face clamping at `FOAM_GAS_FACE_MAX`, non-zero
+ *    divergence inside the pure-water film drove shares to −0.101 on the
+ *    plate (and −0.33 to −0.50 in 1D/2D tests; PLAN 53-21b). Transferring
+ *    directly into fixed-point `i32` deltas (`atomicAdd`, cleared by
+ *    `foamGasApply` via `atomicExchange`) keeps `sum(c * h)` conserved to
+ *    exact integer zero and caps each ray's draw to `0.999 / (8 * cells)` of
+ *    the giver's clamped oil `[0, 1]` and each target's clamped room `[0, 1]`,
+ *    so `foamGasPass` cannot push any cell outside `[0, 1]` under any pressure
+ *    spike or grid motion.
  *
  * What is not real, said plainly (PLAN 53-21b): the rate. A soap froth
  * between plates takes hours to lose half its cells; the dial runs from
@@ -113,8 +122,11 @@
  * whose pressure falls fizzes, about 1% of a cell); a floor under the
  * Cahn-Hilliard mobility in the water (ripens by curvature of the diffuse
  * edge, which is the very dissolving of small drops PLAN 53-16 removed); a
- * limiter on what a cell can give (it shuts the film's pure-water cells,
- * which hold no oil yet must pass it on).
+ * limiter on what a cell can give in a face-by-face pass (it shuts the
+ * film's pure-water cells, which hold no oil yet must pass it on); more
+ * workgroup-tiled RBGS sweeps with per-face clamping (tile-boundary lag and
+ * asymmetric clamping still left film shares at −0.07 to −0.22 and receiving
+ * cells above 1.09 at large pressure steps).
  */
 
 import { HEAD, W } from './shared';
@@ -138,6 +150,13 @@ export const FOAM_GAS_FACE_MAX = 0.05;
 export const FOAM_GAS_FILM_WIDE = 8;
 /** What the gas field holds in water that is shut to the gas: no pressure reaches it (finite, so a readback's range can skip it). */
 export const FOAM_GAS_SHUT = 1e30;
+/**
+ * Fixed-point scale (2^24) for `foamGasPass`'s `atomic<i32>` oil-volume deltas.
+ * Integers up to 2^24 are exact in f32, giving ~6e-8 volume resolution per
+ * film pixel, and capping each transfer's gap weight at 8 leaves 16× headroom
+ * below `i32` max even if all eight directions hit one cell at once.
+ */
+export const FOAM_GAS_SCALE = 16777216;
 
 const COMMON = `
 ${RIM_SIDE}
@@ -176,14 +195,18 @@ fn oilWithin(p: vec2i, d: vec2i, m: i32) -> i32 {
   }
   return 0;
 }
-// x 1 for a film, then its narrowest axis and the steps to the oil each way along it.
+// x 1 for a film, then its narrowest axis (by physical width across the film) and the steps to the oil each way along it.
 fn filmAt(p: vec2i, m: i32) -> vec4i {
   var best = vec4i(0, 0, 0, ${FOAM_GAS_FILM_WIDE + 2});
+  var bestLen = 1e9;
   for (var a = 0; a < 4; a++) {
     let d1 = oilWithin(p, FILM_AXES[a], m);
     if (d1 == 0) { continue; }
     let d2 = oilWithin(p, -FILM_AXES[a], m);
-    if (d2 > 0 && d1 + d2 - 1 <= ${FOAM_GAS_FILM_WIDE} && d1 + d2 < best.z + best.w) { best = vec4i(1, a, d1, d2); }
+    if (d2 > 0 && d1 + d2 - 1 <= ${FOAM_GAS_FILM_WIDE}) {
+      let len = f32(d1 + d2 - 1) * select(1.0, 1.41421356, a >= 2);
+      if (len < bestLen) { bestLen = len; best = vec4i(1, a, d1, d2); }
+    }
   }
   return best;
 }
@@ -276,38 +299,95 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    The gas through the films, as oil moved (above). A.a.x the step's rate
-    (the dial's, scaled to the step's seconds and the grid), A.a.y the most a
-    face may pass. Only the oil share moves; the mix field's other channels
-    (soap, acid, the chemical potential) are passed through as they are.
+    Direct oil-to-oil transfer across each film (above, PLAN 53-21b). A.a.x is
+    the step's rate (the dial's, scaled to the step's seconds and the grid),
+    A.a.y the cap per segment (FOAM_GAS_FACE_MAX), A.a.z the fixed-point scale
+    (FOAM_GAS_SCALE). Writes matched signed integer oil volumes into `delta`
+    (subtracted from the giving edge cell, added to the receiving edge cell and,
+    for films at least two cells wide, overflowed into the water cell directly
+    in front of it). Because at most 8 ray directions can touch any cell and
+    each segment's `cells` water pixels share one budget, capping each pixel's
+    draw to `0.999 / (8 * cells)` of clamped `[0, 1]` oil/room makes leaving
+    `[0, 1]` impossible even under extreme pressure jumps or rounding.
   */
   foamGasPass: `${HEAD}
 @group(0) @binding(2) var gasSrc: texture_2d<f32>;
 @group(0) @binding(3) var mixSrc: texture_2d<f32>;
 @group(0) @binding(4) var sq: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var<storage, read_write> delta: array<atomic<i32>>;
 ${COMMON}
+${FILM}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
   let ni = i32(n);
-  let m = textureLoad(mixSrc, p, 0);
-  if (rimSide(p, n)) { textureStore(dst, p, m); return; }
-  let g = textureLoad(gasSrc, p, 0).r;
-  let c = clamp(m.r, 0.0, 1.0);
-  let hp = gapAt(p, ni);
-  if (shut(g)) { textureStore(dst, p, m); return; }
-  var gone = 0.0;
-  for (var i = 0; i < 4; i++) {
-    let q = p + FACES[i];
-    if (!faceOpen(p, q, n)) { continue; }
-    let gq = textureLoad(gasSrc, q, 0).r;
-    if (shut(gq)) { continue; }
-    let f = clamp(A.a.x * waterFace(c, oilAt(q)) * (g - gq), -A.a.y, A.a.y);
-    gone += f * min(hp, gapAt(q, ni)) / hp;
+  if (rimSide(p, n) || oilAt(p) >= 0.5) { return; }
+  let f = filmAt(p, ni);
+  if (f.x == 0) { return; }
+  let d = FILM_AXES[f.y];
+  let q1 = p + d * f.z;
+  let q2 = p - d * f.w;
+  if (rimSide(q1, n) || rimSide(q2, n)) { return; }
+  let g1 = textureLoad(gasSrc, q1, 0).r;
+  let g2 = textureLoad(gasSrc, q2, 0).r;
+  if (shut(g1) || shut(g2)) { return; }
+  let dp = abs(g1 - g2);
+  if (!(dp > 0.0) || dp > 1e20) { return; }
+  let give1 = g1 > g2;
+  let qa = select(q2, q1, give1);
+  let qb = select(q1, q2, give1);
+  let sd = select(d, -d, give1);
+  let qbf = qb - sd;
+  if (rimSide(qbf, n)) { return; }
+  let ha = gapAt(qa, ni);
+  let hb = gapAt(qb, ni);
+  let hbf = gapAt(qbf, ni);
+  let cells = f.z + f.w - 1;
+  let cellsF = f32(cells);
+  let stepLen = select(1.0, 1.41421356, f.y >= 2);
+  let physL = cellsF * stepLen;
+  let shareW = min(min(ha, hb), 8.0) / (cellsF * stepLen);
+  let raw = (A.a.x * dp / (physL + 3.0)) * shareW;
+  let shareCap = A.a.y * shareW;
+  let safeBudget = 0.999 / (8.0 * cellsF);
+  let availA = oilAt(qa) * min(ha, 8.0) * safeBudget;
+  let roomB = (1.0 - oilAt(qb)) * min(hb, 8.0) * safeBudget;
+  let roomBF = (1.0 - oilAt(qbf)) * min(hbf, 8.0) * safeBudget;
+  let dv = min(min(raw, shareCap), availA);
+  let toB = min(dv, roomB);
+  let toBF = select(0.0, min(dv - toB, roomBF), cells >= 2);
+  let scale = A.a.z;
+  let iB = i32(floor(max(toB, 0.0) * scale));
+  let iBF = i32(floor(max(toBF, 0.0) * scale));
+  let total = iB + iBF;
+  if (total > 0i) {
+    atomicAdd(&delta[qa.x + qa.y * ni], -total);
+    if (iB > 0i) { atomicAdd(&delta[qb.x + qb.y * ni], iB); }
+    if (iBF > 0i) { atomicAdd(&delta[qbf.x + qbf.y * ni], iBF); }
   }
-  let outVal = vec4f(m.r - gone, m.gba);
+}`,
+
+  /*
+    Apply and clear `foamGasPass`'s fixed-point oil-volume deltas. A.a.x is
+    FOAM_GAS_SCALE. `atomicExchange` zeroes every cell each step so no separate
+    clear dispatch is needed; untouched cells pass through bit-for-bit.
+  */
+  foamGasApply: `${HEAD}
+@group(0) @binding(2) var mixSrc: texture_2d<f32>;
+@group(0) @binding(3) var sq: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var<storage, read_write> delta: array<atomic<i32>>;
+${COMMON}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let ni = i32(S.n);
+  let d = atomicExchange(&delta[p.x + p.y * ni], 0i);
+  let m = textureLoad(mixSrc, p, 0);
+  if (d == 0i || rimSide(p, S.n)) { textureStore(dst, p, m); return; }
+  let hp = gapAt(p, ni);
+  let outVal = vec4f(m.r + (f32(d) / A.a.x) / hp, m.gba);
   textureStore(dst, p, select(m, outVal, finite4(outVal)));
 }`,
 };

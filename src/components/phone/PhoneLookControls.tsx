@@ -1,8 +1,10 @@
+import { FavPickToggle } from './PhoneFavorites';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { VisualizerSettings } from '../../types';
 import { Slider, Toggle } from '../ui';
 import { PhoneLens } from './PhoneLens';
+import { PhoneKaleidoscope } from './PhoneKaleidoscope';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneCutGels } from './PhoneCutGels';
 import { PhoneLookBuild } from './PhoneLookBuild';
@@ -35,7 +37,7 @@ export interface PhoneLookControlsProps {
  * collapsed when the sheet opens so the looks themselves appear on the first
  * screen, and expands on tap to expose Lamp Ground, Moiré, Two Projectors,
  * Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size,
- * Drop Light, Heat, Fizz, Ben-Day Dots and Reaction.
+ * Drop Light, Heat, Fizz, Ben-Day Dots, Kaleidoscope and Reaction.
  */
 export function PhoneLookControls(p: PhoneLookControlsProps) {
   const [open, setOpen] = useState(false);
@@ -68,6 +70,7 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           <PhoneCutGels settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneSlitScan settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
+          <PhoneKaleidoscope settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoLoop settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoSignal settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <div className="mt-3">
@@ -89,6 +92,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Bubble Tint" value={p.bubbleTint} {...pinSlider('bubbleTint', p.bubbleTint)} min={0} max={1} step={0.05} onChange={p.onBubbleTint}
               touch testId="phone-bubble-tint" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The liquid a bubble leaves on the glass: turned up, its white middle takes the colour around it.</p>
+          </div>
+          {/* The room's light (lib/nightLamp.ts): the phone is what is in the hand on a sofa when the picture is too bright. */}
+          <div className="mt-3">
+            <Slider label="Night" value={p.mixer.settings.night ?? 0} {...pinSlider('night', p.mixer.settings.night ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ night: v })} touch testId="phone-night" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">For a dark room: less light and a warmer lamp, on every look until you turn it off.</p>
           </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own
@@ -114,12 +123,24 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <p className="-mt-3 text-[12px] leading-snug text-dim">How differently the look's first picture is set down each time it opens.</p>
             <Toggle label="Same Opening" on={!!p.mixer.settings.openingSame} onChange={on => p.mixer.onSetting({ openingSame: on })} testId="phone-opening-same" />
           </div>
+          {/* The hand that rolls the top glass from kick to kick (lib/glassRoll.ts, PLAN 38w-36), and the switch it needs. */}
+          <div className="mt-3">
+            <Slider label="Glass Roll" value={p.mixer.settings.glassRoll ?? 0} {...pinSlider('glassRoll', p.mixer.settings.glassRoll ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting(v > 0 ? { glassRoll: v, kickGlass: true } : { glassRoll: v })} touch testId="phone-glass-roll" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">The kick&apos;s hand rolls the top glass round the dish and carries the drops past each other. Beat Squeeze is how hard it bears.</p>
+          </div>
           {/* The ferrofluid drop's three dials (PLAN 29f): how much it beads up,
               the size it pours at, and where its corner light sits. */}
           <div className="mt-3">
             <Slider label="Relief / 3D" value={p.mixer.settings.macroRelief ?? 0.7} {...pinSlider('macroRelief', p.mixer.settings.macroRelief ?? 0.7)} step={0.05}
               onChange={(v) => p.mixer.onSetting({ macroRelief: v })} touch testId="phone-drop-bead" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">How much the ferrofluid drop beads up in the close-up, from flat to domed.</p>
+          </div>
+          {/* Fine Edges (PLAN 47a-3): the closeup's dye drawn with thin edges, beside the closeup's other dial here. */}
+          <div className="mt-3">
+            <Slider label="Fine Edges" value={p.mixer.settings.macroEdge ?? 0} {...pinSlider('macroEdge', p.mixer.settings.macroEdge ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ macroEdge: v })} touch testId="phone-fine-edges" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Thin dye edges in the close-up. To half: crisp threads and bands. Past half: soft rims become clear outlines.</p>
           </div>
           <div className="mt-3">
             <Slider label="Domain Size" value={p.mixer.settings.phaseScale ?? 0.4} {...pinSlider('phaseScale', p.mixer.settings.phaseScale ?? 0.4)} step={0.05}
@@ -165,6 +186,8 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           )}
         </div>
       )}
+      {/* Starring looks for Shuffle (PLAN 14z-7), right above the looks it stars. */}
+      <FavPickToggle />
     </>
   );
 }

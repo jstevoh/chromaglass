@@ -36,7 +36,7 @@ export const MIXER_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = Array.f
 
 const AUDIO_INPUT_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
   'audioImpact', 'soundImpact', 'sensitivity', 'bassBoost', 'autoCalibrate',
-  'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong', 'audioMappings',
+  'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong', 'lookShuffle', 'lookShuffleEvery', 'audioMappings',
 ];
 
 const FILM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -130,10 +130,11 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   ...ROOM_EMBED_KEYS,
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
+  'kaleidoscope', 'kaleidoSpin', 'kaleidoZoom',
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
   'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
-  'dyeIndexBoost', 'heat', 'macroRelief', 'phaseScale', 'dropLight',
+  'dyeIndexBoost', 'heat', 'macroRelief', 'macroEdge', 'phaseScale', 'dropLight',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',
@@ -142,8 +143,8 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
   'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
-  'clearFilm', 'clearFilmDye',
-  'deskBrightness', 'closestViewers',
+  'clearFilm', 'clearFilmDye', 'clearFilmArms', 'clearFilmPulse', 'clearFilmStars',
+  'deskBrightness', 'closestViewers', 'night',
   'lensType', 'cameraShutter', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
@@ -314,6 +315,9 @@ export function cuesEqual(a: DeskProps, b: DeskProps): boolean {
     a.canBack === b.canBack &&
     a.onBack === b.onBack &&
     a.onGo === b.onGo &&
+    a.goOn === b.goOn &&
+    a.onGoOn === b.onGoOn &&
+    a.onGoBar === b.onGoBar &&
     a.onCue === b.onCue &&
     a.onCueNow === b.onCueNow &&
     a.onAddToSet === b.onAddToSet &&
@@ -466,6 +470,7 @@ export function panelBodyEqual(id: string, a: DeskProps, b: DeskProps, sameNarro
     case 'phone': return a.status.phone === b.status.phone;
     case 'live': return true;
     case 'ready': return true;
+    case 'addons': return true;
     case 'score': return a.score === b.score && a.onSound === b.onSound;
     case 'songs': return a.screens.songs === b.screens.songs;
     case 'sequences': return a.screens.sequences === b.screens.sequences;

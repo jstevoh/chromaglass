@@ -90,6 +90,47 @@ fn grainedDepth(bare: f32, grain: f32) -> f32 {
   return (1.0 - pow(1.0 - a, grain)) / a;
 }
 
+/*
+  The closeup lens's sunflower tap offset for layer 0 or 1 (PLAN 38q-2,
+  38q-2e). Kept identical to decodeFluidParts in view.ts so the grain, lacing
+  and paint cells average over the same disc and the same taps as the dye.
+*/
+fn closeLensOff(rUv: f32, taps: i32, i: i32) -> vec2f {
+  let k = f32(i / 2);
+  let a = k * 2.39996323;
+  let pairs = 2.0 / f32(taps);
+  return (1.0 - 2.0 * f32(i % 2)) * rUv * sqrt((k + 0.5) * pairs) * vec2f(cos(a), sin(a));
+}
+
+/*
+  Pigment grain over the closeup lens's disc (PLAN 38q-2e).
+
+  What the grain lets through is (1 - bare)^g, a convex curve in g, so
+  averaging g itself across the disc under-transmits heavily on thick dye
+  (keeping 0.35 of the light that should stay on the back plate, against 1.03
+  when averaging what it lets through). Each tap therefore contributes
+  (1 - bare)^g and this returns the effective grain with the same mean
+  transmittance, so grainedDepth, more0/1 and lampGrain0/1 all share it. On
+  the focal plane, at Depth 0, or outside the closeup (count <= 0), it runs
+  one tap at the pixel and returns straight away with no extra reads.
+*/
+fn grainAtLens(grainTex: texture_2d<f32>, fuv: vec2f, bare: f32, lens: vec2f) -> f32 {
+  let count = i32(lens.y + 0.5);
+  let on = count > 0;
+  let taps = max(count, 1);
+  let a = clamp(bare, 1e-4, 0.999);
+  let kept = 1.0 - a;
+  var sum = 0.0;
+  for (var i = 0; i < taps; i++) {
+    var off = vec2f(0.0);
+    if (on) { off = closeLensOff(lens.x, taps, i); }
+    let g = max(0.0, 1.0 + U.granulation * pigmentGrain(grainTex, fuv + off) * 1.6);
+    if (!on) { return g; }
+    sum += pow(kept, g);
+  }
+  return max(0.0, log(max(sum / f32(taps), 1e-20)) / log(kept));
+}
+
 `;
 
 /** The paint's cells, and the lacing that outlines every colour boundary. */
@@ -329,7 +370,7 @@ fn decodeFluidRaw(raw: vec4f) -> vec4f {
   let c = lightThrough(unit, totalDensity);
   let darkness = 1.0 - max(c.r, max(c.g, c.b));
   let amount = mix(totalDensity * 2.8, max(0.0, totalDensity - U.filmLevel) * U.filmGain, clamp(U.macroOn, 0.0, 1.0));
-  if (U.lampGround > 0.001 || U.glow > 0.001) { dyeThrough = lampThrough(unit, amount * gapScale); }
+  if (U.lampGround > 0.001 || U.glow > 0.001 || U.uvLamp > 0.001 || U.inkWater > 0.001 || U.edgeLamp > 0.001) { dyeThrough = lampThrough(unit, amount * gapScale); }
   let thickness = amount * (1.0 + darkness * 1.7) * gapScale;
   return vec4f(c, min(mix(0.95, 0.995, clamp(U.macroOn, 0.0, 1.0)), 1.0 - exp(-thickness)));
 }
@@ -353,84 +394,136 @@ fn decodeFluidDof(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool,
 // Control flow here is uniform (branches test uniforms only, masks do the
 // per-pixel work) because the relief pass takes screen-space derivatives of
 // the height field, which are undefined inside divergent branches.
-fn macroDetail(colIn: vec3f, alpha: f32, grainTex: texture_2d<f32>, fuv: vec2f, flow: vec2f, gridNormal: vec3f, grad: f32, dof: f32, lapK: f32) -> vec4f {
+fn macroDetail(colIn: vec3f, alpha: f32, grainTex: texture_2d<f32>, fuv: vec2f, flow: vec2f, gridNormal: vec3f, grad: f32, dof: f32, lapK: f32, lens: vec2f) -> vec4f {
   var col = colIn;
-  let cuv = fuv;
   let focus = 1.0 - dof * 0.85;
   let paint = smoothstep(0.02, 0.20, alpha);
+  let count = i32(lens.y + 0.5);
+  let on = count > 0;
+  let taps = max(count, 1);
+  let inv = 1.0 / f32(taps);
 
-  // ── Packed cells ────────────────────────────────────────────────
-  var core = 0.0; var rim = 0.0; var fineCore = 0.0; var fineRim = 0.0; var id = 0.0; var k = 0.0; var seeWall = 0.0;
+  // ── Packed cells and lacing, averaged over the closeup lens's disc (PLAN 38q-2e) ──
+  // Both share one loop and one grainTex fetch per tap so the cell functions
+  // are not duplicated and the relief below stays outside the loop, evaluated
+  // once per pixel from the disc-averaged masks and slope. When count <= 0
+  // (focal plane, Depth 0, or outside the closeup) the loop breaks after tap 0
+  // with no extra texture reads and no gamma round-trip.
+  var core = 0.0; var fineCore = 0.0; var k = 0.0; var seeWall = 0.0; var lace = 0.0;
   var cellSlope = vec2f(0.0);
-  if (U.macroCells > 0.005) {
+  var singleA = alpha;
+  if (U.macroCells > 0.005 || U.macroLacing > 0.005) {
+    let hasGrain = textureDimensions(grainTex).x > 1u;
     let freq = U.logicalGrid / max(0.15, U.macroCellScale * 8.0);
-    let p = cuv * freq;
-    let f = flow * freq;
-
-    // Cells cluster in patches carried with the paint's coordinates (PLAN 38u-9).
-    var ca = cuv; var cb = cuv;
-    if (textureDimensions(grainTex).x > 1u) { let g = tex2(grainTex, cuv); ca = g.rg; cb = g.ba; }
-    let clumping = smoothstep(0.04, 0.26, alpha) * smoothstep(0.26, 0.60, mix(fbm3(ca * 8.0), fbm3(cb * 8.0), U.grainMix));
     // Each generation as it resolves (see resolved): at the default Cell
     // Size the coarse cells break out from about 2.5x to 5x, the fine ones
     // from about 6x to 12x. Bigger cells show sooner, smaller ones later.
     let cell = 1.0 / freq;
     let seeCoarse = resolved(cell, 0.078, 0.156);
     let seeFine = resolved(cell / 2.9, 0.065, 0.13);
-    k = U.macroCells * focus * clumping * seeCoarse;
     // A cell's wall, from sunken core to ridge, is about 0.4 of the cell
     // (cellHeight: 1.6 + 1.2 rim widths); the relief's dark ring is resolved
     // when the wall is, after the cell itself.
     seeWall = resolved(cell * 0.4, 0.078, 0.156);
-
-    // Coarse cells: two generations, half a cycle apart
-    let g0 = cellField(p, f, 0.0, 3.2, 0.0, 0.13, U.cellClock);
-    let g1 = cellField(p, f, 17.0, 3.2, 0.5, 0.13, U.cellClock);
-    // Union, not sum: adding two generations' masks welds their circles into
-    // compound blobs, while taking the stronger of the two keeps every cell
-    // round as it fades in over the one it replaces.
-    core = max(g0.core, g1.core);
-    rim = max(g0.rim, g1.rim);
-    id = select(g1.id, g0.id, g0.core > g1.core);
-
-    // Fine cells crowd into the gaps between the big ones, as they do in a
-    // real pour, and read as the grain of the film rather than as bubbles.
-    let h0 = cellField(p * 2.9 + 11.3, f * 2.9, 41.0, 2.1, 0.0, 0.16, U.cellClock);
-    let h1 = cellField(p * 2.9 + 11.3, f * 2.9, 63.0, 2.1, 0.5, 0.16, U.cellClock);
-    // The fine cells crowd the gaps the coarse ones leave, once those are there.
-    let gap = clamp(1.0 - core * 1.6 * seeCoarse, 0.0, 1.0);
-    // Everything below scales by k, which is whole by the time these begin
-    // to resolve (the fine cells are 2.9 times smaller).
-    fineCore = max(h0.core, h1.core) * gap * seeFine;
-    fineRim = max(h0.rim, h1.rim) * gap * seeFine;
-    cellSlope = (g0.slope + g1.slope) + (h0.slope + h1.slope) * 0.55 * gap * seeFine;
-
-    let ring = mix(col, vec3f(1.0, 0.94, 0.74), 0.55) * (1.25 + id * 0.6);
-    // Cell cores are fluid lenses, not black holes! Instead of darkening them,
-    // we make them slightly deeper and richer in color, while preserving the
-    // specular rim. They act like oil bubbles revealing the paint underneath.
-    let coreLens = mix(col, col * vec3f(0.8, 0.9, 1.2), 0.5);
-    col = mix(col, coreLens, clamp(core + fineCore * 0.55, 0.0, 1.0) * min(1.0, k * 1.6));
-    col += ring * clamp(rim * 1.1 + fineRim * 0.5, -0.5, 2.0) * k;
-  }
-
-  // ── Lacing — thin dark filaments carried with the flow (PLAN 38u-9) ──
-  var lace = 0.0;
-  if (U.macroLacing > 0.005) {
-    var a = cuv;
-    var b = cuv;
-    if (textureDimensions(grainTex).x > 1u) { let g = tex2(grainTex, cuv); a = g.rg; b = g.ba; }
-    var dir = vec2f(1.0, 0.0);
-    if (length(flow) > 1e-5) { dir = normalize(flow); }
-    let nrm = vec2f(-dir.y, dir.x);
-    let qa = vec2f(dot(a, dir) * U.logicalGrid * 0.35, dot(a, nrm) * U.logicalGrid * 3.2);
-    let qb = vec2f(dot(b, dir) * U.logicalGrid * 0.35, dot(b, nrm) * U.logicalGrid * 3.2);
-    let n = mix(fbm3(qa), fbm3(qb), U.grainMix) - 0.5;
-    let line = 1.0 - smoothstep(0.0, 0.055, abs(n));
+    let clumpA = smoothstep(0.04, 0.26, alpha);
+    var flowDir = vec2f(1.0, 0.0);
+    if (length(flow) > 1e-5) { flowDir = normalize(flow); }
+    let flowNrm = vec2f(-flowDir.y, flowDir.x);
     let edgeMask = (0.35 + 0.65 * smoothstep(0.08, 0.45, grad)) * smoothstep(0.04, 0.2, alpha);
     // Filaments a fraction of a cell wide: they come through last.
-    lace = line * edgeMask * U.macroLacing * focus * smoothstep(4.0, 9.0, U.camZoom);
-    col = mix(col, col * 0.04, lace);
+    let laceZoom = smoothstep(4.0, 9.0, U.camZoom);
+
+    var colLin = vec3f(0.0);
+    var singleCol = colIn;
+    var alphaSum = 0.0;
+    var coreSum = 0.0; var fineCoreSum = 0.0; var kSum = 0.0; var laceSum = 0.0;
+    var cellSlopeSum = vec2f(0.0);
+    for (var i = 0; i < taps; i++) {
+      var cuv = fuv;
+      if (on) { cuv = fuv + closeLensOff(lens.x, taps, i); }
+      var cTap = colIn;
+      var ga = cuv; var gb = cuv;
+      if (hasGrain) { let g = tex2(grainTex, cuv); ga = g.rg; gb = g.ba; }
+      var coreTap = 0.0; var fineCoreTap = 0.0; var kTap = 0.0; var laceTap = 0.0;
+      var slopeTap = vec2f(0.0);
+
+      if (U.macroCells > 0.005) {
+        let p = cuv * freq;
+        let f = flow * freq;
+        // Cells cluster in patches carried with the paint's coordinates (PLAN 38u-9).
+        let clumping = clumpA * smoothstep(0.26, 0.60, mix(fbm3(ga * 8.0), fbm3(gb * 8.0), U.grainMix));
+        kTap = U.macroCells * focus * clumping * seeCoarse;
+
+        // Coarse cells: two generations, half a cycle apart
+        let g0 = cellField(p, f, 0.0, 3.2, 0.0, 0.13, U.cellClock);
+        let g1 = cellField(p, f, 17.0, 3.2, 0.5, 0.13, U.cellClock);
+        // Union, not sum: adding two generations' masks welds their circles into
+        // compound blobs, while taking the stronger of the two keeps every cell
+        // round as it fades in over the one it replaces.
+        coreTap = max(g0.core, g1.core);
+        let rimTap = max(g0.rim, g1.rim);
+        let idTap = select(g1.id, g0.id, g0.core > g1.core);
+
+        // Fine cells crowd into the gaps between the big ones, as they do in a
+        // real pour, and read as the grain of the film rather than as bubbles.
+        let h0 = cellField(p * 2.9 + 11.3, f * 2.9, 41.0, 2.1, 0.0, 0.16, U.cellClock);
+        let h1 = cellField(p * 2.9 + 11.3, f * 2.9, 63.0, 2.1, 0.5, 0.16, U.cellClock);
+        // The fine cells crowd the gaps the coarse ones leave, once those are there.
+        let gap = clamp(1.0 - coreTap * 1.6 * seeCoarse, 0.0, 1.0);
+        // Everything below scales by k, which is whole by the time these begin
+        // to resolve (the fine cells are 2.9 times smaller).
+        fineCoreTap = max(h0.core, h1.core) * gap * seeFine;
+        let fineRimTap = max(h0.rim, h1.rim) * gap * seeFine;
+        slopeTap = (g0.slope + g1.slope) + (h0.slope + h1.slope) * 0.55 * gap * seeFine;
+
+        let ring = mix(cTap, vec3f(1.0, 0.94, 0.74), 0.55) * (1.25 + idTap * 0.6);
+        // Cell cores are fluid lenses, not black holes! Instead of darkening them,
+        // we make them slightly deeper and richer in color, while preserving the
+        // specular rim. They act like oil bubbles revealing the paint underneath.
+        let coreLens = mix(cTap, cTap * vec3f(0.8, 0.9, 1.2), 0.5);
+        cTap = mix(cTap, coreLens, clamp(coreTap + fineCoreTap * 0.55, 0.0, 1.0) * min(1.0, kTap * 1.6));
+        cTap += ring * clamp(rimTap * 1.1 + fineRimTap * 0.5, -0.5, 2.0) * kTap;
+      }
+
+      // ── Lacing — thin dark filaments carried with the flow (PLAN 38u-9) ──
+      if (U.macroLacing > 0.005) {
+        let qa = vec2f(dot(ga, flowDir) * U.logicalGrid * 0.35, dot(ga, flowNrm) * U.logicalGrid * 3.2);
+        let qb = vec2f(dot(gb, flowDir) * U.logicalGrid * 0.35, dot(gb, flowNrm) * U.logicalGrid * 3.2);
+        let n = mix(fbm3(qa), fbm3(qb), U.grainMix) - 0.5;
+        let line = 1.0 - smoothstep(0.0, 0.055, abs(n));
+        laceTap = line * edgeMask * U.macroLacing * focus * laceZoom;
+        cTap = mix(cTap, cTap * 0.04, laceTap);
+      }
+
+      // Ink pooled in a cell core is opaque — let it read as true black rather
+      // than as the lit ground showing through.
+      let aTap = clamp(alpha + clamp(coreTap * kTap, 0.0, 1.0) * 0.5 * paint, 0.0, 1.0);
+      if (!on) {
+        singleCol = cTap;
+        singleA = aTap;
+        core = coreTap; fineCore = fineCoreTap; k = kTap; lace = laceTap; cellSlope = slopeTap;
+        break;
+      }
+      // Average in linear light before clamping at white so bright cell rims keep their energy.
+      colLin += pow(max(cTap, vec3f(0.0)), vec3f(2.2));
+      alphaSum += aTap;
+      coreSum += coreTap;
+      fineCoreSum += fineCoreTap;
+      kSum += kTap;
+      laceSum += laceTap;
+      cellSlopeSum += slopeTap;
+    }
+    if (on) {
+      col = pow(colLin * inv, vec3f(1.0 / 2.2));
+      singleA = alphaSum * inv;
+      core = coreSum * inv;
+      fineCore = fineCoreSum * inv;
+      k = kSum * inv;
+      lace = laceSum * inv;
+      cellSlope = cellSlopeSum * inv;
+    } else {
+      col = singleCol;
+    }
   }
 
   // ── Relief ──────────────────────────────────────────────────────
@@ -474,9 +567,6 @@ fn macroDetail(colIn: vec3f, alpha: f32, grainTex: texture_2d<f32>, fuv: vec2f, 
     shadowgraph of its curvature just above.
   */
 
-  // Ink pooled in a cell core is opaque — let it read as true black rather
-  // than as the lit ground showing through.
-  let aOut = clamp(alpha + clamp(core * k, 0.0, 1.0) * 0.5 * paint, 0.0, 1.0);
-  return vec4f(col, aOut);
+  return vec4f(col, singleA);
 }
 `;

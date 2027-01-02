@@ -1,0 +1,138 @@
+{
+  "$schema": "../formats/songshow.schema.json",
+  "kind": "chromaglass-song-shows",
+  "version": 1,
+  "shows": [
+    {
+      "id": "show-brass-rain",
+      "song": {
+        "title": "Brass Rain",
+        "artist": "Copper Circuit",
+        "durationSec": 248
+      },
+      "look": {
+        "kind": "preset",
+        "id": "poster-1969",
+        "name": "Poster, 1969"
+      },
+      "actions": [
+        {
+          "id": "br-1",
+          "when": {
+            "at": "start"
+          },
+          "what": {
+            "do": "seed"
+          }
+        },
+        {
+          "id": "br-2",
+          "when": {
+            "at": "section",
+            "section": "chorus"
+          },
+          "what": {
+            "do": "kaleidoscope",
+            "folds": 4
+          }
+        },
+        {
+          "id": "br-3",
+          "when": {
+            "at": "section",
+            "section": "drop",
+            "nth": 1,
+            "beatsAhead": 4
+          },
+          "what": {
+            "do": "burst"
+          }
+        },
+        {
+          "id": "br-4",
+          "when": {
+            "at": "time",
+            "sec": 95
+          },
+          "what": {
+            "do": "zoom",
+            "zoom": 3.5,
+            "over": 4
+          }
+        },
+        {
+          "id": "br-5",
+          "when": {
+            "at": "kick",
+            "every": 16
+          },
+          "what": {
+            "do": "dyes"
+          }
+        },
+        {
+          "id": "br-6",
+          "when": {
+            "at": "start"
+          },
+          "what": {
+            "do": "lights-up",
+            "over": 2
+          }
+        },
+        {
+          "id": "br-7",
+          "when": {
+            "at": "last-beat",
+            "beatsAhead": 4
+          },
+          "what": {
+            "do": "logo",
+            "beats": 8
+          }
+        },
+        {
+          "id": "br-8",
+          "when": {
+            "at": "last-beat",
+            "beatsAhead": 1
+          },
+          "what": {
+            "do": "signoff"
+          }
+        },
+        {
+          "id": "br-9",
+          "when": {
+            "at": "section",
+            "section": "verse"
+          },
+          "what": {
+            "do": "kaleidoscope",
+            "folds": 0
+          }
+        },
+        {
+          "id": "br-10",
+          "when": {
+            "at": "time",
+            "sec": 115
+          },
+          "what": {
+            "do": "zoom",
+            "zoom": 1,
+            "over": 4
+          }
+        }
+      ],
+      "notes": "Upbeat percussive cue sheet on a built-in look: a mirror on every chorus and off on every verse, a burst on the drop, a zoom in and back out, new dyes every 16 kicks, a logo reveal and the signoff.",
+      "made": {
+        "id": "example-brass-rain",
+        "version": "1.0",
+        "by": "ChromaGlass",
+        "about": "Example beat-driven song show using built-in looks only.",
+        "terms": "MIT — copy, change, and share."
+      }
+    }
+  ]
+}

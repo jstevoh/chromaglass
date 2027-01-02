@@ -1,5 +1,10 @@
-import { Contrast } from 'lucide-react';
+import { Contrast, Sparkles } from 'lucide-react';
+import { FALLOFF_MODES } from '../../types';
+import { FALLOFF_MODE_HINTS } from '../../lib/opticFX';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { groupOf } from '../../lib/settingsMap';
+import { Info } from '../Info';
+import { LIT } from '../ui';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 
@@ -45,6 +50,31 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
             />
           </>
         )}
+        {/* The black light (PLAN 62-1): the white lamp crossfades to a 365 nm tube by 1, and past 1 is more tubes. */}
+        <Slider label="UV Lamp" value={settings.uvLamp ?? 0} min={0} max={3} step={0.05} onChange={(v: number) => onUpdate({ uvLamp: v })}
+          settingKey="uvLamp"
+        />
+        {(settings.uvLamp ?? 0) > 0.001 && (
+          <Slider label="Dye Fade" value={settings.uvFade ?? 0} min={0} max={1.0} step={0.01} onChange={(v: number) => onUpdate({ uvFade: v })}
+            settingKey="uvFade"
+          />
+        )}
+        {/* A fire for a lamp (PLAN 62-2): crossfaded in by 1, more fuel past it; and the dish of black water it is seen through. */}
+        <Slider label="Firelight" value={settings.fireLamp ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ fireLamp: v })}
+          settingKey="fireLamp"
+        />
+        {(settings.fireLamp ?? 0) > 0.001 && (
+          <Slider label="Flicker" value={settings.fireFlicker ?? 1} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ fireFlicker: v })}
+            settingKey="fireFlicker"
+          />
+        )}
+        <Slider label="Black Water" value={settings.inkWater ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ inkWater: v })}
+          settingKey="inkWater"
+        />
+        {/* Lamps round the dish and none under it (PLAN 62-4): crossfaded in by 1, more light past it. */}
+        <Slider label="Edge Lamps" value={settings.edgeLamp ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ edgeLamp: v })}
+          settingKey="edgeLamp"
+        />
         {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
             mirroring the ring light and borders bending the dark-field ring;
             its Plateau radius while it is on. */}
@@ -89,6 +119,106 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
             )}
           </>
         )}
+        {/* Real-physics 3D optics, chromatic photon caustics, dipole SSS & optical bench spatial falloffs (PLAN 34a-20). */}
+        <div className="col-span-full pt-3 mt-1 border-t border-white/[0.07]">
+          <h4 className="text-[12px] uppercase tracking-widest font-bold text-text-2 mb-2 flex items-center gap-1.5">
+            <Sparkles size={12} /> 3D Optics, Caustics &amp; Spatial Falloffs
+          </h4>
+          <Info>
+            Curvature-flow 3D liquid droplets (Snell refraction, Beer-Lambert absorption &amp; GGX gloss), 65,536-ray forward chromatic photon caustics, and wavelength-separated dipole subsurface scattering, localized with optical bench field envelopes.
+          </Info>
+          <Slider
+            label="3D Droplets"
+            value={settings.ssfrDroplets ?? 0}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ ssfrDroplets: v })}
+            settingKey="ssfrDroplets"
+          />
+          <Slider
+            label="Droplet Gloss"
+            disabled={settingDisabledReason('ssfrGloss', settings)}
+            value={settings.ssfrGloss ?? 0.65}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ ssfrGloss: v })}
+            settingKey="ssfrGloss"
+          />
+          <Slider
+            label="Photon Caustics"
+            value={settings.photonCaustics ?? 0}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ photonCaustics: v })}
+            settingKey="photonCaustics"
+          />
+          <Slider
+            label="Prism Spread"
+            disabled={settingDisabledReason('causticDispersion', settings)}
+            value={settings.causticDispersion ?? 0.45}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ causticDispersion: v })}
+            settingKey="causticDispersion"
+          />
+          <Slider
+            label="Subsurface Glow"
+            value={settings.subsurfaceGlow ?? 0}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ subsurfaceGlow: v })}
+            settingKey="subsurfaceGlow"
+          />
+          <div className="flex flex-col gap-2 mb-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Optical Zone</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Optical Zone">
+              {FALLOFF_MODES.map((name, i) => {
+                const activeMode = Math.max(0, Math.min(FALLOFF_MODES.length - 1, Math.round(settings.falloffMode ?? 0)));
+                return (
+                  <button
+                    role="radio"
+                    aria-checked={activeMode === i}
+                    key={name}
+                    onClick={() => onUpdate({ falloffMode: i })}
+                    className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors ${
+                      activeMode === i ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
+                    }`}
+                    title={FALLOFF_MODE_HINTS[i]}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <Slider
+            label="Zone Reach"
+            disabled={settingDisabledReason('falloffRadius', settings)}
+            value={settings.falloffRadius ?? 0.55}
+            min={0.05}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ falloffRadius: v })}
+            settingKey="falloffRadius"
+          />
+          <Slider
+            label="Zone Feather"
+            disabled={settingDisabledReason('falloffSoftness', settings)}
+            value={settings.falloffSoftness ?? 0.35}
+            min={0.05}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ falloffSoftness: v })}
+            settingKey="falloffSoftness"
+          />
+        </div>
       </section>
       )}
     </>

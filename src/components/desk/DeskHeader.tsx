@@ -3,6 +3,8 @@ import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
 import { OnAirPill } from './OnAirPill';
 import { GuestsKill } from '../GuestsControls';
+import { GadgetsStopAll } from '../GadgetsList';
+import { AddonsStopAll } from '../AddonsPanel';
 import { TabStrip } from './TabStrip';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import { LOCKUP_URL, MARK_URL } from '../../brand';
@@ -302,7 +304,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
       <StatusDot
         on={wallOn}
         label="Wall" tight={t}
-        title={wallOn ? 'Showing on a wall' : 'Not on a wall'}
+        title={wallOn ? 'Showing on a wall window (⌘⏎)' : 'Not on a wall — use Full screen or Wall window on the plate bar, or press ⌘⏎'}
         testId="dot-wall"
       />
       <StatusDot
@@ -448,6 +450,8 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           </div>
         ) : dotsAt(tight)}
         <GuestsKill />
+        <GadgetsStopAll />
+        <AddonsStopAll />
         <OnAirPill onOpen={onLiveShow} />
         <button
           onClick={onSearch}

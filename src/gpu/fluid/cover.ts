@@ -11,13 +11,18 @@ import { PingPong, bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverCarry, SolverSnapshot } from '../solverTypes';
+import type { AirSnapshot } from '../air';
 import type { FieldSnapshot } from './snapshot';
 import { type FieldCarry, LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { bottleAt } from './bottle';
+import { CarryClose, type CarryRun } from './carryClose';
 import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weightPressure, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
-import { shearPower, shearScale } from '../../lib/rheology';
+import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheology';
+import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
+import { NematicPlate } from '../nematicPlate';
+import { activeNematicStrength } from '../../lib/nematic';
 
 /**
  * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
@@ -40,9 +45,6 @@ interface GapCarry {
   readonly coverMl: number;
   readonly coverPoured: number;
 }
-
-/** The over-relaxation of the carry's channel of the stir's Φ: Gauss–Seidel (carryMomentum says why). */
-const CARRY_OMEGA = 1;
 
 export class FluidCover extends FluidReads {
   /** The liquid's ledger under the glass (lib/cover.ts); null until the first step, and again after a clear. */
@@ -225,23 +227,50 @@ export class FluidCover extends FluidReads {
 
   /** Copy every live GPU field and cover state for plate-level Undo (PLAN 49a). */
   takeSnapshot(): SolverSnapshot | null {
-    return this.captureFieldSnapshot({
+    const snap = this.captureFieldSnapshot({
       cover: this.cover ? { ...this.cover } : null,
       coverMl: this.coverMl,
       coverPoured: this.coverPoured,
       coverLaid: this.coverLaid,
     });
+    if (snap && this.air && this.airCover > 0) snap.air = this.air.snapshot();
+    return snap;
   }
 
   /** Restore fields and cover state captured by `takeSnapshot`. */
   restoreSnapshot(snap: SolverSnapshot): boolean {
-    const s = this.applyFieldSnapshot(snap as FieldSnapshot);
+    const fs = snap as FieldSnapshot;
+    const s = this.applyFieldSnapshot(fs);
     if (!s) return false;
     this.cover = s.cover ? { ...s.cover } : null;
     this.coverMl = s.coverMl;
     this.coverPoured = s.coverPoured;
     this.coverLaid = s.coverLaid;
+    this.restoreAir(fs.air ?? null);
     return true;
+  }
+
+  /**
+   * Lay the kept plate's own bubbles back into both air fields (or clear what
+   * stood on the undone plate) so the first step after Undo sees them as
+   * standing, not arriving (PLAN 38h-22c). Never sets `airStands`: a new
+   * crowd put down after Undo still has to push.
+   */
+  private restoreAir(snap: AirSnapshot | null): void {
+    this.airStands = false;
+    if (snap && snap.count > 0) {
+      const air = this.ensureAir();
+      if (this.boilLive && this.boilAlpha) air.setBoilAlpha(this.boilAlpha.read);
+      const enc = this.device.createCommandEncoder({ label: 'plate undo air' });
+      air.restore(enc, snap);
+      this.submit(enc);
+      return;
+    }
+    if (!this.air) return;
+    if (!this.air.any && !this.air.needsSplat && this.air.geo.count === 0 && this.air.widest === 0) return;
+    const enc = this.device.createCommandEncoder({ label: 'plate undo air clear' });
+    this.air.clear(enc);
+    this.submit(enc);
   }
 
   /** Whether `gapShape` will dispatch anything on this step (47p-7c-2g-2: avoid opening an empty `squeeze` pass). */
@@ -395,8 +424,13 @@ export class FluidCover extends FluidReads {
     const grams = Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G;
     const hand = Math.max(-1, Math.min(1, p.coverHand ?? 0));
     const sigma = Math.max(0, Math.min(1, p.oilTension ?? 0)) * this.oilSigma;
-    this.shearLaw = this.arg('thin shear', [shearPower(p.shearThinning ?? 0), shearScale(this.dishMetres, disp, GAP_METRES)]);
-    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]);
+    this.shearLaw = this.arg('thin shear', [
+      shearPower(p.shearThinning ?? 0),
+      shearScale(this.dishMetres, disp, GAP_METRES),
+      jamGain(p.shearThickening ?? 0),
+      oddViscCoeff(p.oddViscosity ?? 0),
+    ]);
+    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, stickSlipStrength(p.stickSlip ?? 0)]);
   }
 
   /*
@@ -416,9 +450,103 @@ export class FluidCover extends FluidReads {
     the frame, and `arg` writes its buffer only when a number changed.
   */
   private shearLaw: GPUBuffer | null = null;
+  private pouredShearCarried = false;
+  /** Active Oil Partition strength for the current step (PLAN 34a-17; kept on FluidCover so passes.ts stays at its ceiling). */
+  private oilPartitionNow = 0;
+
+  protected override stepBeside(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
+    super.stepBeside(enc, p);
+    /*
+      The active liquid crystal (PLAN 34a-22-nematics): while Active Nematic is
+      up, or the lens that looks at it is on (besidePlate.ts, nematicSeen).
+      Otherwise it is let go, and a step is the step it always was.
+    */
+    const nem = activeNematicStrength(p.activeNematic ?? 0);
+    if (nem <= 0.001 && !p.nematicSeen) {
+      if (this.nematicPlate) { this.nematicPlate.dispose(); this.nematicPlate = null; }
+      return;
+    }
+    if (!this.nematicPlate) this.nematicPlate = new NematicPlate(this.device);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    const oilTex = this.mix && this.mixLive ? this.mix.read : null;
+    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem > 0.001 ? nem : 0, travel, this.particleTiming);
+  }
+
+  /**
+   * What the solvers beside the plate push its liquid with, called ahead of
+   * either solve (gpu/fluid.ts), so the pressure makes the push conserve
+   * liquid. A velocity written here is read as the speed the force drives the
+   * liquid to against the glass at the rest gap (hsPrep, `vel - mid`); the
+   * solve then gives it each cell's own drag, the gap's and the oil's. No pass
+   * is opened with nothing to push.
+   */
+  protected besideForce(_p: GpuStepParams, _perSecond: number): void {
+    if (!this.nematicPlate?.pushes) return;
+    if (this.nematicPlate.drive(this.stage('nematic force'), this.vel.read, this.vel.write)) this.vel.swap();
+  }
+
+  protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {
+    return super.disperseWanted(dm, kappaT, dispCells, bodies) || this.oilPartitionNow > 0.001;
+  }
+
+  protected override disperseDye(pass: GPUComputePassEncoder, dm: number, kappaT: number, dispCells: number, dispCap: number, bodies: boolean): void {
+    const part = this.oilPartitionNow;
+    if (part <= 0.001) {
+      super.disperseDye(pass, dm, kappaT, dispCells, dispCap, bodies);
+      return;
+    }
+    const oilTex = this.mix && this.mixLive ? this.mix.read : this.blank('rgba');
+    const a = this.arg('dye disperse partition', [dm, kappaT, REST_GAP, dispCells, dispCap, part, 0, 0]);
+    const doDisp = dm > 0 || (kappaT > 0 && dispCells > 0);
+    if (doDisp) {
+      if (!bodies) {
+        this.run(pass, 'dyeDispersePartition', this.dye.write, [this.dye.read, this.velForced, this.squeeze.read, oilTex], a);
+        this.dye.swap();
+      } else {
+        const od = this.oilDye!;
+        if (this.splitReady('bodyJoin', od)) {
+          this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], this.arg('none', [0, 0, 0, 0]));
+          this.run(pass, 'dyeDispersePartition', od.write, [this.dye.write, this.velForced, this.squeeze.read, oilTex], a);
+          this.run(pass, 'bodyJoin', this.dye.write, [od.write, od.read], this.arg('none', [0, 0, 0, 0]));
+          this.dye.swap();
+        }
+      }
+    }
+    if (part > 0.01) {
+      const sharpArgs = this.arg('marble sharpen', [part * MARBLE_SHARPEN_GAIN, part, 0, 0]);
+      this.run(pass, 'marbleSharpen', this.dye.write, [this.dye.read, oilTex], sharpArgs);
+      this.dye.swap();
+    }
+  }
   protected override hsRun(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
-    if (name === 'hsPrep') resources.push(this.hsShear!, this.shearLaw!);
+    if (name === 'hsPrep') {
+      const hasPad = this.pouredShearLive && this.pouredShear && this.hsShearPoured;
+      resources.push(this.hsShear!, this.shearLaw!, hasPad ? this.pouredShear!.read : this.blank('rgba'), hasPad ? this.hsShearPoured! : this.blankShear());
+    } else if (name === 'hsGradient') {
+      resources.push(this.shearLaw ?? this.arg('thin shear', [0, 0, 0, 0]));
+    }
     super.hsRun(pass, name, args, resources, count);
+  }
+
+  /** Carry poured shear-thinning liquids alongside the species (PLAN 37x-12a; kept here so passes.ts stays at its size ceiling). */
+  protected override carrySolvent(pass: GPUComputePassEncoder, args: GPUBuffer, argsAt?: GPUBuffer[]): void {
+    if (this.pouredShearLive && this.pouredShear) {
+      this.carrySubsteps(pass, 'bodyAdvect', this.pouredShear, args, undefined, argsAt);
+      this.pouredShearCarried = true;
+    }
+    super.carrySolvent(pass, args, argsAt);
+  }
+
+  /** Carry (when not fused above) and rim-clear poured shear-thinning liquids with the species stage. */
+  protected override stepSpecies(pass: GPUComputePassEncoder, carry = true): void {
+    super.stepSpecies(pass, carry);
+    if (!this.pouredShearLive || !this.pouredShear) { this.pouredShearCarried = false; return; }
+    const ps = this.pouredShear;
+    if (!this.pouredShearCarried) this.carrySubsteps(pass, 'bodyAdvect', ps, this.arg('poured shear advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, this.airCarry ? this.airArgBufs : undefined);
+    this.pouredShearCarried = false;
+    this.run(pass, 'speciesSplat', ps.write, [ps.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
+    ps.swap();
   }
 
   /**
@@ -619,19 +747,10 @@ export class FluidCover extends FluidReads {
    * and ∇⊥Φ added to the velocity in δ's place. Inside, that is the same
    * change the gap's projection would have kept of δ on an even gap (its
    * curl is the same, and the part with no curl is the pressure's); at the rim
-   * it carries nothing across. Φ is relaxed on the stir's own buffers and
-   * sweeps, in their second channel (stirSource), so with Turbulence up the
-   * closing costs no relaxation of its own; then stirClosed lays the stir from
-   * the same Φ without relaxing again. That channel relaxes by plain
-   * Gauss–Seidel (CARRY_OMEGA), not at the grid's best over-relaxation: the
-   * stir's source drifts slowly, but the carry's is a new step's change each
-   * step, and eight sweeps at ω 1.95, warm, left most of each step's error in
-   * (about 0.95⁸ of it) turned against the flow, which fed it: at Turbulence
-   * 0.5 the middle's speed went 0.28 → 14 in 600 steps and the dish kept
-   * 30.89%. Forty sweeps held it (100.00%, speed 0.277), as did ω 1.5 and
-   * ω 1 at eight (100.00%, 0.280 and 0.278, against 0.278 carried open):
-   * Gauss–Seidel damps each sweep and never overshoots, so a slow scale of
-   * the carry lags a few steps and never turns.
+   * it carries nothing across. Φ is solved within the step, by a multigrid
+   * of its own: left to catch up over the steps after, on the stir's sweeps,
+   * it fed a fast flow until the dish was washed out (PLAN 62-2f,
+   * carryClose.ts).
    *
    * Not with Turbulence down, for now: there the carry goes in open as
    * #1255 laid it, and the sweeps the closing needs (sixteen over the lift's
@@ -639,7 +758,7 @@ export class FluidCover extends FluidReads {
    * Mac, whose GPU Classic's 384² already fills (47p-7c-2f). The comet's straight
    * pull keeps 99.96% of the dish carried open (rimstir 4); a hand or a
    * tilt turning near the rim is the same leak in kind, unmeasured: PLAN
-   * 19ak-40c-2 measures it and closes the carry on every look once the cost
+   * 62-2i measures it and closes the carry on every look once the cost
    * is timed on the owner's Mac.
    */
   protected carryMomentum(pass: GPUComputePassEncoder, p: GpuStepParams, mom: number[]): void {
@@ -649,13 +768,16 @@ export class FluidCover extends FluidReads {
       return;
     }
     this.run(pass, 'phaseMomentum', this.carryTex(), [this.vel.read, this.phase.read], this.arg('momentum change', [mom[0], mom[1], mom[2], 1]));
-    this.stirRelax(pass, true);
-    this.hsRun(pass, 'stirFlow', this.arg('carry flow', [this.liftN, 0, 1, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.ensureThinGap();
+    this.carryClose ??= new CarryClose(this.device, this.disposer, this.liftN);
+    this.carryClose.run(pass, this.carryRun, this.carryTex(), this.vel.read, this.vel.write);
     this.vel.swap();
-    this.stirRelaxed = true;
   }
 
-  /** The carry's change for stirSource to read (carryMomentum); made with the stir's first relaxation. */
+  /** The carry's own solve on the dish (carryClose.ts), and hsRun handed to it once. */
+  private carryClose: CarryClose | null = null;
+  private readonly carryRun: CarryRun = (pass, name, args, res, count) => this.hsRun(pass, name, args, res, count);
+  /** The carry's change for that solve to read (carryMomentum). */
   private carryChange: GPUTexture | null = null;
   private carryTex(): GPUTexture {
     this.carryChange ??= this.disposer.track(this.device.createTexture({
@@ -667,30 +789,27 @@ export class FluidCover extends FluidReads {
   /**
    * Turbulence's stir on the thin gap, as the closed dish lets it turn
    * (PLAN 18a-25, wgsl/fluid/stir.ts): Φ with −∇²Φ = −∇²ψ inside the rim, 0 on
-   * it, relaxed warm LIFT_SWEEPS sweeps a step (stirRelax: at the momentum
-   * stage when the carry is closed with it, carryMomentum), then
-   * ∇⊥Φ into the velocity before the gap's solve. Laid open the lab's dish
-   * kept 7% of its dye in 600 steps at Turbulence 0.5. Until the kernels are
+   * it, relaxed warm LIFT_SWEEPS sweeps a step (its source is the stick's and
+   * drifts slowly), then ∇⊥Φ into the velocity before the gap's solve. Laid
+   * open the lab's dish kept 7% of its dye in 600 steps at Turbulence 0.5. Until the kernels are
    * built (behind the show, or asked for once, off the frame) it is not laid.
    */
   protected stirClosed(pass: GPUComputePassEncoder, p: GpuStepParams): void {
     if (!this.stirWanted(p)) return;
-    if (!this.stirRelaxed) this.stirRelax(pass, false);
-    this.stirRelaxed = false;
-    this.hsRun(pass, 'stirFlow', this.arg('stir flow', [this.liftN, 1, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.stirRelax(pass);
+    this.hsRun(pass, 'stirFlow', this.arg('stir flow', [this.liftN, 0, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
     this.vel.swap();
   }
-  protected stirRelaxed = false;
   protected stirWanted(p: GpuStepParams): boolean { return (p.turbScale ?? 0) > 0.005 && this.stirReady(); }
-  /** The stir's Φ for this step; with `carry` the carry's in .y (stirSource). */
-  protected stirRelax(pass: GPUComputePassEncoder, carry: boolean): void {
+  /** The stir's Φ for this step. */
+  protected stirRelax(pass: GPUComputePassEncoder): void {
     this.ensureThinGap();
-    const m = this.liftN, c = this.carryTex();
-    this.hsRun(pass, 'stirSource', this.arg('stir source', [m, carry ? 1 : 0, 0, 0]), [c, this.hsStirSrc!], m * m);
+    const m = this.liftN;
+    this.hsRun(pass, 'stirSource', this.arg('stir source', [m, 0, 0, 0]), [this.hsStirSrc!], m * m);
     const omega = 2 / (1 + Math.sin(Math.PI / m));
     for (let k = 0; k < LIFT_SWEEPS; k++) {
       for (const parity of [0, 1]) {
-        this.hsRun(pass, 'hsLiftRelax', this.arg(`stir relax ${parity}`, [m, parity, omega, carry ? CARRY_OMEGA : 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
+        this.hsRun(pass, 'hsLiftRelax', this.arg(`stir relax ${parity}`, [m, parity, omega, 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
       }
     }
   }

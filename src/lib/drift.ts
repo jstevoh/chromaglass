@@ -79,7 +79,7 @@ const LIGHT_STACK = new Set([
 ]);
 const CALIBRATION = new Set([
   'audioImpact', 'automateRate', 'sensitivity', 'bassBoost', 'beatPrediction',
-  'beatLead', 'inputDelay', 'filmDrive', 'filmImpact', 'filmMix', 'filmKey', 'soundImpact',
+  'beatLead', 'inputDelay', 'lookShuffleEvery', 'filmDrive', 'filmImpact', 'filmMix', 'filmKey', 'soundImpact',
   'shapeImpact', 'sceneDrive', 'sceneHands', 'sceneImpact', 'sceneDeadzone',
   'sceneSmooth', 'camera',
   'lfo1Bars', 'lfo1Shape', 'lfo1Restart', 'lfo2Bars', 'lfo2Shape', 'lfo2Restart',
@@ -96,6 +96,8 @@ const CALIBRATION = new Set([
   // Evolve wandering it would make the same kick a wide press in one bar and a
   // narrow one in the next, for no reason anybody in the room could see.
   'closestViewers',
+  // Nor how dark the room is (lib/nightLamp.ts).
+  'night',
 ]);
 /*
   **What moves the whole picture** is never Evolve's (the owner, 2026-10-11:
@@ -152,7 +154,7 @@ const NOT_THE_LOOK = new Set([
   // The song's title as ink (PLAN 37x-10): where it lands and how fast it goes are the show's, never a wander.
   'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
   'macroHold', 'macroCells', 'macroCellScale', 'macroLacing', 'macroDepth',
-  'macroRelief', 'dropLight', 'macroFine', 'macroSync', 'macroChase',
+  'macroRelief', 'dropLight', 'macroFine', 'macroEdge', 'macroSync', 'macroChase',
   // How far the music moves the frame (lib/plateRock.ts): a wander would
   // start the frame sliding under the viewer by itself, the very thing the
   // owner turned off (2026-10-11).
@@ -202,6 +204,17 @@ const NOT_THE_LOOK = new Set([
   // which one it reached for, so `npm run slowevolve`'s answer-in-half-a-minute
   // check read 63.5 s with this dial in the pool and passes without it.
   'kickBloom',
+  // How loosely the top glass sits (Rock Depth, lib/coverLean.ts): it shades the whole picture with the rock, so a hand's.
+  'rockDepth',
+  // How strongly the look's At the Drop move fires (lib/dropMoves.ts): the performer's choice, so Evolve must not walk a look off 1 (or up to 2, past the solver's twice-cost bar) with nobody asking.
+  'dropAmount',
+  // How far the kick's hand rolls the glass (Glass Roll, PLAN 38w-36): the performer's hand, and it answers the music by its own cord.
+  'glassRoll',
+  // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look
+  // is dyed now. While the default was 0, the "a look's zero is off" rule kept Evolve away from it; at 1
+  // a wander down would bleach a look's beads toward clear oil with nobody asking, and a clear bead is
+  // the thin empty circle the owner found distracting. How many beads there are (Oil Beads) still drifts.
+  'beadDrops',
   // The melody's drops (Melody Walk): the look's own, 0 on every look but the
   // ones written for it. A wander would switch the notes on in a look that
   // has no line for them, and walk the two that do off their size.
@@ -240,6 +253,9 @@ const NOT_THE_LOOK = new Set([
   // Fizz: the same. Off is a liquid with no gas in it, and a look that was
   // built still would start to bubble over by itself at the first nudge.
   'bubbleFizz',
+  // Bubble Wobble (PLAN 38h-16ax): off is a plate whose merges and pops are quiet,
+  // and Evolve walking off it would set bubbles pulling the eye by themselves.
+  'bubbleWobble',
   // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
   // stay where the liquid puts them, and a nudge would set them walking.
   'bubbleDrift', 'bubbleRaft',
@@ -248,6 +264,8 @@ const NOT_THE_LOOK = new Set([
   'clearFilm',
   // And its dye (PLAN 20b-13): a dye dissolved in the oil does not thin or deepen by itself.
   'clearFilmDye',
+  // Nor its arms and the music's strikes on them (PLAN 59-60): off is a film with no galaxy in it.
+  'clearFilmArms', 'clearFilmPulse', 'clearFilmStars',
   /*
     The frame's soap film (PLAN 32d) keeps its own clock: it drains, goes
     black and is dipped again on the film's physics, and that cycle is its
@@ -269,7 +287,7 @@ const NOT_THE_LOOK = new Set([
     or walk a lamp round the dish under nobody's hand, and leaving them out
     keeps the pool, and so Evolve's pace, as it was (PLAN 10-8d-3).
   */
-  'glitter', 'lensStop', 'sideLight', 'sideLightHue', 'sideLightAngle',
+  'glitter', 'lensStop', 'sideLight', 'sideLightHue', 'sideLightGel', 'sideLightAngle',
   /*
     The tank's side view (PLAN 47n) for the same reason: Tank is whether the
     picture is a tank at all, and its nozzle, feed and dye are the
@@ -310,7 +328,7 @@ const NOT_THE_LOOK = new Set([
     by a hand at the projector, and wandering in it would black every level
     part of the plate out under nobody's hand.
   */
-  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
+  'darkField', 'uvLamp', 'uvFade', 'fireLamp', 'fireFlicker', 'inkWater', 'edgeLamp', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
   /*
     Water Glass (PLAN 48t) is what the dish was filled with: it is read when
     the first salt lands, so a wander would change nothing on the plate it

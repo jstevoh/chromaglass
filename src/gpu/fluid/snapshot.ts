@@ -6,7 +6,9 @@
 
 import type { PingPong } from '../kit';
 import type { SolverSnapshot } from '../solverTypes';
+import type { AirSnapshot } from '../air';
 import type { CoverState } from '../../lib/cover';
+import type { FilmArmsState } from './filmArmsState';
 
 export interface SnapshotScalars {
   phaseLive: boolean;
@@ -24,6 +26,8 @@ export interface SnapshotScalars {
   oilLayPending: boolean;
   liquidsLive: boolean;
   speciesLive: boolean;
+  /** Sidecar for poured shear-thinning liquids is live on the plate (PLAN 37x-12a). */
+  pouredShearLive?: boolean;
   /** The ouzo's solvent field is on the plate (PLAN 48s). */
   solventLive: boolean;
   /** The chemical garden's field is on the plate (PLAN 48t). */
@@ -48,6 +52,7 @@ export interface SnapshotScalars {
   airCoverPrev: number;
   airQuietSeconds: number;
   filmLaid: number;
+  armsLive: FilmArmsState;
   grainAge: number;
   heatSeconds: number;
   coverGap: number;
@@ -86,6 +91,8 @@ export interface SnapshotTargets {
   liquids1: PingPong;
   species: PingPong | null;
   ensureSpecies: () => PingPong;
+  pouredShear?: PingPong | null;
+  ensurePouredShear?: () => PingPong;
   solvent: PingPong | null;
   ensureSolvent: () => PingPong;
   garden: PingPong | null;
@@ -127,6 +134,7 @@ export interface FieldSnapshot extends SolverSnapshot {
   readonly liquids0: GPUTexture | null;
   readonly liquids1: GPUTexture | null;
   readonly species: GPUTexture | null;
+  readonly pouredShear?: GPUTexture | null;
   readonly solvent: GPUTexture | null;
   readonly garden: GPUTexture | null;
   readonly carrierWet: GPUTexture | null;
@@ -140,6 +148,8 @@ export interface FieldSnapshot extends SolverSnapshot {
   readonly hsP2: GPUBuffer | null;
   /** The solve's faces, the thin flow's state (PLAN 18a-8): without them the restored cells' flow is rebuilt from the faces of the moment before. */
   readonly hsFlow: GPUBuffer | null;
+  /** The kept plate's own bubbles, laid back into the air on restore so standing bubbles do not push again (PLAN 38h-22c). */
+  air?: AirSnapshot | null;
 }
 
 /** Capture live GPU fields onto off-screen textures and buffers owned by this snapshot. */
@@ -200,6 +210,7 @@ export function captureFluidSnapshot(t: SnapshotTargets): FieldSnapshot | null {
     liquids0: copyPp(t.liquids0, s.liquidsLive),
     liquids1: copyPp(t.liquids1, s.liquidsLive),
     species: copyPp(t.species, s.speciesLive),
+    pouredShear: copyPp(t.pouredShear ?? null, !!s.pouredShearLive),
     solvent: copyPp(t.solvent, s.speciesLive && s.solventLive),
     garden: copyPp(t.garden, s.gardenLive),
     carrierWet: copyPp(t.carrierWet, s.carrierWetLive),
@@ -253,6 +264,7 @@ export function restoreFluidSnapshot(t: SnapshotTargets, snap: FieldSnapshot): b
     putPp(snap.liquids1, t.liquids1);
   }
   if (snap.species) putPp(snap.species, t.ensureSpecies());
+  if (snap.pouredShear && t.ensurePouredShear) putPp(snap.pouredShear, t.ensurePouredShear());
   if (snap.solvent) putPp(snap.solvent, t.ensureSolvent());
   if (snap.garden) putPp(snap.garden, t.ensureGarden());
   if (snap.carrierWet) putPp(snap.carrierWet, t.ensureCarrierWet());

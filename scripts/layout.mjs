@@ -24,7 +24,8 @@ import { launchChromium, port } from './chromium.mjs';
 import { deskOwedLines } from './layoutOwed.mjs';
 import { dockWindowLines } from './layoutDock.mjs';
 import { plateBarRead } from './layoutPlateBar.mjs';
-import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
+import { showGroupLines } from './layoutShowGroup.mjs';
+import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, cueListShows, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
 // The plate's resolution does not change a layout, and every millisecond the
@@ -448,6 +449,8 @@ try {
         twice.length ? twice.join(', ') : `${drawn.length} controls`);
     }
 
+    await showGroupLines({ page, check, clickOn, settle, layoutIs });
+
     await clickOn('mode-segmented-perform');
     await settle(800);
     // The browser finds a panel by what it is, and floats it over the plate.
@@ -569,7 +572,7 @@ try {
       songs: 'songs-panel-box', sequences: 'sequencer-panel-box',
       // Ready for the show (54r-6) is a desk panel of its own, a list of words
       // rather than a settings section, so its body is the list's own box.
-      ready: 'ready' };
+      ready: 'ready', addons: 'addons-panel' }; // Add-ons (61c-2): its own box
     // Why each one failed, so a red run says which of three things it was:
     // the panel never reached the deck, it did and drew no body, or the body
     // is there and has no height.
@@ -1592,6 +1595,10 @@ try {
       const asked = run.layout ? run.layout.left.length + run.layout.right.length + run.layout.deck.length + run.layout.floating.length : 1;
       if (run.layout ? r.panels !== asked : r.panels === 0) out.push(`${run.w}×${run.h} ${run.label}: ${r.panels} panels drawn${run.layout ? ` of ${asked}` : ''}`);
       if (r.bad.length) out.push(`${run.w}×${run.h} ${run.label}: ${r.bad.slice(0, 4).join(', ')}${r.bad.length > 4 ? ` +${r.bad.length - 4}` : ''}`);
+      if (run.label === 'every panel in the deck') {
+        const cue = await pg.evaluate(cueListShows);
+        if (cue) out.push(`${run.w}×${run.h} ${run.label}: the Cues panel ${cue}`);
+      }
       // The palette list opens where it can be read to its end, wherever its button is.
       if (run.name === 'perform' && !run.layout) {
         const btn = pg.getByTestId('palette-button');

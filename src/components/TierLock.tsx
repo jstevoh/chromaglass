@@ -29,7 +29,8 @@ export type TierLockFeatureId =
   | 'multi-projector'
   | 'pro-io'
   | 'projector-setup'
-  | 'mapping';
+  | 'mapping'
+  | 'gadgets';
 
 export interface TierLockSpec {
   badge: string;
@@ -119,6 +120,12 @@ export const TIER_LOCK_SPECS: Record<TierLockFeatureId, TierLockSpec> = {
     title: 'Projection mapping',
     unlocks: 'Unlocked by ChromaGlass Pro.',
     summary: 'Up to 16 mapped shapes on the wall, each showing the wall, the front plate, the back plate or a film, with soft edges where they overlap.',
+  },
+  gadgets: {
+    badge: 'Home · Pro',
+    title: 'Gadgets on the network',
+    unlocks: 'Unlocked by ChromaGlass Home or Pro.',
+    summary: 'Pair lights, knobs and other network gadgets with four digits, let each listen or play through the guard, and stop them all in one press.',
   },
 };
 

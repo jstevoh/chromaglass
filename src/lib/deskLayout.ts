@@ -125,7 +125,7 @@ const OWN: PanelSpec[] = [
     with the room. Listed only where it can stream (`PanelBrowser`, lib/liveShow's
     `liveAvailable`); on the website a tab that has it says so in its body.
   */
-  { id: 'live',    name: 'Live Show', category: 'play', kind: 'own', deckWidth: 340, columnWidth: 340, terms: 'stream youtube twitch rtmps broadcast live' },
+  { id: 'live',    name: 'Live Show', category: 'play', kind: 'own', deckWidth: 340, columnWidth: 320, terms: 'stream youtube twitch rtmps broadcast live' },
   /*
     "Ready for the show" (PLAN 54r-6): 14k's pre-show panel with R4-card, the
     load-in card, folded in. One list of what a show needs before the doors
@@ -134,7 +134,7 @@ const OWN: PanelSpec[] = [
     and Identify. In Stage because it is read at load-in with the room's own
     panels (Wall, Sound, Phone), not during the set.
   */
-  { id: 'ready',   name: 'Ready', category: 'stage', kind: 'own', deckWidth: 340, columnWidth: 340, terms: 'ready show check pre-show preshow load-in loadin doors checklist test pattern identify' },
+  { id: 'ready',   name: 'Ready', category: 'stage', kind: 'own', deckWidth: 340, columnWidth: 320, terms: 'ready show check pre-show preshow load-in loadin doors checklist test pattern identify' },
   /*
     The three that were screens of their own, behind the Sequence and Sound
     chips, before every tab was a set of panels (2026-10-27): a tab can only
@@ -142,8 +142,9 @@ const OWN: PanelSpec[] = [
     tab, and taking its chip away would have lost it. Each is the screen's own
     component drawn in a panel (`Sheet embed`), so nothing in it was rewritten.
   */
-  { id: 'songs',     name: 'Songs',         category: 'play', kind: 'own', deckWidth: 400, columnWidth: 420, terms: 'song tracks music setlist shows listen' },
-  { id: 'sequences', name: 'Sequences',     category: 'play', kind: 'own', deckWidth: 400, columnWidth: 360, terms: 'sequencer sequence cues stages show timeline' },
+  { id: 'songs',     name: 'Songs',         category: 'play', kind: 'own', deckWidth: 400, columnWidth: 320, terms: 'song tracks music setlist shows listen' },
+  { id: 'sequences', name: 'Sequences',     category: 'play', kind: 'own', deckWidth: 400, columnWidth: 320, terms: 'sequencer sequence cues stages show timeline' },
+  { id: 'addons',    name: 'Add-ons',       category: 'play', kind: 'own', deckWidth: 340, columnWidth: 320, terms: 'add-on addon add-ons addons script plugin dials cartridge cartridges tunnel shader' },
 ];
 
 /**
@@ -152,7 +153,7 @@ const OWN: PanelSpec[] = [
  */
 const WHOLE = new Set(['audio-input', 'room', 'film', 'patches', 'midi', 'liquids', 'projectors', 'mapping', 'mark', 'simulation']);
 
-/** Wider in the deck: the patch bay's rows, the Wall's corner pin and the closeup's eleven dials six to a row (PLAN 35c-6b, 55-13) need the room. */
+/** Wider in the deck: the patch bay's rows, the Wall's corner pin and the closeup's thirteen dials seven to a row (PLAN 35c-6b, 55-13) need the room. */
 const WIDE: Record<string, number> = { macro: 400, patches: 340, projectors: 340, mapping: 312, midi: 312, 'audio-input': 340, simulation: 304, mixer: 312 };
 
 const FROM_SECTIONS: PanelSpec[] = SETTINGS_SECTIONS.map(s => {
@@ -165,7 +166,7 @@ const FROM_SECTIONS: PanelSpec[] = SETTINGS_SECTIONS.map(s => {
     // Knobs panels hold four columns; 352 px gives each cell ~78 px so knob names wrap at word breaks instead of breaking mid-word (PLAN 55-13).
     deckWidth: WIDE[s.id] ?? (kind === 'knobs' ? 352 : 266),
     // Sound holds the player and the drone since PLAN 35c-7: the column they had as Music & Drone.
-    ...(s.id === 'audio-input' && { columnWidth: 340 }),
+    ...(s.id === 'audio-input' && { columnWidth: 320 }),
   };
 });
 

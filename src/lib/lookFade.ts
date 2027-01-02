@@ -29,6 +29,7 @@
  */
 
 import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type VisualizerSettings } from '../types';
+import { cleanPlace } from './areaCords.ts';
 import { PIN_RANGE } from './deskPins';
 import { blendGels } from './cutGels.ts';
 import { blendSlit } from './slitScan.ts';
@@ -49,7 +50,13 @@ import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
  */
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  // Shuffle is how the show is run (lib/shuffle.ts): a look that carried it would switch it on or off for every look after.
+  'lookShuffle', 'lookShuffleEvery',
   'dimmer', 'stageMode',
+  // When a Go lands (PLAN 10-go, lib/goOnMusic.ts): how the operator plays
+  // the room, like the fade's length. A look that carried it would make the
+  // next Go wait for a bar nobody asked it to.
+  'goOn',
   // Desk brightness belongs to the performer's room/rig, never overwritten by a look.
   'deskBrightness',
   // The set's shape, not a look's: a pad laying a new look mid-set must not
@@ -59,6 +66,8 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   // once when the chairs are out; a look that carried it would soften or
   // sharpen every look after it.
   'closestViewers',
+  // How dark the room is (lib/nightLamp.ts): on for the evening, whatever look comes next.
+  'night',
   'markMix', 'markX', 'markY', 'markScale',
   // The song's title, as ink (PLAN 37x-10) or the corner caption (37x-10j): the show's, like the logo; no look sets it.
   'inkTitle', 'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
@@ -181,9 +190,10 @@ export function keepRoom(step: VisualizerSettings, now: VisualizerSettings): Vis
  * arguments the wrong way round (a Go that fades to nothing) passed.
  */
 export function lookStep(
-  from: VisualizerSettings, to: VisualizerSettings, t: number, now: VisualizerSettings, held: Iterable<string> = [],
+  from: VisualizerSettings, to: VisualizerSettings, t: number, now: VisualizerSettings, held: Iterable<string> = [], past?: boolean,
 ): VisualizerSettings {
-  const out = keepRoom(t >= 1 ? to : blendLooks(from, to, t), now) as unknown as Record<string, unknown>;
+  // A hand that brings a look back out ends on the old look itself: a blend none of the way along is not it, letter for letter (a colour comes out of one rewritten).
+  const out = keepRoom(t >= 1 ? to : t <= 0 && past === false ? from : blendLooks(from, to, t, past), now) as unknown as Record<string, unknown>;
   const live = now as unknown as Record<string, unknown>;
   for (const key of held) if (key in live) out[key] = live[key];
   return out as unknown as VisualizerSettings;
@@ -201,10 +211,13 @@ export function lookStep(
  */
 export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  'lookShuffle', 'lookShuffleEvery',
   'pacing', 'songFollow',
   // Where the chairs are (lib/viewers.ts): a Back to the last look must not
   // move the front row.
   'closestViewers',
+  // And a Back must not put the lights up in a dark room (lib/nightLamp.ts).
+  'night',
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
   'simResolution',
   // Where the logo sits and how big it is: placed once for the room, like a
@@ -213,6 +226,14 @@ export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof V
   // Each row's take time: the desk's own setting, never seen on the wall.
   ...MIX_FADE_KEYS,
 ]);
+
+/**
+ * Whether a setting is the room's: its brightness, its projector, its sound,
+ * its machine. What a file from outside may not move (PLAN 61b-1), asked of
+ * both lists so a key added to either is covered the day it is added.
+ */
+export const isRoomKey = (key: string): boolean =>
+  (RIG_KEYS as ReadonlySet<string>).has(key) || (SETUP_KEYS as ReadonlySet<string>).has(key);
 
 /**
  * One tick of a Back: the blend `t` of the way from the plate as it was when
@@ -320,9 +341,9 @@ export function ringDip(
 export const lookFadeStep = (back: boolean, swapsRing = false): typeof lookStep => {
   const base = back ? backStep : lookStep;
   if (!swapsRing) return base;
-  return (from, to, t, now, held = []) => {
+  return (from, to, t, now, held = [], past) => {
     const taken = [...held];
-    const out = base(from, to, t, now, taken);
+    const out = base(from, to, t, now, taken, past);
     return taken.includes('phaseAmount') ? out : ringDip(out, from, to, t);
   };
 };
@@ -408,14 +429,20 @@ const SWITCH_AT = 0.5;
 /**
  * `from` and `to`, mixed.
  *
+ * `past` is which side of the middle the things with no halfway are on. Left
+ * out, it is read off `t`, which is right for a fade on a timer: it goes
+ * through the middle once. A fade in a hand can rest on the middle, where a
+ * finger's tremble would switch the layer count and the kaleidoscope back and
+ * forth thirty times a second, so it says which side it is on itself
+ * (lib/handFade.ts, `sideOf`).
+ *
  * Every key of the settings is visited, so a setting added later is faded
  * without this file being told about it: numbers travel, everything else
  * switches. The one exception is `simResolution`, which is a property of the
  * machine rather than of the look and never travels at all.
  */
-export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: number): VisualizerSettings {
+export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: number, past = ease(t) >= SWITCH_AT): VisualizerSettings {
   const k = ease(t);
-  const past = k >= SWITCH_AT;
   const out = {} as Record<string, unknown>;
 
   for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof VisualizerSettings)[]) {
@@ -483,7 +510,7 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
  * in-between that reads as a blend of the two, so it switches at the midpoint
  * as a choice does.
  */
-const WHOLE_STEPS: ReadonlySet<string> = new Set(['kaleidoscope', 'stockType', 'turingInk']);
+const WHOLE_STEPS: ReadonlySet<string> = new Set(['kaleidoscope', 'stockType', 'physicsLensType', 'falloffMode', 'turingInk']);
 
 /**
  * The room-patch list (`sceneMappings`) crossed over rather than switched.
@@ -553,15 +580,27 @@ function crossfadePatches(a: SceneMapping[], b: SceneMapping[], k: number): Scen
     return at < 0 ? null : unclaimed.splice(at, 1)[0];
   });
   const out: SceneMapping[] = [];
+  const mixPlace = (p: SceneMapping['at'], q: SceneMapping['at']): [number, number] | undefined => {
+    if (p === undefined && q === undefined) return undefined;
+    const pa = cleanPlace(p), pb = cleanPlace(q);
+    const ax = pa ? pa[0] : 0, ay = pa ? pa[1] : 0;
+    const bx = pb ? pb[0] : 0, by = pb ? pb[1] : 0;
+    return [ax + (bx - ax) * k, ay + (by - ay) * k];
+  };
   olds.forEach((m, i) => {
     const n = handed[i];
     if (n) {
       const { readingFade: _from, ...was } = m, { readingFade: _to, ...will } = n;
-      out.push({ ...(k < 0.5 ? was : will), depth: (m.depth || 0) + ((n.depth || 0) - (m.depth || 0)) * k, readingFade: { from: reading(m), to: reading(n), k } });
+      const base = k < 0.5 ? was : will;
+      const at = mixPlace(m.at, n.at);
+      const depth = (m.depth || 0) + ((n.depth || 0) - (m.depth || 0)) * k;
+      out.push(at ? { ...base, at, depth, readingFade: { from: reading(m), to: reading(n), k } } : { ...base, depth, readingFade: { from: reading(m), to: reading(n), k } });
       return;
     }
     const then = partner[i] ? (partner[i]!.depth || 0) : 0;
-    out.push({ ...m, depth: (m.depth || 0) + (then - (m.depth || 0)) * k });
+    const at = partner[i] ? mixPlace(m.at, partner[i]!.at) : m.at;
+    const depth = (m.depth || 0) + (then - (m.depth || 0)) * k;
+    out.push(at ? { ...m, at, depth } : { ...m, depth });
   });
   for (const m of unclaimed) out.push({ ...m, depth: (m.depth || 0) * k });
   return out;
@@ -576,5 +615,23 @@ function mixHex(a: string, b: string, k: number): string {
 }
 
 /** How long a Go takes, in seconds, and what the desk offers. */
+/**
+ * The look a phone names and lights: where a fade is going while one runs,
+ * and otherwise the look the settings add up to.
+ *
+ * A thumb picks a tile and the tile has to answer at once. It used to, by an
+ * accident of how a fade was run: every tick set the in-between settings in
+ * React, they matched no look, and the phone fell back on the pinned look,
+ * the one just picked. Since a Go's fade is laid on the ride and React hears
+ * only its end (PLAN 53-13-4b), the settings React holds stay the old look's
+ * for the whole fade, so the old tile stayed lit and the old name stayed up
+ * until the fade finished: two seconds at the default fade, eight at the
+ * longest (`npm run switches` read 2037 ms from the tap to the tile). So the
+ * rule is said outright instead of left to what the settings happen to match:
+ * during a fade, the pinned look.
+ */
+export const lookGoingTo = (active: string | null, pinned: string | null, fading: number): string | null =>
+  (fading > 0 ? pinned : active);
+
 export const FADE_CHOICES = [0, 1, 2, 4, 8] as const;
 export const DEFAULT_FADE_SECONDS = 2;

@@ -47,3 +47,55 @@ Story in `docs/plan-shipped.md`. Left open from it:
   is `docs/plan/needs/14s-2-mac.md`.
 - **14g-1** — **Shipped** 2026-12-24, #2130 (`docs/plan/log/2026-12/24-14g-1-interface-restart-stereo.md`). (S, Claude, open) the Mac app comes back listening to its audio interface after a restart,
   says so and waits when it is missing, and hears both its inputs. Shipped by this entry.
+
+## ~~14m. Anyone on the venue's network can drive the show~~
+
+- **14m-guest** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-14m-guest-key.md`). (*proposed*, M; moved up by §36f, with a plate per performer): a **guest key**, now that the server has roles: a key
+  whose socket may only drop, blow and finger, rate-limited, in the palette's dyes, onto
+  a chosen plate, with a Guests level and a kill on the desk and the phone. A singer's
+  tablet, a second projectionist, or at a party the audience's phones through a QR code
+  on a card. *Measure:* `npm run showkey`: a guest socket's `patch` is dropped.
+  - 2026-12-22, #1937: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
+  - 2026-12-22, #2006: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
+  - 2026-12-22, #2097: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
+  - 2026-12-22, #2332: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
+
+## 14r. The flash guard reads one number for the whole wall
+
+- **14g-1a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-14g-1a-one-input-full-level.md`). (S, Claude, open) the mean halves a feed that is on one input only (0.357 RMS was
+  0.178 after this change) and cancels two sides of opposite polarity. The auto gain covers the
+  first. If the hardware reading shows a quiet feed struggling, follow the louder side instead.
+
+- **14g-1c** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-14g-1c-input-facts.md`). (S, Claude, open) the Sound panel says nothing of the input's sample rate, channel
+  count or clipping. After the hardware reading, show them on the desk and the phone.
+  - 2026-12-25, #2359: on the native app, "channels not reported" is the normal answer. The two channels can be   read off the audio graph instead. The clipping warning is still unread on a real interface.
+  - 2026-12-25, #2332: clipping below full scale, in a preamp or the player ahead of the input, leaves no   flat top at full scale and is not seen. The rule also assumes the samples arrive unresampled; a   flat top resampled to another rate may ripple and be missed.
+  - 2026-12-25, #2332: Chromium's fake microphone beeps at full scale (peak 1.000, 2872 samples there in   4 s), so the warning on it is correct and a check's quiet control has to be its own tone.
+
+- **14r-13a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-14r-13-lens-pick.md`). (S, shipped here): a projector lens draws Classic until its own pass and the
+  display it reads from are both built; a failed display no longer gives a black picture.
+  `npm run lenspick`.
+
+- **14r-13c** — **Shipped** 2026-12-26, #2368 (`docs/plan/log/2026-12/26-14r-13c-wall-relaunches.md`). (S, open): read the MacBook Pro's logs for 1:00 to 1:15 PM Pacific on 2026-12-24
+  (the app's own log, the projector trials' logs, the display's sleep and mode changes) and name
+  which event the owner saw. A read-only search was started from this PR's thread.
+
+- **14ae-4b** — **Shipped** 2026-12-25, #2339 (`docs/plan/log/2026-12/25-14ae-4b-drawer-under-plate-bar.md`). (S, Claude, open) `npm run soundwords` is red on main (971c002, 15/16): its click on
+  Record options is taken by the open settings panel, so the run stops there and the checks after
+  it never run.
+
+- **14g-1d** — **Shipped** 2026-12-25, #2354 (`docs/plan/log/2026-12/25-opensource-browser-build.md`). *The Source opens on Off is red for the same reason* (S, open). `npm run opensource` (part
+  browser4) has one red line at 91d36e29, "the Microphone comes back in a relaunched app, on the input it
+  was on", 29 of 30. With the same launch line it reads 30 of 30 on GitHub's launch path. One line in
+  `scripts/opensource.mjs`.
+- **14g-1b** — **Shipped** 2026-12-26, #2479 (`docs/plan/log/2026-12/26-14g-1b.md`). (S, Claude, open) the interface moved to another USB socket while the app is closed:
+  its id is new and WebKit hides names before the first capture, so it cannot be recognised and
+  has to be picked from the list. Open the default input once to unlock the names, then match.
+  Only for an interface with no serial number: the owner's has one and keeps its id on any socket.
+  Check: `npm run inputsocket` (`--owed=moved,later`).
+  - 2026-12-26, #2479: Real-Mac verification on an interface with no serial number is tracked in `docs/plan/needs/14g-1b-socket-mac.md`.
+  - 2026-12-26, #2479: `docs/plan/14-show-at-the-gig.md:550` still carries `(\`--owed=moved,later\`)` so this PR avoids editing a section file.
+
+- **14g-1e** — **Shipped** 2026-12-26, #2479 (`docs/plan/log/2026-12/26-14g-1b.md`). *A line of the knocked cable check passes on nothing* (S, open). "and it asks for no other input
+  in the meantime" is true when the app asks for nothing at all. It reads 3 asks today; it should also
+  want at least one, as the line on the twin already does.

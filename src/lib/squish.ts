@@ -389,7 +389,7 @@ export class PressLift {
   get live(): boolean { return this.at !== null; }
 }
 
-/** Who pressed: a hand (the Press tool, a finger, the pad, a person standing still), the beat squeeze's kick, or a bubble's standing squeeze on its footprint (a held Blow's straw bubble is one), so a count of the hand's cells is the hand's alone. */
+/** Who pressed: a hand (the Press tool, a finger, the pad, a person standing still), the beat squeeze's kick, or a bubble's standing squeeze (nothing lays one since 15g-8g), so a count of the hand's cells is the hand's alone. */
 export type Presser = 'hand' | 'kick' | 'bubble';
 
 /**
@@ -794,6 +794,11 @@ export class BassPress {
   private atFine = false;
   /** The depth the glass is down now, each disc's amount as `squishDisc` takes it. */
   depth = 0;
+
+  /** Whether this hand is currently down at rounded cell `(x, y)` and radius `r`. */
+  atSame(x: number, y: number, r: number): boolean {
+    return this.hasAt && this.depth > 0 && this.atX === x && this.atY === y && this.atR === r;
+  }
 
   /**
    * `bowl` (a thin gap whose solver lays a press's bowl at its own cells,

@@ -14,15 +14,21 @@
  * GPU side alone. What it reads from the rest of `src/sim/` is the grid and
  * the solver's constants (`constants.ts`) and the step (`stepping.ts`).
  */
-import { layFinger, handEdge } from '../lib/handSolid';
+import { layFinger, layFingerAlong, handEdge } from '../lib/handSolid';
 import { hypot } from '../lib/hypot';
-import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } from '../lib/breath';
-import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
+import { layBreath, holdBreath, breatheHeld, type HeldBreath } from '../lib/breath';
+import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
+import { carryFingerDye } from './fingerLay';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { seedBudgetOf } from './seedBudget';
+import { bleachLeft } from '../lib/blackLight';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
+import { WindField } from './windField';
+import { paintWind } from './paintLay';
+import { layGalaxy } from './galaxyLay';
+import { Brushwork } from './brushwork';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
@@ -42,11 +48,17 @@ import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
 import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
+import { AirDents } from '../lib/airDent';
+import { PopPiles, type PopSource } from '../lib/bubbleClose';
+import { layGaps } from './gapLays';
+import { layBesideAreas } from './areaLays';
+import { clearFilmStep } from './clearFilm';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { oilFilms } from './oilFilms';
-import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
+import { glassSpring, PressLifts, KickRelease, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
+import { Bare } from './bareGlass';
 import { stream, type Rng } from '../lib/rng';
 import { drawOpening, smallestArea, splat, type Opening } from './openingPicture';
 import { showNow } from '../lib/showClock';
@@ -58,7 +70,7 @@ import { SpeciesPoller } from './speciesPoll';
 import { DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
 import { layDrop, stepPlateDrops } from './dropSplash';
 import { laySpray, laySplatter, layStreak, layVolumeDisc } from './spraySplatter';
-import { layLift, layPress, type SpokesLay } from './pressLay';
+import { BassPresses, layLift, layPress, type SpokesLay } from './pressLay';
 import { pourToGpu } from './pourLay';
 import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, dropFromGpu, OwedLay, dishMean, layPlainPreset, layOilCrowdPreset } from './solverLay';
 import { makeDropQueue, dropsLive } from '../lib/dropImpact';
@@ -271,18 +283,27 @@ export class FluidSimulation {
   readonly sheet = new RhythmSheet();
   /** The clock glass pressed whole on a kick, on a thin gap (lib/glassPress.ts, sim/kickLay.ts). */
   readonly glassPress = new GlassPress();
+  /**
+   * The liquid heaped where a pocket has just shut (lib/bubbleClose.ts), and the
+   * bubbles it is read from. The lead plate's field hands itself over each step
+   * (sim/speciesPoll.ts); a plate with no bubbles of its own has none.
+   */
+  readonly popPiles = new PopPiles();
+  readonly airDents = new AirDents();
+  popsFrom: PopSource | null = null;
   /** The sheet's change this step on the plate's grid, and whether anything is in it. */
   private sheetGap: Float32Array | null = null;
   private sheetLaid = false;
   private readonly sheetGapSync = new SheetGapSync();
-  /** Sound Drive's bass, as a hand on the glass (lib/squish.ts `BassPress`, PLAN 27e). */
-  readonly bassPress = new BassPress();
+  /** Sound Drive's bass hands (`BassPresses`, PLAN 27e / 38x-3). */
+  readonly bassPresses = new BassPresses();
+  readonly bassPress = this.bassPresses.slots[0];
   /** Hands held on the glass this step (0..1 plate coords), blocking the fan's air over the spot (PLAN 36e-2). */
   boilHolds: { x: number; y: number; radius?: number }[] = [];
   /** The last lift this plate laid: where, and how many cells it touched. */
   lastLift: { x: number; y: number; cells: number } | null = null;
   /** Forget the last press, as a fresh plate has none: a song render starts here, on its own clock. */
-  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
+  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.airDents.forget(); this.bassPresses.forget(); this.boilHolds = []; this.lastLift = null; }
   /**
    * Forget everything this plate carries from one frame to the next that is
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
@@ -350,6 +371,12 @@ export class FluidSimulation {
   /** A Blow's wind on a thin gap this step, as the air's stress on the surface (lib/breath.ts), made at the first breath. */
   private breath: Float32Array | null = null;
   private breathLaid = false;
+  /** Gusts and what is planted in them (windField.ts), made when first asked for. */
+  private windy: WindField | null = null;
+  private planted = '';
+  /** Strokes as it plays (brushwork.ts), of the look's own dyes. */
+  private painter: Brushwork | null = null;
+  private paints: { col: (i: number) => { r: number; g: number; b: number }; count: number } | null = null;
   /** A remote hand's breath, held between messages (lib/breath.ts). */
   private readonly held: HeldBreath = { x: 0, y: 0, r: 0, dx: 0, dy: 0, share: 0, left: 0 };
   /** Whether the last blowWind blew as air on the film (PLAN 15g) rather than by the carries: `npm run tools` counts it. */
@@ -447,6 +474,7 @@ export class FluidSimulation {
     the species field at the CPU's grid, about 600 KB.
   */
   readonly speciesPoll = new SpeciesPoller();
+  bare = new Bare();
   /** How much faster or slower the music wants this plate than its look (see `lib/tempoPace.ts`); set by the frame. */
   tempoMul = 1;
   /** A paced scene's activity (`lib/scenePacing.ts`): under 1 a rest, over it a swell; set by the frame. */
@@ -759,7 +787,7 @@ export class FluidSimulation {
     if (this.dyeMovePending) { this.dyeMovePending = false; this.dyeMoveAfter = gpu.rbDyeIssued + 1; }
     restRows(a, runs);
     this.handsLaid = this.breathLaid = false;
-    if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
+    if (this.sheetLaid) { this.sheetGap?.fill(0); this.sheetLaid = false; }
     this.dirty = false;
   }
 
@@ -914,9 +942,9 @@ export class FluidSimulation {
     this.vy[index] += amountY;
   }
 
-  /** A video pour's frame to the solver's own passes (PLAN 14ab-2), held there for the next flush; false when it has none (lib/videoFlow.ts). */
+  /** Video frame to solver passes (PLAN 14ab-2), held for next flush; false if none (lib/videoFlow.ts). */
   pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
-    if (!this.gpu?.pourVideo?.(src, fresh, dt)) return false;
+    if (!this.gpu?.pourVideo?.(src, fresh, dt, this.plateAngle)) return false;
     return (this.foldDue = true);
   }
 
@@ -979,16 +1007,17 @@ export class FluidSimulation {
     this.temp[index] += amount;
   }
 
-  /** A still picture poured as dye, into the middle of the dish (lib/videoFlow.ts). */
-  injectImage(imgData: ImageData) { pourPictureCpu(this, imgData, this.size); }
+  /** A still poured mid-dish, level on screen (lib/videoFlow.ts). */
+  injectImage(imgData: ImageData) { pourPictureCpu(this, imgData, this.size, this.plateAngle); }
 
   clearChemistry() { this.wait.drop(); this.seeds.clearPlain(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {
     this.owed.clear();
+    this.bare.release();
+    this.painter = null;
     this.seed = this.seedOil = null;
     this.liquid.clear();
     this.speciesPoll.clear();
-    this.gpu?.clear();
     this.clearChemistry();
     zeroSimArrays([this.density, this.densityR, this.densityG, this.densityB, this.s, this.sR, this.sG, this.sB,
       this.temp, this.vx, this.vy, this.vx0, this.vy0, this.cvx, this.cvy, this.cpr, this.cdv, this.rbDensity, this.rbVx, this.rbVy]);
@@ -998,9 +1027,8 @@ export class FluidSimulation {
     if (this.breathLaid) { this.breath!.fill(0); this.breathLaid = false; }
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
-    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.lastLift = null;
-    if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
-    this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
+    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.airDents.forget(); this.bassPresses.forget(); this.lastLift = null;
+    if (this.sheetLaid) { this.sheetGap?.fill(0); this.sheetLaid = false; }
     this.dirty = false;
     this.dyeMovePending = false;
     this.seedMean = null;
@@ -1081,12 +1109,14 @@ export class FluidSimulation {
 
   private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null): number[] {
     this.seeds.beginLay();
-    const presetId = plateLook(look);
+    const presetId = this.planted = plateLook(look);
     const S = this.size;
     const cx = S / 2, cy = S / 2;
     const k = GRID_SCALE; // absolute distances below were tuned on a 128 grid
 
     const { harmony, col, named } = seedDyes(look, dyes);
+    this.paints = { col, count: Math.max(1, harmony.length) };
+    this.painter &&= new Brushwork(() => this.owed.rand(), true);
 
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
@@ -1094,81 +1124,17 @@ export class FluidSimulation {
     const areas = plateAreas(presetId, look);
     if (areas && !OWN_SEED_AREAS.has(presetId)) {
       this.layAreas(areas, col);
-      if (presetId === 'cell-bloom') {
-        for (const [ringR, count, rad, amt] of [
-          [0.22, 8, 15, 1.4],
-          [0.34, 10, 16, 1.8],
-        ] as const) {
-          for (let i = 0; i < count; i++) {
-            const a = (i / count) * Math.PI * 2 + ringR;
-            const c = col(i);
-            this.splatBlob(
-              cx + Math.cos(a) * S * ringR,
-              cy + Math.sin(a) * S * ringR,
-              rad,
-              amt,
-              c.r,
-              c.g,
-              c.b,
-            );
-          }
-        }
-      } else if (presetId === 'red-cabbage') {
-        // Additional anthocyanin pH zones (violet neutral, teal-green and gold
-        // base) around the two acid/base wells so the dish holds >=3 hues at luma <=0.50 (PLAN 28i-2).
-        const rings: [number, number, number, number][] = [
-          [0.32, 0.68, 15, 2],
-          [0.68, 0.32, 15, 3],
-          [0.50, 0.50, 14, 0],
-          [0.22, 0.32, 13, 1],
-          [0.78, 0.68, 13, 2],
-        ];
-        for (const [fx, fy, rad, ci] of rings) {
-          const c = col(ci);
-          this.splatBlob(fx * S, fy * S, rad, 2.3, c.r, c.g, c.b);
-        }
-      }
+      layBesideAreas(presetId, S, col, (x, y, rad, amt, r, g, b) => this.splatBlob(x, y, rad, amt, r, g, b));
       this.seedMean = Math.max(0, dishSum() - beforeMean);
       this.seedBudget = seedBudgetOf(look);
       return harmony;
     }
 
     switch (presetId) {
-      case 'galaxy': {
-        // Gold core (28i-7) + two-arm spiral so the outer cosmos stays dark (PLAN 28i-2).
-        this.splatBlob(cx, cy, 4.2, 3.8, ...named(1.0, 0.8, 0.45, 0));
-        this.splatBlob(cx, cy, 8.5, 1.8, ...named(0.5, 0.25, 0.85, 1));
-        // Two logarithmic spiral arms
-        for (let arm = 0; arm < 2; arm++) {
-          const offset = arm * Math.PI;
-          const c = col(arm);
-          for (let t = 0.3; t < 4.6; t += 0.09) {
-            const r = (2.5 + t * 6.8) * k;
-            const theta = t * 1.3 + offset;
-            const x = cx + r * Math.cos(theta), y = cy + r * Math.sin(theta);
-            const bright = Math.max(0.12, 1.0 - t / 5.2);
-            this.splatBlob(x, y, 1.4 + bright * 1.9, bright * 2.1, c.r, c.g, c.b);
-          }
-        }
-        // Scattered stars
-        for (let i = 0; i < 36; i++) {
-          const a = this.rng.angle(), d = (3 + this.rng.float() * 40) * k;
-          const c = this.rng.float() < 0.25 ? { r: 1, g: 1, b: 1 } : col(this.rng.int(4));
-          this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d,
-            0.5 + this.rng.float() * 0.7, 0.35 + this.rng.float() * 0.85, c.r, c.g, c.b);
-        }
-        // Angular velocity for swirl
-        for (let j = 2; j < S - 2; j += 2) {
-          for (let i = 2; i < S - 2; i += 2) {
-            const dx = i - cx, dy = j - cy;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 2 * k || dist > 55 * k) continue;
-            const spd = 0.14 / (1 + (dist / k) * 0.025);
-            this.addVelocity(i, j, -dy / dist * spd, dx / dist * spd);
-          }
-        }
+      case 'windblown':
+        this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col, this.opening), this.gpu, S, this.dishArea);
         break;
-      }
+      case 'galaxy': layGalaxy(this, S, k, col, named); break;
 
       case 'fillmore-wash': {
         // The second projector: a soft green and purple wash with a cobalt
@@ -1617,10 +1583,10 @@ export class FluidSimulation {
 
       case 'clock-glass':
       case 'splodascope':
-      case 'classic':
-        // Oil and coloured water (oilLay.ts), laid on solver via SolverSeeds/OwedLay.
+      case 'classic': case 'tide-pool':
+        // Oil and coloured water (oilLay.ts).
         this.laidMass += layOilCrowdPreset(presetId, this.seeds, this.gpu, S, this.owed.rand, harmony.length, col, this.dishArea,
-          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this));
+          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this), this);
         break;
 
       case 'foam-cells': case 'foam-light':
@@ -1690,7 +1656,7 @@ export class FluidSimulation {
       }
 
       default:
-        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), (x, y, r, a, cr, cg, cb) => this.splatBlob(x, y, r, a, cr, cg, cb));
+        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), this.splatBlob.bind(this), (x, y, a, c) => this.addDensity(x, y, a, c.r, c.g, c.b), this.opening);
         break;
     }
 
@@ -1750,36 +1716,21 @@ export class FluidSimulation {
     // The kicks' presses, held against the spring, let go (`pressKick`): only the gap
     // given back, never past rest.
     this.kickRelease.step(this.size, this.dtSeconds, this.squishCell, this.lastStep?.gapSpring);
-    // The clock glass (pressKick): its dent's change, through the sheet's channel (lib/glassPress.ts).
-    if (this.glassPress.live) {
-      if (!this.gpu || !this.thinGap) this.glassPress.forget();
-      else if (this.glassPress.step(this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) this.sheetLaid = this.dirty = true;
-    }
-    if (this.sheet.live) {
-      if (!this.gpu || !this.thinGap) { this.sheet.forget(); this.sheetGapSync.reset(); return; }
-      const d = this.sheet.closed, c = this.sheet.pressedCells;
-      if (this.sheetGapSync.stepSheet(this.sheet, this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) {
-        this.sheetLaid = this.dirty = true;
-        this.pressedCells.kick += this.sheet.pressedCells - c;
-        this.pressedDepth.kick += this.sheet.closed - d;
-      }
-    }
+    // The clock glass's dent, the piles where pockets shut and the rhythm sheet (sim/gapLays.ts).
+    if (layGaps(this, this.sheetGapSync, () => this.sheetGap ??= new Float32Array(this.size * this.size))) this.sheetLaid = this.dirty = true;
   }
 
-  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass pressed whole (sim/kickLay.ts). */
-  pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0): void {
-    layKick(this, x, y, amount, fingering, radii, nu, curve);
+  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass (kickLay.ts). */
+  pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0, roll = 0): void {
+    layKick(this, x, y, amount, fingering, radii, nu, curve, roll);
   }
 
-  /**
-   * Sound Drive's bass on a thin gap (PLAN 27e): the glass held `depth` down
-   * over a disc of `radius` cells about (x, y), followed each step and let up
-   * as the bass falls (depth 0 lets it all go). Off a thin gap it lets go of
-   * anything it held: there the bass burst pushes as it always has.
-   */
+  /** Sound Drive's bass hands on a thin gap (see `BassPresses`, PLAN 27e / 38x-3). */
   pressBass(x: number, y: number, radius: number, depth: number): void {
-    if (!this.thinGap) { if (this.bassPress.depth > 0) this.bassPress.letGo(this.size, false, this.squishCell); return; }
-    this.bassPress.follow(this.size, x, y, radius, depth, true, this.squishCell, this.gpu!.pressBowl ? this.bowlLay : undefined);
+    this.bassPresses.followOne(this.size, x, y, radius, depth, this.thinGap, this.squishCell, this.gpu?.pressBowl ? this.bowlLay : undefined);
+  }
+  pressBasses(list: readonly { x: number; y: number; r: number; depth: number }[], scale = 1): void {
+    this.bassPresses.follow(this.size, list, scale, this.thinGap, this.squishCell, this.gpu?.pressBowl ? this.bowlLay : undefined);
   }
 
   /** A bowl and a lift's spokes laid by the solver, at its own cells, folded at the next flush (PLAN 18a-14, 18a-15). */
@@ -1917,34 +1868,12 @@ export class FluidSimulation {
         this.vy[idx] += (uy + (i / rr) * sgn * FINGER_SWIRL) * strength * w;
       }
     }
-    /*
-      And the dye is carried, because adding velocity does not carry it.
-
-      The velocity above is kept — it disturbs the beads and feeds the flow —
-      but it is not what moves the liquid, and the commit that added this tool
-      claimed otherwise. It argued that a drag leaves a shear, which is
-      vorticity, which survives the projection. That was a hypothesis and it
-      was never measured. Measured now, against an idle plate over the same
-      window:
-
-        idle          speed 2.47e-1   dye moved 0.1382
-        addVelocity   speed 2.49e-1   dye moved 0.1012   (0.5 a cell, 250x the clamp)
-        blow          speed 2.52e-1   dye moved 0.1138
-        finger        speed 2.48e-1   dye moved 0.1182
-
-      Every tool leaves the plate at an idle plate's speed. Strength is not it
-      (a quarter-thousand times the speed clamp does nothing) and neither is
-      the clamp (raising it tenfold does nothing). It is the projection, for
-      the seventh time in this codebase: a localised blob of velocity is mostly
-      a gradient, and a gradient is what the projection exists to remove.
-
-      So the dye is moved the way the press moves it and the magnet moves the
-      phase — as transport, on the CPU, where the gesture's geometry is known.
-      Dye is taken from behind the finger and put in front of it, conserving
-      because both halves read the same mirror.
-    */
-    // More per act than it was: it acts once per current reading, not every step.
-    const carried = this.carryDye(x, y, r, ux, uy, Math.min(0.75, strength * 8));
+    // More per act than it was: it acts once per current reading, not every step (why in fingerLay.ts).
+    const carried = !!this.gpu && this.dyeMirrorCurrent();
+    if (carried && carryFingerDye(this.gpu!.rbDyeView, this.size, x, y, r, ux, uy, Math.min(0.75, strength * 8), { mul: this.mul, density: this.density, densityR: this.densityR, densityG: this.densityG, densityB: this.densityB })) {
+      this.dirty = true;
+      this.dyeMoved();
+    }
     /*
       With Oil Bodies the oil goes with its colour, the same take and the
       same hop (carryMix), and only when the colour went (the carry acts once
@@ -1973,22 +1902,27 @@ export class FluidSimulation {
   }
 
   /**
-   * Dye taken from behind a gesture and put in front of it.
-   *
-   * The conserving half of a drag: what leaves one cell arrives in another,
-   * because both are read from the same mirror in the same pass.
+   * A thin solid (Glow Ink's needle, PLAN 62-1h) drawn straight from `(x0, y0)`
+   * to `(x1, y1)` in unrounded plate cells, `radius` in `fingerDrag`'s units
+   * and rounded the same way. On a thin gap with no live ferrofluid (`phase`
+   * false), lays through `layFingerAlong` and stirs for the piece's own share
+   * of the step. Off a thin gap or with live ferrofluid, delegates to
+   * `fingerDrag` at the piece's rounded end with `phase = false`.
    */
-  private carryDye(cx: number, cy: number, r: number, ux: number, uy: number, take: number): boolean {
-    if (!this.gpu || !this.dyeMirrorCurrent()) return false;
-    // A short hop: far enough to read as carried, short enough that the dye
-    // lands somewhere the finger is still touching.
-    const hop = Math.max(1, Math.round(r * 0.45));
-    const out = { mul: this.mul, density: this.density, densityR: this.densityR, densityG: this.densityG, densityB: this.densityB };
-    if (carryDyeAlong(this.gpu.rbDyeView, this.size, cx, cy, r, ux, uy, take, hop, out) > 0) {
-      this.dirty = true;
-      this.dyeMoved();
+  fingerAlong(x0: number, y0: number, x1: number, y1: number, radius: number): void {
+    const r = Math.round(radius * GRID_SCALE);
+    const dx = x1 - x0, dy = y1 - y0;
+    if (!(hypot(dx, dy) > 1e-4)) return;
+    if (this.gpu && this.thinGap && !(this.gpu as { phaseIsLive?: boolean }).phaseIsLive) {
+      if (!this.hands) this.hands = new Float32Array(GRID_AREA * 4);
+      if (layFingerAlong(this.hands, this.size, x0, y0, x1, y1, r, handEdge(this.size, this.gpu.coverMetres)) > 0) {
+        this.rows.add(Math.min(y0, y1) - r - 1, Math.max(y0, y1) + r);
+        this.handsLaid = true;
+      }
+      this.liquid.stir(Math.round(x1), Math.round(y1), r, 0.1, this.dtSeconds / Math.max(1, Math.ceil(this.dtSeconds * 120 - 1e-6)));
+      return;
     }
-    return true;
+    this.fingerDrag(Math.round(x1), Math.round(y1), radius, 0.1, dx, dy, false, { x: dx, y: dy });
   }
 
   /** A puff with a direction: air pushed across the plate the way a straw or a pen tilt would. */
@@ -2053,13 +1987,12 @@ export class FluidSimulation {
       flow carries the colour, the oil and the ferrofluid, so neither the
       push below nor any carry runs. The Amount is how hard one blows. A
       remote hand's (`remote`) is held between its messages and laid by
-      the step. Held still, a puff keeps the carries until the jet's dimple
-      is built (PLAN.md 15g-2), for the hands that still ask for one.
+      the step. Held still it is the straw's bubble, and lays nothing.
     */
     if (this.airsFilm()) {
       const r = radius * GRID_SCALE, share = strength / BLOW_STRENGTH;
-      if (this.gpu!.pressBowl) { this.gpu!.pressBowl(x + 0.5, y + 0.5, r, breathDimple(share, this.dtSeconds)); this.foldDue = true; }
       if (!moving) { this.lastBlowAired = true; return 0; }
+      if (!remote) this.airDents.blow(this.size, x, y, r, dx, dy, share);
       if (!this.breath) this.breath = new Float32Array(GRID_AREA * 4);
       if (remote) { holdBreath(this.held, x, y, r, dx, dy, share); this.lastBlowAired = true; }
       else if (layBreath(this.breath, this.size, x, y, r, dx, dy, share, this.rows) > 0) this.breathLaid = this.lastBlowAired = true;
@@ -2240,8 +2173,17 @@ export class FluidSimulation {
     // Finite first, then clamped: a clamp cannot catch a NaN, it carries one.
     this.dt = Number.isFinite(wantDt) ? Math.min(Math.max(wantDt, DT_FLOOR), dtCeiling(this.dtSeconds)) : DT_FLOOR;
     this.stepIndex++;
+    if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows, this.airDents) > 0) this.breathLaid = true;
     this.liftStep();
-    if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
+    const wind = settings.wind ?? 0, beat = settings.windFlutter ?? 0, brushwork = settings.brushwork ?? 0;
+    if (this.thinGap && (this.windy?.swinging || WindField.on(wind, beat))) {
+      this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
+      (this.windy ??= new WindField(this.size)).step(this.planted, wind, beat, this.dtSeconds, this.breath, this.hands, this.rows);
+      this.handsLaid = this.breathLaid = true;
+    }
+    if (this.gpu && this.paints && (this.painter || brushwork > 0.001)) {
+      (this.painter ??= new Brushwork(() => this.owed.rand())).step(this.planted, brushwork, this.dtSeconds, this.paints.col, this.paints.count, this.gpu);
+    }
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
     this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
@@ -2587,11 +2529,10 @@ export class FluidSimulation {
       and the regulator switches itself off the moment the plate reaches its
       budget. It cannot dry past the target however steep it is.
 
-      The control said so plainly — with the ceiling and without it, the same
-      readings to two decimal places — so it was taken out rather than kept as
-      insurance against something that does not happen.
+      With the ceiling and without, the same readings, so it went.
     */
-    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL);
+    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL)
+      * bleachLeft(settings, this.dtSeconds);
     const spin = layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS, SPIN_SCRATCH);
     const sharp01 = c01(settings.sharpness);
     const p = out ?? ({
@@ -2672,8 +2613,7 @@ export class FluidSimulation {
     oilFilms(p, settings.oilTension, settings.oilBodies, settings.filmHold, settings.meniscus, settings.foamCoarsen, settings.filmStick, settings.filmPop);
     p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
     p.alcoholBurst = settings.alcoholBurst;
-    // The front plate only (solverTypes.ts says why).
-    p.clearFilm = this.layerIndex === 0 ? c01(settings.clearFilm) : 0;
+    clearFilmStep(p, settings, this.layerIndex === 0);
     p.solutalBuoyancy = c01(settings.solutalBuoyancy, 2);
     p.plateUpright = c01(settings.plateUpright);
     this.downhill(settings.tiltDirection ?? 180, p);

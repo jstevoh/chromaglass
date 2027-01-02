@@ -25,7 +25,8 @@ import { unhandled } from './lib/unhandled';
 import { SoundPanel } from './components/SoundPanel';
 import { SaveLookSheet } from './components/desk/SaveLookSheet';
 import { AddToSetSheet } from './components/desk/AddToSetSheet';
-import { targetLook, LaterWrites, RIG_KEYS, lookOf } from './lib/lookFade';
+import { MadeExportHost } from './components/MadeFields';
+import { targetLook, LaterWrites, RIG_KEYS, lookOf, lookGoingTo } from './lib/lookFade';
 import { SettingRide } from './lib/ride';
 import { Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -56,7 +57,7 @@ import { type SimulatedMusic } from './lib/simulatedMusic';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { MidiAction, MidiMap } from './lib/midi';
 import { useUserPresets, asPreset } from './hooks/useUserPresets';
-import { downloadText, extrasOf, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
+import { extrasOf, isUserPresetId, type UserPreset } from './lib/userPresets';
 import type { ShowSequence } from './lib/sequencer';
 import { sameSong, songRefFromTrack, songLabel, type SongRef } from './lib/songRef';
 import { useShowSequencer } from './hooks/useShowSequencer';
@@ -75,6 +76,8 @@ import { showSeed, stream } from './lib/rng';
 import { blendKey, nextBlend, raiseInMix, type MixMover, type MixSource } from './lib/mixer';
 import { RowFades, LOOK_LEVEL_KEYS, FADE_ROWS, type FadeWay } from './lib/mixFade';
 import { clearShowInterval, showInterval, showNow, type ShowIntervalHandle } from './lib/showClock';
+import { callOffGo } from './lib/goWait';
+import { handFadeNow } from './lib/handFadeStore';
 import { onProfilePath, profileHref, showHref } from './lib/showPath';
 
 /** How often Evolve listens and steps its glides (lib/slowEvolve.ts). */
@@ -897,7 +900,7 @@ export default function App() {
     docId, setDocId, docDirty, setDocDirty,
     saveCurrentPreset, replacePresetById, replaceLookById, replaceLook, deleteSavedLook,
   } = useLookDocument({
-    visualizerRef, getSettings: () => settingsRef.current, userPresets, currentSong,
+    visualizerRef, getSettings: () => ride.shown(settingsRef.current), userPresets, currentSong,
     pinnedPresetId, setPinnedPresetId, setToast, openSaveSheet: on => setShowSave(on),
   });
 
@@ -913,12 +916,12 @@ export default function App() {
   /**
    * An empty plate.
    *
-   * Clear rather than drain: draining is a performance move that swirls what
-   * is there down a hole over a second and a half, which is lovely and is not
-   * what "new" means. The palette is unpinned too — a look begun from nothing
-   * should not inherit the last one's dyes.
+   * Clear rather than drain: draining is a performance move, a swirl down a
+   * hole, and not what "new" means. The palette is unpinned too — a look begun
+   * from nothing should not inherit the last one's dyes.
    */
   const newLook = () => {
+    callOffGo(); // or a look on its way would land on it
     // An empty plate: no take left walking over the defaults, none lit, and
     // no level remembered from the plate before to bring a row back to.
     rowFades.clear();
@@ -933,11 +936,6 @@ export default function App() {
     setDocDirty(false);
     setCued(null);
   };
-  const exportSequence = (seq: ShowSequence) => {
-    const used = userPresets.presets.filter(p => seq.stages.some(st => st.presetId === p.id));
-    downloadText(sequenceFileName(seq), serializeSequence(seq, used));
-  };
-
   /** The sequencer's stage change: the preset's dyes and style, the plate kept. */
   const adoptPreset = useCallback((presetId: string) => {
     setPinnedPresetId(presetId);
@@ -1086,8 +1084,8 @@ export default function App() {
   */
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
-    // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
-    if (lookFadeRef.current) return;
+    // A timed fade has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
+    if (lookFadeRef.current && !handFadeNow()) return;
     updateSettings({ phaseAmount: 0.6 });
   };
 
@@ -1108,13 +1106,11 @@ export default function App() {
     hole. It covers about a fifth of the plate in black drops round the
     middle, and at a big Ferrofluid Scale they run together across it.
 
-    So picking the Magnet does nothing to the plate. Picking a magnet up is
-    taking it in the hand. For a day (9x) the first hold over a bare plate
-    then laid a pool under the hand, and the owner: "Why does the magnet add
-    ferrofluid? It should only work on ferrofluid that is already there." So
-    the Magnet brings no ferrofluid at all, on any path: a magnet is a field,
-    and over a dish with none in it a real one moves nothing. The ferrofluid
-    comes from the bottle or the look.
+    So picking the Magnet does nothing to the plate. For a day (9x) the first
+    hold over a bare plate laid a pool under the hand, and the owner: "Why
+    does the magnet add ferrofluid? It should only work on ferrofluid that is
+    already there." So it brings none, on any path: a magnet is a field, and
+    over a dish with none in it a real one moves nothing.
 
     A hold asks only for what makes the magnet a magnet (onMagnetInHand): a
     magnet for the look, so it is set down where the hand lets go of it, as
@@ -1135,7 +1131,7 @@ export default function App() {
     if ((s.magnetStrength ?? 0) <= 0) patch.magnetStrength = 0.8;
     // Not while a look is fading: the fade takes the amount to nothing at the ring's swap
     // (lib/lookFade's ringDip), and this would read that as "turned down" and write 0.6 over it.
-    if (ferrofluid && (s.phaseAmount ?? 0) <= 0.002 && !lookFadeRef.current) patch.phaseAmount = 0.6;
+    if (ferrofluid && (s.phaseAmount ?? 0) <= 0.002 && (!lookFadeRef.current || handFadeNow())) patch.phaseAmount = 0.6;
     if (Object.keys(patch).length) updateSettings(patch);
   };
 
@@ -1169,8 +1165,6 @@ export default function App() {
     laid.
   */
   ride.observe(settings as unknown as Record<string, unknown>);
-  /** Tells the cast's throttle a ride moved (`castNudge` below): a receiver hears it at the cast's own rate. */
-  const castNudgeRef = useRef<() => void>(() => {});
   const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
     if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
@@ -1181,7 +1175,6 @@ export default function App() {
     driftGlide.current.delete(k);
     laterWrites.mark([String(key)], showNow());
     if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
-    castNudgeRef.current();
     if (rideFlush.current) return;
     const wait = Math.max(0, rideMark.current + RIDE_VIEW_MS - performance.now());
     rideFlush.current = setTimeout(() => { rideFlush.current = null; flushRide(); }, wait);
@@ -1317,12 +1310,15 @@ export default function App() {
   const liveLookName = useMemo(
     () => allPresets.find(p => p.id === activePresetId)?.name ?? null,
     [allPresets, activePresetId]);
+  // The phone's look, by where a fade is going (lib/lookFade's lookGoingTo).
+  const phoneLookId = lookGoingTo(activePresetId, pinnedPresetId, fading);
+  const phoneLookName = allPresets.find(p => p.id === phoneLookId)?.name ?? null;
 
   const liveItemIdRef = useRef<string | null>(null);
   liveItemIdRef.current = liveItemId;
 
   const {
-    fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
@@ -1389,29 +1385,26 @@ export default function App() {
 
   const {
     addingToSet, setAddingToSet, addToSet, importToSet, onSetAction, onItemAction,
-    bindSequenceToSong, importSequenceFile,
+    bindSequenceToSong, importSequenceFile, exportSequence,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
     sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
-  const { triggerLucky } = useLucky({
+  const { roll } = useLucky({
     settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
-    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
+    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront, paletteLock,
   });
   const { undoNotice, clearPlate, drainPlate, luckyPlate, newPlate, randomLookPlate, restorePlateUndo, showPanelClosedUndo } = usePlateUndo({
     visualizerRef, settingsRef, pinnedPresetId, docId, docDirty, cued, liveItemId,
     isAutomated, previousLook, setSettings, setPinnedPresetId, setDocId, setDocDirty,
-    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, triggerLucky,
-    rawNewLook: newLook, goLookNow, showToast,
+    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, roll, rawNewLook: newLook, goLookNow, cutFade, showToast,
   });
 
-  const {
-    songChange,
-  } = useSongChangeFades({
+  const { songChange } = useSongChangeFades({
     ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
     followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
-    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset, wallRef, goLookNow,
   });
 
   const {
@@ -1419,7 +1412,7 @@ export default function App() {
   } = useCastFeed({
     wallLook, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount,
     clearTrigger, drainTrigger, activePresetId, presetSeq, paletteLock, pictureDyes, shownOutput, castSend,
-    mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef, castNudgeRef,
+    mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef,
     isCasting, ear, hear, songChange, stageRef, settingsRef, renderAudioRef, renderAudio,
   });
 
@@ -1604,9 +1597,7 @@ export default function App() {
     setDocDirty(true);
   };
 
-  const {
-    glidesRef, glideSetting,
-  } = useGlides({
+  const { glidesRef, glideSetting } = useGlides({
     handOnLevels, settingsRef, setSettings, laterWrites,
   });
 
@@ -1684,9 +1675,7 @@ export default function App() {
     runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,
   });
 
-  const {
-    songRuntime, songRuntimeRef, scoreProps,
-  } = useSongScore({
+  const { songRuntime, songRuntimeRef, scoreProps } = useSongScore({
     wallRef, goLookNow, runActionRef, setSettings, glideSetting, songShows, followSongs, designing,
     renderHold, musicIntel, isActive, currentSong, songShowsRef, setSongShows, activePresetId,
     pinnedPresetId, userPresets, tempoLabel,
@@ -1739,7 +1728,7 @@ export default function App() {
     blackout, toggleBlackout, newLook: newPlate, saveLook, docId, docName, replaceLook, setSeedCount,
     setClearTrigger, setDrainTrigger, clearPlate, drainPlate, isActive, setIsActive, isAutomated, setIsAutomated, settings,
     updateSettings, recordingAny, recordChoice, toggleRecording, perfLive, togglePerformance,
-    setShowRecordPanel, triggerLucky: luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
+    setShowRecordPanel, luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
     setShowHelp, openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity,
     setShowSongs, startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef,
     setActiveTool, designing, cuesRef, cueAny, setShowTrackPanel,
@@ -1873,8 +1862,8 @@ export default function App() {
       onRun={songRuntime.start}
       onStop={songRuntime.stop}
       onOpenSequences={() => { setShowSongs(false); setShowSequencer(true); }}
-      exportShows={() => { const used = savedLooksUsed(songShows); return showsFile(songShows, userPresets.presets.filter(p => used.has(p.id))); }}
-      onImportLooks={(looks) => { for (const raw of looks) { try { userPresets.upsert(parsePresetFile(JSON.stringify(raw))); } catch { /* not a look: skipped */ } } }}
+      exportShows={(list = songShows) => { const used = savedLooksUsed(list); return showsFile(list, userPresets.presets.filter(p => used.has(p.id))); }}
+      onImportLooks={(looks) => looks.forEach(userPresets.upsert)}
       embed={embed}
       onClose={() => setShowSongs(false)}
     />
@@ -2296,10 +2285,10 @@ export default function App() {
       {phoneScreenUp === 'play' && (
         <PanelGuard name="Play">
         <PhonePlay
-          lookName={activePresetName ?? (fading > 0 ? allPresets.find(p => p.id === pinnedPresetId)?.name ?? null : null) ?? pinnedLookName ?? 'Untitled'}
+          lookName={phoneLookName ?? pinnedLookName ?? 'Untitled'}
           edited={!activePresetName && fading <= 0 && !!pinnedLookName}
           looks={phoneLooks}
-          activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
+          activeLookId={phoneLookId}
           lookSlot={phoneLookSlot}
           onLook={dh.handlers.onPhoneLook}
           onShuffle={dh.handlers.onRandomise}
@@ -2329,13 +2318,12 @@ export default function App() {
           <PanelGuard name="The phone controls">
           <PhoneStage
             deskTabs={dh.phoneDeskTabs}
-            // Mid-fade the settings are between two looks and match neither,
-            // so the look is named by where it is going: the name a thumb
-            // just picked, not "Custom" for the two seconds of the crossfade.
-            lookName={activePresetName ?? (fading > 0 ? allPresets.find(p => p.id === pinnedPresetId)?.name ?? null : null)}
-            lookSwatch={swatchOf((activePresetId ?? (fading > 0 ? pinnedPresetId : null)) ?? undefined)}
+            // Mid-fade the look is named by where it is going: the name a
+            // thumb just picked, not the old one for the crossfade's length.
+            lookName={phoneLookName}
+            lookSwatch={swatchOf(phoneLookId ?? undefined)}
             looks={phoneLooks}
-            activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
+            activeLookId={phoneLookId}
             lookSlot={phoneLookSlot}
             // A look from the phone crossfades in, as Go does on the desk: a
             // thumb in front of a room should never cut the plate to clean glass.
@@ -2649,6 +2637,7 @@ export default function App() {
           onNew={dh.handlers.onNew}
           openLookId={docId}
           onOpenSaved={dh.handlers.onOpenSaved}
+          onExportSaved={dh.handlers.onExportLook}
           onDeleteSaved={dh.handlers.onDeleteSaved}
           videoRecording={recorder.recording}
           videoSeconds={recorder.seconds}
@@ -2739,6 +2728,7 @@ export default function App() {
         />
         </PanelGuard>
       )}
+      <MadeExportHost />
 
       {showSave && (
         <PanelGuard name="Save" onClose={() => setShowSave(false)}>

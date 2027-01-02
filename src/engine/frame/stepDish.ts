@@ -31,14 +31,17 @@ import { thinGapViscosity, THIN_GAP_THICKNESS } from '../../gpu/fluid';
 import { stepHandTilt, tipPlate } from '../../lib/handTilt';
 import { areaForBand } from '../../lib/plateAreas';
 import { softenPress, viewerShare } from '../../lib/viewers';
-import { kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
+import { openRock, hearRock, kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
+import { rockDepth, stepLean } from '../../lib/coverLean';
 import { showNow } from '../../lib/showClock';
 import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
+import { airRoom, layLookAir } from '../../sim/lookAir';
 import { musicAirRolls } from '../../sim/musicAir';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
+import { requestGapRead } from '../../sim/sheetGapSync';
 import { kickCenter } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 import type { PlateKick } from '../../lib/plateKick';
@@ -50,8 +53,8 @@ import type { PlateKick } from '../../lib/plateKick';
 export function makeStepDish(refs: StepRefs) {
   const {
     c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, areasOf, bubblesRef, beadsRef, rockRef,
-    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, musicDropsRef, barGridRef,
-    accentRef, beadFrameRef
+    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, musicDropsRef, musicAirRef, barGridRef,
+    accentRef, beadFrameRef, songShapeRef
   } = refs;
   return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, kickNow: boolean, plateKick: PlateKick): void => {
     // ── Rock the plate ─────────────────────────────────────
@@ -66,7 +69,8 @@ export function makeStepDish(refs: StepRefs) {
       const kickStep = kickNow && simStep === 0;
       /*
         Accent the One (lib/barGrid.ts): this kick's weight by where it
-        falls in the bar, the one pressed hardest, two and four let go.
+        falls in the bar, the one pressed hardest, two and four let go; or,
+        in a song whose low end lands somewhere else, that place.
         Asked of every kick, whatever the setting, so the one after a
         fill is known when the setting comes up; at 0 it is exactly 1,
         and so are kicks the bar grid is unsure of. At the beat the kick
@@ -77,10 +81,22 @@ export function makeStepDish(refs: StepRefs) {
       /*
         The hand's lean and sway, the slider applied once (lib/plateRock.ts,
         PLAN 27a). The hand leans on the strong beats only, so it is told
-        where in the bar this kick fell, at the same beat the accent means,
-        and the grid's tempo for when the grid is unsure (27f-2).
+        where in the bar this kick fell, at the same beat the accent means and
+        counted as the accent counts it, from where this song's weight falls
+        (`weighAt`, PLAN 57-33: a one-drop is leaned on at three), and the
+        grid's tempo for when the grid is unsure (27f-2). Before that it is
+        told the passage the song is in, once a frame: how far to lean, how
+        tight to wind a build, and a drop's throw (57-30, lib/rockStyles.ts).
+        And whether the picture itself moves with the hand, which keeps the
+        drop to one throw (57-30p): asked of the room's sway like every other
+        reader, never of the bare dial.
+        And until its first lean it is turned to the picture's long side (57-32f),
+        by the framing the lead plate is drawn in.
       */
-      if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.placeAt(accentAt), barGridRef.current.now.period);
+      const framed = fluidsRef.current[0];
+      if (R > 0 && framed) openRock(rock, framed.viewHalfW, framed.viewHalfH);
+      if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle, roomSway(currentSettings) > 0);
+      if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.weighAt(accentAt), barGridRef.current.now.period);
       // The rhythm plate: on a kick the projectionist presses the top
       // glass and the dye spreads out in a ring, then relaxes back.
       const squeezeAmt = c01(currentSettings.beatSqueeze ?? 0);
@@ -123,7 +139,7 @@ export function makeStepDish(refs: StepRefs) {
             deep as a hard one; now two thirds (kickDepth).
           */
           const a = kickDepth(squeezeAmt, bass01, accent);
-          leadPlate.pressKick(cx, cy, a * press.share, currentSettings.fingering ?? 0, press.radii, nu, Math.max(-1, Math.min(1, currentSettings.plateCurve ?? 0)));
+          leadPlate.pressKick(cx, cy, a * press.share, currentSettings.fingering ?? 0, press.radii, nu, Math.max(-1, Math.min(1, currentSettings.plateCurve ?? 0)), currentSettings.glassRoll ?? 0);
         }
       }
       stepRock(rock, simStepS);
@@ -158,6 +174,14 @@ export function makeStepDish(refs: StepRefs) {
       stepCover(cover, plateSin(tiltX, rockX), plateSin(tiltY, rockY),
         coverDrag(currentSettings.gapThickness ?? THIN_GAP_THICKNESS, 1000, currentSettings.coverWeight, fluidsRef.current[0]?.gpu?.coverMetres), simStepS,
         coverRoom(roomSway(currentSettings)));
+      /*
+        And it leans on the pool under it, which deepens on the low side
+        (Rock Depth, lib/coverLean.ts, PLAN 57-30f): the rock seen in an evenly
+        coloured liquid, with nothing in the picture sliding. The same tilt as
+        the solver's, so a phone's tip and the Tilt knobs do it too.
+      */
+      stepLean(cover, plateSin(tiltX, rockX), plateSin(tiltY, rockY), rockDepth(currentSettings.rockDepth),
+        thinGapViscosity(currentSettings.gapThickness ?? THIN_GAP_THICKNESS), fluidsRef.current[0]?.gpu?.coverMetres ?? 0, simStepS);
       for (const fluid of fluidsRef.current) { fluid.coverX = cover.vx; fluid.coverY = cover.vy; }
 
       // ── Oil beads ───────────────────────────────────────
@@ -180,12 +204,12 @@ export function makeStepDish(refs: StepRefs) {
       const bubbles = bubblesRef.current;
       // The bubbles the liquid gives up of itself (lib/bubbleGas.ts): a look may have these and none of the music's.
       const fizz = c01(currentSettings.bubbleFizz ?? 0);
-      // A look with no bubbles of its own keeps the ones blown by hand.
+      // A look with no bubbles of its own keeps the ones blown by hand, and an air stone's (lib/airStone.ts), which go by themselves.
       if (bubbleAmt <= 0 && fizz <= 0) {
-        if (bubbles.anyBlown) bubbles.clearLooks();
+        if (bubbles.anyKept) bubbles.clearLooks();
         else if (bubbles.bubbles.length) bubbles.clear();
       }
-      if ((bubbleAmt > 0 || fizz > 0 || bubbles.anyBlown) && isActiveRef.current && drainFrameRef.current === 0) {
+      if ((bubbleAmt > 0 || fizz > 0 || bubbles.anyKept) && isActiveRef.current && drainFrameRef.current === 0) {
         // A few bubbles at a time, not a foam: one on a kick (usually),
         // the odd extra under sustained bass, and none once the plate
         // already carries as many as the setting allows.
@@ -197,7 +221,8 @@ export function makeStepDish(refs: StepRefs) {
         // the oil is the thing the references actually show.
         // Its own bubbles only: what fizz has let go is not the music's, and
         // a fizzing plate must not leave a kick with nothing to do.
-        const room = bubbles.bubbles.length - (fizz > 0 ? bubbles.bornCount : 0) < 3 + Math.round(14 * bubbleAmt);
+        // Fewer again since 2026-12-26, and only balls under the gap at a look's amount (sim/lookAir.ts).
+        const room = airRoom(bubbles, bubbleAmt, fizz);
         const onset = kickStep;
         /*
           And only as hard as Sound Drive lets the music reach the
@@ -219,23 +244,38 @@ export function makeStepDish(refs: StepRefs) {
           its own.
         */
         const impactNow = currentSettings.audioImpact ?? 0.45;
-        const drive = Math.min(1, Math.max(0, impactNow) / 0.45);
+        // Driven by the air cord stepped in stepMusic (PLAN 38x-1): pulled, drive is 0 and no bubbles rise.
+        const air = musicAirRef.current;
+        const drive = air.drive;
         const mb = musicBubblesRef.current;
-        mb.impact = impactNow; mb.drive = drive; mb.amount = bubbleAmt;
+        mb.impact = impactNow; mb.amount = bubbleAmt;
         const drops = musicDropsRef.current;
         const hasDrops = drops.length > 0;
-        if (currentAudioData && room && (hasDrops || (drive === 0 && onset))) mb.chances++;
+        if (currentAudioData && (hasDrops || air.fired || onset)) mb.drive = drive;
+        if (currentAudioData && room && (hasDrops || air.fired || (drive === 0 && onset))) mb.chances++;
         // A chance a slug (its drops are this step's alone, stepMusic.ts), not a sixtieth's: 46e-7's sixtieth halved the air at 120 (sim/musicAir.ts, PLAN 46e-7c).
         const kickAir = !!currentAudioData && room && hasDrops && musicAirRolls(DICE.music, bubbleAmt, drive);
-        if (kickAir) {
+        const airNoDrop = !hasDrops && !!currentAudioData && room && air.fired && musicAirRolls(DICE.music, bubbleAmt, drive);
+        if (kickAir || airNoDrop) {
           mb.kicks++;
-          const drop = DICE.music.pick(drops)!;
-          const bx = Math.round(drop.x);
-          const by = Math.round(drop.y);
-          // Half a millimetre of radius for most, a few to 3 mm on a hard bass: balls that bend the dye under them, the odd pancake (bubbles.ts `spawn`, 2026-12-22; they were 2 to 8 mm, every one a blot).
-          bubbles.spawn(bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
+          let bx: number, by: number;
+          if (hasDrops) {
+            const drop = DICE.music.pick(drops)!;
+            bx = Math.round(drop.x);
+            by = Math.round(drop.y);
+          } else {
+            // No slug fell this step (e.g. an air cord moved to the snare): rise within the cord's reach, inside the rim.
+            const ang = DICE.music.float() * Math.PI * 2;
+            const rad = Math.sqrt(DICE.music.float()) * Math.max(0, Math.min(air.r, GRID_SIZE * 0.5 - 2));
+            bx = Math.max(2, Math.min(GRID_SIZE - 3, Math.round(air.x + Math.cos(ang) * rad)));
+            by = Math.max(2, Math.min(GRID_SIZE - 3, Math.round(air.y + Math.sin(ang) * rad)));
+          }
+          // Half a millimetre of radius for most, a few to 3 mm on a hard bass once Bubbles is well up: balls that bend the dye under them, and the odd pancake only there (sim/lookAir.ts; they were 2 to 8 mm until 2026-12-22, every one a blot).
+          layLookAir(bubbles, DICE.music, bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 3 * GRID_SCALE, bubbleAmt);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
+      } else if (bubbles.bubbles.length === 0) {
+        requestGapRead(fluidsRef.current[0]?.gpu ?? null, false);
       }
       rock.lastBass = bass01;
     }

@@ -25,8 +25,13 @@
  */
 import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
+import { dropMoveClone, dropMoveReset } from '../lib/dropMoves';
 import { queueInkTitle } from '../lib/inkTitleRun';
+import { seedPourImage } from '../lib/pourMapBridge';
 import { rgbToHex } from '../lib/layerSwatch';
+import { stepDisplacement } from '../lib/detailFlow';
+import { motionFromGrid, motionOf, type LayerMotion, type PlateMotion } from '../lib/liquidMotion';
+import { zonesFromLayers, type ZoneLayerGrid } from '../lib/plateZones';
 import { lookOrigin, registerSavedPresetOrigin } from '../lib/lookOrigin';
 import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
@@ -44,6 +49,7 @@ import type { FilmActs, LiquidVisualizerHandle, PlateSnapshot } from './handle';
 import type { Emit } from './inbox';
 import type { EngineInbox } from './mount';
 import { recolourHandoff } from './paletteRecolour';
+import { handHas, makeHandBlend } from './handBlend';
 import type { PlateHelpers } from './plate';
 import type { EngineState } from './state';
 import { hypot } from '../lib/hypot';
@@ -58,15 +64,15 @@ export interface ActsPage {
 export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHelpers, page: ActsPage): LiquidVisualizerHandle {
   const {
     drainFrameRef, fluidsRef, harmonyRef, backLookRef, harmonyLockRef, journeyRef, paletteWindowRef,
-    presetContractRef, backDyesRef, backHandoffRef, beadsRef, bubblesRef, externalTiltRef, modRef,
+    presetContractRef, backDyesRef, backHandoffRef, beadsRef, bubblesRef, dropMoveRef, externalTiltRef, modRef,
     inkTitleRef, markRef, videoFlowRef, videoPourRef, areaBottlesRef, areasRef, injectStyleRef,
     plateLiquidsRef, dishSpinRef, liquidSpinRef, rotationAnglesRef, spinVelRef, livePresetRef, kickCountRef,
     songShapeRef, melodyLineRef, noteVoicesRef, songEventsRef, voiceDropsRef, barGridRef, autoEventsRef,
     frameBubblesRef, paceTargetRef, macroCamRef, governorRef, reladderRef, resizeRef, stageRef, drawnRectRef,
-    lastMacroOnRef, renderApiRef, wallPointRef, laidPresetRef, handoffRef,
+    lastMacroOnRef, renderApiRef, wallPointRef, laidPresetRef, handoffRef, handFadeRef,
   } = state;
   const {
-    activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
+    activeLayerRef, settingsRef, isActiveRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
   const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt, build } = plate;
@@ -74,7 +80,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
   const backFree = () => !(stageRef.current || backLookRef.current.active);
-  return {
+  // Reused scratch for `motionReport` so listening at 20 Hz allocates nothing per report (PLAN 61a-4).
+  const motionSlots: LayerMotion[] = [];
+  const motionLayers: LayerMotion[] = [];
+  const motionOut: PlateMotion = { speed: 0, turning: 0, driftX: 0, driftY: 0 };
+  const acts: LiquidVisualizerHandle = {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
     drawnRect: () => drawnRectRef.current?.() ?? null,
@@ -137,8 +147,12 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       };
     },
     injectImage: (imageData: ImageData) => {
-      const fluid = fluidsRef.current[activeLayerRef.current];
-      if (fluid) fluid.injectImage(imageData);
+      const layer = activeLayerRef.current;
+      const fluid = fluidsRef.current[layer];
+      if (fluid) {
+        fluid.injectImage(imageData);
+        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);
+      }
     },
     /*
       PLAN 14ab-1: the pour paused and played its video on every frame. The
@@ -217,6 +231,51 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       fill: Math.max(0, Math.min(1, (f?.meanDensity ?? 0) / 0.35)),
       colour: f ? rgbToHex(f.meanColor[0], f.meanColor[1], f.meanColor[2]) : '#000000',
     })),
+    motionReport: () => {
+      const fluids = fluidsRef.current;
+      const count = Math.min(fluids.length, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1)));
+      motionLayers.length = 0;
+      // Frozen or draining, the frame does not step the solver (`step.ts`), so the last step's rate and
+      // velocity stay where they were: a held picture went on reading as moving. Still is 0 (docs/link.md).
+      const held = !isActiveRef.current || drainFrameRef.current > 0;
+      for (let i = 0; i < count; i++) {
+        const f = fluids[i];
+        const p = f?.lastStep;
+        if (!p || (f.gpu && f.gpu.rbDyeLanded < 0)) continue;
+        let slot = motionSlots[motionLayers.length];
+        if (!slot) {
+          slot = { speed: 0, turning: 0, driftX: 0, driftY: 0, fill: 0, angle: 0 };
+          motionSlots[motionLayers.length] = slot;
+        }
+        const sec = p.magnetSeconds ?? 1 / 60;
+        const perUnit = !held && sec > 0 ? stepDisplacement(p.dt, p.advection, f.gpu?.N ?? f.size) / sec : 0;
+        // Read the mirror `syncFromGpu` already refreshes via ReadGate — no extra GPU readback or dispatch.
+        motionFromGrid(f.readDensity, f.readVx, f.readVy, f.size, f.thinGap, perUnit, slot);
+        slot.fill = Math.max(0, Math.min(1, (f.meanDensity ?? 0) / 0.35));
+        slot.angle = rotationAnglesRef.current[i] ?? 0;
+        motionLayers.push(slot);
+      }
+      return motionLayers.length ? motionOf(motionLayers, motionOut) : null;
+    },
+    zonesReport: () => {
+      const fluids = fluidsRef.current;
+      const count = Math.min(fluids.length, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1)));
+      const grids: ZoneLayerGrid[] = [];
+      for (let i = 0; i < count; i++) {
+        const f = fluids[i];
+        if (!f || (f.gpu && f.gpu.rbDyeLanded < 0)) continue;
+        grids.push({
+          rgba: f.gpu ? f.gpu.rbDyeView : null,
+          r: f.gpu ? null : f.densityR,
+          g: f.gpu ? null : f.densityG,
+          b: f.gpu ? null : f.densityB,
+          size: f.size,
+          thinGap: f.thinGap,
+          angle: rotationAnglesRef.current[i] ?? 0,
+        });
+      }
+      return grids.length ? zonesFromLayers(grids) : null;
+    },
     /*
       The same target the regulator holds the plate to (`stepDecay`), without
       the hand bank, read against the plate's mean density: a few reads a
@@ -236,6 +295,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       fromPreset: lookOrigin(livePresetRef.current ?? '') !== (livePresetRef.current ?? '') ? lookOrigin(livePresetRef.current ?? '') : null,
     }),
     adoptPreset: (presetId: string, extras) => {
+      if (handHas(state, presetId)) return;
       // The sequencer changing stage: the plate keeps what is on it, and the
       // new dyes and injection style take over from here. It is still the look
       // that is live, so a rebuild after a lost context puts this one back and
@@ -263,7 +323,9 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         harmonyRef.current = contract ? harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0) : pickHarmony();
       }
     },
+    handBlend: makeHandBlend(state, build, () => (settingsRef.current.hueJourney ?? 0) > 0, (id, extras) => acts.adoptPreset(id, extras)),
     handoff: (seconds: number, phase) => {
+      handFadeRef.current = null;
       if (!(seconds > 0)) { handoffRef.current = null; return; }
       const now = showNow();
       handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
@@ -455,6 +517,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       journey: journeyRef.current, injectStyle: injectStyleRef.current, plateLiquids: plateLiquidsRef.current,
       areas: areasRef.current, melodyLine: melodyLineRef.current, rotationAngles: rotationAnglesRef.current,
       spinVel: spinVelRef.current, dishSpin: dishSpinRef.current, liquidSpin: liquidSpinRef.current, backDyes: backDyesRef.current,
+      dropMove: dropMoveRef.current,
     }) as PlateSnapshot,
     restoreSnapshot: (raw) => {
       const r = applyPlateSnapshot(fluidsRef.current, bubblesRef.current, beadsRef.current, raw as PlateSnapshotData);
@@ -463,8 +526,18 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       journeyRef.current = r.journey; injectStyleRef.current = r.injectStyle; plateLiquidsRef.current = r.plateLiquids;
       areasRef.current = r.areas as PlateArea[] | null; melodyLineRef.current = r.melodyLine as MelodyLine;
       rotationAnglesRef.current = r.rotationAngles; spinVelRef.current = r.spinVel; dishSpinRef.current = r.dishSpin;
-      liquidSpinRef.current = r.liquidSpin; backDyesRef.current = r.backDyes; drainFrameRef.current = 0; handoffRef.current = null;
+      liquidSpinRef.current = r.liquidSpin; backDyesRef.current = r.backDyes; drainFrameRef.current = 0; handoffRef.current = null; handFadeRef.current = null;
+      if (r.dropMove) {
+        const dst = dropMoveRef.current;
+        dst.length = fluidsRef.current.length;
+        for (let i = 0; i < fluidsRef.current.length; i++) {
+          const saved = r.dropMove[i];
+          if (saved) dst[i] = dropMoveClone(saved);
+          else if (dst[i]) dropMoveReset(dst[i]);
+        }
+      }
       lastClearTrigger.current = clearTriggerRef.current; lastDrainTrigger.current = drainTriggerRef.current; lastSeedCount.current = seedCountRef.current;
     },
   };
+  return acts;
 }

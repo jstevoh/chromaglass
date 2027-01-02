@@ -8,7 +8,8 @@ import { TvFeedSender, setTvFeedSender } from '../lib/tvFeed';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { handAtOf } from '../lib/relayClock';
-import { rideOfPatch } from '../lib/ride';
+import { holdInput, makeInputDelay, releaseInputs, trustStamp } from '../lib/inputStamp';
+import { rideDelay, rideOfPatch } from '../lib/ride';
 import type { MixSource } from '../lib/mixer';
 import { unhandled } from '../lib/unhandled';
 import { laidColour } from '../lib/liquidColour';
@@ -30,6 +31,7 @@ import { askEar } from './earNow';
 import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
+import { hearLightsOut } from './lightsNow';
 import { askProjector, toggleWallTest } from './projectorNow';
 import { askDesk, readDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
@@ -55,6 +57,9 @@ import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
 import { wantReady } from './readyReport';
+import { createGadgetsHeard } from '../lib/gadgetsHeard';
+import { putDevices, setDevicesTouch } from '../lib/devices';
+import { addonsRunning, hearAddon, setAddonsLink, subscribeAddons } from './addonsNow';
 import { PALETTE } from '../constants';
 
 /**
@@ -227,20 +232,154 @@ export function useRemote({
 
   // Patches from a phone arrive at the rate of a thumb on a slider; apply
   // them in batches so the show isn't re-rendered thirty times a second.
+  // Each gathered key keeps the trusted stamp of the patch that set it, and
+  // each ridden key remembers the latest trusted stamp that moved it, so a
+  // fader and a tile touching one number inside the gathering or Input Delay
+  // always leave the one touched last standing (PLAN 54i-2d-order).
   const pendingPatchRef = useRef<Partial<VisualizerSettings> | null>(null);
+  const pendingStampsRef = useRef(new Map<string, number>());
   const patchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const queuePatch = (partial: Partial<VisualizerSettings>) => {
+  const rideStampsRef = useRef(new Map<string, number>());
+  const withoutOlderThanRide = (clean: Partial<VisualizerSettings>, started: number): Partial<VisualizerSettings> => {
+    const rideStamps = rideStampsRef.current;
+    if (rideStamps.size === 0) return clean;
+    let out: Record<string, unknown> | null = null;
+    for (const k of Object.keys(clean)) {
+      const rideAt = rideStamps.get(k);
+      if (rideAt !== undefined && started < rideAt) {
+        out ??= { ...(clean as Record<string, unknown>) };
+        delete out[k];
+      }
+    }
+    return (out ?? clean) as Partial<VisualizerSettings>;
+  };
+  const queuePatch = (partial: Partial<VisualizerSettings>, at?: number) => {
     const clean = sanitizePatch(partial);
     if (Object.keys(clean).length === 0) return;
-    pendingPatchRef.current = { ...(pendingPatchRef.current ?? {}), ...clean };
+    const started = trustStamp(at, performance.now());
+    const kept = withoutOlderThanRide(clean, started);
+    if (Object.keys(kept).length === 0) return;
+    const pending = (pendingPatchRef.current ??= {});
+    const stamps = pendingStampsRef.current;
+    for (const [k, v] of Object.entries(kept)) {
+      const prev = stamps.get(k);
+      if (prev !== undefined && started < prev) continue;
+      (pending as Record<string, unknown>)[k] = v;
+      stamps.set(k, started);
+    }
     if (patchTimerRef.current) return;
     patchTimerRef.current = setTimeout(() => {
       patchTimerRef.current = null;
       const p = pendingPatchRef.current;
       pendingPatchRef.current = null;
-      if (p) updateSettings(p);
+      pendingStampsRef.current.clear();
+      if (p && Object.keys(p).length > 0) updateSettings(p);
     }, 50);
   };
+  // With Input Delay up, a patch that is not a ride (a toggle, a pick, or a
+  // tile mixing numbers with one) must land whole at its own stamp plus the
+  // delay rather than after a 50 ms batch counted from arrival (PLAN 54i-2d-mixed).
+  // Patches live in the same stamp-ordered ring as gestures and rides, with
+  // one timer pointed at the oldest entry so a later tile never pushes an
+  // earlier one back; lowering Input Delay lets due entries go at once.
+  const heldPatchesRef = useRef(makeInputDelay<Partial<VisualizerSettings>>());
+  const heldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const updateSettingsRef = useRef(updateSettings);
+  updateSettingsRef.current = updateSettings;
+  // When a fader ride arrives, strip only the keys it holds from waiting
+  // patches whose stamp is no later than the fader's (in both the 50 ms
+  // gathering and the Input Delay ring), leaving each patch's toggles and
+  // other keys to land at its own moment. Comparing through trustStamp keeps
+  // a slow-hop older change from overwriting a newer one (PLAN 54i-2d-order).
+  const stripWaitingPatches = (rides: [string, number][], started: number) => {
+    const pending = pendingPatchRef.current;
+    if (pending) {
+      const stamps = pendingStampsRef.current;
+      for (const [k] of rides) {
+        const stamp = stamps.get(k);
+        if (stamp !== undefined && stamp <= started) {
+          delete (pending as Record<string, unknown>)[k];
+          stamps.delete(k);
+        }
+      }
+    }
+    const line = heldPatchesRef.current;
+    const n = line.ats.length;
+    for (let i = 0; i < line.count; i++) {
+      const idx = (line.head + i) % n;
+      if (line.ats[idx] > started) break;
+      const item = line.items[idx] as Record<string, unknown> | undefined;
+      if (!item) continue;
+      for (const [k] of rides) {
+        if (Object.prototype.hasOwnProperty.call(item, k)) delete item[k];
+      }
+    }
+  };
+  // If a strictly newer patch is already waiting on `key` (because a slow hop
+  // delivered the older fader second), skip writing the older fader value so
+  // it never briefly flashes ahead of the newer patch.
+  const hasNewerWaiting = (key: string, started: number): boolean => {
+    const pendingStamp = pendingStampsRef.current.get(key);
+    if (pendingStamp !== undefined && pendingStamp > started) return true;
+    const line = heldPatchesRef.current;
+    const n = line.ats.length;
+    for (let i = line.count - 1; i >= 0; i--) {
+      const idx = (line.head + i) % n;
+      if (line.ats[idx] <= started) break;
+      const item = line.items[idx];
+      if (item && Object.prototype.hasOwnProperty.call(item, key)) return true;
+    }
+    return false;
+  };
+  const drainHeldPatches = useCallback(() => {
+    if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
+    const line = heldPatchesRef.current;
+    if (line.count === 0) return;
+    const delay = rideDelay(snapshotDepsRef.current?.settings.inputDelay);
+    const now = performance.now();
+    const due: Partial<VisualizerSettings> = {};
+    releaseInputs(line, now, delay, (patch) => {
+      Object.assign(due, patch);
+    });
+    if (Object.keys(due).length > 0) updateSettingsRef.current(due);
+    if (line.count > 0 && delay > 0) {
+      const wait = Math.ceil(Math.max(0, line.ats[line.head] + delay - performance.now()));
+      heldTimerRef.current = setTimeout(drainHeldPatches, wait);
+    }
+  }, []);
+  const holdPatch = (partial: Partial<VisualizerSettings>, at: number | undefined, delay: number) => {
+    const clean = sanitizePatch(partial);
+    if (Object.keys(clean).length === 0) return;
+    const now = performance.now();
+    const started = trustStamp(at, now);
+    const kept = withoutOlderThanRide(clean, started);
+    if (Object.keys(kept).length === 0) return;
+    const line = heldPatchesRef.current;
+    if (started + delay <= now && line.count === 0) {
+      updateSettingsRef.current(kept);
+      return;
+    }
+    const prevHeadAt = line.count > 0 ? line.ats[line.head] : Infinity;
+    if (!holdInput(line, started, kept)) {
+      const merged: Partial<VisualizerSettings> = {};
+      releaseInputs(line, now, 0, (patch) => {
+        Object.assign(merged, patch);
+      });
+      Object.assign(merged, kept);
+      if (Object.keys(merged).length > 0) updateSettingsRef.current(merged);
+      if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
+      return;
+    }
+    if (started + delay <= now || started < prevHeadAt || !heldTimerRef.current) {
+      drainHeldPatches();
+    }
+  };
+  useEffect(() => {
+    if (heldPatchesRef.current.count > 0) drainHeldPatches();
+  }, [settings.inputDelay, drainHeldPatches]);
+  useEffect(() => () => {
+    if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
+  }, []);
 
   /*
     A pad's point on the wall, as the plate's (PLAN 8-draw-a): the remote's
@@ -275,7 +414,13 @@ export function useRemote({
   const [tvCount, setTvCount] = useState(0);
   const [peerPhones, setPeerPhones] = useState(0);
   const [assistantCount, setAssistantCount] = useState(0);
-  const fullListening = peerPhones > 0 || assistantCount > 0;
+  // Whether a gadget is connected, or was a moment ago (PLAN 61a-2). One alone on a show needs the state as a phone does: it is how the show server knows where a dial is, and that a hand has just moved it.
+  const [gadgetHeard, setGadgetHeard] = useState(false);
+  const [gadgets] = useState(() => createGadgetsHeard(setGadgetHeard));
+  // An add-on counts as one (PLAN 61c-1): it goes through the same guard, which knows of the performer's hand the same way.
+  const gadgetsInRef = useRef(0);
+  useEffect(() => subscribeAddons(() => gadgets.connected(gadgetsInRef.current + addonsRunning())), [gadgets]);
+  const fullListening = peerPhones > 0 || assistantCount > 0 || gadgetHeard;
   const peerListening = fullListening || tvCount > 0;
   // TVs asking to pair by four digits, and how many hold a key (PLAN 12-tv-2).
   const [tvPairing, setTvPairing] = useState<{ asks: { id: string; code: string }[]; paired: number }>({ asks: [], paired: 0 });
@@ -337,6 +482,27 @@ export function useRemote({
         case 'assistants':
           setAssistantCount(message.count);
           break;
+        case 'device-list':
+          gadgetsInRef.current = message.devices.filter((d) => d.connected).length;
+          gadgets.connected(gadgetsInRef.current + addonsRunning());
+          putDevices({ on: message.on, asks: message.asks, devices: message.devices }, (m) => remoteLinkRef.current?.(m));
+          break;
+        case 'addon-in':
+        case 'addon-out':
+        case 'addon-answer':
+        case 'addon-feed':
+        case 'addon-beat':
+          hearAddon(message);
+          break;
+        case 'addon-on':
+        case 'addon-say':
+        case 'addon-off':
+        case 'devices-on':
+        case 'device-allow':
+        case 'device-refuse':
+        case 'device-mode':
+        case 'device-forget':
+          break;
         case 'request-cast':
           relaySendRef.current?.({ type: 'cast', message: { type: 'state', state: castState } });
           break;
@@ -358,22 +524,32 @@ export function useRemote({
         case 'tv-pick':
           break;   // a TV's to the relay, which hands the display a `preset` (server/tv-remote.js)
         case 'patch': {
-          // A fader ride is a value over time, not an onset, so it is not a
-          // gesture and never went through the plate's held line: it landed
-          // when its patch arrived, up to 50 ms of batch later still (PLAN.md
-          // 54i-2d). With an Input Delay a patch that is only levels (every
-          // value a finite number: a fader, an xy pad) is a ride, and each
-          // key goes through the ride's own held line with the one stamp the
-          // phone put on the patch, to land the delay after the finger moved.
-          // Anything else (a mode, a palette, a mixed patch) is batched as it
-          // always was, and so is everything at no delay or on a fixed clock,
-          // where `rideOfPatch` says no. The delay read here is React's, which
-          // can trail a ride of Input Delay itself by a tenth of a second;
-          // that only picks the door, the ride's own line reads the newest
-          // value, and at 0 it lands a write at the plate's next frame.
-          const rides = rideOfPatch(message.settings, snapshotDepsRef.current?.settings.inputDelay);
-          if (rides) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }
-          else queuePatch(message.settings);
+          // A patch of finite numbers only (a fader, an xy pad) goes straight
+          // to the ride's door on a live clock: at Input Delay 0 it is on the
+          // plate the next time it draws rather than waiting out the 50 ms
+          // batch (PLAN.md 54i-2d-batch), and with Input Delay up it lands at
+          // its stamp plus the delay while React still hears about it every
+          // RIDE_VIEW_MS (PLAN.md 54i-2d). A patch that carries anything else
+          // (a toggle, a pick, a mixed tile) is never split: with Input Delay
+          // up the whole patch waits until its own stamp plus the delay
+          // (PLAN.md 54i-2d-mixed), and at 0 or on a fixed clock it keeps the
+          // 50 ms batch as before. The delay read here is React's, which can
+          // trail a ride of Input Delay itself by a tenth of a second; that
+          // only picks the door, the ride's own line reads the newest value.
+          const delay = rideDelay(snapshotDepsRef.current?.settings.inputDelay);
+          const rides = rideOfPatch(message.settings, delay);
+          const at = handAt(message);
+          if (rides) {
+            const started = trustStamp(at, performance.now());
+            stripWaitingPatches(rides, started);
+            for (const [k, v] of rides) {
+              const prev = rideStampsRef.current.get(k);
+              if (prev === undefined || started > prev) rideStampsRef.current.set(k, started);
+              if (!hasNewerWaiting(k, started)) rideSetting(k as keyof VisualizerSettings, v, started);
+            }
+          }
+          else if (delay > 0) holdPatch(message.settings, at, delay);
+          else queuePatch(message.settings, at);
           break;
         }
         case 'preset':
@@ -797,6 +973,9 @@ export function useRemote({
         case 'osc-out':
           oscOutHearRef.current?.(message);
           break;
+        case 'lights-out':
+          hearLightsOut(message);
+          break;
         case 'daw':
           if (!canUseHomeFeature()) {
             setDawStatus({ on: false, locked: true });
@@ -847,6 +1026,8 @@ export function useRemote({
         case 'request-state':
         case 'link-enable':
         case 'osc-out-enable':
+        case 'lights-out-config':
+        case 'lights-out-locate':
         case 'daw-names':
         case 'daw-follow':
         case 'beat':
@@ -884,12 +1065,18 @@ export function useRemote({
     }
   }, [remoteLink.status, peerPhones, liftRemotePads]);
   useEffect(() => liftRemotePads, [liftRemotePads]);
+  // Let the floating gadget card match the phone layout's 44 px targets without growing App.tsx.
+  useEffect(() => { setDevicesTouch(phone); }, [phone]);
   useEffect(() => {
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
+      gadgetsInRef.current = 0;
+      setAddonsLink(null);
+      gadgets.end();
+      putDevices(null);
       snapshotBuilderRef.current?.reset();
-    }
+    } else setAddonsLink((m) => remoteLinkRef.current?.(m));
   }, [remoteLink.status]);
   useEffect(() => {
     if (!peerListening) snapshotBuilderRef.current?.reset();

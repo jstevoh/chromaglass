@@ -206,8 +206,80 @@
       ]
     },
     {
+      "name": "What a maker is given, and whose name is on a shared file",
+      "shard": "logic",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page",
+      "why": [
+        "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
+        "from, held to the contract before it is built: the list of dials (dials), the",
+        "made block and the lock in the five kinds of shared file (byline, made, lock)",
+        "and the page to paste (page). Held today: the dials, the made block and the lock",
+        "(61b-3), the page to paste (61a-9), and a shared file with no maker on it opens",
+        "and saves as the same file, byte for byte. The two parts that",
+        "open a page in Chromium are the next entry, since this shard has no browser."
+      ]
+    },
+    {
+      "name": "The three starter add-ons, and trying one without the app",
+      "shard": "logic",
+      "run": "npm run addontry -- --owed=try,starters",
+      "why": [
+        "PLAN 61c-3 and 61c-4 (scripts/addontry.mjs, docs/addons.md), written before either:",
+        "kit/try.mjs makes the moves the app would for the same song, ends what the app would",
+        "end and refuses what it would refuse, from a copy of the kit alone; and what each of",
+        "the three starters does to the show when a note is held, a drum is hit, or nothing is",
+        "playing. Whoever builds one takes its id out of the list."
+      ]
+    },
+    {
+      "name": "The pretend ChromaGlass and the examples a maker builds from",
+      "shard": "browser4",
+      "run": "npm run kit -- --only=stand-in,examples",
+      "why": [
+        "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
+        "stand-in show answers a gadget in the contract's words, sends the song twenty",
+        "times a second, outlives a bad address and a board that resets at the door, and",
+        "draws its page in Chromium, on a phone too. Owed: the three examples (examples)."
+      ]
+    },
+    {
+      "name": "A gadget on the show's network hears and plays only what it was let",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run devicelink -- --owed=hand",
+      "timeout": 5,
+      "why": [
+        "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
+        "and laptop on the real show server: pairing, the key, what each mode may do,",
+        "the paces, the guard, the plan and a bad link (role, 61a-2), and what the feed",
+        "says (feed, 61a-3). Then each rule is taken out of a copy of the server and has",
+        "to fail its own line (scripts/devicemutants.mjs). Owed: a performer's hand on a",
+        "dial inside a glide's way (hand, 61a-10, scripts/handrows.mjs). Its own on a pull",
+        "request: it starts servers, and the whole takes about 100 seconds, eight copies",
+        "at a time."
+      ]
+    },
+    {
+      "name": "Somebody else's add-on cannot stop the show or reach outside it",
+      "shard": "logic",
+      "pr": "own",
+      "run": "node --experimental-strip-types scripts/addons.mjs --node",
+      "timeout": 6,
+      "why": [
+        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 27 scripts that would do harm,",
+        "run in the sandbox by itself (each ends for its own reason, inside 20 ms a tick",
+        "and 32 MB), a worker that lies to the page, and the real show server, where an",
+        "add-on meets the guard a gadget meets and a show with none on is sent nothing.",
+        "Then each of 53 rules is taken out of a copy and has to fail its own line",
+        "(scripts/addonmutants.mjs). Its own on a pull request: it starts servers, and",
+        "takes about two minutes, five copies at a time. The browser's lines are Browser",
+        "2's."
+      ]
+    },
+    {
       "name": "A look's opening varies and holds",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run opening",
       "why": [
         "A look opened on the same composition every night: its pools are",
@@ -218,6 +290,59 @@
       ]
     },
     {
+      "name": "A look's bead mask is built before its show opens",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run openbeads",
+      "why": [
+        "Beads became dyed drops by default (38h-16bq) and the opening still",
+        "waited for the rings' kernel, so every look built the drops' three on",
+        "its first frames. Only `npm run startup`, on a Mac, could say so. This",
+        "drives the app's own bead drawing for every look with no GPU and holds",
+        "what it asks for against what the opening has built ahead, both ways."
+      ]
+    },
+    {
+      "name": "A poured still lays each cell the picture's share of it",
+      "shard": "logic",
+      "run": "npm run pouredge -- --owed=edge,fine,own,box,logobox",
+      "why": [
+        "A logo poured on a turned dish had saw-toothed edges, and a picture",
+        "finer than the grid came out speckled (PLAN 37x-12l, 37x-12m, 37x-12n):",
+        "`pourPictureCpu` gives each cell the one pixel under a point of it. This",
+        "pours made pictures through the app's own function with no GPU and holds",
+        "each cell against the share of the picture its square covers, worked out",
+        "from the geometry. Owed until the pour reads a cell's whole square.",
+        "Two more lines (PLAN 37x-12e-l) hold the dye's box to the box the sharp",
+        "picture is drawn in, for a still and for a revealed logo: today they",
+        "part for any picture not shaped 1.63 to 1, so a square logo's dye shows",
+        "smeared beside its sharp copy."
+      ]
+    },
+    {
+      "name": "Clear and Drain take the oil beads with the liquid",
+      "shard": "logic",
+      "run": "npm run clearbeads",
+      "why": [
+        "Clear emptied Acid Trip's dish and left its old oil beads on bare glass",
+        "(PLAN 37x-12o): the stage that answers Drain and Clear was never handed",
+        "the bead field. This drives the app's own stage and bead field with no",
+        "GPU and holds that no bead outlasts the press. Owed until it is built."
+      ]
+    },
+    {
+      "name": "Clear leaves bare glass until the next pour",
+      "shard": "logic",
+      "run": "npm run clearoil",
+      "why": [
+        "With the Beads dial up a new carpet of oil beads was on the glass half a",
+        "second after Clear, and the app itself poured a dose of dye on the empty",
+        "dish within five (PLAN 37x-12p), so a client's logo never landed on clean",
+        "glass. Runs the app's own clear, bead step and housekeeping for ten",
+        "seconds after the press. Owed until it is built."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -225,6 +350,43 @@
         "A copy of a built-in opened on five plain pools and lost the pump,",
         "the melody's line and the rest keyed by the built-in's id (PLAN.md",
         "59-53). Every look's copy lays its original's plate, cell for cell."
+      ]
+    },
+    {
+      "name": "A mash-up of two looks is a liquid that could exist",
+      "shard": "logic",
+      "run": "npm run mashup -- --owed=remote,midi",
+      "why": [
+        "Mash-up takes parts of another look and Re-roll colours changes the",
+        "dyes alone (PLAN.md 10-mash). Settings that need each other travel",
+        "together: every look's setting is in one of five groups, the pairs the",
+        "help and the physics tie share one, and every pair of built-ins mixed",
+        "keeps each group whole, one look's dish and the other's dyes by hand."
+      ]
+    },
+    {
+      "name": "Mash-up and Re-roll colours, pressed on the desk and the phone",
+      "shard": "browser3",
+      "run": "npm run mashpress",
+      "why": [
+        "PLAN 10-mash (scripts/mashpress.mjs, apart from phone.mjs, which may not",
+        "grow): the first phone version passed every node line and sat 49 px below",
+        "the Play sheet's fold. In the built app, seed fixed: the settings hold",
+        "still unpressed (the control); Re-roll colours changes colour settings",
+        "only; Mash-up names another built-in and its parts, changes nothing",
+        "outside them and leaves them that look's own; Undo puts all 484 back;",
+        "and the phone's two sit beside Stage mode at 390x844, 44 px, no scroll."
+      ]
+    },
+    {
+      "name": "Randomise goes in as a look does, by one path from every button",
+      "shard": "logic",
+      "run": "npm run luckyfades",
+      "why": [
+        "Randomise fades in, stops a take on the gel and the lumia, and keeps a",
+        "held back plate, and the desk, the phone and the remote reach it through",
+        "luckyPlate alone. The script was in no entry here until PLAN.md 10-mash",
+        "changed that path and found it red with nothing to say so."
       ]
     },
     {
@@ -241,11 +403,147 @@
     {
       "name": "Area cords (the gate and the tables)",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run areacords -- --node",
       "why": [
         "Areas that listen (PLAN 25h): the area cords' gate, timed, and every",
         "look's area cords on areas it has and fast readings it really has. The",
         "lab half, the cords on the real solver, runs on the Mac (plate shard)."
+      ]
+    },
+    {
+      "name": "A hand that rolls the clock glass moves the liquid for good",
+      "shard": "logic",
+      "run": "npm run glassroll",
+      "why": [
+        "PLAN 38w-36: Lava Pop's kick pressed the whole glass straight down and up,",
+        "which in a film with no inertia undoes itself and reads as a zoom. The app's",
+        "own glass in a flow model of its own: straight, the liquid goes back where it",
+        "was; rolled (Glass Roll), its own motion is three times that or more and under",
+        "two fifths of what moves is the whole picture; at 0 the press is the old one",
+        "bit for bit, and the glass comes all the way up when the kicks stop. And a",
+        "forgotten hand is a new hand (19ak-30j): a song render forgets the glass when",
+        "it begins, the hand kept its place round the dish, and the same song and seed",
+        "drew 232 of 240 frames differently the second time."
+      ]
+    },
+    {
+      "name": "A question the engine's worker never answers ends, and says which it was",
+      "shard": "logic",
+      "run": "npm run engineside",
+      "timeout": 2,
+      "why": [
+        "PLAN 19ak-30p: the black box check with the engine in its worker stopped at its",
+        "12-minute timeout on the Mac, twice, with nothing printed for eleven minutes. A",
+        "wait in scripts/engineside.mjs read its timeout only between asks, so a worker",
+        "that took a question and never answered held the harness for the life of the",
+        "job, and the run could not say which question it was. On a stand-in page and",
+        "worker (no browser): a wait ends at its timeout, its error is not that of a",
+        "condition that stayed false, an evaluate given a limit names the question and",
+        "says whether the page still answers, and nothing that was only slow is failed."
+      ]
+    },
+    {
+      "name": "The kick's palm comes down over three frames, not one",
+      "shard": "logic",
+      "run": "npm run kickpalm",
+      "why": [
+        "PLAN 59-57k: Lava Pop's picture jumped for one frame on every kick, because",
+        "the palm's 0.02 s stroke put 83% of its push and 86 to 89% of the flow it",
+        "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
+        "drum: no frame may carry more than half of either, down or up, it is down in",
+        "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
+      "name": "The needle draws one thread a drum, and Dye Fade keeps time",
+      "shard": "logic",
+      "run": "npm run needle",
+      "why": [
+        "PLAN 62-1: Glow Ink's needle cords on the real hands. One slow stroke at a time, over",
+        "in 1.9 s, which a beat that falls during it leans on; none in silence, on the other drum or with Sound Drive at nothing; the",
+        "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
+        "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
+        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame.",
+        "62-1h, owed (the strokes' comb-like edges): the needle's solid is handed to the",
+        "solver once a step as one disc where it ended, so the liquid is struck in 13 dots",
+        "a stroke at thirty steps a second, each thrown two and a half needle widths, and",
+        "not carried along the thread. `along`, `width` and `same` hold every cell of the",
+        "thread told about one needle width the needle's way at any frame rate, read as",
+        "the solver's step reads a hand's solid; `wired` holds the solver to the door the",
+        "check's stand-in answers. A control solid laid along the stroke passes, and three",
+        "wrong ones (`--fault=stamps`, `backwards`, `comb`) fail. The flag comes out with",
+        "the build."
+      ]
+    },
+    {
+      "name": "Bubbles on the hats, few and small and gone when they stop",
+      "shard": "logic",
+      "run": "npm run airstone",
+      "why": [
+        "PLAN 57-25: every built-in look's Air stone cord on the real hands and the",
+        "real bubbles. One or two a hat, none in silence, on another drum or with",
+        "Sound Drive at nothing; from one place, one after another; still balls, so no",
+        "white disc, after a minute of sixteenths; and gone when the hats stop."
+      ]
+    },
+    {
+      "name": "A foam lasts a song, and a kick bursts a film now and then",
+      "shard": "logic",
+      "run": "npm run foamlife",
+      "why": [
+        "PLAN 47z-7b: Foam Cells and Foam Light as they ship. No stick turns in either (it",
+        "sheared 17 cells to 6 in forty seconds); their films cling and drain,",
+        "with the kick on Film Popping; played on the solver's own film clock over a four-minute",
+        "song, one in twenty to one in three go, most within a fifth of a second of a kick,",
+        "almost none in the first minute or in ten minutes of silence. A foam that never bursts",
+        "and one gone in a minute both fail it, and no other look has either dial up."
+      ]
+    },
+    {
+      "name": "A puff of air on the snare, and at no other time",
+      "shard": "logic",
+      "run": "npm run airbeat -- --node",
+      "why": [
+        "PLAN 57-20: every built-in look's Blow cord on the real hands. One puff a",
+        "snare, none in silence, on the kick or with Sound Drive at nothing; it stays",
+        "where it landed and blows one way until it dies, and the next comes from",
+        "somewhere else. The lab half, the same air on the solver, is on the plate shard."
+      ]
+    },
+    {
+      "name": "Air across the dish dents the film along its way, and is given back",
+      "shard": "logic",
+      "run": "npm run airdent -- --node",
+      "why": [
+        "PLAN 57-20b: a breath pressed a round bowl to the glass, a step at a time,",
+        "and it filmed as a dark ringed spot. The push against numbers by hand; the dent",
+        "no deeper for blowing longer, the same at 30 and 120 steps a second, a furrow",
+        "along the air, gone when it stops; and the mouse, a phone and a cord each lay it",
+        "so in the real app class. The lab half, the picture, is on the plate shard."
+        ]
+      },
+      {
+      "name": "The kick, the snare and the hats land in different places",
+      "shard": "logic",
+      "run": "npm run drumplaces",
+      "why": [
+        "PLAN 57-24: on a look with no areas every drum's hand worked the middle of the",
+        "dish. Each drum's hand played on its own: two drums at least half the radius",
+        "apart, a drum in one place hit after hit, every place in the picture, and the",
+        "same from a saved look. The looks that place their hands on purpose stay. And a",
+        "hand with no Spot on its row is not moved by one left on its cord (57-24b)."
+      ]
+    },
+    {
+      "name": "A drop of soap on the snare, and at no other time",
+      "shard": "logic",
+      "run": "npm run soapdrop -- --node",
+      "why": [
+        "PLAN 57-21: Soapy Mess, Mushy Mushy, Louche and Foam Light, each look's own",
+        "cord on the real hands. One drop of the Soap bottle a snare, none in silence, loud, on",
+        "the kick, on the hats or with Sound Drive at nothing, and in the picture. The lab",
+        "half, the same drop on the solver, is on the plate shard."
       ]
     },
     {
@@ -285,7 +583,7 @@
     },
     {
       "name": "The desk",
-      "shard": "logic",
+      "shard": "sound",
       "run": "npm run desk",
       "why": [
         "That a look change never cuts the plate to black in front of a room."
@@ -308,6 +606,17 @@
         "sliders, Rides and the Mixer draw sliders, the Recipe and section panels knobs,",
         "whatever a control is learned to on a controller (PLAN 8d-3, the owner,",
         "2026-11-22: the Recipe's Bubbles and Saturation were sliders among knobs again)."
+      ]
+    },
+    {
+      "name": "Tide Pool's washes stay apart, dry with their own pigment and are not stirred to brown",
+      "shard": "logic",
+      "run": "npm run tidepool",
+      "why": [
+        "The watercolour look (lib/tideLay.ts): over five openings no body touches another on its",
+        "plate, a fifth or more of the dish is one wash seen through another, the dried rim is the",
+        "body's own dye moved outward (within 3%; the first edge was up to 29.5% out), half the front is",
+        "bare paper, and the music's hands pour no dye and stir nothing. Four controls. Node, 5 s."
       ]
     },
     {
@@ -372,6 +681,18 @@
       ]
     },
     {
+      "name": "Every dispatch binds its kernel's textures",
+      "shard": "logic",
+      "run": "npm run bindcount",
+      "why": [
+        "Each `this.run` in the solver hands its kernel as many textures as the",
+        "kernel binds (PLAN 19ak-89), counted from the source with no GPU. One",
+        "short and WebGPU drops the whole command buffer without a throw: the",
+        "plate's clear was refused on Latest for that from 12-25, and nothing",
+        "a pull request ran could see it."
+      ]
+    },
+    {
       "name": "The glass gap, one number",
       "shard": "logic",
       "run": "npm run gap",
@@ -386,7 +707,7 @@
     },
     {
       "name": "The slosh",
-      "shard": "logic",
+      "shard": "sound",
       "run": "npm run slosh",
       "why": [
         "The tilt slosh's physics on the TypeScript reference (PLAN 18a-13a, 13d):",
@@ -428,7 +749,8 @@
     {
       "name": "The music's bubbles, the plate's spin and two presses are cords",
       "shard": "logic",
-      "run": "npm run musichands -- --owed=air,spin,press",
+      "pr": "own",
+      "run": "npm run musichands",
       "why": [
         "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
         "no cord carries, or that two cords cannot both do. The frame's own steps run in node on the real",
@@ -443,6 +765,7 @@
     {
       "name": "The APC40 plays Decks",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run apcdecks",
       "why": [
         "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
@@ -487,6 +810,53 @@
       ]
     },
     {
+      "name": "An OSC bundle goes as one, however full the line is",
+      "shard": "logic",
+      "run": "npm run oscbundle",
+      "why": [
+        "PLAN 54i-2e-straddle (scripts/oscbundle.mjs, server/osc.js): the show server holds a bundle",
+        "tagged ahead of now, message by message, up to 256. Owed until built: a bundle with only part",
+        "of its room left waits whole or goes at arrival whole; today its last half goes 700 ms before",
+        "its first. Held today: a flood is still capped, a bundle with room waits, one inside another",
+        "keeps its own time, and none is lost. The real server over UDP, 5 s."
+      ]
+    },
+    {
+      "name": "The website's films stay out of the phone apps",
+      "shard": "logic",
+      "run": "npm run captrim",
+      "why": [
+        "PLAN 12-ctl-weight (scripts/captrim.mjs, scripts/cap-trim.mjs): the copy Capacitor makes of the",
+        "site, laid in a throwaway project by name and size, then the package's own copy hook: video,",
+        "press, landing and live are out of both apps, every other file is kept, and no folder left but",
+        "music weighs over a megabyte. 85 MB would ship without it, 38 does. No build, a second."
+      ]
+    },
+    {
+      "name": "The straw blows where it was aimed",
+      "shard": "logic",
+      "run": "npm run strawaim -- --owed=wall,area",
+      "why": [
+        "PLAN 57-32b, 57-32c (scripts/strawaim.mjs, lib/areaBreath.ts): every puff on five screens, laid",
+        "back on the wall. Owed until built: it blows the way it was aimed, to a degree, where the",
+        "picture is not square (wall; 25 degrees off today), and a breath in an area stays put in the",
+        "room while the dish turns under it (area). Held today: puffs stand inside the picture, all",
+        "round it, and blow past the middle. No browser, under a second."
+      ]
+    },
+    {
+      "name": "A look put back in a soak marks its row",
+      "shard": "logic",
+      "run": "npm run soaklooks",
+      "why": [
+        "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
+        "arrived when one came and was then replaced by another. Held (PR 2632): the row is marked with",
+        "the look, what replaced it and when (including a third look on the next ask); a look's own id",
+        "on the next ask counts as a reading; a look that never came is marked, and a run where each",
+        "came and stayed is not. No Mac, instant."
+      ]
+    },
+    {
       "name": "Phone touches carry event.timeStamp into stampHand",
       "shard": "logic",
       "run": "npm run touchtime",
@@ -513,8 +883,22 @@
       ]
     },
     {
-      "name": "The spun dish",
+      "name": "OSC query answers where the OSC door listens",
       "shard": "logic",
+      "run": "npm run oscdoor",
+      "why": [
+        "PLAN 63-rev-oscdoor (scripts/oscdoor.mjs, server/oscquery.js oscQueryAnswers, the OSCQuery",
+        "block in server/remote-server.js): the description of the OSC addresses is answered for a",
+        "Pro show with OSC In on, to a program on this machine or on the network the socket is open",
+        "to, with no cross-origin header; what the tunnel carried, a foreign Host, a web page at",
+        "another address, a show with OSC off and a free copy are turned away and told nothing of",
+        "the machine. Four real servers; an OSC message sent to each is heard exactly where the",
+        "description was answered. Node only, about three seconds."
+      ]
+    },
+    {
+      "name": "The spun dish",
+      "shard": "sound2",
       "run": "npm run spinslosh",
       "why": [
         "The open dish solved in the frame that turns with the glass (PLAN 22n): spun, the",
@@ -632,7 +1016,33 @@
         "gallery runs on its label (labels.yml) rather than on every push (19a).",
         "A rename in one file would quietly undo either."
       ]
-    },    {
+    },
+    {
+      "name": "Every job runs where it costs nothing",
+      "shard": "logic",
+      "run": "npm run homeruns",
+      "why": [
+        "Each workflow's runs-on, worked out as GitHub would for every event it",
+        "hears: GitHub's machines while the repository is public (a pull request",
+        "always), the owner's Macs once it is private, back again with HOME_OFF.",
+        "A line that is wrong sends a bill, or a fork's code to a Mac, and stays",
+        "green. A drawing job must also take its turn in the Mac's lock. Fifteen",
+        "faults put into the real files must each be refused."
+      ]
+    },
+    {
+      "name": "A release reaches the public downloads",
+      "shard": "logic",
+      "run": "npm run downloads -- --selftest",
+      "why": [
+        "What is live here is sent to the repository people download from, against a",
+        "stand-in for the two on loopback (PLAN.md 19ak-96b). A file that breaks, an",
+        "upload that stops, a .zip nobody can fetch: each must be red with the feed",
+        "there still whole and on the version before. A mistake on the real road is one",
+        "installed Macs take. Each rule is then removed from a copy, and must turn red."
+      ]
+    },
+    {
       "name": "Where CI's keys can go",
       "shard": "logic",
       "run": "npm run cisecrets",
@@ -697,6 +1107,18 @@
       ]
     },
     {
+      "name": "Latest never goes back to an older commit by itself, and does when asked",
+      "shard": "logic",
+      "run": "npm run latestorder",
+      "why": [
+        "On 2026-12-27 two merges landed seconds apart, the older one's deploy published second,",
+        "and chromaglass.art/latest went back a commit with every run green. scripts/latestorder.mjs",
+        "runs deploy.yml's own publishing steps in that order against a stand-in site: Latest stays",
+        "on the newer, a promote moves Stable alone, and a hand run with `latest` still goes back.",
+        "Its control is the workflow as it was, which has to end on the older commit."
+      ]
+    },
+    {
       "name": "Freeing the site's storage never deletes the copy being served",
       "shard": "logic",
       "run": "npm run hostingspace -- --selftest",
@@ -748,6 +1170,7 @@
     {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run ghapi",
       "why": [
         "The scripts that read GitHub's API never print the token: a 502 from",
@@ -809,8 +1232,9 @@
         "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
         "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
         "and not held by the calendar; the shared label, a label two runners carry, an",
-        "offline or held Mac, a part that draws, one that is not a part and one asked of",
-        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "offline or held Mac, a browser part, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason (a lab part may go since",
+        "50h-25: `npm run checks` holds what runs where); the switch unset, empty,",
         "{} or not an object of lists is off. And the workflows' own text: a part goes",
         "home only off a pull request, only in the Mac's lock at a film's priority, and",
         "sweep.yml asks only on main with the switch on."
@@ -830,8 +1254,22 @@
       ]
     },
     {
+      "name": "Short jobs take turns on the owner's Mac",
+      "shard": "logic",
+      "run": "npm run macturns",
+      "why": [
+        "The turns in the Mac's line (scripts/macturns.mjs, PLAN.md 50h-21): short jobs",
+        "go between long ones for at most a turn, a job past its limit of waiting goes",
+        "before readings and films, a long job may offer a turn and gets the Mac back, and",
+        "every hold and wait leaves one plain line in the log. Real processes on a",
+        "temporary lock, with the copy that was on main before this rule standing in the",
+        "same line (fixtures/maclock-old): never two jobs at once."
+      ]
+    },
+    {
       "name": "A free-space floor on the owner's Mac",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run diskfloor -- --selftest",
       "why": [
         "The free-space floor and the scratch prune maclock runs around every film",
@@ -1064,6 +1502,7 @@
     {
       "name": "Following a song",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run songfollow",
       "why": [
         "Following a known song played live (PLAN.md 28g): a map made from one",
@@ -1132,7 +1571,14 @@
         "reaches a real hand tilt (≥ 45°, |sinθ| < 1), locks clearly above main's",
         "0.06 across tracks (pred 0 and default pred 0.5), paces across 90 and",
         "140 bpm with alternating drift cancellation and zero whole-frame motion",
-        "at Frame Sway 0. Arithmetic only, about five seconds."
+        "at Frame Sway 0. Then the song (PLAN 57-30): on two made club songs the hand",
+        "is small in the quiet, near level in the breakdown, winds up through the",
+        "build on one axis and throws once on each drop, a sway and a swirl keep",
+        "the bar, and the looks that may slide the picture slide it no more than",
+        "Bass Drop. Then how far the pool leans on every look with Rock Depth",
+        "(PLAN 57-30f): 0.25 to 0.6 at the rim in the strong moments, under a third",
+        "of the verse in the breakdown, never to the glass, and none on a look that",
+        "slides, folds or feeds back. Arithmetic only, about fifteen seconds."
       ]
     },
     {
@@ -1211,6 +1657,148 @@
         "naming a tempo outside the range nor hanging (a child process with a",
         "deadline); an estimate's median and 99th percentile cost; and the",
         "accent at 0 leaving every kick at exactly 1. About a minute and a half."
+      ]
+    },
+    {
+      "name": "Go on the music",
+      "shard": "sound2",
+      "run": "npm run goland",
+      "why": [
+        "A Go that lands on the music (PLAN 10-go, src/lib/goOnMusic.ts): the",
+        "real ear hears four of the downbeat check's made songs a reading a",
+        "frame, and the waiting Go is played as the app plays it, on a show",
+        "clock that is not the readings' clock, once with a plate that answers",
+        "at once and once with every answer one ask old (a plate in a worker).",
+        "20 of 20 Gos on the bar land within a frame (16.7 ms) of the grid's",
+        "one on each; in 4, 8 and 16 bars lands on that one; at the next",
+        "section lands within a bar of the ear hearing it, a drop at once and",
+        "any other on a bar line; the one unknown, a bar of three or five, a",
+        "late beat, lines that move, no tempo, no plate and stalled readings",
+        "each do what the module says; the fade moves to whole bars; and the",
+        "default is Now, which makes no lander. About twenty seconds."
+      ]
+    },
+    {
+      "name": "The plate keeps a live band's beat",
+      "shard": "sound2",
+      "pr": "own",
+      "run": "npm run livebeat",
+      "why": [
+        "A live band's beat (PLAN 14z-15). Ten recordings of bar bands said the",
+        "beat clock pressed about half the beats and put about half its",
+        "presses between them; where the bar grid is sure the clock now keeps",
+        "to the grid's beat (src/lib/beatFollow.ts). Six made styles with a",
+        "wandering tempo, from the mixer and in a hall with a crowd, a feed 30",
+        "dB quiet and one clipped, a bass drum between beats still pressed,",
+        "talking after a song pressing no more than before, and Beat Prediction",
+        "at nothing the show it was. The clock alone is the control and must",
+        "fail most of the bars. About half a minute, and it is about the ear, so a",
+        "PR that touches neither does not wait for it."
+      ]
+    },
+    {
+      "name": "A look faded in by hand",
+      "shard": "sound2",
+      "run": "npm run handfade",
+      "why": [
+        "The bar that fades the armed look in by hand (PLAN 10-go-t): the real",
+        "look fades, acts and step with a dish that counts whose dye is in it.",
+        "A MIDI fader picks it up from up to 3% away, or thrown right across,",
+        "with no step over 2% of the travel in any dial; out and back leaves",
+        "the old look whole; a hand resting on the middle switches nothing; Go",
+        "and Back finish it and land where they always did; and a night of Gos,",
+        "Backs, stacks and rolls that never touches the bar says nothing to the",
+        "plate of it. About eight seconds."
+      ]
+    },
+    {
+      "name": "The press lands where the style's weight falls",
+      "shard": "sound2",
+      "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",
+      "why": [
+        "Time signature and where a song's weight falls (PLAN 57-33, 57-36):",
+        "fifteen styles made from their bars (one-drop, steppers, rock,",
+        "half-time, shuffle, tumbao, funk, waltz, a slow six-eight, five-four,",
+        "seven-eight, samba, dembow, drum-and-bass, and a slow-six-eight under",
+        "70 a dotted beat), each on a click and with the tempo wandering 3 %.",
+        "The six added by 57-36 wait in --owed until the ear learns them, line",
+        "by line as each reads today (scripts/barweight.owed.json): an owed",
+        "line that passes fails the run, so does one that is red with other",
+        "numbers, and so does any other line of theirs that goes red. The beat a",
+        "real beat, the bar the style's own length with the one placed, the one",
+        "never called on another beat; every full press on the half beat the",
+        "low end lands hardest on, none taken for the end of a fill by an ear",
+        "that pressed something, and the phone's line naming it. The control",
+        "weighs the same kicks from the",
+        "one, as it was, and presses nothing in the two styles that leave the",
+        "one empty. And the off-beat (57-34): the hits that answer the weight,",
+        "on the style's own places and never on the weight, where a hand on",
+        "the snare comes down on it in every bar of a one-drop."
+      ]
+    },
+    {
+      "name": "The groove is heard, or nothing is said",
+      "shard": "sound2",
+      "run": "npm run groove -- --owed=five-fast,split,swing,feel,floor,strikes,phrase",
+      "why": [
+        "More kinds of bar and beat than three or four (PLAN 57-90): nineteen",
+        "made songs with known answers through the real ear. A bar of five",
+        "and of seven, each grouped both ways, a shuffle, a jazz ride, a",
+        "twelve-eight blues, six-eight, half-time at two speeds, a two-beat, four on the",
+        "floor, a tresillo, a song with no beat, and rock, funk, a one-drop and",
+        "a waltz for what must not be heard in them. Each answer held for 70 %",
+        "of the song, a wrong one for no more than 5 %, and what a song is not",
+        "said for no more than 2 %: an ear that says nothing passes those and",
+        "one that guesses does not. Three made ears show what the lines are",
+        "worth: one told the truth passes all, one that says nothing fails",
+        "every answer, one that always says the usual four fails in every group",
+        "and is caught on every unusual song. The groups named in --owed are",
+        "the ears not built yet (five-fast of 57-91, and 57-92 to 57-94); a group comes out of the list",
+        "in the pull request that builds it, and the run fails if it is left in.",
+        "About twenty seconds."
+      ]
+    },
+    {
+      "name": "The hands follow the kind of bar and beat",
+      "shard": "sound2",
+      "run": "npm run grooveuses -- --owed=count,press,round,line,wired,swing,pace,level,strikes,hold",
+      "why": [
+        "What the looks do with the groove (PLAN 57-95, 57-96, 57-97): fourteen",
+        "made songs through the real analyser, bar grid, off-beat ear, accent",
+        "and rock hand, the grid told each song's true groove every frame",
+        "(BarGrid.heed), so nothing waits for the ears of 57-91 to 57-94. Each",
+        "song has 1.4 beats cut out after its first kick, so a hand that counts",
+        "from the first sound is wrong. A",
+        "five and a seven, each grouped both ways: counted, the one named, the",
+        "one pressed hardest and the second group's start next, a Swirl once",
+        "round a bar, the phone's line saying in five. A shuffle with its chop",
+        "on the swung and: the off-beat hand there, 0.03 s before to 0.12 after.",
+        "A two-beat rocked every beat, a house kick pressed alike four times a",
+        "bar, a tresillo's strikes the hardest presses, the swing after a drop",
+        "wide for as many backbeats as a rock song's. Never owed: a groove of",
+        "nulls moves no number, told nothing the presses are today's again in",
+        "five seconds, the off-beat hand is still in a silence, the half-time",
+        "lines main already meets, a rock song keeps today's, a shuffle answered on",
+        "its snare stays there, the chop played straight is met, today's round",
+        "hands turn once a bar given a grid that counts five, and the engine",
+        "makes the three calls this plays. The groups named in --owed are not",
+        "built yet; a group comes out of the list in the pull request that",
+        "builds it, and the run fails if it is left in. About fifteen seconds",
+        "today, about forty once the grid heeds."
+      ]
+    },
+    {
+      "name": "The looks land on the song's important beats",
+      "shard": "sound2",
+      "run": "npm run accentlooks",
+      "why": [
+        "The looks with Accent the One and the three with a second hand on the",
+        "off-beat (PLAN 57-34, src/presetsAccent.ts), played a one-drop, a",
+        "waltz and a rock song through the app's own ear and hands. A press is",
+        "the even one times its beat's weight, the same to the last bit with the",
+        "setting at 0; the second hand comes down once for each off-beat, on the",
+        "answer, in a place the kick has no hand and a wide picture shows, and it",
+        "pours no dye and drags nothing. About fifteen seconds."
       ]
     },
     {
@@ -1330,12 +1918,18 @@
         "capped step steps the grid down at once and keeps sixty steps a second;",
         "slow or missing frames give up the rung, not the rate, where half the",
         "rate would cap the carries; a climb into a grid that would cap waits for",
-        "the press's peak to fade; and with nothing heard every move is main's."
+        "the press's peak to fade; and with nothing heard every move is main's.",
+        "And the oil's edge (PLAN 53-16r): its pull is stepped for a sixtieth, so at",
+        "thirty poured oil breaks into mist (the Air, 512²: 6.67% of the plate against",
+        "1.07% at sixty). With an edge heard, missing or slow frames give up the grid",
+        "or the rung and keep sixty, a plate found at thirty is taken back a grid down,",
+        "the last rung holds sixty, and ambient mode is left alone; each with a control."
       ]
     },
     {
       "name": "The ladder's shape",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
@@ -1413,6 +2007,39 @@
       ]
     },
     {
+      "name": "Bubble Glow's own light is in the GPU total",
+      "shard": "lab2",
+      "run": "npm run glowtimed",
+      "minutes": 0.8,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-16bs (scripts/glowtimed.mjs). The dial draws two passes of its own that never asked the",
+        "profiler for a place, so the frame cost the app reads was short by them, about half a millisecond.",
+        "It watches the passes the real app begins. One line is owed. Lab2 beside passtimesapp, which needs",
+        "the same page on software WebGPU."
+      ]
+    },
+    {
+      "name": "The new effects' passes are in the GPU total",
+      "shard": "lab2",
+      "run": "npm run posttimed",
+      "minutes": 4.7,
+      "timeout": 20,
+      "why": [
+        "The 2027-01-02 review of the week's merges, item A9 (scripts/posttimed.mjs). The lens, Living Matter,",
+        "the optics, the pour map and the nematic field began 24 passes that never asked a profiler for a",
+        "place, so the frame cost the Auto quality governor steers on was short by them. It watches every",
+        "pass the real app begins on five page loads: each of those passes writes its times into its",
+        "profiler's set at places of its own, none of their families is begun untimed, and the fullest frame",
+        "fits the profiler and is resolved on its own encoder. One more line reads the five files: every",
+        "pass they begin asks for a place under its own label, whatever look is drawn. The lens's run",
+        "opens a browser of its own with a window, because it holds the queue short (?ahead=2, 19ak-a9b) and",
+        "headless software WebGPU will not say when a frame is done; until then it was judged on a Mac only.",
+        "That run also holds that its page kept its GPU device and went on drawing.",
+        "Lab2 beside glowtimed, which needs the same page on software WebGPU."
+      ]
+    },
+    {
       "name": "The liquids",
       "shard": "logic",
       "run": "npm run liquids",
@@ -1448,8 +2075,47 @@
       ]
     },
     {
+      "name": "A bubble let go at the open rim has to get its liquid moving",
+      "shard": "logic",
+      "run": "npm run rimvent",
+      "why": [
+        "PLAN 38h-16bc (scripts/rimvent.mjs). A bubble opened at the dish's edge emptied at its",
+        "steady speed from the first step, as if the liquid that fills it weighed nothing. The",
+        "speed has to climb as 1 - exp(-t / T), T = rho b^2 / 12 mu, in oil and in water, and",
+        "Bubble Wobble has to set how much of that weight is counted. A venting bubble that tears",
+        "in two, or joins another, has to leave the liquid outside running at the speed it had."
+      ]
+    },
+    {
+      "name": "A bubble goes by the gap where it is",
+      "shard": "logic",
+      "run": "npm run bubblegap",
+      "why": [
+        "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
+        "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
+        "way in and 0.64 on the way out, and with the plate tipped it climbed at the rim as fast as in",
+        "the middle. Its air has to be kept and its climb has to follow the gap squared. Two lines are",
+        "owed; a ball narrower than the gap keeps its radius, and that is held."
+      ]
+    },
+    {
+      "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
+      "shard": "logic",
+      "run": "npm run bubblecrowd",
+      "why": [
+        "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
+        "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
+        "clear of its waist it pushed and joined. And with Bubble Raft at 1, one to four pairs of 128",
+        "press into each other. All of it is held now, with round bubbles pushing and joining, and the top",
+        "of the dial's pull, so the raft cannot be fixed by pulling less. Owed: [length, 38h-16ba-2] a pair",
+        "that joins at a stretched one's end starts as long as the two reached (0.53 of a stretch for 0.69).",
+        "About 10 s."
+      ]
+    },
+    {
       "name": "Fizz: bubbles come out of the liquid",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run bubblefizz",
       "why": [
         "Fizz's gas keeps its books, comes out where the lamp warms the liquid, grows by the diffusion law and leaves today's plate alone at 0 (PLAN 38h-21)."
@@ -1487,6 +2153,21 @@
       ]
     },
     {
+      "name": "The air a look lays stays few and tiny",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run quietair",
+      "why": [
+        "PLAN 33q-6 (scripts/quietair.mjs, src/sim/lookAir.ts): three minutes of kicks",
+        "on the real bubble field at Bubbles 0.2 and 0.4, in a flow that draws all the",
+        "air to the middle and in one that stirs a closed dish. No bubble is pressed",
+        "flat over a bare middle a millimetre wide, there are under half as many as",
+        "before and not none, and at 1 (Fizz) the air is what it was, to the bit. The",
+        "old law is played through the same minutes and must fail each line.",
+        "Node only, under half a minute."
+      ]
+    },
+    {
       "name": "Blow's range",
       "shard": "logic",
       "run": "npm run blowrange",
@@ -1498,7 +2179,7 @@
     },
     {
       "name": "The drops",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run drops",
       "why": [
         "Drops, not rings (PLAN.md batch 3): on a plate a current has crowded,",
@@ -1518,6 +2199,7 @@
     {
       "name": "The draining soap film",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soapfilm",
       "why": [
         "A draining vertical soap film seen in reflection (PLAN 32a): 2D Darcy",
@@ -1541,6 +2223,7 @@
     {
       "name": "The tank seen through its side",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run tank",
       "why": [
         "The tank's CPU reference (PLAN 47n, src/lib/tank.ts, scripts/tank.mjs):",
@@ -1554,6 +2237,7 @@
     {
       "name": "The dish that boils",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run boil",
       "why": [
         "Heat the performer rides (PLAN 36e): the lamp's hot spot through the dye,",
@@ -1652,6 +2336,29 @@
       ]
     },
     {
+      "name": "Favorites and Shuffle: the starred looks, and a look that changes on a timer or on a drop",
+      "shard": "logic",
+      "run": "npm run shuffle",
+      "why": [
+        "Shuffle is off unless asked for, changes once per stay and not once per tick, gives a look chosen by hand its whole stay,",
+        "waits for a new drop On a Drop, is held by a sequence, the Design desk, a render and a stopped show, and moves through the",
+        "starred looks when two or more are starred (PLAN 14z-7, 14z-8, scripts/shuffle.mjs). The starred list survives junk in its",
+        "store and is in the show backup; the two settings are the room's, so a shuffled look cannot switch Shuffle off. Node, a second."
+      ]
+    },
+    {
+      "name": "Favorites and Shuffle on the page: the star on a card, the phone's starring mode, a look that changes by itself",
+      "shard": "browser3",
+      "run": "npm run shufflepage",
+      "why": [
+        "What the node check cannot see (PLAN 14z-7, 14z-8, scripts/shufflepage.mjs): on the built app a press on a card's star",
+        "stars the look and does not send it, the stars outlive the page, Shuffle is Off on a page that never touched it and the",
+        "look then holds, On a Timer the look on the glass changes by itself and only to starred looks, and stops when switched",
+        "off; on the phone a tap in the starring mode stars and does not change the wall, and closing the sheet ends the mode.",
+        "It builds first. About two minutes."
+      ]
+    },
+    {
       "name": "The whole show in one file",
       "shard": "logic",
       "run": "npm run showkit",
@@ -1685,6 +2392,56 @@
         "press; the verdict follows the worst line; a line with no reading says so",
         "and never reads as passed; the sound's four-read rule and the offline",
         "copy's count are held to known answers. Node only, so `logic`."
+      ]
+    },
+    {
+      "name": "A file from a stranger",
+      "shard": "logic",
+      "run": "npm run strangerfile",
+      "pr": "own",
+      "why": [
+        "A look, sequence, set list, liquid or song show somebody else made",
+        "(PLAN 61b-1): hostile files at every import. None moves the room, every",
+        "setting lands in range, and what is refused is refused in words."
+      ]
+    },
+    {
+      "name": "A stranger's MIDI map, lens file and backup have an end",
+      "shard": "logic",
+      "run": "npm run strangerrest",
+      "why": [
+        "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
+        "size asked before the file is read (doors), how many controls and how deep (counts),",
+        "names and ids that end (text), controls that do something the app has (targets), a lens",
+        "file's complaints that end (lens) and a backup's question in a few lines (backup). Held",
+        "throughout: every factory map and a map with every kind of target come through whole,",
+        "a lens file reads as written, and a backup of two hundred songs still opens. 1 s."
+      ]
+    },
+    {
+      "name": "The shared files, written down",
+      "shard": "logic",
+      "run": "npm run filecheck",
+      "why": [
+        "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
+        "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
+        "a command that says in words what is wrong with a file (checker), and two files of each",
+        "kind to start from (examples), all in kit/. The app opens each of 4,082 files too, and",
+        "all of them have to say what it did: nothing missed, nothing complained of that it keeps.",
+        "The command runs from a copy of kit/ in an empty folder. 19 s with all four there."
+      ]
+    },
+    {
+      "name": "The public kit, packed, stands alone and holds nothing of ours",
+      "shard": "logic",
+      "run": "npm run kitpackcheck",
+      "why": [
+        "PLAN 61d-1 (scripts/kitpackcheck.mjs, docs/kit-repo.md), written before the pack script is: the public",
+        "repository made from kit/ and mcp/, packed into a folder far from here and asked everything there. The right",
+        "files and no others (tree), nothing private and one version (words), the assistant's server word for word as",
+        "ours over every tool it has (alone), its own npm test on whole and broken copies (runs), and npm, the Desktop",
+        "extension and release.yml (ship). Owed, it takes a second; built, about 50 s, and `ship` may fetch the",
+        "extension's packer from npm."
       ]
     },
     {
@@ -1882,6 +2639,7 @@
     {
       "name": "The tools and Evolve lay as much a second at 120 as at sixty",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run toolrate",
       "why": [
         "PLAN 46e-7 and 46e-7b: the real hands' and Evolve's step parts on a plate that",
@@ -1902,6 +2660,7 @@
     {
       "name": "The music stirs only through a cord",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run musicstir",
       "why": [
         "The solver's step takes no sound (PLAN 38u-4, 38u-5): with every cord",
@@ -1962,6 +2721,7 @@
     {
       "name": "The closeup holds still",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run steadycam",
       "why": [
         "The closeup holds still (PLAN.md 27a-8, QA-30): the real closeup camera",
@@ -1999,6 +2759,20 @@
       "why": [
         "The room sensor: painted rooms through the real analysis, a closed",
         "feedback loop, and a person who walks in and stops."
+      ]
+    },
+    {
+      "name": "The plate before the lamp can still be made from today's shaders",
+      "shard": "logic",
+      "run": "npm run lampcontrol",
+      "why": [
+        "PLAN 19ak-97. lampzero compares every look at Lamp Ground 0 with a lab whose shader has the",
+        "lamp's lines taken out by their text (scripts/lampcontrol.mjs), twelve minutes and on main",
+        "only. #2347 (2026-12-25) added a lamp line with no edit for it and #2408 (2026-12-26) added",
+        "one and moved two, both green, and main could not build that lab from the first of them on.",
+        "This makes the edits without drawing: every one finds its line, none is left in any shader",
+        "file, the lab's bundle builds. A lamp line planted in each file in turn and each of today's",
+        "respelled must be refused, brackets stay in pairs and nothing calls what was taken out. Under a second. Whether the picture is right stays lampzero's."
       ]
     },
     {
@@ -2060,6 +2834,19 @@
       ]
     },
     {
+      "name": "The show asks for its GPU for longer than Chrome refuses one",
+      "shard": "logic",
+      "run": "npm run gpuladder",
+      "why": [
+        "PLAN 54r-4f: the engine's own startDevice on a made clock and a made GPU.",
+        "After two crashes close together Chrome refuses an adapter for 120.2 s;",
+        "eight asks ended at 121 s, and at 120.0 s when both devices were lost young,",
+        "on the page with the buttons just as the GPU was back. A ninth ends at 151 and 150. Controls: a",
+        "GPU back at 40 s, one there at once, and one gone for good, which must",
+        "still reach the page inside 200 s."
+      ]
+    },
+    {
       "name": "The plate fades up from the first picture after a GPU loss",
       "shard": "logic",
       "run": "npm run lossdark",
@@ -2071,6 +2858,16 @@
         "picture. The old rule is the control, and a queue that never answers",
         "holds the plate black for five seconds at most, after which its late",
         "answer no longer takes a lit plate back down."
+      ]
+    },
+    {
+      "name": "A lean display widened to a draw holds every effect the draw needs",
+      "shard": "logic",
+      "run": "npm run leanmask",
+      "why": [
+        "PLAN 19ak-a9b (scripts/leanmask.mjs). On software WebGPU the plate draws with a lean display widened to",
+        "what its draws have needed, its mask joined by hand past 32 bits: every gate with every other, read back",
+        "one bit at a time, and only SwiftShader is told the whole display is too big for it."
       ]
     },
     {
@@ -2154,6 +2951,22 @@
         "timer, and the engine never shows a held value early, in the gap between React's render",
         "and its patch too; each beside the page as it was as a control. One part runs the",
         "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
+      "name": "A fade laid on the ride reaches everything that reads the ride",
+      "shard": "logic",
+      "run": "npm run fadeoverlay",
+      "why": [
+        "PLAN 53-13-4e (scripts/fadeoverlay.mjs; lib/ride.ts `read`, `shown`, `toldReact`, `news`;",
+        "lib/tvLooks.ts `tvEmberStep`; server/tv-remote.js `tvDarkMeant`): since a Go's fade and a",
+        "row's fade were laid on the ride and not set in React (53-13-4b, 4c), what read React",
+        "mid-fade read the look the fade left. The real ride with an as-it-was control beside each",
+        "line: a fader taken mid-fade starts from the faded value, a save mid-fade keeps what",
+        "stood, a fade begins from the desk's slot, React's own echo of a row fade does not drop",
+        "the overlay, a stopped row's level is let go, the last tick lays the finished look before",
+        "the ring is cleared, every overlay change is told to `news` (the cast's ear), and the",
+        "TV's ember stays off under a Blackout the relay named. Node only, under two seconds."
       ]
     },
     {
@@ -2241,7 +3054,22 @@
         "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
         "the app does not answer, minutes that are missing, a wall presenting with none of the",
         "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
-        "size, a process no longer read or replaced part way. Node only, a second."
+        "size, a process no longer read or replaced part way. The first Metal run on a Mac",
+        "(2027-01-01, 54r-1n-s2a) failed the sound mark with no level at 119 looks of 119: the",
+        "helper was launched without its debug switch (CG_HELPER_QUERY), so the page's debug state",
+        "was null and the ear was never asked. So the stand-in must tell a helper that makes no",
+        "report (every look counted unread, and the mark says those looks say nothing of the ear)",
+        "from a report with no level in it, and fail both; one level that is missing at every",
+        "other look must count as nothing moved (the unread count was first written in a way",
+        "that passed it). The launch is one object (`appEnv`), read here as the app gets it: its",
+        "helper query must read as `debug` without `lockstep` the way scripts/dawnplate-host.mjs",
+        "reads it, whatever the shell held, and a wall, a show key, a port or an assistant left in",
+        "the shell must not reach the app. The soak's own memory mark",
+        "(scripts/nativesoakOwn.mjs, PLAN 54r-1n-u) judges memory in use, macOS's footprint, and",
+        "not resident memory, which still counts pages already given back: two soaks of the same",
+        "files read +17% and +35% resident. Growth in use past 25% must fail even with resident",
+        "flat, resident growth past 25% with use steady must pass, and a judged minute with no",
+        "footprint must fail, never be skipped. Node only, a second."
       ]
     },
     {
@@ -2355,6 +3183,146 @@
       "name": "The lights",
       "shard": "logic",
       "run": "npm run lights"
+    },
+    {
+      "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
+      "shard": "logic",
+      "run": "npm run reviewfaults",
+      "why": [
+        "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
+        "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
+        "ArtPollReply's bind address five bytes late, matrix and repeated-geometry fixtures patched short, an",
+        "order word that throws, fixtures past channel 512 dropped without a word, OSC query answering only under",
+        "a prefix and giving every range as 0 to 1, and a small pool of looks bouncing between two. Each is a line",
+        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds.",
+        "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
+        "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
+        "still started at 30%."
+      ]
+    },
+    {
+      "name": "The lens pass makes, shades and draws no more than it must",
+      "shard": "lab",
+      "run": "npm run lenspass -- --owed=kept,own,half,noplate",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 34a-rev-3, 34a-rev-5, 34a-rev-6 (scripts/lenspass.mjs). Three costs of the Physics Lens that land on a",
+        "projector in the middle of a show. The app's own painter draws frames in the lab with a watch on the device,",
+        "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
+        "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
+        "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
+        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other fifteen lines hold today and keep a fix",
+        "honest: the plate is there on every frame that shows or remembers it, a mistake in a cartridge is told, no",
+        "place in the profiler is asked for and left out of the frame (that number would stand still and Auto quality",
+        "would add it up), the plate's kept picture is let go under a lens, and every lens at 4K is built ahead."
+      ]
+    },
+    {
+      "name": "Fractal Tunnel keeps still when the music moves",
+      "shard": "lab",
+      "run": "npm run tunnelsteady",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-rev-10 (scripts/tunnelsteady.mjs). Sound never moves or flashes the whole picture. The tunnel's",
+        "shader zooms, folds and brightens all of it with bass, mid and energy. It draws the lens with the app's",
+        "own pass, each sound input at 0 and at 1 at one fixed moment, and counts the pixels that changed and the",
+        "change in mean brightness. Both lines were owed until 34a-10b moved the tunnel into a cartridge and kept",
+        "sound at its portal: bass moved 86% of the picture and now moves 1%, every input at once 95% and now 2%."
+      ]
+    },
+    {
+      "name": "A cartridge opens, plays and keeps sound at one place",
+      "shard": "lab",
+      "run": "npm run cartridge",
+      "minutes": 0.5,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-10b (scripts/cartridge.mjs, scripts/cartridge-entry.ts). Fractal Tunnel is the first cartridge the",
+        "app plays. Five groups: a cartridge file is read through the stranger-file door and every bad one is",
+        "refused with a sentence; the manifest's nine dials rest where the saved look's constants were; the shelf's",
+        "asks reach the bridge; the tunnel is drawn with the app's own pass (each look is a picture, each dial",
+        "changes it, no pixel outside radius 0.9 moves by more than 1 of 255 with every sound at 1, and the old",
+        "bass zoom put back is caught); a build the driver refused is tried again; and the file in",
+        "public/cartridges/ is byte for byte what the app's own tunnel packs to. 96 rows, 1 control."
+      ]
+    },
+    {
+      "name": "A lens turned on in the running app keeps the GPU",
+      "shard": "lab",
+      "run": "npm run cartridge -- --live",
+      "env": {"PW_WEBGPU":"1"},
+      "minutes": 7.5,
+      "timeout": 15,
+      "why": [
+        "PLAN 19ak-a9b and 34a-10o (scripts/cartridge-live.mjs). Fractal Tunnel is switched on in the built app,",
+        "from the desk's Add-ons panel and the phone's More sheet: the row reaches playing, its third look moves the",
+        "dials, the tunnel leaves the picture when switched off, and the page keeps its GPU device; then an effect past the",
+        "opening must draw with a wider lean display. With any lens on,",
+        "the plate fell back to its whole display, whose pixel program needs 634,392 bytes of stack where software",
+        "WebGPU's compiler allows 524,288, and the GPU process ended: 2 ok and 4 failed before the plate asked for",
+        "a lean display wide enough for the draw instead (wholeDisplayTooBig, src/gpu/displayLean.ts), 13 ok after."
+      ]
+    },
+    {
+      "name": "A cartridge is handed what its names say, and its passes remember the last frame",
+      "shard": "lab",
+      "run": "npm run cartridgepasses -- --owed=order,float,clear,reads,swap,plan,cost,file,studio,wired,level",
+      "minutes": 0.1,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-30, 34a-32b, 34a-32d (scripts/cartridgepasses.mjs, scripts/cartridgepasses-entry.ts). The app's",
+        "own pass is handed a different number in every field and a lens reads each one back, all 32 bits of it:",
+        "the numbers of U, 64 dials, every helper, every solver field, the noise, which way up uv runs, prevFrame.",
+        "The kept cartridge file opens by the app's own reader with its dials in their places. What is playing",
+        "plays on while the next one compiles and when that one will not. A cartridge with no passes is compiled",
+        "from the same text behind the same fifteen places and costs one render pass. The eleven owed lines are",
+        "the feature to build: up to four passes, each a float texture kept from frame to frame, read in the",
+        "order they are listed, cleared at a start and at a new size, capped at 256 MiB together, each timed",
+        "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
+        "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
+        "right builds written another way pass too, and 33 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge's script sets its own numbers and nothing else, and ends when it goes wrong",
+      "shard": "lab",
+      "run": "npm run cartridgescript -- --owed=file,studio,where,starts,hears,sets,late,ends,stops,shader,passes,swap,wired,sealed",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-31 (scripts/cartridgescript.mjs, scripts/cartridgescript-entry.ts). A shader sees one frame and",
+        "cannot count eight kicks. A cartridge may bring a small script that can: it hears the music about twenty",
+        "times a second and every kick, and sets up to sixteen numbers the shader reads as cg_values. It is a",
+        "stranger's script, so it runs behind the wall the add-ons run behind and the page believes nothing it",
+        "says. Held today: a cartridge with no script starts no worker, loads none of the wall, and is compiled",
+        "from the same text behind one group. The fourteen owed lines are the feature to build: the file, the",
+        "Studio keeping it, where it runs, when it starts, what it hears, what it may set, a second projector",
+        "told where the numbers stand, ten ways to go wrong that each end the script and not the picture, eight",
+        "ways to stop it, the numbers bit for bit in the shader and its passes, one cartridge's never in the next,",
+        "the frame, and the site's own rule for the worker's file. The app's half runs in Node with the real",
+        "shelf, bridge, wall and interpreter and a stand-in Worker. Each line is owed only for the miss it has",
+        "with nothing built. Proved against a trial build: 18 of 18 pass, and 56 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge plays with the performer's own picture or video",
+      "shard": "lab",
+      "run": "npm run cartridgepictures -- --owed=file,studio,docs,reads,empty,cost,late,sixteen,pick,film,carried,wired,panel",
+      "minutes": 0.2,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-33 (scripts/cartridgepictures.mjs, scripts/cartridgepictures-entry.ts). A cartridge with no",
+        "pictures is compiled from the text it is compiled from today, behind one group, with the same five",
+        "textures, and asks the device for nothing while it runs. The thirteen owed lines are the feature to",
+        "build: a file asks for one or two places by name, the performer picks a file for each on the device, and",
+        "the shader reads it pixel for pixel, the right way up and nothing outside itself. A still is uploaded",
+        "once and a video once a frame; what plays keeps its own picture; a bitmap is closed when it goes; a file",
+        "that will not open is refused in a sentence; nothing is kept in the browser or sent anywhere. Each is",
+        "owed only for the miss it has with nothing built, so a half built feature fails. Proved against a trial",
+        "build: all 17 lines pass, and 86 planted faults each fail."
+      ]
     },
     {
       "name": "The mapping",
@@ -2473,8 +3441,49 @@
       ]
     },
     {
+      "name": "The phone's page that listens for a TV",
+      "shard": "browser",
+      "run": "npm run tvear",
+      "why": [
+        "The phone app's page for a TV on the home's Wi-Fi (src/components/phone/PhoneTvEar.tsx,",
+        "src/lib/tvNear.ts, src/lib/tvEarListen.ts), rendered in Chromium at a phone's size and",
+        "pressed by its test ids. The native plugin is stood in for at `window.__tvNear` by one",
+        "that opens real sockets on loopback, and the TV by a small one that writes down every",
+        "line and datagram it gets: nothing links before a tap, the hello, each ask and its",
+        "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
+        "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
+        "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
+        "another version, a silent TV, a TV switched off, a late failure, two starts. A second",
+        "pass gives the stand-in the listener the phone apps have (`listen`, `stopListening`,",
+        "`listeningState`, `level`, `listening`), for listening with the screen off: the page",
+        "asks nothing of the screen when it opens, Listen goes to that listener with the link's",
+        "token and never to the web view's microphone, its level moves the meter, a call is",
+        "said, also one that came behind a locked screen, Stop stops it, and a late answer",
+        "stops nothing. The room's profile is read there too, since on a phone that listener",
+        "is the only ear: a saved profile goes to it with `listen`, is taken away for a",
+        "calibration run and the run's own given after, the run is made of the unshaped",
+        "readings the listener tells, and a run that heard nothing saves nothing (the second",
+        "review found an empty profile saved over a good one). Forty-six lines in about twenty",
+        "seconds. No GPU, so `browser`."
+      ]
+    },
+    {
+      "name": "The native app's films fail when their pictures flicker",
+      "shard": "sound2",
+      "run": "npm run appfilmtest",
+      "why": [
+        "PLAN 59-19j (scripts/appfilmtest.mjs): npm run appfilm judged a film by one frame",
+        "at 70% of it, so three takes that showed two pictures by turns passed. Its judge now",
+        "reads three runs of fourteen frames, and this holds the judge to films made here:",
+        "two to ten pictures in turn, a small patch, and one colour alone all come back;",
+        "drift, rest, grain and one cut do not; and H.264 films with a song in them that",
+        "flicker round one second alone fail there and nowhere else. In a sound part because",
+        "only those have ffmpeg on a pull request. Eight seconds."
+      ]
+    },
+    {
       "name": "The Apple TV app's sign-in against the Worker",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run tvswift",
       "why": [
         "The tvOS app's core (tvos/, PLAN.md 12-tv-apple), built with Swift and run",
@@ -2492,6 +3501,7 @@
     {
       "name": "The native Mac app's bridge and its show server helper",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run macshell -- --core",
       "timeout": 12,
       "why": [
@@ -2691,8 +3701,35 @@
       ]
     },
     {
+      "name": "The checks read the Mac app's plate as one class, every file of it",
+      "shard": "logic",
+      "run": "npm run dawnplatesource",
+      "always": true,
+      "why": [
+        "PLAN 13-native-6b-22d: the Mac app's plate is one Swift class in six files named for it (the class itself in",
+        "four, the types it is made with in two), and sixteen reads in ten check scripts took its text. Thirteen of",
+        "them, in eight scripts, named the class's own file alone, so a function moved to a file beside it fell out",
+        "of what those checks hold, and that file, 431 bytes under the size limit on 2027-01-02, could not be split",
+        "without a check going red or blind. The other three listed the files, each with a pattern and a sort of its",
+        "own. scripts/dawnPlateSource.mjs is now the one reader: every DawnPlate*.swift of the folder, the class's",
+        "own file first, the rest by name, a new line between two. Nine lines: the order is one answer for every",
+        "order a folder could list five names in; a stray file is left out; names with no class file are refused; a",
+        "function that lives only in a second file, or behind a link, is read, once; the text begins with the class's",
+        "own file whole, so a check that finds its place by position finds the place it found before; a comment on a",
+        "file's last line does not take the next file's first line with it; a part of the class written anywhere else",
+        "under mac/ is named; the repository's own folder is read whole, each file in order, with no part of the",
+        "class outside it; and no script but the reader names the class's own file or lists its files outside a",
+        "comment, and the reader hands out no name to build a path from. Then eleven faults are written into copies",
+        "of the reader, one at a time, and each has to turn its lines red, so every one of the nine has been seen red",
+        "by the end of each run. What it cannot see: a path built from pieces, one name picked out of the reader's",
+        "list, and an extension made under another name for the class. The last of the nine reads every script, which",
+        "no trace can name, so the check runs on every pull request (under a second)."
+      ]
+    },
+    {
       "name": "The Mac ray tracer's optics are the shared optics",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run raytrace -- --core",
       "timeout": 3,
       "why": [
@@ -2727,6 +3764,18 @@
         "build, the app and the site agree on where a release's .dmg is. Plain",
         "Node with stand-ins for Electron, so `logic`; the real updater against",
         "a feed is `npm run desktop -- --packaged`, in desktop.yml."
+      ]
+    },
+    {
+      "name": "The site's help page",
+      "shard": "logic",
+      "run": "npm run helppage",
+      "why": [
+        "The help page the app and the site send people to (public/help.html,",
+        "scripts/helppage.mjs, PLAN.md 19ak-96c): it is the one docs/guide.md",
+        "and docs/osc.md make, carries every OSC address, names nothing only",
+        "someone with the source can use, and each place that links to it lands",
+        "on a section that is there. Plain Node, under a second, so `logic`."
       ]
     },
     {
@@ -2790,6 +3839,7 @@
       "shard": "lab2",
       "run": "npm run lampzero",
       "minutes": 12.6,
+      "home": "software",
       "why": [
         "Lamp Ground 0 is the plate as it was before the lamp, byte for byte,",
         "every look (PLAN 18b, 19z): two labs, one built with the lamp's lines",
@@ -2868,6 +3918,7 @@
       "shard": "lab9",
       "run": "npm run moire",
       "minutes": 10,
+      "home": "software",
       "why": [
         "The moiré pack's two printed sheets (PLAN 45a), on the real plate",
         "shader: every look without them draws byte for byte as a lab built",
@@ -2997,14 +4048,32 @@
         "into an oil drop's side): dark radial streaks round the pocket (PLAN",
         "38h-19g, scripts/bubblespoke.mjs). The plate filled the band between the",
         "rim and the grid's hole's edge with one point a ray, so the oil's dark",
-        "edge there was drawn as spokes; pastHole now mirrors the liquid past the",
-        "edge into the band. On Oil & Water, a pocket grown into an oil body's",
+        "edge there was drawn as spokes; the hole is now filled as the fields are",
+        "packed (wgsl/airFill.ts). On Oil & Water, a pocket grown into an oil body's",
         "side: the band's spread along the rays where the ring varies, and no",
         "halo, on the shader and on two labs (read at the edge, read in place),",
         "each of which must draw what was there. One small plate, three labs,",
         "about two minutes: lab13 beside bubblenotch.",
         "In lab29 since 19ak-57 (2026-12-14), out of lab13: lab13 had grown to 38 minutes of checks, cut",
         "at 25 on every deploy."
+      ]
+    },
+    {
+      "name": "A small bubble by a drop's edge leaves the liquid beside it alone",
+      "shard": "lab52",
+      "run": "npm run bubblebeside",
+      "minutes": 8,
+      "why": [
+        "The films of Fizz at 0.5 and 1 of 2026-12-26 (PLAN 38h-16cj, 38h-16ck,",
+        "scripts/bubblebeside.mjs): bright blocky smears in white, pink or orange",
+        "beside bubbles. The band outside a rim was filled from the liquid up to",
+        "six texels away, often another drop's. The hole is now filled as the",
+        "fields are packed (wgsl/airFill.ts) and the band is gone. Bubbles of 0.5",
+        "to 2.5 cells along an oil body's edge: under a cell nothing is added, and",
+        "from 1.2 up at most a tenth of what the band smeared, and half its error",
+        "against the same plate with no bubble; in one body none shows a ring. Two",
+        "labs must each fail a line: the band back, and no fill.",
+        "In lab52, the lightest of the labs."
       ]
     },
     {
@@ -3089,6 +4158,7 @@
     {
       "name": "A slow or lost destination is its own",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run livedrop",
       "why": [
         "The Mac app's live show to several destinations (PLAN.md 37x-4c), in",
@@ -3120,6 +4190,7 @@
     {
       "name": "The foam's coarsening marks",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run foamagemarks",
       "why": [
         "Foam Coarsening's measure (PLAN.md 53-21; `npm run foamage` is the minute of a",
@@ -3347,7 +4418,8 @@
         "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
         "bundled from source with a green plate stood in, and a clip the check records itself) as",
         "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
-        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "running, then the show again; a clip that cannot play leaves the show up and",
+        "the next press, with the clip there again, brings the card; both windows",
         "without the layer red on the same probe. That the native wall really shows it is",
         "`npm run macshell`, on a Mac. About half a minute."
       ]
@@ -3357,6 +4429,7 @@
       "shard": "lab",
       "run": "npm run live",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The Mac app's live stream (PLAN.md 37x-4b): the lab's plate and a tone",
@@ -3376,6 +4449,7 @@
       "shard": "lab41",
       "run": "npm run live -- --no-processor --seconds 12",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The live stream with MediaStreamTrackProcessor taken from the page, as WebKit",
@@ -3465,8 +4539,97 @@
       ]
     },
     {
+      "name": "A clock that runs slow is in the numbers the look guard compares",
+      "shard": "logic",
+      "run": "npm run digestclocks",
+      "why": [
+        "PLAN 46-0c-g: the frame's real hand-off (src/engine/frame/present.ts) run for ten frames with no",
+        "GPU, then again with one of the stage's clocks three percent slow, and the app's look guard asked",
+        "whether the two are the same. Owed until the frame digest carries each: the moiré, the cut gels,",
+        "the lumia, the show's own seconds, the shutters, the lamps, the focus dissolve, the beat and the",
+        "closeup's slide. Held today: every slow clock reaches the renderer, the gel wheel is caught, and",
+        "the same run, or one a rounding apart, passes."
+      ]
+    },
+    {
+      "name": "The closeup's glitter closes with the aperture the dye uses",
+      "shard": "logic",
+      "run": "npm run onelens",
+      "why": [
+        "PLAN 38q-2g: the glitter in the closeup is lit through one stop of the lens and the dye through",
+        "another. The plate's real uniforms filled with no GPU, and the stop the glitter is given set beside",
+        "the stop the dye's own blur was made from. Owed until they are one number. Held today: with the",
+        "closeup lens off, and with no lens at all, the glitter keeps the stop it has now."
+      ]
+    },
+    {
+      "name": "The closeup's grain, lacing and cells go out of focus with the dye",
+      "shard": "lab11",
+      "run": "npm run closeupdetail",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38q-2e: the fine detail of the closeup is drawn after the lens has blurred the dye, so it stays",
+        "pin sharp on a plate that is out of focus. Each detail alone, on the back plate and on the front",
+        "layer a millimetre off focus, against the same picture put through the lens's own disc. Owed until",
+        "the detail is inside the disc. Held today: the detail is there to be blurred, does not move while it",
+        "is on the focal plane, and fading it out instead of blurring it would not pass."
+      ]
+    },
+    {
+      "name": "A film on the pool slows its levelling to the lowered tension's rate",
+      "shard": "lab14",
+      "run": "npm run filmlevel",
+      "minutes": 0.5,
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-12: surface tension helps flatten a shallow pool, and soap or a spread film lowers it, but",
+        "the pool levels at clean water's rate everywhere. Ripples half under a film and half on clean water,",
+        "each half against the rate worked out from its own tension and the liquid's weight. Owed until the",
+        "levelling reads the tension left at each place. Held today: the clean half, and a long ripple under",
+        "the film, which weight flattens and tension hardly touches, so slowing everything would not pass."
+      ]
+    },
+    {
+      "name": "A pour on a shallow pool adds its own liquid and stands on it",
+      "shard": "lab17",
+      "run": "npm run pourheap",
+      "minutes": 0.8,
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-17: with Pool Depth up, a pour of milk or glycerine lays its film and its colour and no",
+        "liquid, so the pool is as deep after it as before. The volume poured against the pool's gain, and a",
+        "deep drop still standing two seconds on with the film thinned ahead of it. Owed until a pour brings",
+        "its volume. Held today: Pool Depth 0 makes no pool, and the same drop laid by hand makes the shape",
+        "only when the film reaches past the drop's edge."
+      ]
+    },
+    {
+      "name": "A shallow pool keeps what was poured on it when its levelling clock runs out",
+      "shard": "lab",
+      "run": "npm run poolkeep -- --owed=hill,water,rest",
+      "minutes": 7,
+      "timeout": 20,
+      "why": [
+        "PLAN 47g-21: the pool's layer lives on a clock, five levelling times of a small bump on the pool at",
+        "rest and never more than two minutes, and is dropped when it runs out whatever stands on it. Syrup",
+        "from the Pour tool, held two seconds, read in the texture the plate is handed: on a tenth of a",
+        "millimetre a hill 0.38 mm high is drawn one frame and gone the next at 120 s, on one millimetre",
+        "0.27 mm at 7.7 s, and with it all the water the pour brought. Asked: the pool handed at every look",
+        "half a second apart with no more than a quarter of its hill gone between two, its top going down",
+        "past the clock's end at six tenths or more of the pace it had before, the water kept to half a",
+        "percent, and a pool that is level costing a step a twentieth of the layer's work at the most",
+        "(workgroups counted on the device's own compute passes), a poured one too, 3 s after it is level:",
+        "so a longer clock, a pool frozen at the clock's end and a layer that never stops each fail a line.",
+        "Owed until the pool's life is its surface and not a clock. Held today: a level pool handed as deep",
+        "as laid, a drop and a film added to the pool as it stood, an uneven pool still being levelled ten",
+        "seconds on, and Pool Depth 0 ending the pool at once."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
+      "home": "pull request",
       "run": "node scripts/samelook.mjs",
       "minutes": 0.1,
       "always": true,
@@ -3502,6 +4665,31 @@
         "guard that the multiple-of-32 rounding (the owed line in rungs) solves no",
         "worse. Five solvers, one 1000², about two minutes under SwiftShader: in",
         "lab4, the part with the most room, not with encode in lab."
+      ]
+    },
+    {
+      "name": "WebKit's texture views are made again before its lists on them fill the GPU process",
+      "shard": "logic",
+      "run": "npm run viewrenew",
+      "why": [
+        "WebKit notes every command encoder on every texture view it used and never takes",
+        "it off (gpu/viewRenew.ts, 54r-1n-x): two four-minute films ran the GPU process out",
+        "of address room. A stand-in GPU that keeps its books that way is driven for 14,400",
+        "pictures through the real module: no list passes the limit, every pass gets the",
+        "textures and offsets it named, and with renewing off a list grows by one a picture."
+      ]
+    },
+    {
+      "name": "Making the views again leaves the liquid the same to the bit",
+      "shard": "lab",
+      "run": "npm run viewrenew -- --lab",
+      "minutes": 0.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "The other half of gpu/viewRenew.ts, on a real WebGPU: the solver stepped in two",
+        "pages, one of them making its bind groups and views again after one or two uses.",
+        "No render target is drawn into here: the picture's half (`--plate`) needs a Mac,",
+        "because SwiftShader dies on the whole chain."
       ]
     },
     {
@@ -3755,6 +4943,20 @@
       ]
     },
     {
+      "name": "Mono's grain is grey",
+      "shard": "lab16",
+      "run": "npm run monograin",
+      "minutes": 0.8,
+      "timeout": 5,
+      "why": [
+        "PLAN 52-10b-2 (scripts/monograin.mjs): Mono is one image of silver, so a speck of its grain",
+        "stops red, green and blue alike. Owed until built: the channels of one speck are equal; today",
+        "they are strangers, 10 to 19 levels apart on greys 80 and 104. Held today: the colour stocks",
+        "keep three layers of their own, and Mono's grain is as strong in each channel as it is now and",
+        "re-rolled two film frames on, in both light models. The lab, 44 s."
+      ]
+    },
+    {
       "name": "The oil beads' domes and the bubbles' caps are in the one surface, in metres",
       "shard": "lab16",
       "run": "npm run domesurface",
@@ -3985,6 +5187,102 @@
       ]
     },
     {
+      "name": "The fire follows the song and never flashes",
+      "shard": "lab37",
+      "run": "npm run firelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-2 (lib/fireLamp.ts, gpu/wgsl/plateFireLight.ts), the Embers look: a made song",
+        "played to the fire. It rises into the chorus in about three seconds and sinks in six, as",
+        "far for a quiet record; no thirtieth of a second moves the picture by 2% of white, next",
+        "to nothing moves near ten a second, and a drum wakes one ember. Slow (62-2m): a flame",
+        "swells at most twice a second and a coal outlasts a beat. Its colour is Planck's.",
+        "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
+        "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
+      ]
+    },
+    {
+      "name": "The side lamps light the rims and nothing else",
+      "shard": "lab23",
+      "run": "npm run edgelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-4 (lib/edgeLamp.ts, gpu/wgsl/plateEdgeLight.ts), the Edge Light look: level",
+        "water and the level middle of a drop are exactly black, oil shines on the side away from",
+        "a lamp and air on the side facing it, and both change sides with the lamp. A made song:",
+        "the lamps walk faster when it is loud and no thirtieth of a second moves the picture by",
+        "2% of white. A drum is a light once round one rim, and a new rim the next time. At 0 the",
+        "plate is the plate to the byte."
+      ]
+    },
+    {
+      "name": "The clock by its own light is thin blue rings on black",
+      "shard": "lab",
+      "run": "npm run nightrings -- --owed=look,plate,hit",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-5 (scripts/nightrings.mjs), Night Rings: the chemical clock with the lamp out, lit",
+        "as luminol in the gel would light it, only where the activator is. Held today: a touch is a",
+        "ring a sixth of the plate out twelve seconds on with nothing ahead of it, and under the lamp",
+        "that dish is a lit plate (51% of white). Owed until built, each word taken out by the build:",
+        "look (a Night look named Night Rings, a kick and a snare each dropping activator at a place",
+        "of its own, nothing pressing the glass), plate (the dial at 0 is the plate to the byte; a",
+        "dish at rest exactly black; the light on the activator's crest, blue, black ahead and dark",
+        "behind; three places left to run 3 to 10% of white; a thirtieth of a second under 2%), hit",
+        "(every cord the look has under a loud song lights the two places and next to nothing else).",
+        "About 2 min 40 s on SwiftShader here alone."
+      ]
+    },
+    {
+      "name": "Black Mirror: spikes lit only by the glints on them",
+      "shard": "lab50",
+      "run": "npm run blackmirror -- --owed=look,plate,hit",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 62-6 (scripts/blackmirror.mjs), Black Mirror: ferrofluid in the dark, lit by a few small",
+        "lamps far off. Held today: the spikes the plate draws are the ones laid, today's lamp lights",
+        "them, and the Magnet tool's magnet is past the onset. Owed until built, each word taken out by",
+        "the build: look (a Night look named Black Mirror, nothing pressing the glass, no cord on the",
+        "whole dish), plate (the dial at 0 is the plate to the byte; a level pool, water, dye and oil",
+        "exactly black; 80% of the light in six small patches of slope, where a shaded relief has half;",
+        "over 90% black; the glints creep), hit (a kick and a snare each stand spikes at a place of",
+        "their own within 0.3 s, hold them a second, sink them slowly and never flutter)."
+      ]
+    },
+    {
+      "name": "Night is a gel and a grey glass over the lens",
+      "shard": "lab50",
+      "run": "npm run nightlamp",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 62-3 (lib/nightLamp.ts, finishLight in gpu/wgsl/plate/finish.ts), any look in a dark",
+        "room. White is left a third of its light at 1 and a ninth at 2, and the lamp goes to a",
+        "flame's 2200 K and an ember's 1650 K by Planck's law; every shipped look keeps it on and",
+        "neither the sound nor Evolve reaches it. Then the real shaders: off is the plate to the",
+        "byte without a word of it, and on is the law at every shade by six ways of drawing, the",
+        "logo with it. Glow Ink's and Embers' own light is left as it is."
+      ]
+    },
+    {
+      "name": "Dyes glow under the black light as measured dyes do",
+      "shard": "lab37",
+      "run": "npm run uvlamp",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-1 (gpu/wgsl/plateBlackLight.ts, lib/blackLight.ts): the six bands worked out",
+        "again from the measured spectra, and within a tenth of the full sum over 400 layers.",
+        "Then the real shaders: UV Lamp 0 is the plate to the byte against a control build with",
+        "none of it, and four pools under it glow what the law says for the absorbance read off",
+        "the same pools in white light; clear water and grey stay black."
+      ]
+    },
+    {
       "name": "Dark field and Rheinberg light",
       "shard": "lab37",
       "run": "npm run darkfield",
@@ -4030,8 +5328,9 @@
       "why": [
         "PLAN 47z-9 (presetsFoam.ts), foamlight's E apart from its plate (PLAN 19ak-40c): the",
         "wall's law and the looks' quiet cords again, then Foam Light at 256² stepped six seconds",
-        "with each of its own cords at full depth keeps nine in ten of the cells it kept without",
-        "them, and the cords moved the oil (the two runs' fields differ).",
+        "with its own stir and each of its own cords at full depth, as the look ships after every",
+        "pass (PLAN 47z-7b: it played the module's two, and never saw the stir laid since), keeps",
+        "nine in ten of the cells it kept without them, and the cords moved the oil.",
         "Main took 19.1 minutes on deploy 49263054522 (19ak-59), past the 16.8 measured for",
         "19ak-57 and one from its 20-minute timeout: alone in lab26, the timeout goes to 24."
       ]
@@ -4324,9 +5623,9 @@
       ]
     },
     {
-      "name": "The rest of a bubble's air, owed until its builds",
+      "name": "The rest of a bubble's air",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=species,press",
+      "run": "npm run bubbleair",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -4341,8 +5640,8 @@
         "radius is solved to its middle). Since 2026-12-25 oldplate is built and out",
         "of --owed: four lines with airExclude's levelling, then the drifting bubble",
         "(0.120% against 0.1% before, 0.010% since the carry moved the colour per",
-        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag). Each owed id",
-        "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
+        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag). 15g-8e and",
+        "15g-8g are built since 2026-12-27, so nothing is owed. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
     },
@@ -5022,6 +6321,7 @@
       "shard": "lab13",
       "run": "npm run plateboil -- --part=zero",
       "minutes": 1.4,
+      "home": "software",
       "timeout": 6,
       "why": [
         "The Heat dial's default, 0, must leave every look as it is today, and the",
@@ -5615,6 +6915,56 @@
       ]
     },
     {
+      "name": "The page keeps its frame rate while an add-on misbehaves",
+      "shard": "browser2",
+      "run": "npm run addons -- --part=page",
+      "why": [
+        "PLAN 61c-1 (scripts/addonshow.mjs): the built app from the real show server, its",
+        "pictures a second while a loop, a memory grab, a flood and a hang are each kept",
+        "going, against the same page left alone and against one that is really held up;",
+        "what the worker's own header lets it reach; and a page with no add-on, which",
+        "loads not one of their files. No GPU, so this is the browser's beat: the plate's",
+        "own is the fifth Mac shard's line."
+      ]
+    },
+    {
+      "name": "The add-on panel: one file, its dials, and every one off at the start",
+      "shard": "browser2",
+      "run": "npm run addonpanel",
+      "why": [
+        "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
+        "file and what is refused in plain words, the panel on the desk and on the phone, a",
+        "dial on a knob, a show that opens with every one off, and a set list that turns on",
+        "the ones it was given. Whoever builds a part takes its id out of the list. While all",
+        "are owed it opens no browser; built, it is about 75 s."
+      ]
+    },
+    {
+      "name": "A slider put somewhere on a gadget's glide stays where it was put",
+      "shard": "browser2",
+      "run": "npm run handglide -- --owed=desk,phone",
+      "why": [
+        "PLAN 61a-10 and 44d-4 (scripts/handglide.mjs, docs/link.md), written before the",
+        "page says it: the built app with a paired gadget gliding its dials, and a slider",
+        "on the desk, a knob on a controller and a slider on the app's phone layout moved",
+        "to a place the glide has yet to pass. While both are owed it opens no browser;",
+        "built, it is about 55 s. The show server's half is `hand` in `npm run devicelink`."
+      ]
+    },
+    {
+      "name": "A maker's name, an id and a version are there the next time something is saved",
+      "shard": "browser2",
+      "run": "npm run makermemory -- --owed=remix",
+      "why": [
+        "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
+        "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
+        "on the desk and on the phone layout, read back, changed and saved again. While all",
+        "three are owed it opens no browser; built, it is about 22 s after the build.",
+        "Owed since 2027-01-02 (PLAN 61b-14): a friend's remix of your own file,",
+        "under your id, teaches the device their name."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
@@ -5626,6 +6976,116 @@
         "store's limit with no price or way to buy, the store pictures' sizes and",
         "alpha, and the page at 360 px and 1280 px with no sideways scroll and every",
         "picture loaded. No build: it serves public/ as Hosting does."
+      ]
+    },
+    {
+      "name": "The Cartridge Studio's files name no AI, and its frame keeps its one permission and its policy",
+      "shard": "logic",
+      "run": "npm run studiopage -- --node",
+      "why": [
+        "PLAN 34a-9s, the review of the week's merges (2027-01-02). The public page",
+        "public/cartridges.html named AI and three assistant products on a site that never",
+        "mentions AI, and ran an imported cartridge's code with new Function in the page, on",
+        "the address where the licence is kept. Plain Node, under a second: every file the",
+        "page serves is read for those words (the list is tried first on the lines it was",
+        "written for, so an empty list is red); the frame in public/cartridges/sandbox.mjs is",
+        "given allow-scripts alone and the one policy string written in the check; the only",
+        "new Function that is kept and called is in the worker's program. Reading source",
+        "cannot prove no code runs in the page (it catches the plain spellings): the page",
+        "part below does, on main."
+      ]
+    },
+    {
+      "name": "A cartridge loaded in the Studio cannot reach out of its frame",
+      "shard": "browser2",
+      "run": "npm run studiopage",
+      "why": [
+        "PLAN 34a-9s. The page is served with the site's own headers and a hostile cartridge",
+        "goes in through the Import door: its code tries the app's storage, the cookies, the",
+        "parent's document and storage, the top address, a database, WebRTC and a fetch, and",
+        "paints a stripe per attempt that is read back from the stage; it also tries a",
+        "socket, a script from elsewhere, moving itself, moving the tab and a new window,",
+        "and the server counts what reached it (nothing). Three controls keep that honest:",
+        "the same code run in a page itself reaches all of it; through the frame given",
+        "allow-same-origin it reaches the app's database; with the policy taken out its",
+        "fetch, socket and script arrive. Also: a loop that never ends is dropped in about",
+        "3 s while the page goes on drawing; an answer that is not a picture, or a picture",
+        "for a request not in flight, ends the frame; names and errors worded as markup are",
+        "shown as text; an honest cartridge keeps its canvas between pictures; a starter as",
+        "shipped makes no frame. No build: it serves public/. About 25 s, Chromium only."
+      ]
+    },
+    {
+      "name": "What a cartridge reads has not moved",
+      "shard": "logic",
+      "run": "npm run cartridgenames",
+      "why": [
+        "PLAN 34a-32 (docs/cartridge-reference.md, the owner 2027-01-02: an update of ours should",
+        "not break a maker's cartridge; an internal test, the page commits to nothing). Plain Node,",
+        "under a second. The lines every cartridge is compiled behind are read as text and",
+        "held to scripts/cartridge-frozen.json: every number still in the struct with its",
+        "type at its byte (the layout worked out by WGSL's rules must come to the size the",
+        "app fills), every binding at its place, every helper's arguments and answer, the",
+        "two ways a cartridge is written, and no new name of ours that does not start cg_",
+        "(WGSL has one namespace, so a bare new helper could break a maker's own function).",
+        "The three cartridges kept from that day are byte for byte what they were and use",
+        "every listed name; the file's words and limits are still accepted; the kept file",
+        "opens with no complaint and reads the same, and a file at every limit, in every",
+        "renderer, using every word opens whole. Seventeen faults planted in a copy of the",
+        "lines each turn their own line red; a fenced addition and a number added at the",
+        "end do not. The list's level 1 entries are pinned by hash in the check."
+      ]
+    },
+    {
+      "name": "The cartridges kept from 2027-01-02 still build",
+      "shard": "browser2",
+      "run": "npm run cartridgenames -- --compile",
+      "why": [
+        "PLAN 34a-32. The text lines say a listed name is still declared; this hands the",
+        "kept cartridges, behind today's opening lines, to the real compiler and builds",
+        "each into a render pipeline (SwiftShader will do). Three controls must be refused:",
+        "a maker's function under a name the opening lines use (the reason for the cg_",
+        "fence: were it to build, the fence guards nothing), a texture renamed under the",
+        "cartridge, and a number taken out of the struct. About two seconds, Chromium only."
+      ]
+    },
+    {
+      "name": "The developer pages use the site's colours, name no price and no AI, and every address on them arrives",
+      "shard": "logic",
+      "run": "npm run devsite -- --node",
+      "why": [
+        "PLAN 34a-9t (the owner, 2027-01-02: the developer site was ugly and did not follow",
+        "the site's design). public/developers.html and public/cartridges.html are static and",
+        "copy public/pro.html's style, and a copy drifts. Plain Node, under a second: every",
+        "token in pro.html's :root has the same value in both (tried first on a copy with one",
+        "colour changed); neither names a price or offers a store, a payout, a pass or a tier",
+        "of ours, and the developer page names no AI (both lists tried first on the old",
+        "page's lines, two of them wrapped over a line end); every address is relative, since",
+        "a leading slash or the site's own host leaves Latest for Stable, and every file and",
+        "#place it names exists (the reader tried first on eight wrong addresses); the ids",
+        "the Studio's script looks up are on its page; /developers is rewritten ahead of the",
+        "catch-all rows; the cartridge printed on the developer page passes the format's own",
+        "check, and is refused with its version line taken out."
+      ]
+    },
+    {
+      "name": "The developer pages on a phone and a desktop, and the printed example running in the Studio",
+      "shard": "browser2",
+      "run": "npm run devsite",
+      "why": [
+        "PLAN 34a-9t. public/ served with the site's headers and rewrites, and again under",
+        "/latest/, the font hosts refused. At 1280, 390 and 360 px each page is laid out at",
+        "that width and nothing passes the right edge, drawers shut or open; the tokens the",
+        "body ends up with are pro.html's (a later rule wins over the first :root the Node",
+        "part reads); at 390 px all that is pressed is at least 44 px each way with the",
+        "drawers open (tried first with the buttons made 30 px); on a phone the stage stays on",
+        "screen while the controls scroll (tried first with the rule that holds it taken",
+        "out); every picture loads; the example printed on the developer page goes in through",
+        "the Studio's Open door and its stage is read back as violet rings, where the same",
+        "cartridge painting black reads black and painting flat violet reads as a fill; each",
+        "page's link to the other arrives at the root, under /latest/ and from /developers;",
+        "and the Studio shows no Push to Lamp, by id or by a button's words (34a-9s-2). No",
+        "build: it serves public/. Under half a minute, Chromium only."
       ]
     },
     {
@@ -5685,6 +7145,49 @@
       ]
     },
     {
+      "name": "Songs lost in the move to the new Mac app are said on the screen",
+      "shard": "browser2",
+      "run": "node scripts/handovertold.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2i (scripts/handovertold.mjs): the built page started as the native app's",
+        "first start, with a kit handed over and two songs of five refused, at the write and at",
+        "the commit. The screen must give the right number (told) and say when only what was",
+        "learnt by ear was lost (prints), name the two songs and give the path the Swift side sets",
+        "the kit aside at; before 54n-2i only the console heard it. Held throughout: the",
+        "show comes across, a whole kit is not talked about, nor is a start with none. Reads the",
+        "dist/ the phone step built; no GPU, 12 s."
+      ]
+    },
+    {
+      "name": "A shared sequence says which settings it left out",
+      "shard": "browser2",
+      "run": "node scripts/sequencetold.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 61b-7 (scripts/sequencetold.mjs): a sequence file whose stage asks for the dimmer or",
+        "the front row loses them as it is read, and nothing says so, nor when a set list carries it.",
+        "The built app's Sequence sheet, at a desk's size and a phone's, is handed files and the",
+        "screen is read. Held throughout: a file that asks for nothing of the room's is not talked",
+        "about, and three hundred bad stages are not three hundred lines. Reads the dist/ the phone",
+        "step built; no GPU, 16 s."
+      ]
+    },
+    {
+      "name": "With no show to answer, the phone remote's controls switch off",
+      "shard": "browser2",
+      "run": "node_modules/.bin/esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-6h, 54r-6i (scripts/offlineremote.mjs): a display and three phone pages through the",
+        "show server. The display closes: Offline is said, Draw loses its picture, and every control",
+        "that would change the show has to be off, Build a look and its neighbours, the mixer, Logo",
+        "hold and the song score with its automation lanes among them. The dish and the camera tiller",
+        "are pressed for real, and nothing may leave the phone. Held throughout: they are there with a",
+        "show up, they come back with it, and one of two displays closing changes nothing. No GPU, 15 s."
+      ]
+    },
+    {
       "name": "A recorded take has a length, in Chromium",
       "shard": "browser2",
       "run": "npm run takeduration -- --browser",
@@ -5736,6 +7239,20 @@
         "linked, the phones counted by the relay, Link another while they are;",
         "on a static host, the code of the page's own address. No GPU; dist/ is",
         "the phone step's build."
+      ]
+    },
+    {
+      "name": "A Go's fade reaches a network display as a fade",
+      "shard": "browser2",
+      "run": "node scripts/castfades.mjs",
+      "why": [
+        "PLAN 53-13-4e (scripts/castfades.mjs, app/useCastFeed.ts, app/useWallLook.ts `ridePlate`):",
+        "the cast feed sent a state when React's settings changed or a fader rode, and a fade laid",
+        "on the ride (53-13-4b) is neither, so a four-second Go reached a cast window, a mirror or",
+        "a network display as one step at its end (1 state, 0 in between; 56 in between once the",
+        "feed hears the ride's news). The built app on the show server with a network display",
+        "joined: the states the display is sent during a Go, how many lie in between, the largest",
+        "single step and the furthest step back. No GPU; dist/ is the phone step's build."
       ]
     },
     {
@@ -5916,8 +7433,10 @@
         "time. The TV's own pixels follow each change within 700 ms, sharp from",
         "the first two seconds, H.264 where both ends have it; three TVs and a",
         "fourth refused, free and wrong key refused, a TV never driving the",
-        "show, films with no show, a frozen plate, the phone. No GPU; dist/ is",
-        "the phone step's build. About forty seconds."
+        "show, films with no show, a frozen plate, the phone; the placard and",
+        "night level it takes by postMessage taken from its own origin alone",
+        "(PLAN 63-rev-tvmsg). No GPU; dist/ is the phone step's build. About",
+        "forty seconds."
       ]
     },
     {
@@ -6191,6 +7710,21 @@
       ]
     },
     {
+      "name": "A song named before the band waits for it",
+      "shard": "browser4",
+      "run": "npm run songwait",
+      "why": [
+        "A song named by hand in a silent room was dropped half a second later,",
+        "with its score and lanes (PLAN.md 54r-6k): five seconds of silence end",
+        "a song, and the silence before the name was counted. The rule over six",
+        "nights beside the two it could be mistaken for, then the show's page",
+        "with its band switched off: the song waits, begins at the first sound",
+        "with its show and its sequence, learns its map from there, and the next",
+        "song can be named while that map is being made. The ear",
+        "and the DOM, not the plate, so no GPU; about a minute and a half."
+      ]
+    },
+    {
       "name": "The opening waits for fewer pipelines",
       "shard": "browser4",
       "run": "node scripts/openingtime.mjs --bar --runs 1",
@@ -6215,7 +7749,11 @@
         "GPU, so it runs here on software WebGPU rather",
         "than in the Mac's queue, last in browser2 (browser4 since PLAN.md 19ak-40, after shelf's build), after the part's builds of",
         "the site. A new kernel in an opening that turns this red belongs behind",
-        "the show (src/gpu/fluid/behind.ts), not in a higher number."
+        "the show (src/gpu/fluid/behind.ts), not in a higher number. Its second",
+        "line (PLAN 19ak-30e): no pipeline of Classic's opening is built on a",
+        "frame, read from the page's ledger to two seconds past the first step.",
+        "Main read one, the bead rings' mask, packed for a frame drawn before the",
+        "first step told the bead field it was drops (src/engine/frame/present.ts)."
       ]
     },
     {
@@ -6356,12 +7894,25 @@
     {
       "name": "A held press moves only its own neighbourhood",
       "shard": "plate",
-      "run": "npm run heldpress -- --owed=rim",
+      "run": "npm run heldpress",
       "why": [
         "A press held in one place (each bubble's) moves the liquid around it,",
         "not the whole plate: the projection's source sums to zero exactly.",
-        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed.",
+        "PLAN 38w-19e (line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), or the press has landed: nothing is still closing and every cell stands within 1% of c of the floor and 1 - c of its own rest gap, c its share of the palm (the owner's answer, 2026-12-26: a rim that has completely stopped passes). Before the fix two cells a sixty-fourth under the palm closed at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the first bar (control).",
         "PLAN 38w-19d: on the Thin Gap's 0.6 dome the press is held 900 steps, past the 752 its film takes to drain by Stefan's law with the glass's spring (scripts/heldpresslaw.mjs integrates it cell by cell from the solver's own two constants): the plate under the press is held to the dome's own rest gaps first (within 1%), the lab's summed closing rate and its count of closing cells are the law's at 240 and 360 steps (2%, two cells) and more than 10% from Stefan's without the spring (control), no cell is still closing at 900 and the creep left is the law's (2%), and the far plate's speed over the film's whole closing rate is one number at 20, 360 and 900 steps, the 1.69e-4 this plate was read at, so what moves out there is the film draining and nothing piling up."
+      ]
+    },
+    {
+      "name": "A press closes a cell only as far as the palm covers it",
+      "shard": "plate",
+      "run": "npm run pressrim",
+      "why": [
+        "On the flat plate and the 0.2 and 0.6 domes, a held press leaves every",
+        "cell at c*floor + (1 - c)*rest, c its share of the palm (1%), the volume",
+        "it took is the palm's area times its depth (1%), nothing is still closing",
+        "(on a rate read closing mid-press), and a smaller press inside a bigger one",
+        "lifts no cell. The hand's own three nested discs stand as the widest has it.",
+        "Every cell driven to the full floor is not this law (PLAN 38w-19e)."
       ]
     },
     {
@@ -6529,6 +8080,41 @@
         "on one pool changes the dye, the flow and the heat there 5x what it",
         "changes outside; two areas on two bands each answer their own; and the",
         "rebuilt looks' pours light a place per area where the middle lit one."
+      ]
+    },
+    {
+      "name": "A puff on the snare drags the liquid under it and not the picture",
+      "shard": "plate",
+      "run": "npm run airbeat",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20: a snare's air, as the look's own cord lays it, on the real solver",
+        "beside the same plate with none. The liquid under the straw and the colour in",
+        "its lee go the way it blows; across the dish and over the plate as a whole",
+        "nothing goes anywhere; it stops when the air does; no colour is lost."
+      ]
+    },
+    {
+      "name": "Where a puff of air lands there is a streak along it and no dark spot",
+      "shard": "plate",
+      "run": "npm run airdent",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20b: Comet River's snare on the real solver and the plate's picture,",
+        "with its dent, without, and with the old round bowl, which must be seen: 44%",
+        "darker under the straw. The dent now is under a fifth of that, longer than it",
+        "is wide, and leaves nothing a third of a second after the air stops."
+        ]
+      },
+      {
+      "name": "A drop of soap sends the color round it outward",
+      "shard": "plate",
+      "run": "npm run soapdrop",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-21: the snare's drop of soap, as the look's own cord lays it, on the real",
+        "solver beside the same drop of water. The ring round it runs outward farther than",
+        "water sends it, the ring across the dish stays, and the hole fills again."
       ]
     },
     {
@@ -6735,6 +8321,7 @@
       "shard": "lab43",
       "run": "npm run lampink",
       "minutes": 3,
+      "home": "software",
       "timeout": 12,
       "why": [
         "PLAN 45a-15: ink dense enough hides the lamp, and lampzero divides by what the sheets",
@@ -6873,6 +8460,21 @@
       ]
     },
     {
+      "name": "The plate's spring never presses the glass shut",
+      "shard": "lab",
+      "run": "npm run glassload",
+      "timeout": 25,
+      "minutes": 12,
+      "why": [
+        "Lava Pop opened a white disc about a second in (PLAN 59-57m): the kick's",
+        "clock glass laid back a rise it only guessed the spring had made, while Bass",
+        "Press's palm held the same film thin, and wound the gap down to its floor.",
+        "The same kicks and palm on a plate with no spring are the thinnest those",
+        "loads can press; with the spring on, no cell may be thinner. Before: 48.1%",
+        "of rest under it at the look's own bass, 46.9% at half as much again; now 0."
+      ]
+    },
+    {
       "name": "Overlapping glass kicks meet in the film as Stefan's law says",
       "shard": "open",
       "run": "npm run glassfilm",
@@ -6884,6 +8486,19 @@
         "squeeze film), so pushes add there: the glass must match the film integrated in",
         "time (RK4) for kicks together and one after the other, a lone kick lay bit for",
         "bit what it did, and Classic's every-step kicks stay clear of the floor."
+      ]
+    },
+    {
+      "name": "Wind moves the open paint, what is rooted holds, and the brush never muddies the plate",
+      "shard": "plate",
+      "run": "npm run windblown",
+      "timeout": 20,
+      "why": [
+        "Windblown's wind (PLAN 21q) goes by in two speeds, slow gusts and quick",
+        "flutter, and only drags on the liquid: stems rooted to the glass lean and",
+        "come back while the open paint is carried along. A brush lays fresh",
+        "strokes over the top, so the colours hold for as long as it plays.",
+        "Every other look keeps still air and no brush, as it was."
       ]
     },
     {
@@ -7007,6 +8622,22 @@
       ]
     },
     {
+      "name": "The logo and title pad thins under shear",
+      "shard": "plate",
+      "run": "npm run padthin",
+      "timeout": 15,
+      "why": [
+        "Shear-thinning pad (PLAN 37x-12a, 53-17e): with the Shear Thinning",
+        "dial at 0, the gum-thickened pad poured under a logo reveal or ink",
+        "title stays at INK_TITLE_THICK times the plate's drag at rest and",
+        "thins under shear by Carreau's law at n = 0.3, read back from the",
+        "pressure solve's mobility per cell; a pad poured with index 1 stays",
+        "Newtonian, cells with no pad match the run with no index bit for",
+        "bit, and 40 steps under the hardest push stay finite with no GPU",
+        "validation errors."
+      ]
+    },
+    {
       "name": "The liquids on the GPU plate",
       "shard": "plate",
       "run": "npm run liquidsgpu",
@@ -7063,12 +8694,35 @@
       ]
     },
     {
+      "name": "The looks' oil beads are dyed drops, and stand out no more than the circles did",
+      "shard": "lab",
+      "run": "npm run beadstand",
+      "minutes": 3,
+      "why": [
+        "Every look laid clear oil beads, which show only as thin empty circles; each bead's middle must",
+        "now be its own colour, and the crowd lighter on the eye than the circles it replaced (38h-16bq)."
+      ]
+    },
+    {
       "name": "The drop lens",
       "shard": "plate",
       "run": "npm run droplens",
       "why": [
         "An oil drop as a projector throws it (upright, dark past its aperture's core) and as the",
         "closeup's camera sees it (small ones turn the plate over, big ones flat); no highlight."
+      ]
+    },
+    {
+      "name": "A drop in Drops mode is as round as its size",
+      "shard": "plate",
+      "run": "node scripts/dropslist.mjs",
+      "timeout": 10,
+      "why": [
+        "PLAN 38r-2c: the same oil drop read from the list (Drops at 0) and from the 512 picture",
+        "(Drops up). Owed until Drops reads a list: a small round drop's dark ring all the way round",
+        "where the aperture puts it (band), round in the closeup (round), and a big flat drop's thin",
+        "band whole (cake). Held today: a straight wall between pressed drops, a drop inside another,",
+        "a drop drawn out by a merge, and each drop's own dye."
       ]
     },
     {
@@ -7132,6 +8786,7 @@
     {
       "name": "Fingers on the Mac's touch screen reach the liquid",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run nativefingers",
       "why": [
         "PLAN 13-native-touch (scripts/nativefingers.mjs): no web engine on a touch Mac hands a",
@@ -7378,7 +9033,13 @@
         "and across an edge it moved liquid out as film: Ferro Paint's film went from 38% to 50%",
         "of the plate in 40 steps, and drew black once 38j gave ferrofluid its real absorption.",
         "Both kernels alone on a pool's edge and three grains, then Ferro Paint itself. Fails on",
-        "the filter everywhere (3 of 12) and on no filter at all (6 of 12)."
+        "the filter everywhere (3 of the 12 lines it had) and on no filter at all (6 of those).",
+        "Two lines hold the clear part of the dish, which shrinks when the carry smears or",
+        "the separation leaks into empty cells (9aa-5: 8.0% of the plate lost with the leak, 3.4%",
+        "without, bar 5.5%), and the same with Thin Gap off, where the plain carry runs (9aa-7).",
+        "And one that six pours lift the glass and take none of the ferrofluid (9aa-6). And one",
+        "that the separation alone pulls a scalloped pool round: a mobility that stopped the leak",
+        "by slowing everything left both looks torn, and smooths 66% of it where 70% is asked."
       ]
     },
     {
@@ -7442,8 +9103,8 @@
         "The closeup's ferrofluid drop at rest on the thin gap (PLAN 29c):",
         "degenerate mobility in phaseCHVolume holds its half-full core and",
         "halo against Ostwald ripening into the clear oil, conserves Σc·h, and",
-        "does not move without a field, and sheds its half-full cells more",
-        "slowly in a second window (steps 200 to 380)."
+        "does not move without a field, and comes to rest: the area inside its",
+        "edge holds within one cell in a second window (steps 200 to 380)."
       ]
     },
     {
@@ -7523,6 +9184,26 @@
       ]
     },
     {
+      "name": "The engine lets go of no buffer while its map waits",
+      "shard": "fifth",
+      "run": "npm run mapsheld",
+      "timeout": 6,
+      "why": [
+        "PLAN 13-native-9e-5: the fault above is Dawn's, but it was the engine that set it off, and which of its",
+        "buffers did was never named. It was the plate carried off a solver at a grid move: readback() started a",
+        "read of the dye and the flow that the solver's disposal, a few lines on, destroyed with its maps waiting.",
+        "This runs the helper with scripts/mapsheld-trace.cjs standing in for its Dawn, frames four at a time (a",
+        "helper drawing one at a time never has a step written since its last read, and shows nothing), through",
+        "nine grid moves, two looks asked for, a grab and a close and reopen, and no buffer destroy or unmap may",
+        "meet an unanswered map: 14 in 792 maps with the old readback() written back, 0 now, both on software",
+        "Vulkan. The trace is first shown eight buffers destroyed mid-map on purpose beside eight ordinary",
+        "readbacks and must count exactly the eight. It is here, on Metal, because a map there is still out a",
+        "frame or more after it is asked, which software Vulkan's never is: this is the run that can see a",
+        "buffer let go of a frame late, and a red here names one the cloud could not (the line prints the",
+        "label and the stack). A device destroyed under its maps, as a close does, is counted and not judged."
+      ]
+    },
+    {
       "name": "A film reaches the Dawn plate as surfaces",
       "shard": "fifth",
       "run": "npm run helperfilm",
@@ -7573,6 +9254,197 @@
         "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
         "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
+      "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
+      "shard": "fifth",
+      "run": "npm run dropmoves",
+      "timeout": 20,
+      "why": [
+        "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
+        "one level from the song's shape: a throw gone in a bar, a hold kept until the breakdown or eight",
+        "bars, both scaled by the drop's strength. Flood's liquid arrives and leaves at 6.5 mL a second",
+        "at most and on the cover glass's own model lets no air in and loses nothing off the dish, where",
+        "the same flood pressed out loses 7.7 mL. Then the real solver on a made plate of Lava Pop's",
+        "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
+        "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
+        "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
+        "frame, the picker, the preset) are wired as of 57-70. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
+        "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
+      ]
+    },
+    {
+      "name": "The rock deepens the pool on the low side and moves nothing",
+      "shard": "fifth",
+      "run": "npm run rockdepth",
+      "timeout": 4,
+      "why": [
+        "Rock Depth (PLAN 57-30f, lib/coverLean.ts): a tip was seen only where one colour is",
+        "heavier than another. The top glass now leans on the pool: as fast as Reynolds' equation",
+        "lets the liquid run (within 1%), to a level surface, on the side the solver's heavy liquid",
+        "goes to. Then the real plate shader: level is the old picture to the byte; tipped, every",
+        "pixel is Beer's law at the pool's depth there within 3 steps of 255, drops' edges included,",
+        "where the same picture one pixel over is 48 out; the whole changes under 5%; a turned back",
+        "dish deepens with the front one. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 40 s."
+      ]
+    },
+    {
+      "name": "A fast flow runs down, and does not feed itself",
+      "shard": "fifth",
+      "run": "npm run fastflow",
+      "timeout": 6,
+      "why": [
+        "PLAN 62-2f and 62-2g (scripts/fastflow.mjs): in a loud song Embers' flow went from 4 to",
+        "130 cells a second and stayed, washing its dye out under a comb of the grid, because the",
+        "solve that closes the momentum carry on the dish lagged behind it. Whirls at 300 cells a",
+        "second are under 2 after 150 steps (0.50) with the dye smooth; the old solve, built as the",
+        "control, is still at 84. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 2 minutes."
+      ]
+    },
+    {
+      "name": "A hand's drag on thick paint is a finite number on a paused plate and a thin edge",
+      "shard": "fifth",
+      "run": "npm run shaderfaults -- --part=slip",
+      "timeout": 5,
+      "why": [
+        "PLAN 50l-4 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in STICK_SLIP_STEP",
+        "(src/gpu/wgsl/marbling.ts): a hand's speed was its push over a displacement with a floor of",
+        "1e-9, and the drag ratio had no ceiling, so a paused plate, a hand's thin edge or a runaway flow",
+        "made an infinity and the step wrote a number that is not one into the flow. The real step's text",
+        "is run on eight cells. Each comes out at the drag and the move the app's own release law gives",
+        "it (src/lib/marbling.ts stickSlipRelease), within a hundredth and a fiftieth: at rest, on the",
+        "yield, well past it, under a slow hand (whose drag would be 11.7 times with the hand left out,",
+        "and is 10.2). Every cell is finite, the drag is raised 15 times at most and the snap stays",
+        "inside its limiter; the old four lines, built as the control, are not finite on three of the",
+        "eight. And hsPrep as the solver builds it (src/gpu/wgsl/thinGap.ts) holds the step once, before",
+        "the drag is applied. On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it",
+        "on Mesa's software Vulkan in seconds."
+      ]
+    },
+    {
+      "name": "An oil pool's dark rim is whole all the way round in the close-up",
+      "shard": "fifth",
+      "run": "npm run shaderfaults -- --part=rim",
+      "timeout": 5,
+      "why": [
+        "PLAN 50l-4 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in the plate's oil rim",
+        "(src/gpu/wgsl/plate/phaseChem.ts): the dark rim is drawn from the oil's gradient, and the",
+        "gradient was read at the place the crisp interface had snapped to the pool's edge, so",
+        "neighbouring pixels read one place and under Zoom the rim came in blocks with gaps between. One",
+        "round pool drawn by the real plate at Zoom 3, read along 180 rays: the ray where the rim is",
+        "faintest keeps 0.90 of the darkening of the ray where it is darkest, against a bar of 0.7; with",
+        "the old read, the control, 0.38. It does not measure where the rim sits, only that it is whole.",
+        "On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's software",
+        "Vulkan in seconds."
+      ]
+    },
+    {
+      "name": "Every lens shader compiles as the plate compiles it, and a misspelt one is refused",
+      "shard": "fifth",
+      "run": "npm run shaderfaults -- --part=lenses",
+      "timeout": 5,
+      "why": [
+        "PLAN 50l-4 (scripts/shaderfaults.mjs): PRs 2715 and 2717 rewrote the lens shaders",
+        "(src/gpu/wgsl/physicsCartridges.ts, fractalTunnelCartridge.ts), and nothing compiled them off a",
+        "Mac: a lens that does not compile leaves its look drawing the plain plate. Each of the eleven is",
+        "compiled by the app's own lens pass (src/gpu/cartridgePass.ts compile, on its own fourteen",
+        "bindings). Two controls are refused: one with a keyword misspelt, with its line, and one that is",
+        "good WGSL and reads the nematic field through the smoothing sampler, which the pass's bindings",
+        "do not allow. On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on",
+        "Mesa's software Vulkan in seconds."
+      ]
+    },
+    {
+      "name": "Stardust Collapse's side lamp is the cool one its dyes were chosen for",
+      "shard": "logic",
+      "run": "npm run lookfaults -- --part=sidelight",
+      "why": [
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look turned Side Light up and",
+        "set no hue, so the lamp was the default's amber, and Amber was among its dyes, and the stars",
+        "went orange. The lamp's light through its gel, by the app's own colour code, has blue as the",
+        "most of its three parts and 22 times as much of it as red, against a bar of 8, and no dye of the",
+        "look's palette is between orange and yellow. The controls fail: the default lamp and the old",
+        "palette on both, and a green lamp (4.5 times) and a violet one (3 times) on the lamp's line."
+      ]
+    },
+    {
+      "name": "Magnetic Lattice rests at the spikes' onset, not far over it",
+      "shard": "logic",
+      "run": "npm run lookfaults -- --part=lattice",
+      "why": [
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look's magnet stood 8.5",
+        "times over SPIKE_ONSET (src/gpu/wgsl/spikes.ts), so the whole pool was spikes at their full",
+        "height and the plate flared white. At rest the field on the axis is now 1.007 of the onset",
+        "and the spikes 0.0002 of their way up, against a bar of FLAT; the old strength and height,",
+        "the control, stand fully. What a full kick does (1.94 of the onset) is printed and not",
+        "judged: docs/plan/needs/50l-4b-lattice-kick-film.md."
+      ]
+    },
+    {
+      "name": "Every lens type has its shader, its hint and its place, and Fractal Tunnel draws its own",
+      "shard": "logic",
+      "run": "npm run lookfaults -- --part=lens",
+      "why": [
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: a lens is named in four lists",
+        "(PHYSICS_LENS_TYPES, its ids and hints in src/lib/physicsLens.ts, the shaders in",
+        "src/gpu/wgsl/physicsCartridges.ts) and a look picks one by its place, so a lens missing from one",
+        "list draws another's shader with no word said. The four are eleven long, each shader's id is the",
+        "id at its place, and each place's name and hint are about that lens (the id's words are in the",
+        "hint). Each of the seventeen looks with a lens on draws the lens it was made for, by id, Fractal",
+        "Tunnel the fractal tunnel. The controls fail: the shader taken off the list (the look draws",
+        "sonoluminescence), a twelfth lens asked for, two hints changed places, a look given its",
+        "neighbour's number."
+      ]
+    },
+    {
+      "name": "The slit-scan tunnel's near wall keeps a fine stripe a stripe",
+      "shard": "lab",
+      "run": "npm run slitfine",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 50l-4 (scripts/slitfine.mjs), the fault PR 2717 fixed in the slit-scan film",
+        "(src/gpu/wgsl/slitScan.ts): the film was 1024 places round and read in straight lines, so the",
+        "tunnel's near wall was drawn in facets. A film's copy of a fan of stripes lands on one harmonic",
+        "of the fan, read in eight stretches of the wall: 341 stripes keep their second under 0.015 of",
+        "the stripe in every stretch (0.003 in the worst; 0.057 in the best on a 1024 film, the control)",
+        "and 512 their third under 0.035 (0.011; 0.087 read in straight lines, the control). The stripes",
+        "tell a 1024 film and no other width, so the film's own line is held at 2048 or more as well.",
+        "About 2 minutes on SwiftShader: four films of forty frames at 1920."
+      ]
+    },
+    {
+      "name": "Embers' liquid goes at under half the speed it was called very fast at",
+      "shard": "fifth",
+      "run": "npm run embersflow",
+      "timeout": 15,
+      "why": [
+        "PLAN 62-2m (scripts/embersflow.mjs): the owner called Embers very fast, and turning its Speed",
+        "down by a third slowed the clock to 44% and the liquid not at all (filmed: 3.9% of the picture's",
+        "width a second before, 5.0 after). What moves it is the snare's breath on water, and a real push",
+        "goes as far whatever Speed says. The look is syrup now: 0.44% of the dish a second at the middle",
+        "cell for December's 1.30. The control is December's water at today's Speed, 92% as fast as it was.",
+        "On a Mac shard, since Linux runners have no Vulkan; about 3 minutes on Mesa's in a cloud session."
+      ]
+    },
+    {
+      "name": "Night Sea under a held breath stirs, and is calm when the breath stops",
+      "shard": "fifth",
+      "run": "npm run nightair",
+      "timeout": 20,
+      "why": [
+        "PLAN 57-31g (scripts/nightair.mjs): filmed with a held note's draught at depth 0.45, Night",
+        "Sea was a slow swirl for four seconds and then flickering stripes that stayed when the note",
+        "ended. Its water, driven that fast, fed the lagging solve that `fastflow` holds for whirls",
+        "left alone (62-2f); a driven flow took three seconds to take off, which the whirls do not",
+        "cover. At the look's own numbers, four seconds of that breath: the stir holds 18.7 cells a",
+        "second and is 1.6 a second after it stops; the old solve, built as the control, goes from",
+        "32 to 67 under the air and is 88 after, combed. On a Mac shard, since Linux runners have no",
+        "Vulkan; a cloud session runs it on Mesa's software Vulkan in about 7 minutes alone, and past 10 beside three other checks (the limit is 20 for that reason)."
       ]
     },
     {
@@ -7778,6 +9650,68 @@
       ]
     },
     {
+      "name": "Lava Pop's crowd of drops is still a crowd after three minutes",
+      "shard": "plate",
+      "run": "npm run crowdlife",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16al: a real dish of 1969 stays covered by separate drops,",
+        "and Lava Pop, laid with a crowd of them over a third of the dish, ran",
+        "together in the middle: the default dish is 3 mm deep there and 1 mm at",
+        "the rim, the meniscus pushes a drop to the deep end, and Center Gravity",
+        "pulled as well. Its own flatter pair with no pull keeps them. Three",
+        "minutes of its own kick at 384²: 60% of the drops left and none wider",
+        "than 20% of the dish; the old dish is the control and must fail. Needs",
+        "a real GPU: hours on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's drops keep round rims at 512² and 768²",
+      "shard": "plate",
+      "run": "npm run crowdrims -- --owed=fine",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16dq: the owner's films of Lava Pop showed lobed rims that no check saw, since",
+        "every check of the look ran at 384². A minute of its own hand on 512² and on 768²: the",
+        "wave the ninth rim in ten carries, the mean at 10, 30 and 60 s, at most 0.9% of its",
+        "radius on 512² and 1.4% on 768². Each grid's control is the same plate with the facing",
+        "share of the tension's spread taken out, and must miss (512² reads 0.63% whole and",
+        "1.20% without). 768² is owed (--owed=fine): the thin oil's step there is stiffer than",
+        "CAP_STIFF_FULL, so the share goes out and the rims read 2.1%; the pull request that",
+        "keeps them round takes the name out. Needs a real GPU, about a quarter of an hour."
+      ]
+    },
+    {
+      "name": "Two touching drops of Lava Pop's oil run into one in about a second",
+      "shard": "plate",
+      "run": "npm run joinround",
+      "timeout": 15,
+      "why": [
+        "PLAN 38h-16av: in the film of a 1969 dish the waist between two",
+        "touching drops is gone in about 0.13 s. Ours took 1.9, because Lava",
+        "Pop was poured with both its liquids as thick as mineral oil. Two",
+        "touching pairs at 384², timed; the liquids it had before are the",
+        "control and must fail. Needs a real GPU: a step is two to three",
+        "seconds on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's crowd of drops lasts a minute of music",
+      "shard": "plate",
+      "run": "npm run crowdapp -- --no-build",
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16al: the lab's three minutes have no music in them, and with",
+        "the band on the same dish was one slab in half a minute, because every",
+        "kick poured oil near the middle and the snare's paddle drove the",
+        "drops together. The built app on Lava Pop at 384² with the band: a",
+        "minute in, at least 72% of the drops laid are left and none is wider",
+        "than 19% of the dish. The look as it was (the default bowl, the pull to",
+        "the middle, the pours and the paddle back) is the control and must fail, and",
+        "the band's kicks must have been played. Needs a real GPU."
+      ]
+    },
+    {
       "name": "An edge of oil keeps no steps at the solver grid's pitch",
       "shard": "plate",
       "run": "npm run edgesteps",
@@ -7830,6 +9764,21 @@
       ]
     },
     {
+      "name": "A drop of water held in oil stays put behind a thin wall",
+      "shard": "plate",
+      "run": "npm run wallhold",
+      "timeout": 20,
+      "why": [
+        "PLAN 38h-16cy-6 (scripts/wallhold.mjs, software WebGPU): Classic lost six of its eighteen held drops of water",
+        "in five seconds with nothing pushing. The spread that takes an oil edge's curvature along the edge also heard",
+        "the wall's other edge, which bows the other way, so the pull cancelled on the wall's side and the drop walked",
+        "out through it. Sharp edges give no drift at all. Nine still oil drops on 384 squared each hold a drop of water",
+        "in the middle, or off it with 8 or 6 cells of oil left toward six different sides; after thirty steps each must",
+        "be there with 0.7 of its water, and may have moved 0.1, 0.2 and 0.6 of a cell. With every edge heard alike, as",
+        "it was, every drop of the last two must go further."
+      ]
+    },
+    {
       "name": "The capillary step's spread is worked out for the blur the edge force reads",
       "shard": "logic",
       "run": "npm run capbound",
@@ -7839,15 +9788,36 @@
         "along an edge, with the edge blur's transfer function written in as cos^4(k/2). The blur itself is",
         "mixSmooth's [1 4 6 4 1] in oil.ts; 53-16 changed one without the other and broke filmrate's step.",
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
-        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
-        "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "is held the same from the default oil (S 241) to every dial at its stiffest with the glass at rest (S 9471)",
-        "and at 1975 S between: 2.989 to 3.028 (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against 3, for a",
+        "whole edge's four Gaussians and a slowed one's single: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
+        "is held the same from the default oil (S 241) to every dial at its stiffest in the middle of the dome (S 26638)",
+        "and at 4366 S between: 0.996 to 1.009 of the limit (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
         "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
         "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
         "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
-        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
-        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
+        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach over 4.7, the sum cut at 2.5 widths",
+        "5.1 to 44, its leak 1.26 to 44 and at three widths 1.21 to 11.5, each failing one line. And (PLAN",
+        "38h-16cy) no wave down to four cells is let go of (0.065 of itself a step at 1024 squared; one Gaussian",
+        "4e-49), on 1024 squared the deepest glass under the dome is held (2.50 to 2.51; the mean gap's width 6.20), and up to",
+        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. 15 lines."
+      ]
+    },
+    {
+      "name": "Classic on the default dish stays drops at the 1024² grid's stiffness",
+      "shard": "plate",
+      "run": "npm run capdome",
+      "timeout": 15,
+      "why": [
+        "PLAN 38h-16cy (scripts/capdome.mjs, software WebGPU, 8 min): on 1024 squared the plate tore into black and",
+        "white noise within seconds. The oil's capillary step was spread for the plate's mean gap, and the dish is",
+        "1.5 times as deep in its middle, where it pulls 2.25 times as hard; and one Gaussian gave a tooth a few",
+        "cells long no pull at all, so it stayed. Classic (seed 7, Plate Shape 0.5) on 256 squared with the tension 64",
+        "times over, which is 1024 squared's stiffness in cells, 36 steps: at most 10 may ask for more than the carry",
+        "can take (3) and the fastest face goes under 16 cells a step over the last 12 (7.6). The step as it was,",
+        "one Gaussian for the mean gap, must fail both (26 and 19.2). A second pair is the middle of 1024 squared cell",
+        "for cell (512 squared, the lay and the gap twice as large, 15 steps), where walls thinner than the glass is",
+        "deep once slowed a fat drop's edge with them: none of its steps may pass the carry but 2 (0), and the vote",
+        "as it was must fail (7)."
       ]
     },
     {
@@ -7913,7 +9883,9 @@
         "at rest, against the old disc kick, which must pump the oil the way the",
         "dish sends it. PLAN 42a-4: each hand is read against a still dish (the",
         "same look, no kick, no rock), since a curved dish draws the oil to its",
-        "deep middle on its own. Three labs side by side, the still one 20 s long,",
+        "deep middle on its own. The old discs and their own still dish stand on",
+        "the default bowl, where their fault was measured (38h-16al). Four labs",
+        "side by side, the still one 20 s long,",
         "then the settled run: was two labs, about nineteen minutes on software",
         "WebGPU at 256²; the timeout went from 25 to 35 minutes for the third lab",
         "until a Mac run times it (docs/plan/needs/42a-7-dome-reds-mbp.md)."
@@ -8041,11 +10013,11 @@
       ]
     },
     {
-      "name": "Two drops join at the same pace at 120, 60 and 30 steps a second",
+      "name": "Two drops join at the same pace at 120, 60, 30 and 20 steps a second",
       "shard": "lab21",
       "run": "npm run joinpace",
-      "minutes": 5,
-      "timeout": 15,
+      "minutes": 14,
+      "timeout": 22,
       "why": [
         "PLAN 53-3k: two discs of Classic's oil 4 cells apart joined a fifth",
         "slower in seconds at 30 steps a second than at 60, paced by the",
@@ -8267,7 +10239,10 @@
         "lens.ts one list in the stored order. And the camera lens's glare (38q-1c):",
         "round a small lamp it falls as ISO 9358's power law (15%) at the strength the",
         "lens scatters (6%), with no gaps, alike on every side, round its own lamp off",
-        "the middle too, and adds as light. The lab, about nine minutes."
+        "the middle too, and adds as light. And at the frame's edge (38q-1d): the law",
+        "holds to 0.69 of the height (15%) and round a lamp near one side or right at",
+        "the edge, where light folded back in and read up to 3.2 times too much, and",
+        "an even picture stays even to the corner (1%). The lab, about nine minutes."
       ]
     },
     {
@@ -8286,6 +10261,36 @@
         "Classic's byte for byte and finished (every shot has the dimmer at a half,",
         "which only the finish applies), and the lens's own picture (9 levels from",
         "Classic) back once it can be. The lab, half a minute."
+      ]
+    },
+    {
+      "name": "The effects a look turns on are built before they are drawn",
+      "shard": "open",
+      "run": "npm run fxprep",
+      "timeout": 8,
+      "why": [
+        "The Mac's startup on 2027-01-01 read seventeen pipelines built on a frame",
+        "across the 32 looks, one three days before (PLAN 19ak-30e). Fifteen were",
+        "Living Matter's nine and the optics' six, compiled in each pass's",
+        "constructor on the first frame a look wanted it; one the oil's wall across",
+        "the gap (`oilMeniscus`), on no prepare list; and the poured picture's",
+        "three, merged the next day, would have stopped the frame a logo comes up.",
+        "All four now say what they draw with in a `prepare` the show builds ahead:",
+        "waited for when the look opens on them, behind the show otherwise. In the",
+        "lab's page, where a software device holds: made after the list is built",
+        "the three passes build nothing on a frame (eighteen with the list's lines",
+        "out), every pipeline",
+        "they ask for is listed, each kind of opening waits for its own and no",
+        "more, and the solver's ask for the oil's wall builds nothing. The chain's",
+        "fourth pass, the lens, is held here too (PLAN 19ak-30h): it built each",
+        "built-in lens on the frame that picked it, off the thread, and the plate",
+        "ran bare until it came back (five frames in the lab). Its eleven are on",
+        "the chain's list now, and built from it each is drawn in the frame that",
+        "picks it, with nothing built then; a look that opens on one waits for",
+        "that one, the finish and the display into the chain's picture. What is",
+        "built under a lens's name is read too, since the cache knows a pipeline",
+        "by name alone: it has to be that lens's own shader. The lab, half a",
+        "minute."
       ]
     },
     {
@@ -8447,6 +10452,18 @@
         "alone, a drop of solvent opening a growing hole, white over the colour",
         "on the lamp, and the picture unchanged with the film off. In the open",
         "shard, beside the lamp it is drawn on."
+      ]
+    },
+    {
+      "name": "A clear film held as a spiral galaxy",
+      "shard": "open",
+      "run": "npm run filmarms",
+      "why": [
+        "The film fed as two arms (PLAN 59-60, the look Galaxy): read back, it winds as a",
+        "two-armed spiral on its first frame and after eight seconds of a stirred plate, a",
+        "film read the other way or left unfed does not; a kick lights both arms on the beat and its front runs out at half",
+        "a plate a second; a clap lays a new sky and leaves the arms; and Film Arms at 0 is",
+        "the film as it was, value for value. And a cord's level is one strike a hit, in node."
       ]
     },
     {
@@ -8747,6 +10764,28 @@
         "nothing runs. The lab only, beside macroview on the runner's own",
         "adapter: 600 steps and eight 768-pixel frames, minutes on SwiftShader",
         "and seconds on Metal."
+      ]
+    },
+    {
+      "name": "Fine Edges draws a dye's edge thin and nothing else",
+      "shard": "open",
+      "run": "npm run fineedge",
+      "timeout": 8,
+      "why": [
+        "Fine Edges (PLAN 47a-3, sharpRead in gpu/wgsl/fineDye.ts): the owner",
+        "found Macro Bead blurry, because the closeup's fine dye was born with",
+        "the grid's soft edge. With the dial at a half and at 1 a still",
+        "disc's rim is at most half as wide and no rougher, a soft blob's rim",
+        "is redrawn by degrees and on every side, a steady slope is left",
+        "alone, a poured body's soft rim is thin on the app's film, no dye moves past three cells, the edge survives",
+        "a stir with the dial put back to 0, at 0 the frame is the same bytes,",
+        "and the reach is the same length on the plate at any grid. The frame",
+        "of a camera cut is as sharp as the next one (47a-3h), and where dyes",
+        "touch no colour is drawn that none of them holds (47a-3i). A cut leaves",
+        "nothing of the last shot behind, and dye that changes where it lies is",
+        "drawn as it is now and not as it was. The lab",
+        "only, on the runner's own adapter: over thirty plates, about a thousand",
+        "steps, some forty 768-pixel frames and six of 512 read back."
       ]
     },
     {
@@ -9090,6 +11129,15 @@
       ]
     },
     {
+      "name": "The plate keeps its frame rate while an add-on misbehaves",
+      "shard": "fifth",
+      "run": "npm run addons -- --part=page",
+      "why": [
+        "The same lines as Measure's (PLAN 61c-1), on Metal, where the liquid is running",
+        "and has frames to lose."
+      ]
+    },
+    {
       "name": "A drop lands only where it is dropped",
       "shard": "show",
       "run": "node scripts/mirror.mjs",
@@ -9285,6 +11333,218 @@
       ]
     },
     {
+      "name": "What a performer reads while the GPU is gone",
+      "shard": "browser3",
+      "run": "node scripts/gpugone.mjs",
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "timeout": 10,
+      "why": [
+        "PLAN 55-20a, 55-20b, 55-20h: the built app on software WebGPU, its",
+        "adapter refused or silent once it has drawn. The caption says how long",
+        "is left and is right (count), nothing is printed across the GPU-stopped",
+        "page or its buttons (over), Try again against a GPU still gone brings",
+        "the page or a time back within 12 s (retry), and a reload is not told to",
+        "change browsers (reload), unless the show was yesterday's: then it is",
+        "told how to turn the GPU on. Controls: the page comes",
+        "up, a GPU handed back clears it, a machine that never drew still gets the",
+        "first-run page, and the stored log holds the load that drew. An owed line",
+        "that passes fails the run."
+      ]
+    },
+    {
+      "name": "A crash report from a slow plate carries its picture",
+      "shard": "browser3",
+      "run": "node scripts/slowreport.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20g: buildReport and makeWorkerPlate in a blank page on a made",
+        "clock, with a far end that hands over its frame after 3 or 9 s. The",
+        "picture is in the report with the engine on the page (page) and in a",
+        "worker (worker), where two waits of two seconds each left it out.",
+        "Controls: a quick frame is in it, a GPU that never answers still gives",
+        "a report inside 30 s, and one with no frame gives it at once."
+      ]
+    },
+    {
+      "name": "A quick second press of Stand by takes the card down again",
+      "shard": "browser3",
+      "run": "node scripts/standbypress.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",
+        "twice 120 ms apart, with the clip served half a second late. The card",
+        "ends down (pad, bar, panel), 'on' asked twice leaves the clip playing",
+        "and not frozen (2f), a clip that failed to load plays at the next press",
+        "(2g), and the phone's pill sends 'off' for a second tap made before the",
+        "show has answered. Controls: slow presses put it up and take it down,",
+        "and the second press falls in the gap."
+      ]
+    },
+    {
+      "name": "Undo of an imported set list puts Logo keep back",
+      "shard": "browser3",
+      "run": "node scripts/setundo.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 37x-12e-e: the app's own useSetActions mounted with a set and a",
+        "room, and asked through askEdit. Owed until built: Undo of an import",
+        "whose file switched Logo keep puts the switch back (undo), one import",
+        "at a time (steps), and before the app has drawn again (quick). Held",
+        "today: a dimmer moved since stays moved, a refused Undo moves nothing",
+        "in the room, and a file with no show block leaves the switch alone."
+      ]
+    },
+    {
+      "name": "Taking the stand-by card down is not a GPU that came back",
+      "shard": "logic",
+      "run": "npm run comebackword",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20c: the engine's own startEngine on a made GPU that is lost for",
+        "good, with the stand-by card going on and coming off over the stopped",
+        "plate. Neither of the card's lines makes the log say recovered (the card",
+        "going on, and coming off). Both lines are in the report all the same, and",
+        "a rebuilt device and frames found again are each still a comeback."
+      ]
+    },
+    {
+      "name": "The step costs remembered at thirty open the next launch at sixty",
+      "shard": "logic",
+      "run": "npm run ratememo",
+      "timeout": 5,
+      "why": [
+        "PLAN 53-2b-4: the app's governor and its stored memo on a made clock.",
+        "Owed until built: a launch at sixty keeps what a show at thirty learnt",
+        "(kept), and does not climb again to the size that show left (climb).",
+        "Held today: a memo saved at sixty is kept, a dearer plate's is thrown",
+        "away, and an entry with no rate in it is read as sixty's."
+      ]
+    },
+    {
+      "name": "Colour lands under the finger while a cord moves the dishes",
+      "shard": "logic",
+      "run": "npm run cordhand",
+      "timeout": 5,
+      "why": [
+        "PLAN 50d-5e-1e: the real patch bay, macro camera, plate uniforms and",
+        "pointer. With a kick on Dish Spread or Macro Zoom the",
+        "hand lands where the plate is drawn, on the page and the wall (cord,",
+        "zoom), in the Mac app's finger lane (finger) and with the engine in its",
+        "worker (worker), where it was 112 and 16 cells off; and the Mac helper",
+        "tells its page of the kick. Controls: no cord is exact,",
+        "and a still plate's worker sends one shot and no more."
+      ]
+    },
+    {
+      "name": "A restore says how many of its songs arrived",
+      "shard": "browser3",
+      "run": "node scripts/restoresongs.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2e: a backup with five songs restored in Chromium, two of them",
+        "refused. The phone gives the right number when the",
+        "write is refused (refused) and when the commit fails (late), so does the",
+        "desk, silent before (desk), and one short of fingerprints alone does not",
+        "read as whole (prints). Held throughout: a full restore says five, and one",
+        "short of songs still brings the looks and starts again."
+      ]
+    },
+    {
+      "name": "A backup that could not read the songs says so",
+      "shard": "browser3",
+      "run": "node scripts/backupsongs.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2h (scripts/backupsongs.mjs): Back Up Everything in Chromium with the song",
+        "memory refused three ways: it will not open, its reads are refused, one store of the",
+        "four is refused. The phone's sheet (phone) and the desk (desk) must say the songs",
+        "are not in the file (before 54n-2h neither did), name them when only their maps are",
+        "refused, have all five on a second try once the database answers (after a refusal, no",
+        "answer at all, or a dead connection), and say it when the file could not be made. Held throughout: five songs that can be read are said and are",
+        "in the file, a machine with none is told nothing went wrong, and the rest of the show",
+        "is backed up either way. No build, no GPU, 20 s (10 of them the app's own wait)."
+      ]
+    },
+    {
+      "name": "A phone's tile and fader reach the plate at their own moment",
+      "shard": "browser3",
+      "run": "node scripts/phonepatch.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
+        "phone sends them. Owed until built: a tile (numbers and a toggle or pick together) lands",
+        "whole at its touch plus Input Delay (mixed), and with no Input Delay a fader is on the plate",
+        "within 12 ms of its message, not at the end of the 50 ms batch (batch). Held today: a fader",
+        "alone rides to its touch plus Input Delay, a patch lands once and never half laid, and React",
+        "is not told of every message of a drag. Owed until built (54i-2d-order): of a tile and a",
+        "fader on one number 15 ms apart, the one touched last is the one left standing."
+      ]
+    },
+    {
+      "name": "A phone fader is stamped when it is touched",
+      "shard": "browser3",
+      "run": "node scripts/fadertouch.mjs --owed=first,drag",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-touch: the phone's own slider in Chromium with its page held",
+        "up after the touch (40 ms a press, 12 a drag). Owed until built: the",
+        "press and each message of a drag carry the touch's time (first, drag),",
+        "not the send's nor the moment a handler ran. Held today: a drag is still gathered, its last",
+        "value is sent, no message claims a time to come, and a button is",
+        "stamped as it is sent."
+      ]
+    },
+    {
+      "name": "The audio interface is found in another USB socket at launch",
+      "shard": "browser3",
+      "run": "node scripts/inputsocket.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 14g-1b: the app's sound hooks told they are the Mac app, over",
+        "inputs with WebKit's blank names. Owed until built: an interface in a",
+        "new socket is heard, at launch (moved) and plugged in later (later).",
+        "Held today: the old socket opens, one that is missing is waited for by",
+        "name, nothing else is heard, and the default opens once at most."
+      ]
+    },
+    {
+      "name": "The liquid's motion reads what the liquid does",
+      "shard": "lab",
+      "run": "npm run flowfeed",
+      "minutes": 0.6,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 61a-1 (scripts/flowfeed.mjs, docs/link.md): speed, turning and drift for",
+        "a gadget and for OSC out. Owed to 61a-4: a swirl of known speed reads its own",
+        "rate, its mirror the other sign, and a blob of colour goes where drift says",
+        "(motion); the plates into one (layers); OSC out's four addresses (osc); and",
+        "the page asks for them only while OSC out is on (door)."
+      ]
+    },
+    {
+      "name": "A film poured on a turned dish lies level",
+      "shard": "lab",
+      "run": "npm run turnedfilm",
+      "minutes": 0.2,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 37x-12e-j (scripts/turnedfilm.mjs): a film poured on a dish at",
+        "several turns. Owed until built: its dye and its flow land level by the",
+        "app's own loop (film, flow), the app tells the solver's pass the turn",
+        "(door), and that pass lays them level (pass, passflow). Held today: a",
+        "dish at rest gets the pour it had, number for number, and a still with",
+        "an edge on a turning dish pushes nothing."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",
@@ -9347,6 +11607,7 @@
     {
       "name": "The recorder waits for the engine's own heartbeat",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run untilrunning",
       "why": [
         "PLAN 50c-2f, scripts/untilrunning.mjs: runs the real untilRunning body",
@@ -9473,6 +11734,24 @@
       ]
     },
     {
+      "name": "A drop opens the same hole in a shallow pool on a fine grid and at the app's step, and the water adds up",
+      "shard": "lab50",
+      "run": "npm run finelayer -- --owed=pull,lag",
+      "minutes": 1.9,
+      "timeout": 9,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 47g-11, 47g-15, 47g-20 (scripts/finelayer.mjs): one drop on a shallow pool at the app's step and",
+        "at a sixth or an eighth of it, on cells as fine as 512 over the plate's own dish. Held now: the short",
+        "step's front and rim are where they were measured, the coarse grid's front agrees at both steps, the",
+        "pool has no checkerboard in it, and the drop spreads while its water is counted. Owed: [pull, 47g-11]",
+        "the front of a 1 mm pool runs as far at the app's step (0.74 of it now); [lag, 47g-15] its rim is no",
+        "taller (1.21 times now); [kept, 47g-20] 100 steps gain under 4.5e-8 of the water (3.9e-7 now)."
+      ]
+    },
+    {
       "name": "A drop on a thin layer thins it, raises a rim and spreads as t^(1/4)",
       "shard": "lab40",
       "run": "npm run marangonidrop",
@@ -9529,6 +11808,7 @@
     {
       "name": "A draining soap film keeps one shape, fills its border and holds its black film",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soapdrain",
       "why": [
         "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
@@ -9547,6 +11827,7 @@
     {
       "name": "A soap film hangs by its surfactant's pull, stepped past the stiff limit",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soaptension",
       "why": [
         "The film's Marangoni flow stepped semi-implicitly (PLAN 53-speed row 20, its split 53-20c, with",
@@ -9638,19 +11919,21 @@
       "name": "The light a bubble bends lands where a ray trace puts it",
       "shard": "lab51",
       "run": "npm run bubblecaustic",
-      "minutes": 1,
+      "minutes": 2,
       "timeout": 8,
       "why": [
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
         "where a bubble's bent light lands. A glow that is simply too bright looks better",
         "than a right one, so the pass's own target is counted in eleven circles round each",
-        "of three bubbles and held to a trace that shares no code with it: 0.001 of the",
-        "light off on the real lens (bar 0.01), 0.006 past real (bar 0.02), where the lens",
+        "of three bubbles and held to a trace that shares no code with it: 0.002 of the",
+        "light off on the real lens (bar 0.01), 0.009 past real (bar 0.02), where the lens",
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
-        "fail. About 25 s on SwiftShader, so 0.4 x 1.65 = 0.7 minutes, in lab51 (8.0 of",
-        "PART_ROOM's 18)."
+        "fail. 38h-16bn: the same pass once more with every power of nothing made not-a-number,",
+        "as Metal is allowed to give it: 1,955,986 broken halves and half the plate black before the",
+        "fix, none after, and the fault put back is found. About 70 s of drawing on",
+        "SwiftShader, so 1.2 x 1.65 = 2 minutes, in lab51 (16 of PART_ROOM's 18)."
       ]
     },
     {
@@ -9668,6 +11951,184 @@
         "glass, clear water, the plate outside and the dial at 0 may not change by one byte.",
         "About 110 s on SwiftShader, so 1.8 x 1.65 = 3 minutes, in lab51 (9.0 of PART_ROOM's",
         "18 before it)."
+      ]
+    },
+    {
+      "name": "A small bubble keeps its light with Bubble Glow up, and a big one shows the colors beside it",
+      "shard": "lab52",
+      "run": "npm run bubblethrough",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cd, 38h-16ce (scripts/bubblethrough.mjs). With Bubble Tint up, a bubble lying",
+        "across two colors of dye showed one flat color, their mean, so nothing of the liquid",
+        "came through it. The film is now read from the ring of liquid round the bubble by",
+        "Poisson's rule, and each side of the film must have the density that rule gives (bar",
+        "0.03, where the flat mean misses by 0.36), with no seam across it (bar 0.02). And with",
+        "Bubble Glow up a ball smaller than the gap went black. How much of its light its middle",
+        "should keep is traced through the lens (scripts/bubbletrace.mjs, shared with bubblespecks):",
+        "0.38 at 0.4 mm and 0.18 at 0.6, and the plate must keep four fifths of that, the owner's",
+        "choice of 2026-12-26 (0.45 and 0.21 now). About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble's film counts a thin thread of dye beside it by its width, not by luck",
+      "shard": "lab53",
+      "run": "npm run bubblering",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cf (scripts/bubblering.mjs). The film a wide bubble leaves took its color from twelve",
+        "points round the bubble, so a thread of dye or a clear gap 1.5 mm wide was missed by all of them",
+        "or counted five times over: up to 0.54 of natural-log density off. The plate now walks the whole",
+        "ring once a bubble. Bubbles of 10 and 5 mm with a thread or a gap beside them, at angles across the",
+        "space between two of the old points: the film must be what Poisson's integral of the ring in the",
+        "same picture asks, near it, in the middle and across from it (bar 0.03). About 90 s on SwiftShader, 200 s beside two others."
+      ]
+    },
+    {
+      "name": "The back plate's dye shows through a bubble in the front one",
+      "shard": "lab52",
+      "run": "npm run bubbleback",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cg (scripts/bubbleback.mjs). The plate draws a bubble's window afresh from the",
+        "bare lamp, over the finished picture of both dishes, so over a dyed back plate the window",
+        "came out white: 0.96 of the lamp in red where the back's dye lets a tenth of it by. The",
+        "window, half over dye and half not, has to be what the front dish alone lets by times the back",
+        "dish (bar 0.03, 0.05 in the close-up). Two Projectors is right already and is",
+        "held, and so is the bubble's own dark ring. The two red lines are owed.",
+        "About 37 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The close-up's bubble is solid, and its thin dark line is there at any size of pixel",
+      "shard": "lab53",
+      "run": "npm run bubblecamera",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-18h, 38h-18i (scripts/bubblecamera.mjs). In the close-up a bubble was laid over the",
+        "plate at the Bubbles dial's strength, so the plate showed through it, and where a pixel is wider",
+        "than its dark line the line was mostly stepped over. One bubble has to be the same picture at",
+        "every setting of the dial, with its line black, and one pixel the mean of the sixteen it is. Two",
+        "lines are owed; the projector's bubble is right already and is held. About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "An undo gives a bubble back with the air it held",
+      "shard": "lab53",
+      "run": "npm run bubbleundo",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-22c (scripts/bubbleundo.mjs). An undo puts the liquid back and not the air's own memory,",
+        "so a crowd that had stood for a minute was taken for new air and pushed the liquid out again. One",
+        "line is owed; the plate that comes back when no air changed is held. About 52 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The dye beside a drop of oil stays the pool's when a bubble grows by it",
+      "shard": "lab53",
+      "run": "npm run bubbleoilside",
+      "minutes": 1.6,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cn (scripts/bubbleoilside.mjs). Oil Bodies counts the cells under a bubble as full of",
+        "liquid with no dye in it and levels the dye beside the bubble into them: next to a drop of oil it",
+        "falls to 0.70 of the pool. Two lines are owed; the drop alone is held. About 95 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "Off the thin gap a bubble leaves nothing standing under it",
+      "shard": "lab53",
+      "run": "npm run bubbleoldplate",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16aq, 38h-16aj, 38h-16ad (scripts/bubbleoldplate.mjs). With Thin Gap off a bubble moves the",
+        "dye out of its way and not the poured liquids or the chemistry: 0.95 of them stands under it, and is",
+        "swept up to 9 times the pool against its rim. Four lines are owed; the flow round a drifting bubble",
+        "and the plate's totals are held. About 52 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "Bubble Glow opens the lens for a drop of oil too",
+      "shard": "lab53",
+      "run": "npm run dropglow",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16au (scripts/dropglow.mjs). Bubble Glow opens the lens a bubble is seen through and",
+        "left the drop beside it with the real one's black edge: 0.71 of the radius lets light by at every",
+        "setting, where a ray traced through the same lens gives 0.73, 0.73, 0.82, 0.96 and 1.00. The line is",
+        "owed; the drop at 0 and at the dial's middle is held. About 16 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A small bubble is as dark as a real one, not a black dot, with the dials a show opens with",
+      "shard": "lab52",
+      "run": "npm run bubblespecks",
+      "minutes": 2,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cu (scripts/bubblespecks.mjs). Bubbles under about 1.2 mm stood as black dots at",
+        "the size a show is watched at. With the lens focused two millimeters past them, light from",
+        "round a ball that small reaches into its shadow, and the plate left it out. Rays traced here",
+        "back from the picture to the lamp say what is right: five balls must be within 0.12 of the",
+        "traced share of the liquid's light (0.15 to 0.26 before on the four smallest, where 0.48 to",
+        "0.60 is traced; 0.57 to 0.70 now), the outer third of the radius within 0.15 (0.02 to 0.13",
+        "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
+        "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
+        "About 75 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble over two dyes shows the colors a ray trace says, and a wide one's light falls off to its rim",
+      "shard": "lab53",
+      "run": "npm run bubbledyes",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cw, 38h-16ar (scripts/bubbledyes.mjs). A small bubble bends its light sideways by",
+        "more than its own width, and the plate tinted it with dye read 1.4 mm out from its rim, so over",
+        "two dyes it broke into gray and lilac wedges. Its light was also blurred by a lamp eleven times",
+        "narrower than the one the rest of the plate is lit by, which left an orange dot in the smallest",
+        "and a hard white coin in the wide ones. Rays traced here through the lens and the bubble say what",
+        "is right: ten balls within 10 levels of 255 of the traced colors and 14 over their worst sixth",
+        "(24 to 35 off before, 4 to 7 now), and three flat bubbles' light a tenth of the radius at a",
+        "time (0.92 of the lamp in the middle of a 2.4 mm one before, 0.37 traced, 0.38 now).",
+        "The controls put the old faults back, together and apart."
+      ]
+    },
+    {
+      "name": "The rim of a small bubble shows the dye round it, not a ring of colored confetti",
+      "shard": "lab53",
+      "run": "npm run bubblewindow",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16db (scripts/bubblewindow.mjs). The outer quarter of a bubble narrower than the",
+        "gap read the dye 7 to hundreds of radii away, a different place for every pixel, so small",
+        "bubbles wore a ring of pixels in unrelated colors. Over smooth dye, eight balls in water and in",
+        "oil: from one pixel to the next round the rim the color changes 5 to 15 levels, 0.96 to 1.2 of what the",
+        "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
+        "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
+        "inside it is the same to the byte. About 2 minutes on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble's rim wears the liquid touching it, not the next color along",
+      "shard": "lab53",
+      "run": "npm run bubblerimdye",
+      "minutes": 1.6,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cm (scripts/bubblerimdye.mjs). The plate reads a rim's liquid three texels past it",
+        "at any size, 3.1 mm on the 192 grid, so a bubble with another color starting a millimeter away",
+        "is rimmed wholly in that one. Two lines are owed; a bubble with the edge through its middle,",
+        "which has to rim each side in its own, is held. About 95 s on SwiftShader."
       ]
     },
     {
@@ -9715,6 +12176,27 @@
         "bubble does. Seven lines were owed until the old plate's carry crossed cell faces (38h-16ag,",
         "2026-12-25): a growing bubble added 0.573% of the dye and a drifting one lost 0.785% of the",
         "poured liquid and 4.5% of the chemistry; now 0.000, 0.007 and 0.000. About 55 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A merge and a pop carry the liquid",
+      "shard": "lab51",
+      "home": "software",
+      "run": "npm run bubblewobble",
+      "minutes": 3,
+      "timeout": 12,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38h-16ax, 38h-16ay (scripts/bubblewobble.mjs). A joined pair became a disc in one step and",
+        "a popped pocket's air was gone in one, so neither moved the liquid past a single jolt. The app's",
+        "own pocket field is stepped into the lab's solver and the flow read every step on a ring about",
+        "it: a still pocket moves nothing; a merged one draws the liquid in along its length for eight",
+        "steps (0.47 mm after the join; the disc 0.089); at the top of Bubble Wobble it passes round and",
+        "the flow turns; a pop with no weight takes in the air that left (0.68 mm of 0.68), at nature it",
+        "heaves back out at 4.7 mm/s, and with no pile laid it does not. 2 min 40 s on SwiftShader, in",
+        "lab51 (8 of PART_ROOM's 18)."
       ]
     },
     {
@@ -9827,6 +12309,39 @@
       ]
     },
     {
+      "name": "Oil mixed evenly through water does not turn into a dotted grid",
+      "shard": "lab",
+      "run": "npm run oilgrid",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cv (scripts/oilgrid.mjs): a fine dotted grid in pale patches of oil was the oil's edge",
+        "step packing any difference between two cells as hard as a rim, so evenly mixed oil came to rest",
+        "with one cell of oil and one of water by turns: 73% of the cells of a square at 0.87 before, 0.9% after.",
+        "About two minutes on SwiftShader here alone."
+      ]
+    },
+    {
+      "name": "A trace of one liquid in the other is not packed into specks, nor drawn as a hole in the dye",
+      "shard": "lab",
+      "run": "npm run oiltrace",
+      "minutes": 15,
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16aw (scripts/oiltrace.mjs): pale patches with hard edges in Classic's dye were the",
+        "carry's smear of one liquid in the other, a few per cent with no dye, packed into specks by the",
+        "oil's conservative edge step and drawn by the plate as clear holes. A still dish laid with such a",
+        "trace in both liquids holds no cell over a twentieth of it four seconds on (96 and 125 cells with",
+        "both rules as they were, the control), the picture has no edge there (4 of 255 a cell against 83),",
+        "a wide 7% haze stands 6 and 3 levels over the clean liquids (67 and 67), and drops two, three and",
+        "five cells in radius keep 98% of their oil or more, as they did. Where the trace is dyed, no spot",
+        "of it is stronger two seconds on than it was laid (8 and 7 times as strong with stray dye sent up",
+        "any slope, the control), and of the water's dye caught six cells inside a drop 33% is left there",
+        "in that time (88% with the way out open only beside water, the control). About 9 min on",
+        "SwiftShader here, so 9 x 1.65 = 15 minutes."
+      ]
+    },
+    {
       "name": "A crowd of drops packs itself, and its films drain and pop one at a time",
       "shard": "lab53",
       "run": "npm run foamcrowd",
@@ -9845,11 +12360,30 @@
       ]
     },
     {
+      "name": "A neighbour's wall lights a bubble's ring where the lamp's rays land, whatever its size",
+      "shard": "lab23",
+      "run": "npm run neighbourlight -- --owed=cone,ball",
+      "minutes": 1.5,
+      "timeout": 8,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38h-16p-2, 38h-16p-3 (scripts/neighbourlight.mjs): where on a bubble's ring the light off a",
+        "neighbour's round wall lands, drawn by the lab's plate and held against rays followed in the check.",
+        "Held now: under the bulb the arc has the rays' width, Dark Field's whole light is theirs within a",
+        "factor of 1.6, the side that faces no neighbour is dark, a ball of 0.85 of half the gap sends its",
+        "share and nothing lands beside a ball's own arc. Owed: [cone, 38h-16p-2] under Dark Field's ring the",
+        "arc is twice as wide with its light to both sides of the straight line, and two gels give two widths;",
+        "[ball, 38h-16p-3] balls of 0.4 to 0.6 of half the gap send their share too, at two distances."
+      ]
+    },
+    {
       "name": "A bubble's ring is lit by its own dye, by what lies past it and by its neighbours",
       "shard": "lab",
-      "run": "npm run guidelight -- --owed=albedo,trace,menisci",
-      "minutes": 4.5,
-      "timeout": 12,
+      "run": "npm run guidelight",
+      "minutes": 8.8,
+      "timeout": 18,
       "env": {
         "PW_WEBGPU": "1"
       },
@@ -9858,13 +12392,180 @@
         "ring, drawn by the lab's plate and held against the layer's light worked out in the check. Held",
         "now: a level grey dye gives the ring its law's light within a quarter, a pool nine gaps off adds",
         "under a fifth, a bubble alone in clear water stays dark, the plate between bubbles stays lit, and",
-        "magenta sends no more of its red and blue than carbon would. Owed, each until it is built:",
-        "[trace] clear water past the dye beside it dims the ring, a dark pool there brightens it, and a",
-        "pool on one side brightens that side; [menisci] six bubbles round it light it through clear water",
-        "within a factor of four of rays followed through the walls, and one lights it less; [albedo] a",
+        "magenta sends no more of its red and blue than carbon would; [trace, built] clear water past",
+        "the dye beside it dims the ring, a dark pool there brightens it, on a 384 grid as on the 192 one,",
+        "and a pool on one side brightens that side; [menisci, built] six bubbles round it light it through clear water",
+        "within a factor of four of rays followed through the walls, one lights it less, and a dark pool",
+        "between the two takes its share of that light, within a factor of two of Beer's law; and [albedo, built] a",
         "magenta pigment scatters more of the green it passes than a carbon black would (the pigment half",
-        "only: a dissolved or glowing dye waits for 53-19b). Absent is read from the picture: 1.00, 0.0 and 0.90 on main. 2 min 48 s on SwiftShader",
-        "here, so 2.8 x 1.65 = 4.5 minutes. Whoever builds one takes its id out."
+        "only: a dissolved or glowing dye waits for 53-19b). Nothing is owed. 5 min 19 s on SwiftShader",
+        "here with all fourteen pictures, so 5.3 x 1.65 = 8.8 minutes."
+      ]
+    },
+    {
+      "name": "The black-and-white stock prints its published characteristic curve",
+      "shard": "lab16",
+      "run": "npm run stockcurve",
+      "minutes": 0.3,
+      "timeout": 5,
+      "why": [
+        "PLAN 52-10b (scripts/stockcurve.mjs): grey film at a ramp of brightnesses through",
+        "the Physical chain with the Mono stock full up, read as a densitometer reads a print",
+        "and held to Kodak TRI-X 7266's published curve (data sheet H-1-7266), with only the",
+        "exposure index and the screen's white free. A print made from the curve passes the",
+        "same fit. --owed=curve until the stock is that curve; the build takes the id out."
+      ]
+    },
+    {
+      "name": "A rebuilt Physics Lens is the liquid, lit",
+      "shard": "lab",
+      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "minutes": 5,
+      "why": [
+        "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",
+        "clock, sound, music's colour, last frame or noise, and on a still, dyed, tilted plate",
+        "the clock, every sound value and the colours change no texel (a lab lens that reads",
+        "them must change, the control). The Oobleck lens on a level dish, plain, dyed, mixed",
+        "and on Physical, and on a known tilted plane at lift 1 and 14, is Kubelka-Munk,",
+        "Saunderson, Fresnel and Lambert worked by hand within 0.0005, and the room's dimmer",
+        "does not dim it (the finish does, once). A dye disc sits at the same place in the",
+        "plate's and the lens's pictures within 0.5 texels, at rest and turned, zoomed and",
+        "moved. Handing the surface leaves the Classic plate equal to the bit. A frame drawn",
+        "before a new lens's shader is built is the old lens with its old dials, and with its",
+        "surface when it is a rebuilt one (each fault put back must differ); a shader with a",
+        "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
+        "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
+        "types still drawn by formula; the session that rebuilds one takes its name out.",
+        "34a-22l (group 9, scripts/lensbyhand.mjs, plates from scripts/lab-lay.ts): schlieren,",
+        "mica, pearls, odd viscosity and opal each against their own law worked by hand at",
+        "asked texels (level, tilted, capped, stirred, dyed, turned and zoomed, Physical), each",
+        "with the formula it replaces as the control that must miss. Group 10: one press on a",
+        "still dish is grey at odd viscosity 0, bright at 0.85 and as dark at -0.85. Each is",
+        "printed as owed, by name, until its lens is built."
+      ]
+    },
+    {
+      "name": "The nematic lens is a liquid crystal between crossed polarizers, and is not there when off",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=1,2,3,7",
+      "minutes": 3,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: rods laid at known angles,",
+        "orders, dials, dyes and plate turns are drawn as sin^2(2(t-p)) sin^2(pi R/w) worked by",
+        "hand, within 0.003 as light; a half-charge defect shows two dark brushes and a whole one",
+        "four (the control). A turning liquid turns the rods at its rate; a shear tumbles them",
+        "with Jeffery's period. And the show's own line: a plate without it makes no texture, pass",
+        "or dispatch for it, the lens on with no activity changes no bit of the dye or velocity,",
+        "switched off it is let go, it makes no bind group once under way, and of every shipped",
+        "look only Living Silk asks for it, never on the back plate."
+      ]
+    },
+    {
+      "name": "The liquid crystal drives the plate, buckles and tears as the theory says",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=4,5,6",
+      "minutes": 4.5,
+      "timeout": 12,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: a bend in the rods drives the",
+        "flow -Z div Q screened by the glass (Brinkman), and the plate's velocity takes it; at",
+        "Active Nematic 0 the liquid lies still. A slight bend grows at the linear theory's rate at",
+        "0.92 and dies at 0.05, a splay dies at either; nearly straight rods tear into half-charge",
+        "defects of both signs with none laid, and with no activity make none; a close pair at rest",
+        "meets and vanishes."
+      ]
+    },
+    {
+      "name": "The air's bookkeeping costs nothing where there is no air",
+      "shard": "lab8",
+      "home": "software",
+      "run": "npm run airoffair -- --owed=idle,same",
+      "minutes": 4.9,
+      "timeout": 10,
+      "why": [
+        "PLAN 52-13a-9 (scripts/airoffair.mjs): on a made 128^2 thin-gap plate with oil, dye,",
+        "heat and one push (7 substeps on none/small, 9 on half with the heat patch), always",
+        "run on software WebGPU so readings compare. Compares no air, one small bubble (1/256",
+        "tiles = 0.39%), and a plate half covered in air (49.8% cells, 140/256 tiles = 54.7%).",
+        "Prints median step times and spread over nine interleaved turns; GPU cell counts",
+        "divided by 128^2 * expected dispatches carry line idle (owed) because SwiftShader",
+        "spread exceeds gap/3 and even an immediate tile early-exit still reads 2.489 on",
+        "SwiftShader. Line air (control) holds half-air at valid substeps, slower by more than",
+        "small's spread, every expected dispatch run, and >= 45% of plate cells on all 8",
+        "kernels with small > 0. A dispatch is counted on the GPU, by the invocation at the",
+        "origin: the air kernels are dispatched indirectly, so the page encodes 131 where 27",
+        "run, and a count of calls passed with every third one dropped. Line same (owed)",
+        "fails if idle passes without solver.airAllTiles, and once present checks bit-for-bit",
+        "equality over 30 steps across dye, oilDye, mix, vel and heat (each required non-zero)",
+        "plus >95% forced coverage, the donor's own skip included. Its arms are fresh plates",
+        "made by the same calls, and a setup line holds the skipping arm, run twice, to 0",
+        "differing words with its air carried and 7 substeps at the push: two runs from one",
+        "snapshot differ after one step (31,579 words), because a snapshot does not carry the",
+        "oil's capillary history (capLast, passes.ts). Dispatch counts are held exactly.",
+        "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
+        "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs)."
+      ]
+    },
+    {
+      "name": "A poured logo or picture is sharp, and goes when it should",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=pour",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f and 37x-12e-k, scripts/showlogo.mjs: the picture PR 2716 lays over the",
+        "poured dye at its own sharpness, in the Mac app's own plate helper. `enginehelper`'s",
+        "Logo Reveal passes with that pass missing, because the dye alone changes the picture.",
+        "Stripes two and a half screen pixels wide read near -190 levels with it and 0 without",
+        "(the control here). Held: a still and a logo land sharp, upright and in place on a dish",
+        "laid at any angle; a new look, Clear and the drain each take it away; the logo keeps",
+        "still while it is held and is swirled off by the liquid once let go. On a Mac shard,",
+        "since Linux runners have no Vulkan; a cloud session runs it on Mesa's software driver,",
+        "about a minute and a half. Not read: how it looks on Metal or a wall."
+      ]
+    },
+    {
+      "name": "A kept logo stays sharp until the next look",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=kept",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: Logo Reveal with Logo keep on, which is how the",
+        "show's set list asks for it, in the Mac app's own plate helper. The sharp picture",
+        "fades itself out from 17.7 s and is gone at 26, and only the hold stops that clock:",
+        "a hold that never reached it would lose the logo in the middle of an interval. Drawn",
+        "twenty seconds of show on, it reads the stripes it was poured with (-206 levels, then",
+        "-209). On a Mac shard, since Linux runners have no Vulkan; about 70 seconds on a cloud",
+        "session's software driver."
+      ]
+    },
+    {
+      "name": "The black card is cut to the logo that is loaded",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=stencil",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: the Logo Stencil look of PR 2716, which `cutgels`",
+        "leaves out. A made logo that no turn or mirror maps to itself is loaded in the Mac",
+        "app's plate helper, and the places that should be black and lit are read: the right way",
+        "up, a logo on a white ground the same as one with a transparent ground, coloured parts",
+        "as coloured windows, out of focus with Lift, the same with the camera on (another path",
+        "in the frame), a star when no logo is loaded, and the look laid as a desk lays it. 40",
+        "seconds in a cloud session, 90 with no shaders kept from a run before."
+      ]
+    },
+    {
+      "name": "A logo loaded once stays on the shelf",
+      "shard": "browser4",
+      "run": "npm run logoshelf",
+      "timeout": 4,
+      "why": [
+        "PLAN 50l-4f, scripts/logoshelf.mjs: the saved logos of PR 2716, in the panel's own",
+        "section with the show's own handler, a plate that writes down the picture it is handed.",
+        "A client's logo is not built in, so this shelf is all that keeps it on the show's Mac.",
+        "A loaded logo is still there after a reload, one click hands the plate that picture,",
+        "the same picture is never kept twice and two with one file name are, a removed one stays",
+        "gone, a file that is no picture is never kept, and the free tier keeps nothing. Once on",
+        "the browser's database and once on the store used without one. Chromium, no GPU, 8 s."
       ]
     }
   ]

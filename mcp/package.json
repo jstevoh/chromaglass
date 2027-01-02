@@ -1,5 +1,6 @@
 {
   "name": "chromaglass-mcp",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "The show's assistant link over the Model Context Protocol (PLAN 44c). No dependencies.",

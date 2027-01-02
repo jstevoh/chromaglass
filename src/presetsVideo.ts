@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
+import { stirForDials } from './lib/stir';
 
 /**
  * The video looks (PLAN 59-19): house looks with a camera on the wall
@@ -35,7 +36,7 @@ export const VIDEO_LOOKS: readonly {
     description: 'A camera films the wall and its picture goes back on it: every arm of the dye trails a spiral of its own copies, smaller and further round the colour wheel each time. The bass turns the colours.',
     from: 'galaxy',
     settings: {
-      feedback: 1, feedbackZoom: 0.9, feedbackTurn: 9, feedbackDelay: 0.08, feedbackGain: 1.03, feedbackHue: 7, feedbackKey: 0.75,
+      feedback: 1, rockDepth: 0, feedbackZoom: 0.9, feedbackTurn: 9, feedbackDelay: 0.08, feedbackGain: 1.03, feedbackHue: 7, feedbackKey: 0.75,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
     /*
@@ -79,7 +80,7 @@ export const VIDEO_LOOKS: readonly {
       // (0.08 to 0.23 at 0.75). The colour knob is up, since a line now stays where it grew and its age is all
       // that colours it (1° a trip, the wheel round in 12 s: the maze runs through the rainbow from the liquid
       // outwards; at 0.6° most of it stayed the liquid's red).
-      feedback: 1, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.5, feedbackPeaking: 1.2,
+      feedback: 1, rockDepth: 0, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.5, feedbackPeaking: 1.2,
       feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 1, feedbackKey: 0.75,
       // Seen on the tube the camera films, or the maze's edges are drawn with a pen: a set's bandwidth, its lines and the colour running off them.
       tape: 1, tapeTear: 0, tapeSmear: 0.8, tapeSnow: 0.2, tapeLines: 0.6,
@@ -92,7 +93,7 @@ export const VIDEO_LOOKS: readonly {
     description: 'A half-silvered glass in front of the camera folds a mirrored view into every trip: each drop of dye becomes six, then thirty-six, down to a snowflake in the middle. The bass turns the colours.',
     from: 'neon-coral-reef',
     settings: {
-      feedback: 1, feedbackZoom: 0.78, feedbackTurn: 60, feedbackDelay: 0.13, feedbackGain: 1.05, feedbackContrast: 0.2, feedbackHue: 25,
+      feedback: 1, rockDepth: 0, feedbackZoom: 0.78, feedbackTurn: 60, feedbackDelay: 0.13, feedbackGain: 1.05, feedbackContrast: 0.2, feedbackHue: 25,
       feedbackKey: 0.6, feedbackGlass: 0.5, feedbackShiftX: 0.1,
       // The screen the camera films is seen smaller on every trip (zoom 0.78), so with a hard edge the look's films
       // showed the screen itself, copy inside copy: straight top, left and bottom edges, corners and slanted sides
@@ -146,7 +147,8 @@ export const VIDEO_LOOKS: readonly {
       colorizer: 1, colorizerBands: 8, colorizerTurn: 0,
       // On the set the synthesizer was watched on, as Screen Maze's.
       tape: 0.6, tapeTear: 0, tapeSmear: 0.35, tapeSnow: 0.15, tapeLines: 0.5,
-      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.1 }],
+      // Smooth attack/release keeps quantized colouriser bands gliding cleanly instead of strobing on sharp bass transients.
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.055 }],
     },
   },
   {
@@ -157,8 +159,11 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).
       bubbles: 0,
-      glitch: 0.06, tape: 0.35, tapeTear: 0.25, tapeSmear: 0.4, tapeSnow: 0.15, tapeLines: 0.2,
-      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.4 }],
+      filmHold: 0.32, oilTension: 0.62, advection: 0.72, vorticityConfinement: 0.68, turbulenceScale: 0.36,
+      plateRock: 0.42, slosh: 0.38, globalSpeed: 0.026, surge: 0.62,
+      crispEdges: 0.75, meniscus: 0.45, edgeRelief: 0.32, saturationBoost: 1.25,
+      glitch: 0.05, tape: 0.48, tapeTear: 0.18, tapeSmear: 0.55, tapeSnow: 0.12, tapeLines: 0.32,
+      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.24, attack: 0.07, release: 0.48 }],
     },
     without: ['vorticityConfinement'],
   },
@@ -171,15 +176,20 @@ export const VIDEO_BASE: ReadonlyMap<string, string> = new Map(VIDEO_LOOKS.map(v
  * Lay the video looks, each over its finished house look, that look's cords
  * kept and the loop's added. All but the glass's slide: that cord is what the
  * older looks kept of a constant slide they were built around, and a new look's
- * glass moves when someone moves it (`npm run glassstill`).
+ * glass moves when someone moves it (`npm run glassstill`). And an air stone,
+ * on a look whose own Bubbles is put to nothing: Broken Signal is a clean plate
+ * made from Splodascope, and would have had a stream of them on its hats (57-25).
  */
 export function layVideoLooks(looks: Preset[]): void {
   for (const v of VIDEO_LOOKS) {
     const from = looks.find(p => p.id === v.from);
     if (!from) continue;
+    const settings = { ...from.settings, ...v.settings };
+    const kept = (from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(m.role === 'stone' && v.settings.bubbles === 0) && !(!m.role && v.without?.includes(m.setting)));
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
+      // The house look's stir cord, at the depth this look's own Turbulence and Sound Drive call for (lib/stir.ts `stirForDials`).
+      settings: { ...settings, sceneMappings: [...stirForDials(kept, settings), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }

@@ -194,3 +194,17 @@ once the login works (23.14).*
   The emailed-link sign-in already runs on the Email/Password provider, so this is not new with
   passwords. Fix: the sheet lists every linked provider with its own email and lets the owner
   remove one, and a password reset signs the other providers out.
+
+- **23.17f-5. The one-tab sign-in goes through `/latest/` until Stable has the page.** `hostedSignInPage`
+  names the Latest channel, because Stable has no `?signInFor` page before the next promotion. Once
+  chromaglass.art itself answers it, point new builds at the root. *Measure:* `npm run signin` 25, and the live
+  page at the root reaches Google.
+
+- **23.17f-6. Google's page says "chromaglass.firebaseapp.com".** The address is the sign-in service's.
+  Adding `https://chromaglass.art/__/auth/handler` to the Google client's redirect addresses (the owner's
+  Google Cloud console), the same to Apple's service, and building with that domain makes Google say
+  chromaglass.art. Tried live on 2026-12-25: Google refuses it until it is registered.
+
+- **23.17f-7. The Mac's own sign-in sheet.** `ASWebAuthenticationSession` shows the same pages in a sheet over
+  the app and shuts itself when done. The site's page would answer to an app address instead of the local
+  one. Needs Swift and a Mac.

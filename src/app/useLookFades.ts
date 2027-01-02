@@ -1,12 +1,12 @@
 import { useCallback, useRef, useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
-import type { VisualizerSettings } from '../types';
+import type { GoOn, VisualizerSettings } from '../types';
 import type { LookPhase } from '../sim/frameTypes';
 import { clearShowInterval, showNow, showInterval, type ShowIntervalHandle } from '../lib/showClock';
 import { rideSlot, type SettingRide } from '../lib/ride';
 import { lookFadeStep, targetLook, type LaterWrites } from '../lib/lookFade';
 import { extrasOf, isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { findPreset } from '../presets';
-import { FADE_LEVEL_KEYS, type RowFades, type FadeWay } from '../lib/mixFade';
+import { FADE_LEVEL_KEYS, LOOK_LEVEL_KEYS, type RowFades, type FadeWay } from '../lib/mixFade';
 import type { ArmedLook } from './shared';
 import type { SetItem, SetList } from '../lib/setList';
 import type { ShowSequence } from '../lib/sequencer';
@@ -19,6 +19,10 @@ import { stackBackFor } from '../presetsStacked';
 import { focusDraws } from '../lib/projectorFocus';
 import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
 import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
+import { applySetItemAddons } from './addonShelf';
+import { GoLander, fadeOnTheBar, goAskEvery, type GoHeard } from '../lib/goOnMusic';
+import { useHandFade } from './useHandFade';
+import { goHeardNow, onGoCallOff, setGoLanded, setGoWait } from '../lib/goWait';
 
 /**
  * Taking a look to the stage over a fade, without a clear: Go on the armed
@@ -172,14 +176,55 @@ export function useLookFades({
     after(w, plan.delayMs, () => change(plan.seconds));
   };
 
+  /*
+    The armed look faded in by a hand on a bar (PLAN 10-go-t, useHandFade.ts).
+    It holds `lookFadeRef` while it runs, and everything here that starts a
+    look change lets go of it first. Until the bar is moved it does nothing.
+  */
+  const hand = useHandFade({
+    lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings, setFading, rowFades, laterWrites,
+    setRideKeys, setCued, previousLook, pinnedPresetId, adoptPreset, visualizerRef, lookPhase, cued, backLook, markLiveItem, stackBack,
+    waiting: () => frontWait.current !== null,
+    clearWay: () => { stopLanding(); stopDeck(); },
+    extrasFor: (id) => backExtras(id),
+    turnBack: (back, over, seconds) => {
+      if (!back) { sendBackRef.current(null, seconds); return; }
+      stopWait(backWait);
+      if (backLeavingTimer.current) { clearShowInterval(backLeavingTimer.current); backLeavingTimer.current = null; }
+      const look = userPresetsRef.current.find(p => p.id === back.id)?.settings ?? findPreset(back.id)?.settings ?? {};
+      visualizerRef.current?.sendBack(back.id, targetLook(over, look), seconds, back.name, backExtras(back.id));
+      setBackLook(back);
+    },
+  });
+
   const fadeSettingsTo = useCallback((to: VisualizerSettings, seconds: number, back = false, hold: readonly string[] = [], swapsRing = false) => {
+    hand.letGo();
     if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; }
     stopWait(frontWait);
     lookTakesLevels();
     flushRide();
     evolveLetsGo();
-    // From where a fader has the plate now, not where React last heard it.
-    const from = ride.lay(settingsRef.current as unknown as Record<string, unknown>, () => true, rideSlot()) as unknown as VisualizerSettings;
+    // From where a fader or an interrupted Go fade has the plate now, not where React last heard it.
+    // The slot is the desk's kind: a Send to wall still fading has its own overlay up, which is the
+    // wall's look on its way and not this plate's, and a slot that was not the desk's laid it into
+    // `from`, so a Go pressed during one began from the wall's half-faded look.
+    const liveBase = (ride.fadeOverlay as VisualizerSettings | null) ?? settingsRef.current;
+    const from = ride.lay(liveBase as unknown as Record<string, unknown>, () => true, { ...rideSlot(), desk: true }) as unknown as VisualizerSettings;
+    /*
+      The levels the look also sets (the gel's, the lumia's) may have been in
+      a row fade, which `lookTakesLevels` has just stopped. Its timer wrote a
+      per-key overlay, and that is laid above the look fade's (lib/ride.ts,
+      `over`), so a stopped row fade held its level where it stood for the
+      whole Go and let go at the last tick, when React's value changed under
+      it: the gel sat still for four seconds and then jumped. `from` has the
+      level as it stood, which is where the Go should start it from, so the
+      overlay has done its work and is dropped. The Go's own overlay goes up
+      first, at its starting point, so there is no tick between the two in
+      which the plate would show React's older value for the level. A take
+      pressed after this (during the Go) lays its overlay again and is left
+      to its button, as before.
+    */
+    const dropStoppedLevels = () => { for (const k of LOOK_LEVEL_KEYS) ride.clearKeyOverlay(k); };
     // `swapsRing`: the caller ran the visualizer's handoff, which swaps the
     // ferrofluid ring in one frame at the middle; the amount dips to nothing there (lib/lookFade's ringDip).
     // The handoff never runs shorter than a second, so a fade under a second would dip and come
@@ -187,13 +232,23 @@ export function useLookFades({
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
     if (seconds <= 0) {
       fadeRingTargetRef.current = null;
-      clearLookFadeRing();
+      // The finished look goes up before the ring is cleared, here and at a fade's last tick below:
+      // `ride.endFade` holds that order, and says what the other one showed.
+      if (ride.readsFadeOverlay) dropStoppedLevels();
+      ride.endFade(ride.readsFadeOverlay ? step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown> : null, clearLookFadeRing);
       setSettings(prev => step(from, to, 1, prev, hold));
       setFading(0);
       return;
     }
     const started = showNow();
     const ms = seconds * 1000;
+    const bypassReact = ride.readsFadeOverlay;
+    let switchedLayers = from.layerCount === to.layerCount;
+    if (bypassReact) {
+      setFading(1);
+      ride.setFadeOverlay(step(from, to, 0, settingsRef.current, back ? hold : []) as unknown as Record<string, unknown>);
+      dropStoppedLevels();
+    }
     lookFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
       // A take pressed since the Go began (the gel's or the lumia's, whose
@@ -204,17 +259,49 @@ export function useLookFades({
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
         fadeRingTargetRef.current = null;
-        clearLookFadeRing();
+        ride.endFade(bypassReact ? step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown> : null, clearLookFadeRing);
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;
       }
       if (fadeRingTargetRef.current) updateLookFadeRing(t);
-      setSettings(prev => step(from, to, t, prev, taken));
-      setFading(t);
+      if (bypassReact) {
+        const next = step(from, to, t, settingsRef.current, taken);
+        ride.setFadeOverlay(next as unknown as Record<string, unknown>);
+        if (!switchedLayers && next.layerCount !== settingsRef.current.layerCount) {
+          switchedLayers = true;
+          setSettings(prev => ({ ...prev, layerCount: next.layerCount }));
+        }
+      } else {
+        setSettings(prev => step(from, to, t, prev, taken));
+        setFading(t);
+      }
     }, 33, 'look-fade');
     // lookTakesLevels closes over nothing that changes: the one RowFades and
     // React's own setter, so the callback is still made once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /*
+    Stop the look change on its way and leave the plate reading `back`: for an
+    Undo, which puts whole settings back at once (usePlateUndo). Without it
+    the fade's timer ran on under the restore and its last tick wrote the new
+    look over it: Undo pressed 0.3 s after a mash-up put everything back, and
+    five seconds later six settings were the mash's again, the dyes among
+    them, over a plate restored to the old liquid (PLAN 10-mash; Randomise and
+    the phone's random look had the same path). A change still waiting inside
+    a rack (`dissolve`) has not begun, and is called off too. `back` stands in
+    the fade's overlay only until React has the same settings.
+  */
+  const cutFade = useCallback((back: VisualizerSettings) => {
+    stopWait(frontWait);
+    if (!lookFadeRef.current) return;
+    clearShowInterval(lookFadeRef.current);
+    lookFadeRef.current = null;
+    fadeRingTargetRef.current = null;
+    ride.endFade(ride.readsFadeOverlay ? { ...back } as unknown as Record<string, unknown> : null, clearLookFadeRing);
+    setFading(0);
+    // Refs, the one ride and React's own setter: nothing here changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -236,19 +323,42 @@ export function useLookFades({
   */
   const deckCross = useRef<ShowIntervalHandle | null>(null);
   const deckBack = useRef<ShowIntervalHandle | null>(null);
+  const deckCrossLast = useRef<number | null>(null);
   /** What of a deck Go is still to come: its glide and its back plate's dish (a Back, a later Go). */
-  const stopDeck = () => { stopWait(deckCross); stopWait(deckBack); };
+  const stopDeck = () => {
+    stopWait(deckCross);
+    stopWait(deckBack);
+    if (deckCrossLast.current !== null) {
+      const x = deckCrossLast.current;
+      deckCrossLast.current = null;
+      ride.setKeyOverlay('projCross', x, true);
+      setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+    }
+  };
   const deckGo = (next: ArmedLook, seconds: number) => {
     const s = settingsRef.current;
     const plan = deckPlan(s.projCross, seconds);
     stopWait(frontWait); stopWait(backWait); stopDeck();
     if ((s.projRack ?? 0) > 0.005 && focusDraws(s) && focusDraws({ ...s, ...next.settings })) visualizerRef.current?.deck(seconds, plan.to);
-    const x0 = s.projCross ?? 0.5, started = showNow(), ms = seconds * 1000;
+    const x0 = ride.readKeyOverlay('projCross') ?? s.projCross ?? 0.5, started = showNow(), ms = seconds * 1000;
+    const useOverlay = ride.readsFadeOverlay;
     deckCross.current = showInterval(() => {
-      if (laterWrites.wroteSince('projCross', started)) { stopWait(deckCross); return; }
+      if (laterWrites.wroteSince('projCross', started)) {
+        deckCrossLast.current = null;
+        if (useOverlay) ride.clearKeyOverlay('projCross');
+        stopWait(deckCross);
+        return;
+      }
       const p = Math.min(1, (showNow() - started) / ms);
       const x = crossAt(p, x0, plan.to);
-      setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+      if (useOverlay && p < 1) {
+        deckCrossLast.current = x;
+        ride.setKeyOverlay('projCross', x);
+      } else {
+        deckCrossLast.current = null;
+        if (useOverlay) ride.setKeyOverlay('projCross', x, true);
+        setSettings(prev => (prev.projCross === x ? prev : { ...prev, projCross: x }));
+      }
       if (p >= 1) stopWait(deckCross);
     }, 33, 'deck-cross');
     previousLook.current = { id: pinnedPresetId, settings: s };
@@ -275,10 +385,34 @@ export function useLookFades({
   };
   useEffect(() => () => stopDeck(), []);
 
+  /*
+    A Go waiting for the music (PLAN 10-go, lib/goOnMusic.ts): the look, its
+    fade, the lander that says when, and the timer that asks it. One at a
+    time: a second Go that lands on the music replaces the first, and any Go
+    that does not wait (`sendLook`, which every other way of sending a look
+    comes through) drops it, so a look sent by hand is never overwritten a
+    bar later by one that was still waiting.
+  */
+  const landing = useRef<{ look: ArmedLook; seconds: number; lander: GoLander; timer: ShowIntervalHandle | null; every: number } | null>(null);
+  const stopLanding = (): boolean => {
+    const l = landing.current;
+    if (!l) return false;
+    if (l.timer) clearShowInterval(l.timer);
+    landing.current = null;
+    setGoWait(null);
+    return true;
+  };
+  /** What is armed now, for a landing to put back a look armed while it waited. */
+  const cuedNow = useRef(cued);
+  cuedNow.current = cued;
+
   const sendLook = useCallback((next: ArmedLook, seconds: number) => {
+    stopLanding();
+    hand.letGo();
     markLiveItem(next.item ?? null);
-    // A set item's own strip goes up with it.
+    // A set item's own strip and add-ons go up with it (and add-ons the previous item started turn off).
     if (next.rides && next.rides.length) setRideKeys(next.rides);
+    applySetItemAddons(next.addons);
     if (next.sequence) {
       startFadeRing(null, null, 0);
       setCued(null);
@@ -321,10 +455,89 @@ export function useLookFades({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinnedPresetId, adoptPreset, fadeSettingsTo]);
 
-  /** Go: the armed look, at the chosen fade. */
-  const goLook = useCallback((seconds?: number) => {
-    if (cued) sendLook(cued, seconds ?? cued.fade ?? fadeSeconds);
-  }, [cued, fadeSeconds, sendLook]);
+  /**
+   * Send a look when the music says (PLAN 10-go): on the next bar line, in
+   * four, eight or sixteen bars, or at the next section, by `on` or, left
+   * out, by the room's Go On setting. With `now`, and for a sequence (which
+   * keeps its own time), this is `sendLook` and nothing else runs.
+   *
+   * Otherwise the look waits here. The plate is asked where the bar is at the
+   * pace `goAskEvery` says (33 ms, and 4 ms over the last tenth of a second),
+   * because the answer from a plate in a worker is one ask old and the
+   * landing is held to a frame (lib/goOnMusic.ts, "Two clocks"). When
+   * the lander says so the look goes through `sendLook`, with its fade moved
+   * to whole bars so it ends on the music as well. With no tempo it goes
+   * after a third of a second, as it was asked, and leaves no mark.
+   */
+  /*
+    The look that waited goes up, by the music or by a second press. A look
+    armed while it waited is still the next one: `sendLook` clears the cue, as
+    a Go does, so it is put back, whichever of the two sent the waiting look
+    (the second press used to lose it). The send is read from a ref: the wait
+    can be sixteen bars long, and the `sendLook` of the render the Go was
+    pressed in would write that render's look as the one to go Back to.
+  */
+  const sendLookRef = useRef(sendLook);
+  sendLookRef.current = sendLook;
+  const sendWaited = (next: ArmedLook, seconds: number) => {
+    const armed = cuedNow.current;
+    stopLanding();
+    sendLookRef.current(next, seconds);
+    if (armed && armed !== next && (armed.item ?? armed.id) !== (next.item ?? next.id)) setCued(armed);
+  };
+
+  const landLook = useCallback((next: ArmedLook, seconds: number, on?: GoOn) => {
+    const mode: GoOn = on ?? settingsRef.current.goOn ?? 'now';
+    if (mode === 'now' || next.sequence) { sendLook(next, seconds); return; }
+    stopLanding();
+    const armedMs = showNow();
+    const l = { look: next, seconds, lander: new GoLander(mode, armedMs), timer: null as ShowIntervalHandle | null, every: 0 };
+    landing.current = l;
+    const ask = () => {
+      if (landing.current !== l) return;
+      const nowMs = showNow();
+      // The wall's plate is the one asked, since it is the one that hears the
+      // show (lib/goWait.ts, `goHeardNow`); the desk's own only where there is no wall.
+      let heard: GoHeard | null = null;
+      try { heard = ((goHeardNow() ?? visualizerRef.current?.songShape()) as GoHeard | undefined) ?? null; } catch { heard = null; }
+      const plan = l.lander.hear(heard, nowMs);
+      if (plan.fire) {
+        setGoLanded({ name: next.name, how: plan.how });
+        sendWaited(next, plan.how === 'none' ? seconds : fadeOnTheBar(seconds, plan.barMs, plan.beatMs));
+        return;
+      }
+      setGoWait({
+        lookId: next.id, itemId: next.item ?? null, name: next.name, mode, left: plan.left, how: plan.how,
+        progress: plan.dueMs !== null && plan.dueMs > armedMs ? Math.min(1, Math.max(0, (nowMs - armedMs) / (plan.dueMs - armedMs))) : null,
+      });
+      const every = goAskEvery(plan, nowMs);
+      if (every !== l.every) {
+        if (l.timer) clearShowInterval(l.timer);
+        l.every = every;
+        l.timer = showInterval(ask, every, 'look-landing');
+      }
+    };
+    ask();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendLook]);
+  // A look laid some other way calls the wait off (lib/goWait.ts, `callOffGo`).
+  useEffect(() => { onGoCallOff(() => { stopLanding(); hand.letGo(); }); return () => { stopLanding(); onGoCallOff(null); }; }, []);
+
+  /**
+   * Go: the armed look, at the chosen fade, when the room's Go On says (or
+   * `on`, for the phone's long press and the pad that lands on the bar). A Go
+   * while a look is already waiting for the music sends that look at once:
+   * the second press is the operator saying "now".
+   */
+  const goLook = useCallback((seconds?: number, on?: GoOn) => {
+    const w = landing.current;
+    if (w) { sendWaited(w.look, w.seconds); return; }
+    // A look part way in by hand: Go finishes it from there. One the bar was only brushed for goes back out, under the look that is armed.
+    if (hand.held() && hand.go(seconds ?? hand.look()?.fade ?? fadeSeconds)) return;
+    hand.back(fadeSeconds);
+    if (cued) landLook(cued, seconds ?? cued.fade ?? fadeSeconds, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cued, fadeSeconds, landLook]);
 
   const cueLook = useCallback((presetId: string) => {
     const up = isUserPresetId(presetId) ? userPresetsRef.current.find(p => p.id === presetId) : null;
@@ -336,7 +549,7 @@ export function useLookFades({
 
   /** What a set item will send: its look with its own controls on top, or its sequence. */
   const lookOfItem = useCallback((item: SetItem): ArmedLook | null => {
-    const extra = { item: item.id, fade: item.fade, rides: item.rides };
+    const extra = { item: item.id, fade: item.fade, rides: item.rides, addons: item.addons };
     if (item.kind === 'sequence') {
       const seq = sequencerRef.current?.sequences.find(q => q.id === item.ref);
       return seq ? { id: `sequence:${seq.id}`, name: item.name ?? seq.name, settings: {}, sequence: seq.id, ...extra } : null;
@@ -365,14 +578,18 @@ export function useLookFades({
 
   /** For the debug hook (`useCheckHooks`), which is installed once and calls through this. */
   const goLookNowRef = useRef<((presetId: string, seconds?: number) => void) | null>(null);
-  /** The same, for a look that was never armed — the palette's ⇧⏎. */
-  const goLookNow = useCallback((presetId: string, seconds = fadeSeconds) => {
+  /**
+   * The same, for a look that was never armed — the palette's ⇧⏎. At once,
+   * unless `on` asks for a place in the music: Shuffle's timer hands the
+   * room's Go On here (lib/shuffle.ts, PLAN 14z-9).
+   */
+  const goLookNow = useCallback((presetId: string, seconds = fadeSeconds, on: GoOn = 'now') => {
     const up = isUserPresetId(presetId) ? userPresetsRef.current.find(p => p.id === presetId) : null;
     const built = up ? undefined : findPreset(presetId);
     const look = up ? { id: presetId, name: up.name, settings: up.settings }
       : built ? { id: built.id, name: built.name, settings: built.settings } : null;
-    if (look) sendLook(look, seconds);
-  }, [fadeSeconds, sendLook]);
+    if (look) landLook(look, seconds, on);
+  }, [fadeSeconds, landLook]);
   goLookNowRef.current = goLookNow;
 
   /*
@@ -432,6 +649,10 @@ export function useLookFades({
     renders; the back's handover waits for the second plate to exist.
   */
   const stackOnLay = useCallback((presetId: string, frontSettings: Partial<VisualizerSettings>) => {
+    // A look laid this way is the operator's newest word: one still waiting
+    // for the bar is dropped, or it would land on top of this one bars later.
+    stopLanding();
+    hand.letGo(targetLook(settingsRef.current, frontSettings));
     const backId = stackBackFor(presetId, frontSettings);
     const back = backId ? findPreset(backId) : undefined;
     if (back) {
@@ -469,6 +690,11 @@ export function useLookFades({
 
   /** One step back, at the same fade. The fastest fix mid-show is undo. */
   const revertLook = useCallback(() => {
+    // Back on a Go that has not landed yet calls it off; there is nothing on the plate to undo.
+    if (stopLanding()) return;
+    // A look part way in by hand goes back out from there. A brush of the bar goes out too, and is not what this Back was pressed for.
+    const held = hand.held();
+    if (hand.back(fadeSeconds) && held) return;
     const prev = previousLook.current;
     if (!prev) return;
     previousLook.current = null;
@@ -476,6 +702,8 @@ export function useLookFades({
     stopDeck();
     evolveLetsGo();
     revertLiveItem(prev.id, fadeSeconds);
+    const backItem = liveItemRef.current ? setListRef.current.items.find(i => i.id === liveItemRef.current) : undefined;
+    applySetItemAddons(backItem?.addons);
     if (prev.id) adoptPreset(prev.id);
     visualizerRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(prev.settings));
     // A take still walking stops where it is: the Back puts every row's level
@@ -519,10 +747,10 @@ export function useLookFades({
     return () => setGoDoor(null);
   }, [lookOfItem, sendLook, goLookNow, goBackPlate, backLookNow, backFollowsFront, cued, fadeSeconds]);
 
-  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
+  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); ride.setFadeOverlay(null); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
-    fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, landLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   };
 }

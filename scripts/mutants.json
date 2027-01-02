@@ -204,6 +204,763 @@
       "expect": [
         "A show night"
       ]
+    },
+    {
+      "id": "tv-ear-mic-left-open",
+      "plan": "#2621",
+      "fixed": "d9ef94b",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (gen !== genRef.current || !listeningRef.current ||",
+      "replace": "if (!listeningRef.current ||",
+      "fault": "On the phone's page that listens for a TV, Listen, Stop, Listen while the phone still asks about the microphone: both starts come back, the second handle overwrites the first, and after Stop a microphone is still open and measures are still sent to the TV.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-late-failure-ends-second-try",
+      "plan": "#2621",
+      "fixed": "d9ef94b",
+      "file": "src/lib/tvNear.ts",
+      "find": "if (mine === this.attempt && this.phase === 'hello' && this.linkedTv?.id === tv.id) {",
+      "replace": "if (this.phase === 'hello' && this.linkedTv?.id === tv.id) {",
+      "fault": "A first try to link to the TV that fails late (Android gives a connection eight seconds, the page gives up at five) ends the second try the person tapped in between, because the failure is not asked which try it belongs to.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-no-tv-never-said",
+      "plan": "#2621",
+      "fixed": "d9ef94b",
+      "file": "src/lib/tvNear.ts",
+      "find": "    this.onFound(this.tvs);\n    void this.plugin.unlink()",
+      "replace": "    void this.plugin.unlink()",
+      "fault": "After a linked TV is switched off, the phone's page shows an empty list and never says that no TV is on this Wi-Fi: the empty list arrived while still linked, and nothing starts the three-second wait when the link then ends.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "stick-slip-unbounded",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/marbling.ts",
+      "find": "    let rawHandVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-4) / max(S.l * S.disp, 1e-4), chi > 0.01);\n    let handVel = clamp(select(vec2f(0.0), rawHandVel, finite2(rawHandVel)), vec2f(-8.0), vec2f(8.0));\n    let ssDrive = min(length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0, 64.0);\n    let ssCrit = max(${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength, 1e-4);\n    let ssR = min(ssDrive / ssCrit, 32.0);",
+      "replace": "    let handVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-6) / max(S.l * S.disp, 1e-9), chi > 0.01);\n    let ssDrive = length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0;\n    let ssCrit = ${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength;\n    let ssR = ssDrive / ssCrit;",
+      "fault": "With Stick-Slip up, a hand on a paused plate or a hand's thin edge divides by almost nothing: the hand's speed and the drag ratio are infinite and the step writes a number that is not one into the drag and the flow. The owner's Mac showed the plate wash out to one flat colour; a cloud session's whole solver stayed finite with the old step, so the check asks the step itself.",
+      "expect": [
+        "A hand's drag on thick paint is a finite number on a paused plate and a thin edge"
+      ]
+    },
+    {
+      "id": "oil-rim-read-off-its-place",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/plate/phaseChem.ts",
+      "find": "viewAt(rim0 + vec2f(e, 0.0)).oil - viewAt(rim0 - vec2f(e, 0.0)).oil,\n                       viewAt(rim0 + vec2f(0.0, e)).oil - viewAt(rim0 - vec2f(0.0, e)).oil",
+      "replace": "viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,\n                       viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil",
+      "fault": "Zoomed in on an oil pool, its dark rim comes in blocks with gaps between them: the oil's gradient, which draws the rim, is read at the place the crisp interface snapped to the pool's edge, so neighbouring pixels read the same place.",
+      "expect": [
+        "An oil pool's dark rim is whole all the way round in the close-up"
+      ]
+    },
+    {
+      "id": "stardust-side-lamp-amber",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/presetsRetune.ts",
+      "find": "sideLight: 0.54, sideLightHue: 215, ",
+      "replace": "sideLight: 0.54, ",
+      "fault": "Stardust Collapse's stars are lit orange: the look turns Side Light up and names no hue, so the lamp is the default's amber over its ultramarine, teal and magenta dyes. (When it was found the look had Amber among its dyes too; the dyes were changed in the same fix and are held by the same check.)",
+      "expect": [
+        "Stardust Collapse's side lamp is the cool one its dyes were chosen for"
+      ]
+    },
+    {
+      "id": "magnetic-lattice-far-over-onset",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/presetsPhysics.ts",
+      "find": "      magnetStrength: 0.52,\n      magnetHeight: 0.38,",
+      "replace": "      magnetStrength: 0.68,\n      magnetHeight: 0.2,",
+      "fault": "Magnetic Lattice opens as a white flare: its magnet stands eight times over the spikes' onset, so the whole pool is spikes at full height instead of a lattice that just begins to rise.",
+      "expect": [
+        "Magnetic Lattice rests at the spikes' onset, not far over it"
+      ]
+    },
+    {
+      "id": "slit-film-1024-wide",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/slitScan.ts",
+      "find": "export const SLIT_WIDE = 2048, SLIT_ROWS = 2048;",
+      "replace": "export const SLIT_WIDE = 1024, SLIT_ROWS = 2048;",
+      "fault": "The slit-scan tunnel's near wall is drawn in wide facets: the film holds 1024 places round the ring, and close to the camera each is many pixels wide.",
+      "expect": [
+        "The slit-scan tunnel's near wall keeps a fine stripe a stripe"
+      ]
+    },
+    {
+      "id": "slit-film-read-in-straight-lines",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/slitScan.ts",
+      "find": "    c += sampleFilmCubicU(u, (row + 0.5) / ROWS);",
+      "replace": "    c += textureSampleLevel(film, samp, vec2f(u, (row + 0.5) / ROWS), 0.0).rgb;",
+      "fault": "Fine radial lines on the slit-scan tunnel's near wall have corners: the film is read with the sampler's straight-line blend between places, which leaves a crease at each.",
+      "expect": [
+        "The slit-scan tunnel's near wall keeps a fine stripe a stripe"
+      ]
+    },
+    {
+      "id": "fractal-tunnel-shader-not-listed",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/physicsCartridges.ts",
+      "find": "\n  FRACTAL_TUNNEL_CARTRIDGE,",
+      "replace": "",
+      "fault": "The Fractal Tunnel look draws another lens: its type is in the menu's list and its shader is not in the shaders' list, and a look picks its shader by its place.",
+      "expect": [
+        "Every lens type has its shader, its hint and its place, and Fractal Tunnel draws its own",
+        "Every lens shader compiles as the plate compiles it, and a misspelt one is refused"
+      ]
+    },
+    {
+      "id": "spark-field-no-press-on-the-kick",
+      "plan": "#2739",
+      "fixed": "",
+      "file": "src/presetsKinds.ts",
+      "find": "    beatSqueeze: 1,\n    kickGlass: true,\n    platePressure: 0.4,",
+      "replace": "    beatSqueeze: 0,\n    kickGlass: false,\n    platePressure: 0.4,",
+      "fault": "Spark Field sits still through a song: the look is one of those that lean on the bar's heavy beat, and with Beat Squeeze and the kick's glass off it has no press on the kick to lean.",
+      "expect": [
+        "The looks land on the song's important beats"
+      ]
+    },
+    {
+      "id": "slit-look-keeps-its-house-looks-stir",
+      "plan": "#2739",
+      "fixed": "",
+      "file": "src/presetsCut.ts",
+      "find": "sceneMappings: [...stirForDials(kept, settings), ...(d.settings.sceneMappings ?? [])]",
+      "replace": "sceneMappings: [...kept, ...(d.settings.sceneMappings ?? [])]",
+      "fault": "The band stirs Slit Tunnel and Slit Gate about half as much as their dials say: each is laid over a house look and keeps that look's stir cord, as deep as the house look's Turbulence and Sound Drive called for, after the look was given its own.",
+      "expect": [
+        "The music stirs only through a cord"
+      ]
+    },
+    {
+      "id": "video-look-keeps-its-house-looks-stir",
+      "plan": "#2739",
+      "fixed": "",
+      "file": "src/presetsVideo.ts",
+      "find": "sceneMappings: [...stirForDials(kept, settings), ...(v.settings.sceneMappings ?? [])]",
+      "replace": "sceneMappings: [...kept, ...(v.settings.sceneMappings ?? [])]",
+      "fault": "The band stirs Broken Signal less than its dial says: the look is laid over Splodascope and keeps that look's stir cord at 0.22 after its own Turbulence was raised, where 0.27 is owed.",
+      "expect": [
+        "The music stirs only through a cord"
+      ]
+    },
+    {
+      "id": "fx-passes-built-on-a-frame",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/gpu/post.ts",
+      "find": "      ...WebGPULivingMatterPass.prepare(device, PICTURE_FORMAT, open.living),\n      ...WebGPUOpticsPass.prepare(device, PICTURE_FORMAT, open.optics),\n      ...WebGPUPourMapPass.prepare(device, PICTURE_FORMAT),\n",
+      "replace": "",
+      "fault": "Living Matter, the optics and the poured picture are on no prepare list, so the first frame that wants one compiles its nine, six or three shaders there: the picture stops at a look change or as a logo comes up (fifteen pipelines built on a frame on the Mac, 2027-01-01, before the pour merged).",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "fx-opening-display-onto-the-canvas",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/gpu/plate.ts",
+      "find": "open.gels || open.slit || open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
+      "replace": "open.gels || open.slit || open.physicsLens >= 0;\n    const targetFormat",
+      "fault": "A look that opens on Living Matter or the optics has its chain's passes waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "oil-wall-on-no-list",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/gpu/fluid.ts",
+      "find": "      ['oilMeniscus', [R32], open.oilMeniscus], // 47b-7\n",
+      "replace": "",
+      "fault": "The oil's wall across the gap (the Meniscus dial, ten looks) is on no prepare list, so the first step that runs it compiles it there.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "bead-rings-on-first-frame",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/engine/frame/present.ts",
+      "find": "    if (beadsOn) beadsRef.current.drops = currentSettings.beadDrops ?? 0;\n",
+      "replace": "",
+      "fault": "A frame drawn before the first step packs the bead mask as rings, because only the step tells the bead field it is drops: Classic's opening compiles the rings' mask on that frame (one pipeline built on a frame).",
+      "expect": [
+        "The opening waits for fewer pipelines"
+      ]
+    },
+    {
+      "id": "readback-asks-a-read-it-destroys",
+      "plan": "13-native-9e-5",
+      "fixed": "#2743",
+      "file": "src/gpu/fluid/reads.ts",
+      "find": "    this.takeRead();\n    return { dye: this.rbDye, vel: this.rbVel };",
+      "replace": "    this.askRead(false);\n    return { dye: this.rbDye, vel: this.rbVel };",
+      "fault": "At a grid move the solver being let go is asked for a new read of its dye and flow a few lines before it is disposed of, so both readback buffers are destroyed with their maps waiting: the call that Dawn's Node binding, unrepaired, ends the Mac app's plate helper on (exit 11).",
+      "expect": [
+        "The engine lets go of no buffer while its map waits"
+      ]
+    },
+    {
+      "id": "lens-on-no-prepare-list",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "      ...WebGPUCartridgePass.prepare(device, PICTURE_FORMAT, open.physicsLens < 0 ? -1 : builtInLensKind(open.physicsLens)),\n",
+      "replace": "",
+      "fault": "The built-in lenses are on no prepare list, so a look change onto a lens in the middle of a show compiles it then: the plate runs bare until the compile comes back, and the lens cuts in some frames late.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-opening-display-onto-the-canvas",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/plate.ts",
+      "find": "open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
+      "replace": "open.living || open.optics;\n    const targetFormat",
+      "fault": "A look that opens on a Physics Lens has its lens waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-opening-finish-behind",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "open.living || open.optics || open.physicsLens >= 0),",
+      "replace": "open.living || open.optics),",
+      "fault": "A look that opens on a Physics Lens waits for its lens but leaves the chain's finish onto the canvas behind the show, so the first frame builds the finish.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-list-builds-another-lens",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open)",
+      "replace": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, BUILT_IN_LENSES[0].wgsl, picture), kind !== open)",
+      "fault": "The prepare list builds the first lens's shader under every lens's name. The cache knows a render pipeline by name alone, so each lens is found at once and drawn as Rheoscopic Mica: every lens look shows the same lens.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-first-one-kept",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "        this.pipeline = pipe;\n        reportCartridgeCompile(",
+      "replace": "        this.pipeline ??= pipe;\n        reportCartridgeCompile(",
+      "fault": "The pass keeps the first built-in lens it was handed and says \"compiled\" for each one picked after it: a look change from one lens to another goes on drawing the first.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-refused-once-is-dark",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      if (!this.disposed && revision === this.compilingRevision) void this.compile(wgslBody, revision, id);",
+      "replace": "      reportCartridgeCompile(revision, id, false, 'The lens did not compile.');",
+      "fault": "A built-in lens the driver refused once (out of memory, a compiler that fell over) while the cache built it is never asked for again: the cache remembers the failure for the page, and the plate plays the rest of the show without that lens.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "tv-ear-lets-the-screen-go-at-opening",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "    clientRef.current = client;\n    const unsub = client.subscribe(",
+      "replace": "    clientRef.current = client;\n    void client.releaseAwake();\n    const unsub = client.subscribe(",
+      "fault": "One visit to the phone's TV page and the app no longer keeps its own screen on: the plate and the remote can go dark in the middle of a show until the app is started again.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-late-answer-stops-the-newer-listener",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (!listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {\n            void client.stopNativeListening();",
+      "replace": "if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {\n            void client.stopNativeListening();",
+      "fault": "Listen, Stop, Listen quickly and the first tap's late answer stops the only listener there is: the page shows Stop while the phone hears nothing and the TV gets no beat.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-says-screen-off-on-the-web-view",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "{!clientRef.current?.hasNativeListening()\n                    ? TV_NEAR_MESSAGES.keepOpen",
+      "replace": "{false\n                    ? TV_NEAR_MESSAGES.keepOpen",
+      "fault": "Listening through the web view, whose microphone ends when the screen sleeps, the page says it keeps listening with the screen off: the person locks the phone and the TV goes deaf.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-listener-starts-without-the-room-profile",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "void client.startNativeListening(snap.linkedTv?.name, calibRunRef.current.active ? null : calibRef.current)",
+      "replace": "void client.startNativeListening(snap.linkedTv?.name, null)",
+      "fault": "The saved room calibration does not go to the app's own listener with Listen, so the first measures the TV is sent are unshaped: the room's noise and the speaker's colour reach the plate.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-listener-never-told-the-profile",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "    clientRef.current?.setNativeCalibration(calibState.active ? null : calib);\n",
+      "replace": "",
+      "fault": "Calibrate runs with the old profile still on the listener and the new one never reaches it, nor does Reset: what the TV is sent does not follow what the page says is saved.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-run-made-of-shaped-readings",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (reading.raw) addCalibSample(reading.raw);",
+      "replace": "if (reading.raw) addCalibSample(reading);",
+      "fault": "A calibration run is built from readings the last profile had already gated and boosted, so it measures that profile and not the room, and each recalibration drifts further.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-run-hears-nothing-from-the-listener",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "      if (reading.raw) addCalibSample(reading.raw);\n",
+      "replace": "",
+      "fault": "In the phone apps the run gathers no readings at all (the page's own ear is not the one listening), so Calibrate measures nothing.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-saves-an-empty-run",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (quiet.length === 0 || music.length === 0) {",
+      "replace": "if (false) {",
+      "fault": "A run that heard nothing saves a floor of 2% and a flat EQ over the profile the person had, and says nothing.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "rolling-hand-keeps-its-walk",
+      "plan": "19ak-30j",
+      "fixed": "4b29949",
+      "file": "src/lib/glassRoll.ts",
+      "find": "    this.angle = ROLL_FROM; this.way = 1; this.gone = 0;\n",
+      "replace": "",
+      "fault": "The same song rendered twice from the same seed is two different films from its first kick on (232 of 240 frames on the Mac): a render forgets the glass, and the hand that rolls it keeps its place round the dish, its way and its count towards the turn from the render before.",
+      "expect": [
+        "A hand that rolls the clock glass moves the liquid for good"
+      ]
+    },
+    {
+      "id": "worker-wait-reads-its-clock-between-asks",
+      "plan": "19ak-30p",
+      "fixed": "4b29949",
+      "file": "scripts/engineside.mjs",
+      "find": "const v = await attempt(fn, arg, Math.max(1, timeout - (Date.now() - t0)));",
+      "replace": "const v = await attempt(fn, arg, 0);",
+      "fault": "A check with the engine in its worker stops at its job's timeout with nothing printed, where its own 20-second wait should have ended: the worker took a question and never answered, and the wait only looks at its clock between asks.",
+      "expect": [
+        "A question the engine's worker never answers ends, and says which it was"
+      ]
+    },
+    {
+      "id": "lens-list-keeps-the-old-formula",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "BUILTIN_PHYSICS_CARTRIDGES.map((formula, kind) => REBUILT_LENSES[kind]?.lens ?? formula);",
+      "replace": "BUILTIN_PHYSICS_CARTRIDGES;",
+      "fault": "The list the painter and the prepare list read holds the formulas alone, so a lens rebuilt on the plate's real surface is never drawn: every look that wears it goes back to the old picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "pour-sharp-pass-left-out",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/draw.ts",
+      "find": "          if (wantPourMap) {",
+      "replace": "          if (wantPourMap && !wantPost) {",
+      "fault": "The frame never asks for the sharp picture, so a poured logo or still is the solver's dye alone, a blur at the show's size. Logo Reveal still changes the plate, so the helper's own reveal check passes.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-still-never-sharp",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/acts.ts",
+      "find": "        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);\n",
+      "replace": "",
+      "fault": "A poured photograph reaches the dye and never the sharp picture over it.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-still-turned-with-dish",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/acts.ts",
+      "find": "seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0)",
+      "replace": "seedPourImage(imageData, 0)",
+      "fault": "The sharp picture is not told the angle the dish stands at, so a still poured on a turned dish lands askew over its own dye.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-never-sharp",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "      seedPourLogo(markRef.current, LOGO_REVEAL_WIDTH, rotationAnglesRef.current[0] ?? 0);\n",
+      "replace": "",
+      "fault": "Logo Reveal pours the dye and never asks for the sharp logo over it.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-upside-down",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/pourMapBridge.ts",
+      "find": "    flipY: true,",
+      "replace": "    flipY: false,",
+      "fault": "The sharp logo is laid upside down over the dye of the right way up.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-never-let-go",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(true);",
+      "fault": "The sharp logo is held for good: the rods stir the dye away underneath it and the logo stays on the plate like a sticker.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-hold-not-told",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(false);",
+      "fault": "The sharp logo is never told it is held, so with Logo keep on it fades off the wall by itself eighteen seconds after the press, between two songs.",
+      "expect": [
+        "A kept logo stays sharp until the next look"
+      ]
+    },
+    {
+      "id": "pour-stays-through-new-look",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/lay.ts",
+      "find": "    clearPourMap();\n    bubblesRef.current.clear();",
+      "replace": "    bubblesRef.current.clear();",
+      "fault": "A new look clears the dish and leaves the last song's sharp logo over it for up to half a minute.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-stays-through-clear",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/drain.ts",
+      "find": "        bubblesRef.current.clear();\n        clearPourMap();\n",
+      "replace": "        bubblesRef.current.clear();\n",
+      "fault": "Clear empties the dish and leaves the sharp picture on the wall.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-stays-through-drain",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/drain.ts",
+      "find": "        clearPourMap();\n        beadsRef.current.clear();\n        drainFrameRef.current = 0;\n",
+      "replace": "        beadsRef.current.clear();\n        drainFrameRef.current = 0;\n",
+      "fault": "The drain empties the dish and leaves the sharp picture on the wall.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "stencil-not-given-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/post.ts",
+      "find": "count, this.markTexture ?? this.blankMark, this.sampler",
+      "replace": "count, this.blankMark, this.sampler",
+      "fault": "The card's own pass is handed the empty logo, so with a logo loaded the stencil still cuts its star.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-camera-not-given-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/draw.ts",
+      "find": "cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0, post?.mark);",
+      "replace": "cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0);",
+      "fault": "With the camera on the gels are laid by another path, which is not told of the logo: the stencil turns into a star when the camera comes on.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-logo-upside-down",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "0.5 - q.y / (2.0 * halfH)",
+      "replace": "0.5 + q.y / (2.0 * halfH)",
+      "fault": "The card is cut to the logo upside down.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-white-ground-one-hole",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "let opaqueBg = corner.a > 0.95;",
+      "replace": "let opaqueBg = corner.a > 1.95;",
+      "fault": "A logo sent on a white ground with no transparency, as most clients send one, cuts one plain rectangle out of the card.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-colour-not-a-gel",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "* spread * 0.82;",
+      "replace": "* spread * 0.0;",
+      "fault": "The coloured parts of the logo let plain light through instead of colouring it.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-look-cuts-plain-card",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/presetsCut.ts",
+      "find": "cutGels: 1, glassSmear: 0, cutKind: 'logo'",
+      "replace": "cutGels: 1, glassSmear: 0, cutKind: 'card'",
+      "fault": "The Logo Stencil look lays the ordinary black card of round and triangular holes, and the loaded logo is nowhere.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "shelf-keeps-nothing",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/app/useCastFeed.ts",
+      "find": "          else void saveLogoDataUrl(effectiveFile.name, url);\n",
+      "replace": "",
+      "fault": "A loaded logo goes on the wall and is never put on the shelf, so the client's logo is gone when the app is started again.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-same-logo-twice",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "existing.find((item) => item.src === dataUrl)",
+      "replace": "existing.find((item) => item.src === dataUrl && item.name !== name)",
+      "fault": "Every load of the same file puts another copy of it on the shelf.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-same-name-is-same-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "existing.find((item) => item.src === dataUrl)",
+      "replace": "existing.find((item) => item.name === name)",
+      "fault": "A client's new version of a logo, under the old file's name, is taken for the one already kept and thrown away.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-click-saves-again",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "  return tagLibraryFile(file, logo.id);",
+      "replace": "  return file;",
+      "fault": "A logo picked from the shelf is taken for a new file, so ChromaGlass's own mark is kept a second time as one of the performer's.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-remove-comes-back",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "tx.objectStore(STORE_NAME).delete(id);",
+      "replace": "tx.objectStore(STORE_NAME).get(id);",
+      "fault": "A removed logo is back on the shelf the next time it is read.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-no-database-keeps-nothing",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "    saveFallback([entry, ...existing]);\n",
+      "replace": "",
+      "fault": "In a browser with no database the second store is never written, and the shelf is empty at the next start.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-database-never-used",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "      req.onsuccess = () => resolve(req.result);",
+      "replace": "      req.onsuccess = () => resolve(null);",
+      "fault": "The browser's database is never used and every logo goes to the small second store, which is a few megabytes for everything the app keeps and says nothing when it is full.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "lens-off-keeps-its-last-frame",
+      "plan": "34a-rev-3",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "      if (this.cartridgePass) { this.cartridgePass.dispose(); this.cartridgePass = null; }\n",
+      "replace": "",
+      "fault": "The first idea for keeping a lens between two looks: the pass is simply never let go. Its copy of the last frame, 66 MB at 4K, stays on the graphics card for as long as the chain does, and the lens that comes back trails a picture from before it went.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-back-compiles-again",
+      "plan": "34a-rev-3",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "replace": "      if (lensId !== undefined || lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "fault": "A built-in lens is compiled again each time a look brings it back, though its shader was built ahead of the show: the plate runs bare until the compile returns.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-hides-the-plate-too-soon",
+      "plan": "34a-rev-6",
+      "fixed": "",
+      "file": "src/engine/frame/draw.ts",
+      "find": "        plate.draw(\n          encoder,\n          plateTarget,",
+      "replace": "        if (!(wantPhysicsLens && builtInLensKind(view.settings.physicsLensType) === 10 && (view.settings.physicsLens ?? 0) >= 1)) plate.draw(\n          encoder,\n          plateTarget,",
+      "fault": "The first idea for not drawing the plate under Fractal Tunnel: skip its draw whenever the tunnel is asked for at full strength. The frames before the tunnel's shader is built show nothing, slit-scan and feedback remember nothing, and the liquid's own passes stop, so the plate that comes back is old.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "foam-stirred-apart",
+      "plan": "47z-7b",
+      "fixed": "",
+      "file": "src/presetsFoam.ts",
+      "find": "    turbulenceScale: 0,\n    filmStick: 0.5,",
+      "replace": "    filmStick: 0.5,",
+      "fault": "The two foam looks leave Turbulence out and take the default's 0.5, so a stirring stick turns in the dish for as long as the look is up and shears the cells together: 17 closed cells were 6 in forty seconds.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
+      ]
+    },
+    {
+      "id": "foam-never-bursts",
+      "plan": "47z-7b",
+      "fixed": "",
+      "file": "src/presetsOptics.ts",
+      "find": "m.setting === 'faraday' || m.setting === 'filmPop' || ",
+      "replace": "m.setting === 'faraday' || ",
+      "fault": "The pass that relights the backlit dishes drops the kick's burst from Foam Cells' cords, so its films never pop and the foam is a drawing of one.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
+      ]
     }
   ]
 }

@@ -185,12 +185,12 @@ export async function owedLines(page, check) {
     // As encode leaves it: a dye drop, no liquid ever poured (46g).
     const open = await openStep();
     // The control: one bubble on the same plate, stamped on each step.
-    s.setBubbles(new Float32Array([0.5, 0.5, 0.06, 1]), 1, 0.05, new Float32Array(4));
+    s.setBubbles(new Float32Array([0.5, 0.5, 0.06, 1]), 1, new Float32Array(4));
     air.passes = 0; air.on = true;
     await lab.step(4, { thinGap: 1, holdApart: 0.5 });
     air.on = false;
     const bubble = { passes: air.passes / 4, live: air.live.size };
-    s.setBubbles(new Float32Array(4), 0, 0.05);
+    s.setBubbles(new Float32Array(4), 0);
     await lab.step(2, { thinGap: 1, holdApart: 0.5 });
     // Last, because it leaves a liquid on the plate: the same steps once one drop of a liquid is poured,
     // the thin gap's beside the open plate's (every look opens thin), then a clear and a second pour.

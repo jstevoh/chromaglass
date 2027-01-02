@@ -78,9 +78,9 @@ const cut = {
     // The spread along y as it was before 2w-d-3g: only the cells of this cell's own kind.
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
-      const at = 'sum += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz;';
+      const at = 'let e = fourAt(j, four);';
       if (src.split(at).length !== 2) throw new Error('capwave control: the spread along y is not where the control expects it');
-      return { contents: src.replace(at, 'sum += select(0.0, exp(-0.5 * f32(j * j) / (s * s)), abs(c.w - kind) < 0.01) * c.xyz;'), loader: 'ts' };
+      return { contents: src.replace(at, 'let e = select(vec4f(0.0), fourAt(j, four), abs(voteAt(q).w - kind) < 0.01);'), loader: 'ts' };
     });
   },
 };

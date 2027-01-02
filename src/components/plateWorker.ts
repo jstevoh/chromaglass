@@ -60,7 +60,7 @@ import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
-import { makePagePictures } from './plateWorkerPictures';
+import { logoPixels, makePagePictures, POUR_PIXELS } from './plateWorkerPictures';
 import { makeWorkerRender } from './plateWorkerRender';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
@@ -75,6 +75,7 @@ import type { RideLay } from '../lib/ride';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
 import { carryLogoReveal } from '../lib/logoReveal';
+import { carryCartridge } from '../lib/cartridgeBridge';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
@@ -200,7 +201,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   // ── The pointer's view of the plate (PLAN 50d-5e-1): the last shot, the buffer, the desk's layer and tool ──
-  let shot: Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'turns' | 'layer1View'> = { cx: 0.5, cy: 0.5, zoom: 1, turns: [], layer1View: { zoom: 1, dx: 0, dy: 0 } };
+  let shot: Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'dishSpread' | 'turns' | 'layer1View'> = { cx: 0.5, cy: 0.5, zoom: 1, turns: [], layer1View: { zoom: 1, dx: 0, dy: 0 } };
   let drawn = { width: 0, height: 0, boxed: false };
   let layerNow = 0;
   let toolNow = 'dropper';
@@ -283,15 +284,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   /*
     An ask whose answer is awaited, not read from the last one (PLAN 50c-2e):
     the crash report's GPU and frame, asked once when the report is made and
-    worth nothing a report late. Null after two seconds, or once the plate is
-    closed, so a wedged or gone engine never holds the report.
+    worth nothing a report late. Null after `patience`, or once the plate is
+    closed, so a wedged or gone engine never holds the report. Two seconds is
+    for what the thread can answer by itself; the frame waits its turn on the
+    GPU and is given the report's own patience for it (55-20g).
   */
   const awaiting = new Map<number, (v: AnswerValue | null) => void>();
-  const askNow = (a: Ask): Promise<AnswerValue | null> => new Promise((resolve) => {
+  const askNow = (a: Ask, patience = 2000): Promise<AnswerValue | null> => new Promise((resolve) => {
     if (!worker) { resolve(null); return; }
     const id = nextId++;
     const done = (v: AnswerValue | null) => { clearTimeout(late); awaiting.delete(id); resolve(v); };
-    const late = setTimeout(() => done(null), 2000);
+    const late = setTimeout(() => done(null), patience);
     awaiting.set(id, done);
     post({ type: 'ask', id, ask: a });
   });
@@ -337,14 +340,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       const logo = opts?.logo;
       if (!logo) { command({ op: 'pourText', rows, colour: opts?.colour }); return; }
       /*
-        On the Mac app's helper the words pour without the logo (13-native-6c).
-        Its bitmap crossed the wire as JSON, which is `{}`: a picture the
-        helper could not read, made on the page for nothing. The words are
-        words and cross; the logo waits for a carriage that does
-        (`PictureRef`'s `pixels`, which carries the mark since PLAN 37x-12e
-        and not yet a logo poured with words).
+        To the Mac app's helper the logo goes as its pixels (13-native-6c-4),
+        as the mark does: a bitmap crossed that wire as JSON, which is `{}`.
+        One that cannot be read (a picture from another origin) is told to
+        `without`, and the words, which are words, pour without it.
       */
-      if (!bitmapsCross) { without('the poured words\' logo'); command({ op: 'pourText', rows, colour: opts?.colour }); return; }
+      if (!bitmapsCross) {
+        const picture = logoPixels(logo, POUR_PIXELS);
+        if (!picture) without('the poured words\' logo');
+        command({ op: 'pourText', rows, colour: opts?.colour, logo: picture ? { picture, aspect: logo.aspect } : undefined });
+        return;
+      }
       // The logo's picture by reference, a transferred bitmap (`messages.ts`, `PictureRef`).
       void createImageBitmap(logo.source as ImageBitmapSource).then((bitmap) => post({
         type: 'command', at: now(), source: 'desk',
@@ -360,6 +366,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     pour: (gust) => command({ op: 'pour', gust }),
     applyPreset: (presetId, extras, phase) => command({ op: 'applyPreset', presetId, extras, phase }),
     layerReport: () => asked({ what: 'layerReport' }, 'layerReport', (v) => (v as Extract<AnswerValue, { what: 'layerReport' }>).layers, []),
+    motionReport: () => asked({ what: 'motionReport' }, 'motionReport', (v) => (v as Extract<AnswerValue, { what: 'motionReport' }>).motion, null),
+    zonesReport: () => asked({ what: 'motionReport' }, 'motionReport', (v) => (v as Extract<AnswerValue, { what: 'motionReport' }>).zones ?? null, null),
     dyeRoom: () => asked({ what: 'dyeRoom' }, 'dyeRoom', (v) => (v as Extract<AnswerValue, { what: 'dyeRoom' }>).room, 1),
     describePlate: () => asked({ what: 'describePlate' }, 'describePlate', (v) => {
       const d = v as Extract<AnswerValue, { what: 'describePlate' }>;
@@ -367,6 +375,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     }, { contract: null, injectStyles: [], liquids: [], fromPreset: null }),
     adoptPreset: (presetId, extras) => command({ op: 'adoptPreset', presetId, extras }),
     handoff: (seconds, phase) => command({ op: 'handoff', seconds, phase }),
+    handBlend: (blend) => command({ op: 'handBlend', blend }),
     rack: (seconds, back, two) => {
       command({ op: 'rack', seconds, back, two });
       // As `rackStage` starts it (lib/stageClocks.ts); which projector leads never depends on the back's dyes.
@@ -564,6 +573,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       sent undefined: the Mac's wire is JSON, which has no undefined.
     */
     const unReveal = carryLogoReveal((beats) => command(beats === undefined ? { op: 'logoReveal' } : { op: 'logoReveal', beats }));
+    // The cartridge slot the same way (34a-10b): this thread is told what is playing as it opens, then every ask after.
+    const unCartridge = carryCartridge((ask) => command({ op: 'cartridge', ask }));
 
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
@@ -683,7 +694,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         saved looks' chips read the same door (`grabPlateFrame`).
       */
       gpu: () => askNow({ what: 'reportGpu' }).then((v) => (v?.what === 'reportGpu' ? v.gpu : null)),
-      grab: () => askNow({ what: 'reportGrab', maxWidth: 960 }).then((v) => {
+      grab: () => askNow({ what: 'reportGrab', maxWidth: 960 }, crashLog.FRAME_PATIENCE_MS).then((v) => {
         if (v?.what !== 'reportGrab' || !v.frame) return null;
         const { picture, painted } = v.frame;
         const bin = atob(picture.rgba), pixels = new Uint8Array(bin.length);
@@ -744,6 +755,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const stop = () => {
       live = null;
       unReveal();
+      unCartridge();
       unEar?.();
       ear?.close();
       if (macEar === ear) macEar = null;

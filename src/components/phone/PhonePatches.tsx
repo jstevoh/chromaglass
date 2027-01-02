@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { AREA_TARGETS, HAND_VOLUME_MAX, dropperOf, isAreaTarget, reachOf } from '../../lib/areaCords';
+import { AREA_TARGETS, HAND_VOLUME_MAX, dropperOf, hasSpot, isAreaTarget, placeOf, reachOf, spotPatch } from '../../lib/areaCords';
 import { PATCH_TARGETS } from '../../lib/sceneMap';
 import type { MusicRole, SceneMapping, VisualizerSettings } from '../../types';
 import { featuresFor } from '../settings/patchLists';
@@ -28,6 +28,11 @@ const ROLE_NAMES: Record<MusicRole, string> = {
   swell: 'Swell',
   bottle: 'Bottle',
   dose: 'Dose',
+  air: 'Air',
+  stone: 'Air stone',
+  needle: 'Needle',
+  spin: 'Spin',
+  blow: 'Blow',
 };
 
 function sourceLabel(m: SceneMapping, settings: VisualizerSettings): string {
@@ -76,8 +81,10 @@ export const PhonePatches = memo(function PhonePatches({ settings, onSetting }: 
             const hand = isAreaTarget(m.setting);
             const showSize = hand && m.setting !== 'areaHue';
             const showVolume = m.setting === 'areaPour' && !m.liquid;
+            const showSpot = hasSpot(m);
             const size = showSize ? reachOf(m) : 1;
             const volume = showVolume ? dropperOf(m) : 0;
+            const spot = showSpot ? placeOf(m) : null;
             return (
               <div key={i} className="rounded-lg border border-border bg-elevated/50 px-3 pt-2.5 pb-1" data-testid={`phone-patch-${i}`}>
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -123,6 +130,34 @@ export const PhonePatches = memo(function PhonePatches({ settings, onSetting }: 
                       touch
                       testId={`phone-patch-volume-${i}`}
                     />
+                  )}
+                  {spot && (
+                    <div data-testid={`phone-patch-at-${i}`}>
+                      <Slider
+                        label="Spot across"
+                        value={spot[0]}
+                        min={-1}
+                        max={1}
+                        step={0.01}
+                        onChange={(v) => patchCord(i, spotPatch(m, 0, v))}
+                        display={`${Math.round(spot[0] * 100)}%`}
+                        help="Where on the dish this hand works, left to right, when not set to an area."
+                        touch
+                        testId={`phone-patch-at-x-${i}`}
+                      />
+                      <Slider
+                        label="Spot down"
+                        value={spot[1]}
+                        min={-1}
+                        max={1}
+                        step={0.01}
+                        onChange={(v) => patchCord(i, spotPatch(m, 1, v))}
+                        display={`${Math.round(spot[1] * 100)}%`}
+                        help="Where on the dish this hand works, top to bottom, when not set to an area."
+                        touch
+                        testId={`phone-patch-at-y-${i}`}
+                      />
+                    </div>
                   )}
                 </div>
               </div>

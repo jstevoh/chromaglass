@@ -14,6 +14,8 @@
  */
 
 import type { VisualizerSettings } from '../types';
+import type { PlateMotion } from './liquidMotion';
+import type { PlateZones } from './plateZones';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
@@ -22,6 +24,7 @@ import type { SongSection } from './musicTypes';
 import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
 import type { ActionWhat, ActionWhen, SongShow } from './songShows';
+import type { VenueRig } from './lightsRig';
 import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
@@ -543,6 +546,15 @@ export interface GuestsStatus {
   list: { id: number; plate: number }[];
 }
 
+/** What an outside gadget may do (docs/link.md): hear the show, or play it too. The performer chooses, never the gadget. */
+export type GadgetMode = 'listen' | 'play';
+/** Who made it, in the gadget's own words: shown, never trusted. */
+export type GadgetMade = { id?: string; version?: string; by?: string; about?: string; maker?: string; terms?: string };
+/** A gadget waiting for the performer's Allow, with the four digits it is showing. */
+export type GadgetAsk = { id: string; code: string; name: string; wants: GadgetMode; made?: GadgetMade };
+/** A gadget that was allowed. Its key stays on the server. */
+export type Gadget = { id: string; name: string; mode: GadgetMode; wants: GadgetMode; made?: GadgetMade; connected: boolean };
+
 export type RemoteMessage =
   /** Sent on connect so the relay knows which way to route. A mirror is a network display: any browser on the LAN showing the show. */
   | {
@@ -622,6 +634,10 @@ export type RemoteMessage =
       bands?: number[];
       /** The beat clock's tempo, 0 before it has one. */
       bpm?: number;
+      /** How the liquid moves, in `docs/link.md`'s units, sent while somebody listens (PLAN 61a-4). */
+      motion?: PlateMotion | null;
+      /** Sampled spatial zone colours (5 stage areas + 8-point edge ring) for small-club lights (PLAN 63-4). */
+      zones?: PlateZones | null;
     }
   /**
    * A TV at home (PLAN 12-tv, lib/tvFeed.ts). Relay → display: a TV joined,
@@ -652,12 +668,39 @@ export type RemoteMessage =
   | { type: 'tv-forget' }
   | { type: 'tv-key'; key: string }
   /**
+   * Gadgets (PLAN 61a-2, docs/link.md "Inside the laptop", server/devices.js).
+   * Relay → display, on hello and on every change: the switch, who is asking
+   * with which digits, and every gadget let in. Never a key. Display → relay:
+   * the rest, which the relay takes from the laptop's page alone.
+   */
+  | { type: 'device-list'; on: boolean; asks: GadgetAsk[]; devices: Gadget[] }
+  | { type: 'devices-on'; on: boolean }
+  | { type: 'device-allow'; id: string; mode: GadgetMode }
+  | { type: 'device-refuse'; id: string }
+  | { type: 'device-mode'; id: string; mode: GadgetMode }
+  | { type: 'device-forget'; id: string }
+  /**
+   * Other people's add-ons (PLAN 61c-1, server/addons.js). Display → relay:
+   * one is on, one message its script sent (as its text, unread by the page),
+   * one is over. Relay → that display: whether it may be, the guard's answer,
+   * the feed and the beat of docs/link.md while it has any on, and one ended
+   * from there.
+   */
+  | { type: 'addon-on'; addon: string }
+  | { type: 'addon-say'; addon: string; say: string }
+  | { type: 'addon-off'; addon: string }
+  | { type: 'addon-in'; addon: string; ok: boolean; reason?: string; words?: string }
+  | { type: 'addon-answer'; addon: string; answer: { type: 'answer'; id: number | null; ok: boolean; reason?: string; words?: string } }
+  | { type: 'addon-feed'; feed: Record<string, unknown> }
+  | { type: 'addon-beat'; beat: { type: 'beat'; t: number; n: number } }
+  | { type: 'addon-out'; addon: string; reason: 'off' | 'flood' | 'licence' }
+  /**
    * The TV's remote picks the look (PLAN 12-tv-remote, server/tv-remote.js).
    * Relay → TV: the laptop's presets in its order, and the live one, when
    * either changes and when the TV joins. TV → relay: play this one, which
    * the relay hands the display as `preset` if the laptop listed it.
    */
-  | { type: 'tv-looks'; presets: { id: string; name: string }[]; active: string | null }
+  | { type: 'tv-looks'; presets: { id: string; name: string }[]; active: string | null; /** The plate is dark on purpose (Blackout, the dimmer at nothing): no idle ember. Absent from an older relay. */ dark?: boolean }
   | { type: 'tv-pick'; presetId: string }
   /*
     Guests (PLAN 14m-guest, server/guests.js): somebody handed the liquid and
@@ -695,6 +738,27 @@ export type RemoteMessage =
     }
   /** Display → relay: OSC out on at `target` ("host:port"), or off. The relay takes it from the laptop's own page only. */
   | { type: 'osc-out-enable'; on: boolean; target?: string }
+  /**
+   * Relay → display: live Stage Lights (Art-Net out) state (PLAN 63-1). Sent on
+   * hello so Settings → Stage and the phone know a show server is present; `pro`
+   * false means the server holds packets until a Pro licence is active.
+   */
+  | {
+      type: 'lights-out'; on: boolean; protocol?: 'artnet' | 'sacn'; artSync?: boolean; sacnMulticast?: boolean;
+      host: string; port: number; universe: number;
+      count: number; start: number; order: string; rate: number; ceiling: number;
+      energy?: number; flashLimit?: boolean; fadeMs?: number; rig?: VenueRig | null;
+      locating: boolean; locatingGroupId?: string | null; pro: boolean; says: string; stopped?: boolean;
+    }
+  /** Display → relay (or phone remote for ceiling/energy): update Stage Lights config or venue rig patch. */
+  | {
+      type: 'lights-out-config'; on?: boolean; protocol?: 'artnet' | 'sacn'; artSync?: boolean; sacnMulticast?: boolean;
+      host?: string; port?: number; universe?: number;
+      count?: number; start?: number; order?: string; rate?: number; ceiling?: number;
+      energy?: number; flashLimit?: boolean; fadeMs?: number; rig?: VenueRig | null;
+    }
+  /** Display or phone remote → relay: flash whole rig or one fixture group (`groupId`) at 50% white, or cancel (`on: false`). */
+  | { type: 'lights-out-locate'; on?: boolean; groupId?: string | null }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
   /**

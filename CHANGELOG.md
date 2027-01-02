@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — 3D Fractal Tunnel look, Saved Logo Library, Logo Stencil & HD Pour Map
+
+- **Fractal Tunnel** (`fractal-tunnel`, `physicsLensType: 10`): real-time 3D WebGPU raymarched 3-fold Menger-KIFS fractal cathedral corridor + morphing Kali-set sacred-geometry mandala apex tinted live by the fluid plate and driven smoothly by bass, mid, treble, and energy
+- **Saved Logo Library** (`Settings → Stage → Mark`): persists uploaded logos locally in IndexedDB alongside the built-in ChromaGlass mark for one-click switching during a show
+- **Logo Stencil** (`cutKind: 'logo'`, `logo-stencil` preset): 4-tap supersampled black-card logo cutout with 24-tap Vogel spiral optical defocus and coloured-gel accent windows over Soap Film
+- **Pixel-accurate HD Pour Map (`WebGPUPourMapPass`)**: lazy 512² `rgba32float` RK2 Lagrangian Reference-Map pass with raised 1024² Mac IPC picture ceilings so poured stills and Logo Reveals stay razor-sharp during hold and marble cleanly along the live velocity field on stir
+
+### Changed & Fixed — January Show 95-look audit, WGSL shader fixes, 3×6 Bottles grid & Zoom rename
+
+- **Full 95-look visual audit & Rounds 1–5 polish**: fixed GPU `FLIP_Y` inversion, un-retired and upgraded all 13 previously retired looks, split `black-opal` obsidian flashes from `opal-lava` Voronoi Bragg cells, eliminated `STICK_SLIP_STEP` NaN white washout (`glass-slip`), switched dark oil rim sampling to continuous `rim0` (`cell-bloom`, `edge-light`), doubled slit-scan resolution (`SLIT_WIDE` 1024 → 2048) with 2D supersampling and C² cubic B-spline sampling (`slit-gate`, `slit-tunnel`), fixed `magnetic-lattice` white specular flare and `stardust-collapse` warm periphery tint, and tightened `ferro-drop` into thinner branching channels
+- **3×6 Bottles grid & Zoom rename**: upgraded the Desk Bottles panel to a compact 3×6 grid with ≤ 12-character bottle names and renamed `Macro Zoom` → `Zoom` across Desk, Phone, MIDI, Settings, and docs
+
+### Added — Frontier Liquid Physics engines & 4 new looks (PLAN 34a-12)
+
+- **4 Frontier Liquid Physics engines** in **Settings → Motion → Fluid Physics → Physics Lens**: **Pilot Wave** (Couder–Bush Faraday quantum walkers), **Odd Visc** (Avron–Vitelli unidirectional chiral edge waves), **Pearls** (De Gennes wetting hysteresis & Plateau–Rayleigh refracting glass pearls), and **Sonolum** (acoustic cavitation Lichtenberg trees & 15,000 K Rayleigh–Plesset star-flashes), plus sculpted liquid-bronze relief polish on **Oobleck** and smoothed director crosses on **Nematics**
+- **4 new curated Frontier looks** in `src/presetsPhysics.ts`: **Quantum Walkers**, **Chiral Edge**, **Glass Pearls**, and **Star in a Jar** (14 Physics Looks total), plus the `pilot-wave-walkers` starter cartridge in Cartridge Studio
+
+### Added — Physics Lens controls & 10 Liquid Physics looks (PLAN 34a-11)
+
+- **Physics Lens** in **Settings → Motion → Fluid Physics** (`physicsLens`, `physicsLensType`, `physicsLensDetail`, also MIDI-learnable, Desk-pinnable, and reachable from the phone remote): blend any of 10 live solver-driven material worlds over the real Hele-Shaw fluid plate (0 is off / pixel-identical default)
+- **10 house looks** in `src/presetsPhysics.ts`: 6 pure showcases (**Mica Silk**, **Schlieren Plume**, **Polymer Whip**, **Oobleck Drop**, **Living Silk**, **Black Opal**) plus 4 blended looks (**Opal Lava**, **Mica Tide**, **Schlieren 16mm**, **Velvet Whip**)
+
+### Added — Small-club stage lights over Art-Net & sACN (PLAN 63-1–63-6)
+
+- **Stage Lights** in **Settings → Stage → Wall** (and on the phone remote): turn lighting output on and off live without restarting the server, switch between **Art-Net** (with Art-Net 4 **ArtSync** and automatic **ArtPollReply** discovery as `ChromaGlass`) and **sACN (E1.31)** (unicast or RFC multicast `239.255.hi.lo`), set the target IPv4 host and universe, cap room wash brightness with **Rig Ceiling**, dial movement and beat punch with **Rig Energy**, choose an optional smooth **Fade** (`Instant`, `0.3s`, `0.8s`, `1.5s`) for blackout and Rig Ceiling transitions while keeping **Hold** fixtures steady, and hit **Locate** to flash fixtures during load-in. **Rig Ceiling** and **Rig Energy** are also MIDI-learnable and available from the phone remote
+- **Venue Rig** patch editor & fixture library (`Settings → Stage → Wall`, saved separately from looks as `.chromaglass-rig.json`): one-click generic small-club templates, 11 built-in popular club fixture presets (Chauvet, ADJ, Elation, Robe, Martin, Look Solutions), and direct **Import GDTF / OFL** (`.gdtf`, `description.xml`, Open Fixture Library `.json`) with a multi-mode DMX picker; per-group **Dimmer Curve** (`Linear` or smooth `x²`) and warm/cool **Tint** white balance; pan/tilt safe-box bounds and L/R mirror; Flash-Limit-safe blinders (≤ 3 Hz); blackout-safe **Hold** channels (hazers/utilities); and a one-click **Capture 2026 Club Rig** preset
+- **Spatial plate zones**: fixtures can sample left, centre, right, top, bottom, or an 8-point edge strip directly from the plate's existing dye mirror (accounting for dish rotation, with zero extra GPU readback) so stage-left/right pars and flanking pixel bars follow where colour actually sits on the wall
+- Existing `ARTNET_*` launch environment variables remain backwards-compatible and seed the initial default rig
+
+### Added — OSCQuery 1.0 discovery and MIDI MPE input (PLAN 54x-5)
+
+- **OSCQuery 1.0** (`GET /?HOST_INFO`, `GET /oscquery`, and Bonjour `_oscjson._tcp.local`): VDMX, vvvv, TouchDesigner, Chataigne, and Vezer automatically discover ChromaGlass's `/chromaglass/...` settings, actions, gestures, and telemetry outputs over HTTP+JSON
+- **MIDI Polyphonic Expression (MPE)** input: Seaboard, Push 3, LinnStrument, and Osmose players can bend pitch (14-bit Pitch Bend gliding voices smoothly along Melody Walk's line), press harder (Channel Pressure scaling pour intensity), and slide vertically (`CC 74`) independently per held finger across MPE Lower and Upper zones
+
+### Fixed — A show opens rocking along the picture, not across it (PLAN 57-32f)
+
+- **Plate Rock** always began up and down the picture, the short way on a wide screen, and the snare's puffs follow it, so Embers opened up to a third darker than it had. It now begins along the long side, on a wide screen or an upright phone
+
+### Added — The air and the rock are one pair of hands (PLAN 57-32)
+
+- On the looks with a **Blow** patch of their own (Comet River, Aurora Borealis, Solar Flare, Embers), the air is blown by the way the dish is leaning. A puff on the snare goes down the side the dish is tipping to, so the push and the slide go the same way. In a quiet passage it goes up the lean instead and turns the colour back. A build is blown in gusts, one with each lean and each harder than the last, and the drop's long breath sets out the way the dish is thrown
+- Nothing to set, and it is the same on the desk, the remote and the phone. With **Plate Rock** at 0 the air is as it was, and so is a Blow patch you add yourself
+
+### Added — Rock Depth, the rock seen in the liquid (PLAN 57-30f)
+
+- **Rock Depth** (Settings → Motion → Tilt & Rock under Rock Style, the remote, the phone's Motion sheet, MIDI): how loosely the top glass sits on the liquid. As the dish rocks with the song the pool gathers on the low side, so colour deepens there and pales on the other, and swaps with the beat. Nothing in the picture moves from its place
+- On in 35 looks, where the rock could hardly be seen before. 0 in the rest and in saved looks, which look as they did
+
+### Added — Windblown, and the wind and the brush it is made of (PLAN 21q)
+
+- **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along
+- **Wind** and **Wind Flutter** (Settings → Chemistry → Squish Plate, the desks, the remote, the phone's settings sheet, MIDI): slow gusts and quick ripples over the liquid, for any look, each its own dial so each can follow its own part of the sound
+- **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to twenty-four a second, covering what is under them
+- **Side Gel** (Settings → Look → Lamp & Light, the desks, the remote, MIDI): how deep the side lamp's colour is, down to a plain white lamp
+- All four rest where every other look was, so no other look moves or is painted
+- **Side Light** now falls on the dye's own surface, one flank of a ridge bright and the other in shade, instead of on flat glass. Spark Field, the only other look that ships with it up, is the same picture (its water holds no dye for the lamp to light); a look saved with Side Light up over dye shows more relief
+- **Listen** on the phone no longer turns Sound Drive up on a look painted with a brush, whose wind and brush hear the music by cords of their own. Every other look is raised as before
+
+### Added — The plate rocks with the song, and Rock Style (PLAN 57-30)
+
+- **Plate Rock** follows the song and not only its beat, on every look: small while the band is quiet, winding up to a swing on every beat through a build, one big tip and let go when the beat lands, nearly level while the drums are out. A steady passage rocks as it did
+- **Rock Style** (Settings → Motion → Tilt & Rock under Plate Rock, the remote, the phone's Motion sheet): Rock as before, Sway for one slow lean a bar, or Swirl, round the rim once a bar as a hand swirls a glass. Red Cabbage and Galaxy swirl; Oil & Water, Soap Film, Aurora Borealis, Jellyfish Bloom, Velvet Underground and Night Sea sway; every other look rocks
+- The liquid of **Red Cabbage** now sloshes with the rock, as Bass Drop's does, with a little Frame Sway. Every other look still holds the frame still
+
+### Changed — Galaxy is a new look (PLAN 59-60)
+
+- **Galaxy** is now a spiral of glowing lace wound round a gold middle on black, in place of the sprayed dye it was. Each kick runs out along the arms as light, and each clap scatters new stars. A show or a pad that named the old Galaxy plays the new one; Howlround and Scan Relief, which are made from the old dish, look as they did
+- **Film Arms**, **Film Pulse** and **Film Stars** (Settings → Chemistry → Oil & Soap under Clear Film, the desks, the remote, the phone's Dye sheet, MIDI): the clear film held as that spiral, and the two strikes the music plays on it, for any look. 0 in every other look, where the film is as it was
+
 ### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
 
 - **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging
@@ -42,6 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Opening Variety** (Settings → Look → Show, the phone's look controls, the remote, MIDI, the desks): how differently a look's opening picture is set down each time it is laid. The picture is slid, zoomed, bent and its pools swelled a little, as one smooth move, so the look opens fresh each time. The built-in looks run at 0.5; 0 is the lay as it was, and a look saved before opens as it did.
 - **Same Opening** (the same places, a switch): the look opens on the same picture every night, whatever the night's seed.
+
+### Added — Fine Edges: a dye's edge drawn thin in the close-up (PLAN 47a-3)
+
+- **Fine Edges** (Settings → Look → Macro Closeup beside Fine Detail, the phone's Look controls, MIDI, the desks): the grid holds every dye edge soft, which up close is a rim tens of pixels wide. With Fine Edges up the close-up's fine dye starts each of its lives with the edge put back on the middle of that rim, then carries it with the flow. The dial is how far each soft rim is drawn in: about half as wide at a half, a clear outline at full. 0, the default, is the look as it was; **Macro Bead** wears it at full (47a-3d). It needs Fine Detail.
 
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 

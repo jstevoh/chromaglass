@@ -5,6 +5,7 @@
  */
 
 import { Disposer, GpuProfiler, PingPong, PipelineCache, ReadbackRing, bindGroup } from '../kit';
+import { KERNEL_SLOTS, KernelPass } from './kernelPass';
 import { kernel } from '../wgsl/fluid';
 import { STATS_GROUPS } from '../wgsl/stats';
 import { ONE_PASS_N } from '../wgsl/thinCoarse';
@@ -15,6 +16,7 @@ import type { TankPlate } from '../tankPlate';
 import type { FaradayPlate } from '../faraday';
 import { SurfaceHeight } from '../surfaceHeight';
 import type { GlowPlate } from '../glow';
+import type { NematicPlate } from '../nematicPlate';
 import { RimRead } from '../rimRead';
 import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
@@ -23,6 +25,7 @@ import { StandingFilm } from '../standing';
 import { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
+import { armsAtRest } from './filmArmsState';
 
 export class FluidCore {
   readonly N: number;
@@ -168,6 +171,8 @@ export class FluidCore {
   protected surfaceHeight: SurfaceHeight | null = null;
   /** The water's glow (PLAN 48c, gpu/glow.ts), made while Glow is up. */
   protected glowPlate: GlowPlate | null = null;
+  /** Lazy 2D Q-tensor active nematics pass (PLAN 34a-18, gpu/nematicPlate.ts), made only while Active Nematic is up. */
+  protected nematicPlate: NematicPlate | null = null;
   /** Plankton pours laid before GlowPlate is created, drained onto it on its first step (PLAN 48c-1). */
   protected pendingPlankton: { x: number; y: number; r: number; take: number; plankton: number; push: boolean }[] = [];
   /** The plate's boiling vapour fraction (.r) and float32 temperature (.g, °C above T_AMBIENT) field (`rg32float`, PLAN §36e-2), per-cell nucleation superheat, and uniform buffer. */
@@ -255,6 +260,8 @@ export class FluidCore {
   /** The step's encoder while each stage has its own pass (`stageTimings`), and the pass the stages encode into; null between steps. */
   protected stageEnc: GPUCommandEncoder | null = null;
   protected stagePass: GPUComputePassEncoder | null = null;
+  /** Each kernel of a stage in a pass of its own while `stageTimings` is on (`?stages=kernels`, `kernelPass.ts`); null unless the solver was built for it. */
+  readonly kernels: KernelPass | null;
 
   /**
    * The pass a named stage of `step` encodes into: one pass, or one per stage.
@@ -285,6 +292,7 @@ export class FluidCore {
     const enc = this.stageEnc;
     if (!enc) return this.stagePass!;
     this.stagePass?.end();
+    if (this.kernels) return (this.stagePass = this.kernels.begin(enc, label));
     return (this.stagePass = enc.beginComputePass({ label, timestampWrites: this.profiler.pass(label) }));
   }
   /**
@@ -326,6 +334,8 @@ export class FluidCore {
   protected film: PingPong | null = null;
   protected filmP: GPUTexture | null = null;
   protected filmLaid = 0;
+  /** The film's galaxy: its clock and the music's strikes on it (fluid/filmArms.ts). */
+  protected armsLive = armsAtRest();
   /*
     The thin-gap solver's own storage (PLAN §18a), made the first time a
     plate is stepped with Thin Gap on: the velocity before the step's forces,
@@ -340,6 +350,10 @@ export class FluidCore {
   protected hsMob: GPUBuffer | null = null;
   /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
   protected hsShear: GPUBuffer | null = null;
+  /** Separate per-cell thinned share for poured shear-thinning liquids (PLAN 37x-12a): N² floats, allocated on first such pour. */
+  protected hsShearPoured: GPUBuffer | null = null;
+  /** 16-byte zero storage stand-in bound when no shear-thinning liquid is poured. */
+  protected blankShearBuf: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;
@@ -441,6 +455,42 @@ export class FluidCore {
   protected readonly hsCycles = MG_CYCLES;
   /** Whether the last step ran as a thin gap: the next frame's deltas are imposed, not added. */
   protected thinLive = false;
+  /**
+   * Whether the glass's dent the gap carries (squeezeUpdate's third number on
+   * a thin gap, PLAN 59-57m) is to be read as none by the next update: the
+   * number there is the old plate's rate, another picture's, or a dent whose
+   * holder has let go.
+   */
+  protected dentStale = true;
+  /**
+   * The glass's change of dent waiting for the next flush (gap units, negative
+   * closes), on the CPU's grid. Its own lay and not the rhythm sheet's: what
+   * comes through here is held (squeezeUpdate's dent), and the spring pulls
+   * the film to rest less it; the sheet's change is not, and springs to rest
+   * as it always has.
+   */
+  protected glassGap: Float32Array | null = null;
+  protected glassLaid = false;
+  /** Lay the glass's change of dent: `add` adds it to the grid handed to it and says how many cells it laid, 0 for none (sim/gapLays.ts). */
+  layGlass(add: (out: Float32Array) => number): number {
+    const cells = add(this.glassGap ??= new Float32Array(this.L * this.L));
+    if (cells > 0) this.glassLaid = true;
+    return cells;
+  }
+  /** Drop a lay that has not landed, and the dent with it: another plate's. */
+  protected dropGlass(): void {
+    if (this.glassLaid) { this.glassGap!.fill(0); this.glassLaid = false; }
+    this.dentStale = true;
+  }
+  /** Nothing holds the glass down: the next update starts its dent from none (sim/gapLays.ts). Not while a lay waits, which would then land on a dent already forgotten. */
+  dentsAtRest(): void { if (!this.glassLaid) this.dentStale = true; }
+  /** squeezeUpdate's A.a.y: 0 the old plate, 1 a thin gap, 2 a thin gap whose dent starts from none. */
+  protected thinArg(): number {
+    if (!this.thinLive) return 0;
+    const stale = this.dentStale;
+    this.dentStale = false;
+    return stale ? 2 : 1;
+  }
   /*
     Oil Bodies: the oil's own share of the dye (see bodyPartition), in the
     dye's format, made the first step a plate has oil on it with Oil Bodies
@@ -474,6 +524,13 @@ export class FluidCore {
   */
   protected species: PingPong | null = null;
   protected speciesLive = false;
+  /**
+   * Sidecar for poured shear-thinning liquids (PLAN 37x-12a, wgsl/thinShear.ts):
+   * share, Σ share·ln(ν_0/ν_water), Σ share·(n−1)/2. All four channels of
+   * `species` are already taken (share, lnNu, scatter, index).
+   */
+  protected pouredShear: PingPong | null = null;
+  protected pouredShearLive = false;
   /** Pours since the last read of the plate's poured share, so a read made before a pour cannot drop the field it landed in. */
   protected speciesQuiet = 0;
   /** Plate clears since the solver was made, so an in-flight species read started before a clear is dropped. */
@@ -631,9 +688,18 @@ export class FluidCore {
   protected breathTex: GPUTexture | null = null;
   /** Whether the next step has a breath on it: laid each step the wind blows, gone the step after, as the hands are. */
   protected breathLive = false;
-  /** The rhythm sheet's change this step (applyDeltas' `sheet`, lib/sheet.ts), on the CPU's grid and on the solver's, made at the first kick it lays. */
-  protected cpuSheetTex: GPUTexture | null = null;
-  protected sheetTex: GPUTexture | null = null;
+  /** The gap changes laid this step, on the CPU's grid and on the solver's, each made at the first lay: the rhythm sheet's (applyDeltas' `sheet`, lib/sheet.ts) and the glass's (layGlass). */
+  protected readonly gapLay: Record<'sheet' | 'glass', { cpu: GPUTexture; full: GPUTexture } | null> = { sheet: null, glass: null };
+  /** One of them up to the card. */
+  protected uploadGapLay(kind: 'sheet' | 'glass', change: Float32Array): void {
+    let t = this.gapLay[kind];
+    if (!t) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+      const make = (label: string, size: number) => this.disposer.track(this.device.createTexture({ label, size: [size, size], format: R32, usage }));
+      t = this.gapLay[kind] = { cpu: make(`${kind} (cpu)`, this.L), full: make(kind, this.N) };
+    }
+    this.uploads.write(this.device.queue, t.cpu, change, 4, null, this.L);
+  }
   protected blankRGBA: GPUTexture | null = null;
   /** Scratch for the vorticity and the ferrofluid's chemical potential. */
   protected scratchR: GPUTexture | null = null;
@@ -746,6 +812,9 @@ export class FluidCore {
   /** How much of a press reaches the flow, from the look's plate pressure. */
   protected squeezeGain = 0;
   protected lastDt = 1 / 60;
+  /** The last step's advection displacement and real seconds, so `measureMotion` converts velocity to plate widths a second without guessing (PLAN 61a-4). */
+  protected lastDisp = 0;
+  protected lastMagnetSeconds = 1 / 60;
 
   /** True once `clear()` or all `clearSlice()` passes finished and nothing wrote to the solver since. */
   protected plateClean = false;
@@ -761,7 +830,7 @@ export class FluidCore {
   */
   protected slicedFresh = false;
 
-  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean; dishMetres?: number }) {
+  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; kernelTimings?: boolean; skipClear?: boolean; dishMetres?: number }) {
     this.N = physicalSize;
     this.L = logicalSize;
     this.dishMetres = dishMetresOf(opts.dishMetres);
@@ -771,7 +840,9 @@ export class FluidCore {
     this.capNow = this.substepCap;
     this.M = Math.max(32, Math.round(physicalSize / 2));
     this.pipelines = PipelineCache.for(device, 'fluid');
-    this.profiler = new GpuProfiler(device, this.disposer, !!opts.timestamps);
+    // A step timed kernel by kernel opens a few hundred passes where the profiler's usual 32 slots hold a step's forty stages (kernelPass.ts).
+    this.profiler = new GpuProfiler(device, this.disposer, !!opts.timestamps, opts.kernelTimings ? KERNEL_SLOTS : undefined);
+    this.kernels = opts.kernelTimings ? new KernelPass(this.profiler) : null;
     // As WebGL: the dye is a 32-bit float where one can be filtered, because
     // it is written several times a step and a half float loses a part in a
     // thousand each time. Velocity stays half.
@@ -875,7 +946,7 @@ export class FluidCore {
 
     this.sim = this.disposer.track(device.createBuffer({ label: 'sim', size: SIM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.wetJumpZero = this.disposer.track(device.createBuffer({ label: 'wet jump zero', size: 16, usage: GPUBufferUsage.STORAGE }));
-    this.splatArgs = this.disposer.track(device.createBuffer({ label: 'splat args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    this.splatArgs = this.disposer.track(device.createBuffer({ label: 'splat args', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.statsArgs = this.disposer.track(device.createBuffer({ label: 'stats args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.statsPartials = this.disposer.track(device.createBuffer({ label: 'stats partials', size: STATS_GROUPS * 2 * 16, usage: GPUBufferUsage.STORAGE }));
     this.statsResult = this.disposer.track(device.createBuffer({ label: 'stats result', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
@@ -1071,7 +1142,7 @@ export class FluidCore {
     this.runTo(pass, name, [dst0, dst1], reads, args, size);
   }
 
-  /** A dispatch writing every texture of dsts, bound in order after its reads (run2's two; capSpread's three). */
+  /** A dispatch writing every texture of dsts, bound in order after its reads (run2's two; capSpread's four). */
   protected runTo(
     pass: GPUComputePassEncoder,
     name: string,
@@ -1138,6 +1209,7 @@ export class FluidCore {
   /** Reset JS-side per-plate flags and sub-plates to a clean state (shared by `clear` and `clearSlice`). */
   protected resetClearFlags(): void {
     this.heatSeconds = 0;
+    this.dropGlass();
     // A wiped plate has no print: it is rebuilt from the dye and the reaction
     // on the next deposit, and until then the plate shows the (empty) dye.
     this.printLive = false;
@@ -1172,6 +1244,7 @@ export class FluidCore {
     this.airQuietSeconds = 0;
     this.air?.setBoilAlpha(null);
     this.speciesLive = false;
+    this.pouredShearLive = false;
     this.solventLive = this.cloudFresh = false;
     this.gardenLive = this.gardenFresh = false;
     this.carrierWetLive = false;
@@ -1180,6 +1253,7 @@ export class FluidCore {
     this.speciesSnap = null;
     this.pendingPlankton.length = 0;
     this.glowPlate?.reset();
+    this.nematicPlate?.reset();
     this.oilPoured = 0;
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;
@@ -1201,8 +1275,8 @@ export class FluidCore {
    */
   protected layGapRest(pass: GPUComputePassEncoder): void {
     const rest = this.arg('gap rest', [0, 0, 0, 1]);
-    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex], rest);
-    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
   }
 
   /** Wipe the plate: no dye, no motion, the gap at rest. */
@@ -1244,6 +1318,7 @@ export class FluidCore {
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.surfaceHeight) this.surfaceHeight.clear(pass);
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pouredShear) for (const t of [this.pouredShear.a, this.pouredShear.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
@@ -1258,6 +1333,8 @@ export class FluidCore {
     if (this.hsSealPsi) enc.clearBuffer(this.hsSealPsi);
     // And the stir's, the last noise's.
     if (this.hsStirPsi) enc.clearBuffer(this.hsStirPsi);
+    // And poured shear-thinning liquids' eased share.
+    if (this.hsShearPoured) enc.clearBuffer(this.hsShearPoured);
     // And the thin solve's faces, the flow's state (PLAN 18a-8): a wiped plate is still.
     if (this.hsFlow) enc.clearBuffer(this.hsFlow);
     this.submit(enc);

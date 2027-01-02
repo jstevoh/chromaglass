@@ -117,14 +117,19 @@ export const NODE = { version: '22.24.0', sha256: 'f9ae3f7a1f6b2824904a30a5c9bb0
 export const BUNDLE_ID = 'art.chromaglass.native';
 export const APP_NAME = 'ChromaGlass Native';
 /**
- * Where installed copies read the newest version: a release of this repository whose tag
- * never moves (the release job re-uploads `appcast.xml` to it). Not `releases/latest`: that
+ * Where installed copies read the newest version: a release whose tag never moves, in
+ * `chromaglass-releases`, the public repository that holds the finished downloads and
+ * nothing else. It is not this repository's own feed because an installed copy asks signed
+ * out: the day this repository is private, GitHub answers 404 to it, and an app that can no
+ * longer see its feed can never be told where the new one is (19ak-96). Versions up to
+ * 1.3.3896 still read `native-feed` here, so the release job keeps writing that one too, and
+ * the downloads repository's job copies it over with the .zip's address changed. Not `releases/latest`: that
  * is the Electron app's, which reads its own latest-mac.yml from GitHub's "latest" release
  * (electron-updater asks /releases/latest), and the site links to its .dmg there; a Native
  * release is published with make_latest false so it never takes that place.
  */
 export const FEED_TAG = 'native-feed';
-export const FEED_URL = `https://github.com/jstevoh/chromaglass/releases/download/${FEED_TAG}/appcast.xml`;
+export const FEED_URL = `https://github.com/jstevoh/chromaglass-releases/releases/download/${FEED_TAG}/appcast.xml`;
 export const DMG = 'ChromaGlass-Native-mac-arm64.dmg';
 export const zipName = (v) => `ChromaGlass-Native-${v}.zip`;
 export const releaseTag = (v) => `native-v${v}`;
@@ -328,7 +333,7 @@ async function pack() {
   // half away with the runner), as the Electron build's `checkKey`: the packed app opens only
   // on a key, so the check of the built app must open it on one. Nobody holds it after.
   if (process.env.CHROMAGLASS_BUILD_CHECK_KEY) setPlist(plist, 'ChromaGlassCheckKey', 'string', process.env.CHROMAGLASS_BUILD_CHECK_KEY);
-  cpSync(join(root, 'desktop', 'resources', 'icon.icns'), join(res, 'AppIcon.icns'));
+  cpSync(join(root, 'mac', 'packaging', 'AppIcon.icns'), join(res, 'AppIcon.icns'));
 
   // Sparkle, without the XPC services a non-sandboxed app does not use.
   const fw = join(contents, 'Frameworks', 'Sparkle.framework');
@@ -403,7 +408,12 @@ async function pack() {
   console.log(`Packed ${APP_NAME} ${version} (${summary.identity}${summary.notarized ? ', notarized' : ''}${appcast ? ', appcast signed' : ', no appcast'}): app ${mb(summary.sizes.app)} (Node ${mb(summary.sizes.node)}, site ${mb(summary.sizes.site)}, Sparkle ${mb(summary.sizes.sparkle)}, ${helper ? `plate by Metal ${mb(summary.sizes.plateHelper)}` : 'no plate by Metal'}, ${ndi ? `NDI Out ${mb(summary.sizes.ndi)}` : 'no NDI Out'}), .dmg ${mb(summary.sizes.dmg)}, .zip ${mb(summary.sizes.zip)}`);
 }
 
-/** The feed: one item, the newest version. Sparkle compares sparkle:version, and both versions are the release's. */
+/**
+ * The feed: one item, the newest version. Sparkle compares sparkle:version, and both versions
+ * are the release's. The .zip's address is this repository's: that is where the release job
+ * puts it, and where copies that read the feed here fetch it. The downloads repository's copy
+ * of this file names its own copy of the .zip (the signature covers the .zip, not this file).
+ */
 export function appcastXml({ version, signature, length, sha }) {
   const url = `https://github.com/jstevoh/chromaglass/releases/download/${releaseTag(version)}/${zipName(version)}`;
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -439,7 +449,7 @@ async function checkPacked(app) {
 
   check('the bundle id is the Native download\'s own, not the Electron app\'s nor the debug build\'s', plist('CFBundleIdentifier') === BUNDLE_ID, plist('CFBundleIdentifier'));
   check('the version is the build\'s, in both of the bundle\'s version keys', plist('CFBundleShortVersionString') && plist('CFBundleShortVersionString') === plist('CFBundleVersion') && (!want || plist('CFBundleVersion') === want), `${plist('CFBundleShortVersionString')} / ${plist('CFBundleVersion')}`);
-  check('the feed is this repository\'s fixed Native feed, over https', plist('SUFeedURL') === FEED_URL, plist('SUFeedURL'));
+  check('the feed is the public downloads repository\'s fixed Native feed, over https', plist('SUFeedURL') === FEED_URL, plist('SUFeedURL'));
   const key = plist('SUPublicEDKey') ?? '';
   check('the feed\'s public EdDSA key is in the app (32 bytes)', key.length > 0 && Buffer.from(key, 'base64').length === 32, key ? `${key.slice(0, 6)}…` : 'none: mac/packaging/sparkle-public-key.txt is empty');
   check('Sparkle never looks by itself and never asks to (the app\'s own clock does)', plist('SUEnableAutomaticChecks') === 'false', plist('SUEnableAutomaticChecks'));
@@ -475,12 +485,13 @@ async function checkPacked(app) {
   // bundle's own CFBundleShortVersionString.
   const pageVersion = /<meta name="chromaglass-version" content="([^"]*)"/.exec(readFileSync(join(res, 'dist', 'index.html'), 'utf8'))?.[1] ?? null;
   check('version: the page inside the app is built as the app\'s version', !!pageVersion && pageVersion === plist('CFBundleShortVersionString'), `the app is ${plist('CFBundleShortVersionString')}, its page ${pageVersion ?? 'says no version'}`);
-  // icon: the bundle names AppIcon and carries, byte for byte, the .icns `npm run brand` drew
-  // (desktop/resources/icon.icns, the one the Electron app ships), so the Dock never shows
-  // the generic app icon and the two apps never wear different ones.
-  const drawn = readFileSync(join(root, 'desktop', 'resources', 'icon.icns'));
+  // icon: the bundle names AppIcon and carries, byte for byte, the Native .icns `npm run brand`
+  // drew (mac/packaging/AppIcon.icns, in the magenta palette so it reads apart from the Electron
+  // app's blue/teal desktop/resources/icon.icns in the Dock).
+  const drawn = readFileSync(join(root, 'mac', 'packaging', 'AppIcon.icns'));
+  const electronIcon = readFileSync(join(root, 'desktop', 'resources', 'icon.icns'));
   const shipped = existsSync(join(res, 'AppIcon.icns')) ? readFileSync(join(res, 'AppIcon.icns')) : null;
-  check('icon: the app names AppIcon and carries the Mac icon npm run brand drew', plist('CFBundleIconFile') === 'AppIcon' && !!shipped && shipped.equals(drawn), `${plist('CFBundleIconFile')}; ${shipped ? `${shipped.length} bytes in the app, ${drawn.length} drawn` : 'no AppIcon.icns'}`);
+  check('icon: the app names AppIcon and carries the Native Mac icon npm run brand drew (distinct from Electron)', plist('CFBundleIconFile') === 'AppIcon' && !!shipped && shipped.equals(drawn) && !shipped.equals(electronIcon), `${plist('CFBundleIconFile')}; ${shipped ? `${shipped.length} bytes in the app, ${drawn.length} drawn` : 'no AppIcon.icns'}`);
   // no debugger: a debug build makes its web view inspectable (ShowWindow.swift, under
   // #if DEBUG), which lets Safari's Develop menu attach to the show's page and run anything
   // in it, licence state included. The release build must not even hold the call: its

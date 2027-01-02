@@ -156,7 +156,34 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(2) var sq: texture_2d<f32>;
 @group(0) @binding(3) var addT: texture_2d<f32>;
 @group(0) @binding(4) var sheetT: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var handT: texture_2d<f32>;
+@group(0) @binding(6) var glassT: texture_2d<f32>;
+@group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
+/*
+  How much of this cell the palm covers: 0 none of it, 1 all of it (PLAN
+  38w-19e). The Press is laid on the hands' grid (\`handT\`, 192 across), where
+  a cell is under the palm or it is not, and comes up to the solver by a
+  bilinear, so a solver cell on the palm's edge gets a share of the press. The
+  share is this: the same bilinear, of "is that cell of the hands' grid
+  pressed at all". Of being pressed and not of how hard, because the hand is
+  laid as three discs one inside another (sim/pressLay.ts): a cell where the
+  inner disc ends is still wholly under the outer one, and goes all the way
+  down. A press no cell of the hands' grid shows was laid at the solver's own
+  cells, which are their own share: 1.
+*/
+fn palm(at: vec2i) -> f32 {
+  return select(0.0, 1.0, textureLoad(handT, at, 0).a < 0.0);
+}
+fn palmShare(id: vec2u) -> f32 {
+  let l = vec2f(textureDimensions(handT));
+  let p = (vec2f(id) + 0.5) / S.n * l - 0.5;
+  let i = floor(p);
+  let f = p - i;
+  let lo = vec2i(clamp(i, vec2f(0.0), l - 1.0));
+  let hi = vec2i(clamp(i + 1.0, vec2f(0.0), l - 1.0));
+  let share = mix(mix(palm(lo), palm(vec2i(hi.x, lo.y)), f.x), mix(palm(vec2i(lo.x, hi.y)), palm(hi), f.x), f.y);
+  return select(1.0, share, share > 0.0);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let s = textureLoad(sq, vec2i(id.xy), 0);
@@ -190,6 +217,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       // rest is left where it is, not pulled down.
       var g2 = max(${GAP_FLOOR}, gap + dg);
       if (dg > 0.0) { g2 = min(g2, max(gap, rest)); }
+      /*
+        On the old plate the palm's edge stops where the palm does (PLAN
+        38w-19e). A cell the palm covers a share c of holds two films: under
+        the palm the glass comes down, to the floor and no further; beside it
+        the glass stays at rest. What the texel keeps is the mean of the two,
+        so the lowest it can go is c of the floor and the rest of it at rest,
+        reached on the very step the cells wholly under the palm reach the
+        floor: the share of the press laid here is c of theirs. (Say the
+        film under the palm is p, so h = c p + (1 - c) rest. A step takes p
+        to max(floor, p + dg/c), and h to max(c floor + (1 - c) rest, h + dg).)
+
+        It had only the floor. A cell a sixty-fourth under the palm took a
+        sixty-fourth of the press on every step the hand was held, against
+        the whole cell's floor, and went on closing for hundreds of steps
+        after the palm itself had stopped, as if the glass were being pressed
+        flat where no hand is. Two such cells on a rim of radius 5 pushed out
+        liquid at a rate that did not fall, -0.098 of gap a second after 240
+        held steps and -0.093 after 360, on a flat plate and a domed one
+        alike, and a softer edge to the disc, which has more such cells, made
+        it worse (npm run heldpress, the line for the rim).
+
+        A gap already below that, one the palm has passed over whole and is
+        now leaving, is left where it is for the spring to open, never lifted
+        by a press. A thin gap has its own law, next.
+      */
+      if (dg < 0.0 && A.a.y < 0.5) {
+        let c = palmShare(id.xy);
+        g2 = max(g2, min(gap, mix(rest, ${GAP_FLOOR}, c)));
+      }
       /*
         On a thin gap (A.a.y) a press closes the film as a film under a load
         does: the liquid has to leave through the gap it is closing, whose
@@ -248,8 +304,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   */
   var sheetRate = 0.0;
   var owed = s.a;
+  /*
+    On a thin gap the third number is the dent the glass holds here: what the
+    clock glass and the piles have closed so far (\`glassT\`), less what they
+    have given back. Each lays only its own change of dent, so their sum is
+    where the glass stands, and the spring below pulls the film to that and
+    not to rest (PLAN 59-57m). The rhythm sheet comes beside them in \`sheetT\`
+    and is not held: it reckons the spring's part itself (lib/sheet.ts). A.a.y
+    is 2 where the number is not a dent (the old plate's rate, a picture put
+    back). A.a.z says which came: 1 the sheet, 2 the glass, 3 both.
+  */
+  var held = select(0.0, s.b, A.a.y > 0.5 && A.a.y < 1.5);
   if (A.a.z > 0.5) {
-    let dw = textureLoad(sheetT, vec2i(id.xy), 0).r;
+    let glass = textureLoad(glassT, vec2i(id.xy), 0).r;
+    let dw = textureLoad(sheetT, vec2i(id.xy), 0).r + glass;
+    held -= glass;
     if (dw != 0.0) {
       let want = gap + dw - owed;
       let g2 = max(${GAP_FLOOR}, want);
@@ -333,23 +402,29 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     depths. The old plate keeps its spring, which its looks were tuned on:
     there the gap only shapes how long the film stays thin.
 
-    Where the rhythm sheet lays its change too: the sheet takes the same
-    law cell by cell on the dent it holds and on its own solve
-    (lib/sheet.ts step, on the one STEFAN_FILM), so the gap here stays
-    rest less the sheet's dent. Skipped here instead, with the sheet on one
-    plain share everywhere, a hand's press beside a kick lost 27% of its
-    memory (every cell carries a little of the sheet, a sum of sines); with
-    the suction here and the plain share there, the gap and the sheet's
-    dent parted by 7% of a dent (npm run sheet).
+    Where the glass itself is held down, home is not rest. The spring
+    stands for the glass going back to where nothing presses it, and a glass
+    under a hand is pressed: the film there goes back to rest less the dent
+    the glass holds. It went to rest whatever the glass did, and each layer
+    guessed on the CPU what the spring would take and laid that again, by
+    the film it knew: its own. With the bass's palm on the same film the
+    spring took far less than the guess, so every step pressed the
+    difference in for good, and Lava Pop's kick ran the middle of the plate
+    to its floor in a second and squeezed all its dye out (the white disc;
+    npm run glassload reads 48% of rest under where the same glass stood with no
+    spring, 0% now). A palm's own press is not in the dent: the spring takes
+    it back at the suction's rate, as before.
   */
   var spring = S.gapSpring;
+  var home = rest;
   if (A.a.y > 0.5) {
+    home = max(${GAP_FLOOR}, rest - held);
     let x = clamp(gap / max(rest, 0.004), 0.0, 2.0) / ${STEFAN_FILM.toFixed(3)};
     spring = 1.0 - pow(clamp(1.0 - S.gapSpring, 0.0, 1.0), x * x * x);
   }
-  let g3 = gap + (rest - gap) * spring;
+  let g3 = gap + (home - gap) * spring;
   dhdt += (g3 - gap) / max(S.dt, 0.0001);
-  let out = vec4f(g3, dhdt, dhdt - sheetRate, owed * (1.0 - spring));
+  let out = vec4f(g3, dhdt, select(dhdt - sheetRate, held, A.a.y > 0.5), owed * (1.0 - spring));
   textureStore(dst, vec2i(id.xy), select(vec4f(rest, 0.0, 0.0, 0.0), out, finite2(out.xy) && finite2(out.zw)));
 }`,
 
@@ -499,8 +574,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     step before and the arithmetic above is what it always was. The dye's
     crossing itself keeps its total by moving amounts through faces
     (`airGiveKept`, `bodyAdvectAir`), as do the poured liquids and the
-    chemistry; those two never meet this stage, so what the flow leaves of
-    them under the air stays under it.
+    chemistry; all of them now meet this stage (`runAirExclude`,
+    fluid/airCarry.ts), reusing `airLevels`' buffer, so none stays under
+    the air or leaves a hole when a bubble pops (PLAN 38h-16aq, 38h-16aj).
 
     The dye is a half float on an adapter without float32-filterable
     (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the

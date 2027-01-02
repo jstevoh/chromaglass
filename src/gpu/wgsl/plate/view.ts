@@ -224,6 +224,8 @@ const DROP_MAG: f32 = 1.23;
 const DROP_HALF_GAP: f32 = 0.005;
 /** Half the gap where the last dropLens call found a drop (it reads it only there). */
 var<private> dropRho: f32 = DROP_HALF_GAP;
+/** And which way its middle is from here: the lens's push is no push at all on a flattened drop, so it cannot say (plateEdgeLight.ts). */
+var<private> dropIn: vec2f = vec2f(0.0);
 /** Half the gap at uv, in plate uv. */
 fn dropHalfGap(uv: vec2f) -> f32 {
   let g = viewAt(uv).gap;

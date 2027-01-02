@@ -164,6 +164,8 @@ export const LOUCHE: Preset = {
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
       { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.15 },
+      // Snare drops soap in place (57-21): size 0.5 and no wander keep it inside the picture (57-24).
+      { source: 'hits', feature: 'snareHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.5, role: 'dose', masters: ['audioImpact'] },
     ],
     audioMappings: { velocity: 'bass', density: 'mid', color: 'none', rotation: 'none' },
   },

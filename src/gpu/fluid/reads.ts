@@ -6,7 +6,8 @@
 
 import { PingPong, ReadbackRing, bindGroup, readbackEpoch } from '../kit';
 import type { FrameRider } from '../stage';
-import { STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
+import { MOTION_KERNELS, STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
+import { motionFromSums, type PlateMotion } from '../../lib/liquidMotion';
 import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
@@ -89,7 +90,16 @@ export class FluidReads extends FluidInputs {
     });
     if (clears !== this.speciesClears) { this.speciesSnap = null; return 0; }
     // Kept while a garden is on the plate (PLAN 48t): its reaction and its view are the species' stage's, and a dish drained of salt still holds its walls.
-    if (share < 1e-6 && pours === this.speciesQuiet && !this.gardenLive) { this.speciesLive = this.solventLive = this.cloudFresh = false; this.speciesSnap = null; return share; }
+    if (share < 1e-6 && pours === this.speciesQuiet && !this.gardenLive) {
+      if (this.pouredShearLive && this.hsShearPoured) {
+        const enc = this.device.createCommandEncoder({ label: 'clear poured shear' });
+        enc.clearBuffer(this.hsShearPoured);
+        this.submit(enc);
+      }
+      this.speciesLive = this.pouredShearLive = this.solventLive = this.cloudFresh = false;
+      this.speciesSnap = null;
+      return share;
+    }
     const data = this.shareRead.data;
     this.speciesSnap = data && this.speciesPoured ? { L: this.L, data, poured: this.speciesPoured } : null;
     return share;
@@ -129,12 +139,18 @@ export class FluidReads extends FluidInputs {
     const enc = this.device.createCommandEncoder({ label: 'bench species' });
     const pass = enc.beginComputePass({ label: 'bench species' });
     const args = this.arg('bench dye carry', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]);
-    for (let k = 0; k < reps; k++) {
-      if (what === 'alone') this.stepSpecies(pass);
-      else {
-        this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, what === 'pair' ? this.species : undefined);
-        if (what === 'pair') this.stepSpecies(pass, false);
+    const wasAir = this.airCarry;
+    this.airCarry = false;
+    try {
+      for (let k = 0; k < reps; k++) {
+        if (what === 'alone') this.stepSpecies(pass);
+        else {
+          this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, what === 'pair' ? this.species : undefined);
+          if (what === 'pair') this.stepSpecies(pass, false);
+        }
       }
+    } finally {
+      this.airCarry = wasAir;
     }
     pass.end();
     await this.device.queue.onSubmittedWorkDone();
@@ -532,7 +548,7 @@ export class FluidReads extends FluidInputs {
     taken after, kept by the copy's number, not this step's: the first
     copies after a change of rate are of steps at the old rate.
   */
-  readonly carryHeard: { speed: number; capped: number; clamped: number; cap: number; clamp: number; peak: CarryPeak | null } = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap, peak: null };
+  readonly carryHeard: { speed: number; capped: number; clamped: number; cap: number; clamp: number; peak: CarryPeak | null; edge: number } = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap, peak: null, edge: 0 };
   private carryRing: ReadbackRing | null = null;
   private carryAsked: GPUBuffer | null = null;
   private carryLanded = -1;
@@ -542,6 +558,9 @@ export class FluidReads extends FluidInputs {
 
   /** In the step's encoder, after its commands: the plan's copy asked for (PLAN 53-2). */
   protected askCarry(enc: GPUCommandEncoder, seconds: number | undefined): void {
+    // What this step's oil edge can stand (`edgeLaid`, passes.ts; PLAN 53-16r): known here with no readback, so heard the same frame.
+    this.carryHeard.edge = this.edgeLaid;
+    this.edgeLaid = 0;
     if (!this.carrySub || !this.thinGapLive) return;
     this.carryRing ??= new ReadbackRing(this.device, this.disposer, CARRY_SUB_BYTES, 3, 'carry plan');
     this.carryAsked = this.carryRing.copyFrom(enc, this.carrySub);
@@ -565,6 +584,7 @@ export class FluidReads extends FluidInputs {
     h.speed = f[2] / (this.N * Math.max(this.carrySeconds[ring.landed % 4], 1e-6));
     // The pairs the landed step's fastest face needed, held as a peak that fades (PLAN 47p-7c-2w-d): what the next steps encode.
     const need = Math.max(0, Math.ceil((Math.ceil(f[2] / CARRY_COURANT) - 1) / 2));
+    this.substepsAsked = Math.max(1, Math.ceil(f[2] / CARRY_COURANT));
     this.pairsPeak = Math.max(Number.isFinite(need) ? need : this.substepPairs, this.pairsPeak * PAIRS_FADE);
   }
 
@@ -576,6 +596,14 @@ export class FluidReads extends FluidInputs {
     on the next. Off a thin gap nothing lands and the step encodes
     CARRY_PAIRS, as it always did.
   */
+  /**
+   * The substeps the last landed step's fastest face asked for (its Courant
+   * number over CARRY_COURANT), before the cap: what the carries ran, where
+   * `substepsNow` is what the step encoded for them. `npm run stages` prints
+   * the two beside the carries' milliseconds (PLAN 52-13a-8), since a carry
+   * costs its kernel times this.
+   */
+  substepsAsked = 1;
   private pairsPeak = 0;
   protected choosePairs(): void {
     this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, (this.capNow - 1) / 2) : CARRY_PAIRS;
@@ -764,6 +792,12 @@ export class FluidReads extends FluidInputs {
         this.collectRead();
       }
     }
+    return this.takeRead();
+  }
+
+  /** Whatever has come back and not been handed out yet, into the two mirrors; whether there was any. */
+  private takeRead(): boolean {
+    const rings = this.rbRings;
     let fresh = false;
     const rowFloats = this.L * 4;
     const stride = this.rbRow / 4;
@@ -882,15 +916,161 @@ export class FluidReads extends FluidInputs {
     pass.dispatchWorkgroups(groups);
   }
 
+  /*
+    Lazy 32-byte motion reduction (docs/link.md, PLAN 61a-4): allocated and
+    dispatched only when a caller asks for `measureMotion` or
+    `measureMotionNow`. The live app's `motionReport()` (`src/engine/acts.ts`)
+    sums the mirror `ReadGate` already lands, with no second readback; these
+    two methods give the solver itself exact full-grid readings on demand.
+  */
+  private motionArgs: GPUBuffer | null = null;
+  private motionPartials: GPUBuffer | null = null;
+  private motionResult: GPUBuffer | null = null;
+  private motionRing: ReadbackRing | null = null;
+  private readonly motionArgsData = new ArrayBuffer(16);
+  private readonly motionArgsF = new Float32Array(this.motionArgsData);
+  private readonly motionArgsU = new Uint32Array(this.motionArgsData);
+  private readonly motionScale = new Float64Array(4);
+  private readonly motionTileGroups = new Map<GPUTexture, GPUBindGroup>();
+  private motionFoldGroup: GPUBindGroup | null = null;
+  private motionView: Float32Array | null = null;
+  private readonly motionOut: PlateMotion = { speed: 0, turning: 0, driftX: 0, driftY: 0 };
+  private motionHas = false;
+  private motionAsked = -1;
+  private motionTaken = -1;
+  private motionEpoch = -1;
+
+  private motionPerUnit(): number {
+    return this.lastMagnetSeconds > 0 ? this.lastDisp / this.lastMagnetSeconds : 0;
+  }
+
+  private ensureMotion(): ReadbackRing {
+    if (!this.motionRing) {
+      this.motionArgs = this.disposer.track(this.device.createBuffer({ label: 'motion args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+      this.motionPartials = this.disposer.track(this.device.createBuffer({ label: 'motion partials', size: STATS_GROUPS * 2 * 16, usage: GPUBufferUsage.STORAGE }));
+      this.motionResult = this.disposer.track(this.device.createBuffer({ label: 'motion result', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.motionRing = new ReadbackRing(this.device, this.disposer, 32, 2, 'motion');
+    }
+    return this.motionRing;
+  }
+
+  private writeMotionArgs(): void {
+    this.motionArgsF[0] = this.N;
+    this.motionArgsU[1] = STATS_GROUPS;
+    this.motionArgsF[2] = this.thinLive ? 1 : 0;
+    this.motionArgsF[3] = 0;
+    this.device.queue.writeBuffer(this.motionArgs!, 0, this.motionArgsData);
+  }
+
+  private runMotion(pass: GPUComputePassEncoder): boolean {
+    const tilesPipe = this.pipelines.computePipeline('motionTiles', MOTION_KERNELS.motionTiles);
+    const foldPipe = this.pipelines.computePipeline('motionFold', MOTION_KERNELS.motionFold);
+    if (!tilesPipe || !foldPipe) return false;
+    const dye = this.dye.read;
+    let tileGroup = this.motionTileGroups.get(dye);
+    if (!tileGroup) {
+      tileGroup = bindGroup(this.device, tilesPipe, [this.motionArgs!, dye, this.velForced, this.motionPartials!]);
+      this.motionTileGroups.set(dye, tileGroup);
+    }
+    if (!this.motionFoldGroup) {
+      this.motionFoldGroup = bindGroup(this.device, foldPipe, [this.motionArgs!, this.motionPartials!, this.motionResult!]);
+    }
+    pass.setPipeline(tilesPipe);
+    pass.setBindGroup(0, tileGroup);
+    pass.dispatchWorkgroups(STATS_GROUPS);
+    pass.setPipeline(foldPipe);
+    pass.setBindGroup(0, this.motionFoldGroup);
+    pass.dispatchWorkgroups(1);
+    return true;
+  }
+
+  /**
+   * Measure the plate's speed, turning and dye-weighted drift without stalling,
+   * in `docs/link.md`'s units. Starts a 32-byte read when the field has moved
+   * since the last ask and returns the last reading that landed (reused in
+   * place, null before the first).
+   */
+  measureMotion(): PlateMotion | null {
+    const ring = this.ensureMotion();
+    const ep = readbackEpoch();
+    if (this.motionEpoch !== ep) { this.motionEpoch = ep; this.motionAsked = -1; }
+    if (ring.hasFree && (this.reads.count !== this.motionAsked || !ring.latest)) {
+      this.writeMotionArgs();
+      const enc = this.device.createCommandEncoder({ label: 'measure motion' });
+      const pass = enc.beginComputePass({ label: 'measure motion' });
+      const ok = this.runMotion(pass);
+      pass.end();
+      if (ok) {
+        const slot = ring.copyFrom(enc, this.motionResult!);
+        this.submitRead(enc);
+        if (slot) {
+          this.motionScale[ring.issued % 4] = this.motionPerUnit();
+          ring.collect(slot);
+          this.motionAsked = this.reads.count;
+        }
+      }
+    }
+    const data = ring.latest;
+    if (data && ring.landed !== this.motionTaken) {
+      this.motionTaken = ring.landed;
+      let src = this.motionView;
+      if (!src || src.buffer !== data) {
+        src = new Float32Array(data);
+        this.motionView = src;
+      }
+      motionFromSums(src, this.motionScale[ring.landed % 4], this.motionOut);
+      this.motionHas = true;
+    }
+    return this.motionHas ? this.motionOut : null;
+  }
+
+  /**
+   * The same motion measurement, waiting for the GPU. For checks, not the
+   * show: reads the plate as it stands now without disturbing `measureMotion`'s
+   * ring state.
+   */
+  async measureMotionNow(): Promise<PlateMotion> {
+    this.ensureMotion();
+    this.writeMotionArgs();
+    const perUnit = this.motionPerUnit();
+    const out = this.device.createBuffer({ label: 'motion now', size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label: 'measure motion now' });
+    const pass = enc.beginComputePass({ label: 'measure motion now' });
+    const ok = this.runMotion(pass);
+    pass.end();
+    if (!ok) {
+      out.destroy();
+      return { speed: 0, turning: 0, driftX: 0, driftY: 0 };
+    }
+    enc.copyBufferToBuffer(this.motionResult!, 0, out, 0, 32);
+    this.submitRead(enc);
+    await out.mapAsync(GPUMapMode.READ);
+    const f = new Float32Array(out.getMappedRange().slice(0));
+    out.unmap();
+    out.destroy();
+    return motionFromSums(f, perUnit);
+  }
+
   /**
    * The fields as the CPU last saw them. WebGPU cannot read a texture back
    * without waiting for the queue, and the callers of this — carrying the
    * plate across a resolution change, and detaching — would rather have the
    * frame-old copy the ring already holds than stall the show for a fresh
    * one. Call `readbackAsync` first if the age matters.
+   *
+   * It takes what has landed and asks for nothing (PLAN 13-native-9e-5). It
+   * used to start a read of its own first, and its one caller, the plate
+   * being carried off a solver that is disposed of in the same call, could
+   * never have that read: the ring's two buffers were destroyed a few lines
+   * on with their maps still waiting. That cost two downsamples and two
+   * 590 KB copies at every grid move for nothing, and it was the engine's own
+   * way into the fault in Dawn's Node binding that ended the Mac app's helper
+   * with exit 11 (a buffer destroyed while its map waits, 13-native-9e): in
+   * 240 frames with nine grid moves the helper let go of 14 such buffers,
+   * every one of them here, and now lets go of none (`npm run mapsheld`).
    */
   readback(): { dye: Float32Array; vel: Float32Array } {
-    this.askRead(false);
+    this.takeRead();
     return { dye: this.rbDye, vel: this.rbVel };
   }
 

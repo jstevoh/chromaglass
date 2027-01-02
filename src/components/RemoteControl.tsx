@@ -8,6 +8,8 @@ import { bottleSwatch, isClearLiquid } from '../lib/liquidColour';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { ToolGlyph } from './ui/ToolGlyph';
+import { ROCK_STYLE_OPTIONS, type RockStyle } from '../lib/rockStyles';
+import { DROP_MOVES, DROP_MOVE_IDS, type DropMoveId } from '../lib/dropMoves';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, TapeReels, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
@@ -24,11 +26,13 @@ import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneKaleidoscope } from './phone/PhoneKaleidoscope';
 import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
 import { PhoneVideoSignal } from './phone/PhoneVideoSignal';
 import { PhonePads } from './phone/PhonePads';
+import { RemoteThinGap } from './phone/RemoteThinGap';
 import type { PadDoor } from '../lib/padDoor';
 import { Slider } from './RemoteSlider';
 import { isPhoneApp, relayFromUrl } from '../lib/appLink';
@@ -38,6 +42,8 @@ import { REMOTE_TOOLS, padToolPrompt, toolGlyphId, type PadTool } from './remote
 import { RemoteSongs } from './RemoteSongs';
 import { RemoteReady } from './RemoteReady';
 import { AppToast } from './ui/AppToast';
+import { RemoteLightsCard } from './ui/RemoteLightsCard';
+import type { LightsOutState } from '../app/lightsNow';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemotePlateLost, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 import { isClassicLensType, isPrismLensType } from '../lib/lensUi';
@@ -150,17 +156,26 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
   /**
    * Whether the show itself is still talking: true from each state it sends,
-   * false once its page has gone or this phone's own link has dropped. The rest
-   * of the page keeps the last values through a drop on purpose, so a slider
-   * does not jump; the Ready list is a claim about right now, and a green one
-   * left standing over a closed laptop is the one thing it must not say.
+   * false once its last page has gone (`displays` count 0) or this phone's own
+   * link has dropped. The last `state` is kept on purpose so a slider does not
+   * jump across a brief reload or drop, while `connected` folds this in so the
+   * header, controls, wake lock and live status cards all agree the show is away
+   * (PLAN 54r-6a, 54r-6h).
    */
   const [showTalking, setShowTalking] = useState(false);
+  const [lightsOut, setLightsOut] = useState<LightsOutState | null>(null);
   const { status, send, retry } = useRemoteLink({
     role: 'controller',
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
-      if (message.type === 'displays') { if (message.count === 0) setShowTalking(false); return; }
+      if (message.type === 'lights-out') { setLightsOut(message); return; }
+      if (message.type === 'displays') {
+        if (message.count === 0) {
+          heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+          setShowTalking(false);
+        }
+        return;
+      }
       if (message.type !== 'state') return;
       // A delta from a version this phone is not at cannot be laid on what
       // is held: the fold asks once for a whole one, and the next full
@@ -192,6 +207,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     if (status === 'connected') return;
     heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
     setShowTalking(false);
+    setLightsOut(null);
   }, [status]);
 
   const settings = state?.settings;
@@ -338,7 +354,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     ].filter(g => g.presets.length > 0);
   }, [state?.presets]);
 
-  const connected = status === 'connected' && state !== null;
+  const connected = status === 'connected' && state !== null && showTalking;
+  const liveBar = connected && !!(state?.live || standbyOffer(state));
   const remotePadDoor = useMemo<PadDoor>(() => ({
     hit: (key, target, squeeze, at) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }, at),
     press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
@@ -863,7 +880,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live || standbyOffer(state) ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (liveBar ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -875,7 +892,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       <header ref={headerRef} className="sticky top-0 z-20 flex flex-col gap-2 border-b border-white/10 bg-[#0a0a0a]/95 px-4 py-2.5 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <RemoteNav view="controls" onSelect={selectView} compact />
-          {state?.trackName && (
+          {connected && state?.trackName && (
             <span className="hidden truncate text-[12px] text-dim md:inline">{state.trackName}</span>
           )}
         </div>
@@ -886,7 +903,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           detail={!connected ? linkDetail : null}
           action={changeLaptopAction}
         />
-        <RemotePlateLost lost={state?.plateLost} />
+        <RemotePlateLost lost={connected ? state?.plateLost : null} />
         <RemoteSectionJumper active={activeSection} onJump={jumpTo} />
       </header>
 
@@ -1017,6 +1034,16 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Back Depth" field="backDepth" step={0.05} value={value('backDepth') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            <Slider label="UV Lamp" field="uvLamp" step={0.05} value={value('uvLamp') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.uvLamp ?? 0) > 0.001 && (
+              <Slider label="Dye Fade" field="uvFade" step={0.01} value={value('uvFade') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Firelight" field="fireLamp" step={0.05} value={value('fireLamp') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.fireLamp ?? 0) > 0.001 && (
+              <Slider label="Flicker" field="fireFlicker" step={0.05} value={value('fireFlicker') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Black Water" field="inkWater" step={0.05} value={value('inkWater') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Edge Lamps" field="edgeLamp" step={0.05} value={value('edgeLamp') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
             {(settings?.foamOptics ?? 0) > 0.001 && (
               <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
@@ -1046,11 +1073,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
-            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
-            {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
-            {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
-            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
-            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} disabled={!connected} />}
+            {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneKaleidoscope settings={settings as VisualizerSettings} onSetting={patchThrottled} disabled={!connected} />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Sticky Films" field="filmStick" step={0.05} value={value('filmStick') as number | undefined} {...sliderProps} connected={connected} />
@@ -1117,6 +1145,21 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
           {/* Motion: transport, plate actions (Randomise lives here, apart from Blackout), and flow */}
           <div ref={(el) => { sectionRefs.current.motion = el; }} id="remote-sec-motion" data-testid="remote-sec-motion">
+            {lightsOut && (
+              <RemoteLightsCard
+                lights={lightsOut}
+                connected={connected}
+                onCeiling={(v) => {
+                  setLightsOut((o) => (o ? { ...o, ceiling: v } : o));
+                  send({ type: 'lights-out-config', ceiling: v });
+                }}
+                onEnergy={(v) => {
+                  setLightsOut((o) => (o ? { ...o, energy: v } : o));
+                  send({ type: 'lights-out-config', energy: v });
+                }}
+                onLocate={(on) => send({ type: 'lights-out-locate', on })}
+              />
+            )}
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Motion</h2>
             <div className="mb-6 flex gap-3">
               <button
@@ -1183,7 +1226,48 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             >
               Same opening
             </button>
+            <Slider label="Glass Roll" field="glassRoll" step={0.05} value={(value('glassRoll') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
+            <div className="mb-5">
+              <div className="mb-2 flex items-baseline justify-between">
+                <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Rock Style</span>
+              </div>
+              <Segmented
+                value={(value('rockStyle') as RockStyle | undefined) ?? 'rock'}
+                options={ROCK_STYLE_OPTIONS}
+                onChange={(v) => patch({ rockStyle: v })}
+                disabled={!connected}
+                fill
+                testId="remote-rock-style"
+              />
+            </div>
+            <Slider label="Rock Depth" field="rockDepth" step={0.01} value={(value('rockDepth') ?? 0) as number} {...sliderProps} connected={connected} />
+            {(() => {
+              const raw = value('dropMove') as string | undefined;
+              const move: DropMoveId = raw && raw in DROP_MOVES ? (raw as DropMoveId) : 'none';
+              return (
+                <>
+                  <label className="mb-5 flex flex-col gap-2">
+                    <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">At the Drop</span>
+                    <select
+                      value={move}
+                      disabled={!connected}
+                      onChange={(e) => patch({ dropMove: e.target.value as DropMoveId })}
+                      className="h-12 min-w-0 rounded-lg border border-border-strong bg-elevated px-3 text-[16px] text-text disabled:opacity-65"
+                      data-testid="remote-drop-move"
+                    >
+                      {DROP_MOVE_IDS.map((id) => (
+                        <option key={id} value={id}>{DROP_MOVES[id].label}</option>
+                      ))}
+                    </select>
+                    <span className="text-[12px] leading-snug text-dim">{DROP_MOVES[move].hint}</span>
+                  </label>
+                  <div className={move === 'none' ? 'opacity-65' : ''} title={move === 'none' ? 'Pick a move in At the Drop' : undefined}>
+                    <Slider label="Drop Amount" field="dropAmount" step={0.05} value={(value('dropAmount') ?? 1) as number} {...sliderProps} connected={connected && move !== 'none'} />
+                  </div>
+                </>
+              );
+            })()}
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />
@@ -1212,6 +1296,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <div ref={(el) => { sectionRefs.current.mix = el; }} id="remote-sec-mix" data-testid="remote-sec-mix">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Night" field="night" step={0.05} value={value('night') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
             {/* Where the room's front row sits: Far, Middle, Close (lib/viewers.ts). */}
             <Slider label="Closest Viewers" field="closestViewers" step={1} value={value('closestViewers') as number | undefined} {...sliderProps} connected={connected} />
@@ -1227,6 +1312,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                     touch
                     onFade={(id) => action(`mix-fade-${id}` as RemoteAction)}
                     fading={state?.rowFading}
+                    disabled={!connected}
                     testId="remote-mixer-panel"
                   />
                 </div>
@@ -1257,7 +1343,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             </div>
             <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-macro">
               <span className="mb-3 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
-                <Microscope size={15} /> Macro Zoom
+                <Microscope size={15} /> Zoom
               </span>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">Scale</span>
@@ -1269,7 +1355,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                   testId="remote-plate-scale"
                 />
               </div>
-              <Slider label="Macro Zoom" field="macroZoom" step={0.05}
+              <Slider label="Zoom" field="macroZoom" step={0.05}
                 value={scaleZoomOf({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined })}
                 onDrag={onSliderDrag}
                 onChange={(_field, v) => onMixerSetting(withScaleZoom({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined }, v))}
@@ -1309,7 +1395,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 Test pattern
               </button>
             </div>
-            <RemoteReady report={showTalking ? state?.ready : null} />
+            <RemoteReady report={connected ? state?.ready : null} />
             {state?.sequencer && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
                 <div className="mb-3 flex items-center justify-between">
@@ -1384,6 +1470,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.sideLight ?? 0) > 0.001 && (
               <>
                 <Slider label="Side Colour" field="sideLightHue" step={5} value={value('sideLightHue') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Side Gel" field="sideLightGel" step={0.05} value={value('sideLightGel') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Side Angle" field="sideLightAngle" step={5} value={value('sideLightAngle') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
@@ -1401,12 +1488,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <Slider label="Pushes Dye" field="phaseDisplace" step={0.05} value={value('phaseDisplace') as number | undefined} {...sliderProps} connected={connected} />
             )}
             <Slider label="Thin Gap" field="thinGap" step={1} value={(value('thinGap') ?? 1) as number} {...sliderProps} connected={connected} />
-            {(settings?.thinGap ?? 1) > 0.5 && (
-              <Slider label="Thickness" field="gapThickness" step={0.05} value={value('gapThickness') as number | undefined} {...sliderProps} connected={connected} />
-            )}
-            {(settings?.thinGap ?? 1) > 0.5 && (
-              <Slider label="Shear Thinning" field="shearThinning" step={0.05} value={value('shearThinning') as number | undefined} {...sliderProps} connected={connected} />
-            )}
+            <RemoteThinGap thinGapOn={(settings?.thinGap ?? 1) > 0.5} value={value} {...sliderProps} connected={connected} />
+            <Slider label="Brushwork" field="brushwork" step={0.05} value={value('brushwork') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
@@ -1417,6 +1500,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <Slider label="Clear Film" field="clearFilm" step={0.05} value={value('clearFilm') as number | undefined} {...sliderProps} connected={connected} />
             {(settings?.clearFilm ?? 0) > 0.001 && (
               <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            {(settings?.clearFilm ?? 0) > 0.001 && (
+              <Slider label="Film Arms" field="clearFilmArms" step={0.05} value={value('clearFilmArms') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            {(settings?.clearFilm ?? 0) > 0.001 && (settings?.clearFilmArms ?? 0) > 0.001 && (
+              <>
+                <Slider label="Film Pulse" field="clearFilmPulse" step={0.05} value={value('clearFilmPulse') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Stars" field="clearFilmStars" step={0.05} value={value('clearFilmStars') as number | undefined} {...sliderProps} connected={connected} />
+              </>
             )}
             {/* A milk or glycerine pour's film: how much of the colour it drags to its rim. */}
             <Slider label="Pour Sweep" field="pourSweep" step={0.05} value={(value('pourSweep') ?? 1) as number} {...sliderProps} connected={connected} />
@@ -1451,12 +1543,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         data-testid="remote-transport"
       >
-        {(state?.live || standbyOffer(state)) && (
+        {liveBar && (
           <div className="mx-auto mb-3 flex max-w-6xl">
             <LiveRemoteChip state={state} action={action} className="flex-1" />
           </div>
         )}
-        {state?.outputs?.ndi && (
+        {connected && state?.outputs?.ndi && (
           <div className="mx-auto mb-3 max-w-6xl">
             <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>

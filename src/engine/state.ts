@@ -58,6 +58,7 @@ import { AutoSpin, SpinHand } from '../lib/turntable';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { makeHandTilt } from '../lib/handTilt';
 import { restingHand, type RockHand, type CoverGlass } from '../lib/plateRock';
+import type { DropMoveState } from '../lib/dropMoves';
 import { type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField } from '../lib/bubbles';
@@ -65,7 +66,7 @@ import { BeadField } from '../lib/beads';
 import { ChemistryField } from '../lib/chemistry';
 import { SCENE_LATTICE } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
-import { AreaHands, type AreaSink, type MasterGains } from '../lib/areaCords';
+import { AreaHands, type AirAt, type AreaSink, type MasterGains } from '../lib/areaCords';
 import { BackLook } from '../lib/backLook';
 import { SoundLearn } from '../lib/soundLearn';
 import { SongShape, type SongEvent } from '../lib/songShape';
@@ -75,6 +76,7 @@ import { makeNoteVoices, type VoiceDrop } from '../lib/noteVoices';
 import { BarGrid, Accent } from '../lib/barGrid';
 import { RoomStir } from '../lib/roomStir';
 import type { Handoff } from './paletteRecolour';
+import type { HandFade } from './handBlend';
 import type { AudioData } from '../lib/audioData';
 import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
@@ -156,6 +158,7 @@ export function makeEngineState() {
   /** The plate's tilt: a damped spring kicked by the beat, plus a slow ambient sway. */
   const rockRef = box<RockHand & { lastBass: number }>({ ...restingHand(), lastBass: 0 });
   const coverRef = box<CoverGlass>({ x: 0, y: 0, vx: 0, vy: 0 });
+  const dropMoveRef = box<DropMoveState[]>([]);
   /** Where the projector lamp sits under the plate (fluid uv), and the second one. */
   const lampRef = box({ x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 });
   /** The camera pass, built the first time a frame asks for it. */
@@ -414,6 +417,8 @@ export function makeEngineState() {
   const bzSeedAtRef = box(0);
   /** Drop sites poured by music cords this step, for Oguz-Prosperetti air entrainment (38u-13). */
   const musicDropsRef = box<{ x: number; y: number }[]>([]);
+  /** The strongest air cord opening this step, handed from stepMusic to stepDish (PLAN 38x-1). */
+  const musicAirRef = box<AirAt>({ drive: 0, fired: false, x: 0, y: 0, r: 0 });
   const liesSeedAtRef = box(0);
   const loudnessRef = box(0);
   /** The music's level over the last half minute, for Evolve's hands (lib/slowEvolve.ts). */
@@ -638,6 +643,8 @@ export function makeEngineState() {
   const ferroToldRef = box(-Infinity);
   /** A look handing over to the next, or a recolour (`paletteRecolour.ts` says why). */
   const handoffRef = box<Handoff | null>(null);
+  /** A look being faded in by hand (`handBlend.ts`, PLAN 10-go-t). */
+  const handFadeRef = box<HandFade | null>(null);
   /**
    * The live frames, and how many of them heard a reading the frame before
    * had not, for `npm run renders`: with the ear reading once a frame, nearly
@@ -650,7 +657,7 @@ export function makeEngineState() {
     fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef,
     turingDriftRef, harmonyLockRef, presetContractRef, paletteWindowRef, journeyRef, backLookRef,
     backDyesRef, backHandoffRef, platesScratchRef, bubblesRef, bubbleDebugRef, beadsRef, rockRef,
-    coverRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
+    coverRef, dropMoveRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
     flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef, filmStirRef,
     lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
     markRef, videoPourRef, pourFrameRef, inkTitleRef, videoFlowCtxRef, videoFlowRef, filmRef, filmEndedRef,
@@ -660,7 +667,7 @@ export function makeEngineState() {
     selfHealsRef, plateKeptRef, liquidRingRef, gridCapRef, plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef,
     mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef, blowStepsRef, remoteHandsRef,
     extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef, beatClockRef,
-    tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
+    tempoMulRef, bzSeedAtRef, musicDropsRef, musicAirRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
     kickCountRef, heardKicksRef, musicBubblesRef, soundLearnRef, songShapeRef, hitSourceRef,
     melodyWalkRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songEventsRef,
     songSeqRef, songClockRef, barGridRef, accentRef, phrasingRef, phraseRef, lastFloodRef,
@@ -672,7 +679,7 @@ export function makeEngineState() {
     renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef, drawnRectRef, plateAtRef,
     wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef, magnetWalkRef,
     magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, laidPresetRef,
-    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
+    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, handFadeRef, hearingRef,
   };
 }
 

@@ -8,7 +8,8 @@
  * `mixUpdate` and `mixPhase` in place of the plain ones, `dyeFollowsOil` last.
  */
 import { bindGroup, type PingPong } from '../kit';
-import { RGBA32 } from './constants';
+import { BODY_DRIFT, BODY_EVEN, BODY_HAND, BODY_PASSES, BODY_REACH_BLURS, BODY_WAY, RGBA32 } from './constants';
+import { list1, list5 } from './lists';
 import { FluidFilmCarry } from './filmCarry';
 
 /*
@@ -69,5 +70,36 @@ export class FluidOilDyeCarry extends FluidFilmCarry {
     this.runBooked(pass, pipe, this.arg('oil book empty', [1, 0, 0, 0]), textures, book);
     this.dye.swap();
     oil.swap();
+  }
+
+  /**
+   * Oil Bodies: each liquid keeps its own colour (`bodyPartition` in
+   * `wgsl/fluid/oil.ts`), passing the live air field and `bubbleClear` so
+   * cells under a bubble count only the liquid left after air takes its share
+   * (PLAN 38h-16cn). Kept here so `fluid.ts` stays under its size ceiling.
+   */
+  protected stepBodies(pass: GPUComputePassEncoder, mix: GPUTexture, bodies: number, inside: number, bubbleClear: number): void {
+    const od = this.oilDye!;
+    const reach = this.ensureReach();
+    // The oil blurred wide (four 5×5 binomials: a reach of eight cells),
+    // for colour astray from its liquid to find the way back.
+    // Only the first leaves the traces of water out (BODY_WAY).
+    this.run(pass, 'mixSmooth', reach.write, list1(mix), this.arg8('bodies way', BODY_WAY, 0, 0, 0));
+    reach.swap();
+    const none = this.arg8('none', 0, 0, 0, 0);
+    for (let k = 1; k < BODY_REACH_BLURS; k++) {
+      this.run(pass, 'mixSmooth', reach.write, list1(reach.read), none);
+      reach.swap();
+    }
+    const airClear = this.air?.any ? Math.max(0, Math.min(1, bubbleClear)) : 0;
+    const airField = airClear > 0 ? this.air!.field : this.blank('rgba');
+    const tint = this.arg8('bodies dye', BODY_EVEN * bodies, BODY_HAND * bodies, inside, 0, BODY_DRIFT * bodies, airClear);
+    const share = this.arg8('bodies oil', BODY_EVEN * bodies, BODY_HAND * bodies, inside, 1, BODY_DRIFT * bodies, airClear);
+    for (let k = 0; k < BODY_PASSES; k++) {
+      this.run(pass, 'bodyPartition', this.dye.write, list5(this.dye.read, od.read, mix, reach.read, airField), tint);
+      this.run(pass, 'bodyPartition', od.write, list5(this.dye.read, od.read, mix, reach.read, airField), share);
+      this.dye.swap();
+      od.swap();
+    }
   }
 }

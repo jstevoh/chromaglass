@@ -47,6 +47,8 @@ import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
 import { turnClocks, turnLumia } from '../../lib/stageClocks';
+import { walkFire } from './firelight';
+import { makeEdgeWalk } from './edgelight';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -99,6 +101,7 @@ export function makePresent(refs: PresentRefs) {
     postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
     wanderClockRef,
   } = refs;
+  const walkEdge = makeEdgeWalk(clocks.edge);
   return (rendering: PresentRendering | null, currentSettings: VisualizerSettings,
     currentAudioData: Folded['currentAudioData'], realDt: number, time: number, simSteps: number,
     isDarkBlend: boolean, macroOn: boolean, macroAmount: number, shot: MacroShot): void => {
@@ -153,6 +156,9 @@ export function makePresent(refs: PresentRefs) {
     }
 
     turnClocks(clocks, realDt, currentSettings);
+    walkFire(clocks.fire, currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas);
+    walkEdge(currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas,
+      bubblesRef.current.bubbles, beadsRef.current.beads, fluidsRef.current[0]?.size ?? GRID_SIZE);
     if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
@@ -173,15 +179,20 @@ export function makePresent(refs: PresentRefs) {
     // invisible — the harness caught it as "0 pixels changed".
     {
       const bubbleAmt = c01(currentSettings.bubbles ?? 0);
-      // And the ones blown by hand on a look with none of its own.
+      // And the ones blown by hand, or let go by an air stone, on a look with none of its own.
       const fizz = c01(currentSettings.bubbleFizz ?? 0);
-      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
+      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyKept ? bubblesRef.current.pack() : 0;
       bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
       // The liquid's own bubbles are glass as real as the look's. On a plate
       // whose Bubbles is at nothing they would draw at the 0.35 floor, a smudge
       // in place of a lens, so the higher of the two dials says how strongly
-      // they read. With Fizz at nothing this is the number it always was.
-      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 + 0.7 * fizz : 0);
+      // they read. Fizz's own part is the same at every setting: turning it up
+      // makes more bubbles, and used to make each one's ring harder as well, up
+      // to the strongest there is, which on a scatter of fine beads is a scatter
+      // of black outlines (the owner, 2026-12-25: "too distracting"). With Fizz
+      // at nothing this is the number it always was.
+      // An air stone's on a look with no Bubbles are the same gas and read as strongly as fizz's (57-25).
+      const shown = Math.max(bubbleAmt, fizz > 0 || (bubbleAmt <= 0 && bubblesRef.current.hasStone) ? 0.3 : 0);
       bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + shown * 0.8);
       bubbleDebugRef.current.amount = shown;
     }
@@ -191,7 +202,30 @@ export function makePresent(refs: PresentRefs) {
 
     // The beads, on the frames they moved (`moved()`; null: the last
     // mask stands), drawn on the GPU (14ab-6). Off, the shader is told 0.
-    const beadMask = (currentSettings.beads ?? 0) > 0 ? beadsRef.current.moved() : null;
+    /*
+      The field is told here, too, whether the look wants rings or drops. It
+      is told in its step (`stepPlateBeads`), and that was the only place,
+      but a frame is drawn before the first step: the page opens, the plate
+      is up and the solver is still waiting for its kernels. The field is
+      new then, so it says it moved, and it had never been stepped, so it
+      still held the 0 it is made with and handed the plate a mask of rings.
+      A look of drops builds the rings' kernel behind the show
+      (`BeadMask.prepare`), so the plate compiled it on that frame, and made
+      the mask's texture square only to make it again twice as wide one step
+      later. The Mac's startup check read it on 2027-01-01 as the one
+      pipeline built on a frame in Classic's opening (`plate/beadRings`);
+      in the cloud `node scripts/openingtime.mjs --bar` read 1 built on a
+      frame, and 0 with this line. Setting it is one comparison on a frame
+      where it has not changed, and the step's own line stays, because the
+      step reads the number before any frame is presented.
+    */
+    const beadsOn = (currentSettings.beads ?? 0) > 0;
+    if (beadsOn) beadsRef.current.drops = currentSettings.beadDrops ?? 0;
+    const beadMask = beadsOn ? beadsRef.current.moved() : null;
+
+    const beatPhase = beatClockRef.current?.period > 0
+      ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
+      : 0;
 
     // ── The frame, handed to whatever draws it ────────────
     // The renderer reads the show's state through `view` and nothing
@@ -232,6 +266,8 @@ export function makePresent(refs: PresentRefs) {
         // rock, and how far the beat turns a kaleidoscope. `npm run render-app` holds them at 0 by default.
         coverVx: coverRef.current.vx,
         coverVy: coverRef.current.vy,
+        leanX: coverRef.current.leanX ?? 0,
+        leanY: coverRef.current.leanY ?? 0,
         lampRock: lampRockLen,
         beatSway: roomSway(currentSettings),
         loudness: loudnessRef.current,
@@ -251,8 +287,20 @@ export function makePresent(refs: PresentRefs) {
         rockY: rockRef.current.y,
         lampX: lampRef.current.x,
         lampY: lampRef.current.y,
+        // The show's own seconds, the stage clocks (copied as strings so later
+        // frames cannot rewrite an earlier digest), the beat's phase and the
+        // closeup's cell slide (PLAN 46-0c-g).
+        seconds: wanderClockRef.current,
         gel: clocks.gel,
+        moire: clocks.moire,
+        cut: clocks.cut,
+        lumia: clocks.lumia,
+        shutters: clocks.shutters.join(','),
+        lamps: clocks.lamps.join(','),
+        rack: clocks.rack.share.join(','),
         kaleido: kaleidoPhaseRef.current,
+        beatPhase,
+        flowRate,
         filmLevel: filmLevelRef.current,
         filmGain: filmGainRef.current,
         flashGain: flashGainRef.current,
@@ -293,10 +341,13 @@ export function makePresent(refs: PresentRefs) {
       settings: currentSettings, time, seconds: wanderClockRef.current, lumiaSeconds: wanderClockRef.current + clocks.lumia, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
+      // The top glass's lean on the pool (Rock Depth, lib/coverLean.ts).
+      leanX: coverRef.current.leanX, leanY: coverRef.current.leanY,
       rotations: rotationAnglesRef.current,
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
+      fires: clocks.fire, edges: clocks.edge,
       gelAngle: clocks.gel, moireTurn: clocks.moire, cutTurn: clocks.cut, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,
@@ -306,15 +357,13 @@ export function makePresent(refs: PresentRefs) {
       dimmerGain: flashGainRef.current * paceNowRef.current.dim * ringFade(liquidRingRef.current, performance.now()),
       filmLevel: filmLevelRef.current,
       filmGain: filmGainRef.current,
-      // A mark that came as pixels (the Mac app's helper, PLAN 37x-12e) pours and is not drawn: `drawnLogo` says why.
+      // Drawn from its picture or, on the Mac app's helper, from its pixels (PLAN 13-native-6c-4).
       mark: drawnLogo(markRef.current),
       film: filmRef.current,
       audio: {
         pitchClass: audioDataRef.current?.features?.pitchClass ?? 0,
         brightness: audioDataRef.current?.features?.brightness ?? 0,
-        beatPhase: beatClockRef.current?.period > 0
-            ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
-            : 0,
+        beatPhase,
         // How far the beat may turn and breathe the frame (Frame Sway, lib/plateRock.ts).
         beatSway: roomSway(currentSettings),
       },

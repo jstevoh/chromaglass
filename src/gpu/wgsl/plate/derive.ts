@@ -7,7 +7,7 @@
 import { SURFACE_PATH_WGSL } from '../caustic';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from '../plateView';
 import { DYE_INDEX_WGSL } from '../dyeIndex';
-import { RELIEF_GAIN } from '../plateTransmit';
+import { EDGE_TAKES, RELIEF_GAIN } from '../plateTransmit';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
 import { DISH_GAP_METRES, DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
@@ -102,8 +102,10 @@ fn layerHAt(uv: vec2f) -> f32 {
 }
 fn layerDepthRest(uv: vec2f) -> f32 { return U.layerDepthM * layerHAt(uv) / ${DISH_GAP_METRES}; }
 
-fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
-  let v = viewProps(uv);
+fn oplAt(dyeN: f32, uv: vec2f, oilC: f32, hasAir: bool) -> f32 {
+  var v = viewProps(uv);
+  // Deep in a bubble there is no oil to have a share of: the middle's, as the dye's taps are held (airShare, 38h-16ck).
+  if (hasAir) { v.x = mix(v.x, oilC, airShare(tex2(airSrc, uv).r)); }
   if (layerOn()) {
     let h = layerDepthRest(uv);
     return (oplIor(dyeN, v, pouredDn(uv) + tempDn(uv, v)) - 1.0) * h - (N_CLEAR - 1.0) * dishRestDepth(uv);
@@ -120,8 +122,10 @@ fn deriveTexel(in: VsOut) -> vec4f {
   // camLap (PLAN 18e-7; plateTransmit.ts says why). Under Dark Field (with no
   // physical camera height competing for .z) it falls through to the same
   // optical-path stencil the projector uses, keeping camPath in .w (PLAN 47b-5).
+  // Edge Lamps needs that slope too, and which way it runs, so .w comes over to the whole path
+  // over the dial's first tenth (EDGE_TAKES, plateTransmit.ts, PLAN 62-4).
   var camPath = 0.0;
-  let cameraDark = isCamera && U.darkField > 0.001 && U.cameraOn <= 1;
+  let cameraDark = isCamera && (U.darkField > 0.001 || U.edgeLamp > 0.001) && U.cameraOn <= 1;
   if (isCamera) {
     // Whole-cell mean density (cellDensity, PLAN 31s-3 / 31s-8): a single texel
     // read at 768 (4 texels/cell) combed thin rims when camLap sampled derived.w.
@@ -197,7 +201,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
       let uv = in.uv + k * cell;
       let c = cellDye(src, airSrc, uv, cC, hasAir);
       let d = c.x;
-      let o = oplAt(c.y, uv);
+      let o = oplAt(c.y, uv, vC.x, hasAir);
       gs += k * (w * d);
       go += k * (w * o);
       // The dye's own share, on the middle's column (18e-13c below).
@@ -245,7 +249,9 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let more = select(0.0, ${RELIEF_GAIN.toFixed(1)} * U.glossiness, U.glossiness >= 0.005);
   let oplGrad = length((go + more * gd) * (3.0 / m2) * dyeHere);
 
-  let outW = select(select(surfacePath(oC, vC, in.uv) - N_CLEAR, oC, useLayer), camPath, isCamera);
+  let wholeW = select(surfacePath(oC, vC, in.uv) - N_CLEAR, oC, useLayer);
+  var outW = select(wholeW, camPath, isCamera);
+  if (U.edgeLamp > 0.001) { outW = mix(outW, wholeW, ${EDGE_TAKES}); }
   return vec4f(g, oplGrad, outW);
 }
 `;
