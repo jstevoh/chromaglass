@@ -3,6 +3,7 @@
  *
  *   npm run crowdlife                      the check, at 384² on a real GPU
  *   npm run crowdlife -- [--look=classic] [--at=0,5,10,20,30,60] [key=value ...]
+ *   npm run crowdrims                      the rims check, at 512² and 768² (PLAN 38h-16dq; its own note is below)
  *
  * A real dish of 1969 is covered 38% by its bodies minutes into a show. Lava
  * Pop is laid with a crowd too, so the question a still cannot answer is
@@ -25,7 +26,7 @@ import { openLab } from './lab.mjs';
 const args = process.argv.slice(2);
 const flag = (k) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1];
 const over = Object.fromEntries(args.filter((a) => !a.startsWith('--')).map((a) => { const [k, v] = a.split('='); return [k, v === 'true' ? true : v === 'false' ? false : Number(v)]; }));
-const N = Number(process.env.N) || 384, GRID = 192;
+let N = Number(process.env.N) || 384; const GRID = 192;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'crowdlife', 'app.mjs');
@@ -92,7 +93,7 @@ function handOf(settings, press, secs) {
 }
 
 
-const CHECK = !args.length;
+const RIMS = args.includes('--rims'), CHECK = !args.length, PROBE = !CHECK && !RIMS;
 /*
  * A probe's changes to the solver's own source, for an arm that moves one constant alone (PLAN 38h-16dq): SRCOVER is a
  * JSON list of [file's ending, text, its replacement], made as the lab's bundle is built, and a text that is not found
@@ -112,9 +113,9 @@ const SRC_ARMS = {
   rampdown: [[CAPF, 'export const CAP_STIFF_FROM = 115;', 'export const CAP_STIFF_FROM = 50;'], [CAPF, 'export const CAP_STIFF_FULL = 200;', 'export const CAP_STIFF_FULL = 87;']],
 };
 if (flag('src') && !SRC_ARMS[flag('src')]) throw new Error(`crowdlife: --src is one of ${Object.keys(SRC_ARMS).join(', ')}`);
-const SRCOVER = CHECK ? [] : [...JSON.parse(process.env.SRCOVER || '[]'), ...(SRC_ARMS[flag('src')] ?? []),
+const SRCOVER = !PROBE ? [] : [...JSON.parse(process.env.SRCOVER || '[]'), ...(SRC_ARMS[flag('src')] ?? []),
   ['src/gpu/fluid/passes.ts', 'const stick = filmStickDepth(p.filmStick);', '(globalThis as any).__capS = [S, S60, wide, spreadOf(wide)]; const stick = filmStickDepth(p.filmStick);']];
-const srcPlugin = { name: 'crowdlife-srcover', setup(b) {
+const srcPlugin = (SRCOVER) => ({ name: 'crowdlife-srcover', setup(b) {
   const seen = new Set();
   b.onLoad({ filter: /\.ts$/ }, async (a) => {
     const mine = SRCOVER.filter(([f]) => a.path.replace(/\\/g, '/').endsWith(f));
@@ -124,18 +125,20 @@ const srcPlugin = { name: 'crowdlife-srcover', setup(b) {
     return { contents: text, loader: 'ts' };
   });
   b.onEnd(() => { for (const [f, from] of SRCOVER) if (!seen.has(f + from)) throw new Error(`crowdlife: SRCOVER names a file the lab does not bundle: ${f}`); });
-} };
-const labOpts = CHECK ? {} : { plugins: [srcPlugin], tag: 'crowdlife-' + createHash('sha1').update(JSON.stringify(SRCOVER)).digest('hex').slice(0, 10) };
-const AT = (flag('at') ?? (CHECK ? '0,180' : '0,5,10,20,30,60')).split(',').map(Number);
+} });
+/** The lab for one list of changes: none is the plain lab, and a list has its own bundle, named by what it changes. */
+const labFor = (src) => (src.length ? { plugins: [srcPlugin(src)], tag: 'crowdlife-' + createHash('sha1').update(JSON.stringify(src)).digest('hex').slice(0, 10) } : {});
+const AT = (flag('at') ?? (CHECK ? '0,180' : RIMS ? '10,30,60' : '0,5,10,20,30,60')).split(',').map(Number);
 const OUT = flag('out') ?? 'scratch/crowd';
 mkdirSync(OUT, { recursive: true });
 /** One plate laid and worked by its hand, its oil read at every time asked. */
-async function runArm(label, over) {
+async function runArm(label, over, { n = N, src = SRCOVER } = {}) {
+  N = n;
   const s = { ...shipped, ...over };
   const { P, lay } = layLook(s);
   const { hand, nu } = handOf(s, s.kickGlass ? 'glass' : 'sheet', Math.max(...AT, 1));
   console.log(`${label}: ${N}², ${lay.mixes.length} drops laid, Plate Shape ${P.plateCurve}, Film Hold ${P.filmHold}, Beat Squeeze ${s.beatSqueeze ?? 0}`);
-  const { page, close } = await openLab(labOpts);
+  const { page, close } = await openLab(labFor(src));
   const read = [];
   try {
     await page.evaluate(async ({ N, P, lay }) => {
@@ -160,17 +163,56 @@ async function runArm(label, over) {
       const rgb = Buffer.alloc(768 * 768 * 3); for (let i = 0; i < 768 * 768; i++) for (let c = 0; c < 3; c++) rgb[i * 3 + c] = got.px[i * 4 + c];
       writeFileSync(`${OUT}/${label}-${String(at).padStart(2, '0')}.ppm`, Buffer.concat([Buffer.from(`P6 768 768 255\n`), rgb]));
       const oil = bodies(got.o, got.n, (v) => v >= .5), water = bodies(got.o, got.n, (v) => v < .5);
-      read.push(oil);
+      const rim = CHECK ? null : rims(got.o, got.n, (v) => v >= .5, { least: Number(flag('least')) || 8 });
+      read.push({ ...oil, rim });
       console.log(`${label} t=${at}s oil ${oil.text} | water ${water.text}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
       // A probe's arm also says how round the drops' rims are (PLAN 38h-16dq).
-      if (!CHECK) console.log(`${label} t=${at}s tension step: ${(await page.evaluate(() => (globalThis.__capS ?? []).map((v) => +v.toPrecision(4)))).join(' / ')} (S / sixty's S / widths' S / widest width, cells)`);
-      if (!CHECK) console.log(`${label} t=${at}s ${rims(got.o, got.n, (v) => v >= .5, { least: Number(flag('least')) || 8 }).text}`);
+      if (PROBE) console.log(`${label} t=${at}s tension step: ${(await page.evaluate(() => (globalThis.__capS ?? []).map((v) => +v.toPrecision(4)))).join(' / ')} (S / sixty's S / widths' S / widest width, cells)`);
+      if (rim) console.log(`${label} t=${at}s ${rim.text}`);
     }
   } finally { await close(); }
   return read;
 }
 
-if (!CHECK) { await runArm(flag('label') ?? LOOK, over); process.exit(0); }
+/*
+ * The rims check (`npm run crowdrims`, PLAN 38h-16dq). A drop at rest between two glasses is a disc. The owner's
+ * four-minute films of Lava Pop showed lobed rims that no check saw, because every check of this look ran at 384²
+ * and the films at 512², and a strong GPU is taken up to 768² (BENCH_RUNGS). What was measured (the owner's MacBook
+ * Air, 2027-01-01, one run an arm, the wave the ninth rim in ten carries as a share of its radius at 10, 30 and
+ * 60 s): at 768² the thin lamp oil reads 2.6, 1.8 and 1.9% where the old oil read 0.7, 0.4 and 0.5%, and most of
+ * that gap is the facing share of the tension's spread (PLAN 38h-16cy-6) going out. The thin oil's tension step
+ * there is stiffer than CAP_STIFF_FULL (222 cells³ a step against 200), the only shipped plate that is, and with
+ * the share kept whole the same plate read 1.0, 0.4 and 1.1%. So the ask is of the rims on both grids, as the mean
+ * of those three readings, and the control is the fine plate with the facing share taken out by hand (CAP_TIGHT
+ * moved so every drop counts as tighter than the spread): it must miss the bar, or the measure is reading the lay
+ * and not the tension. A line named in --owed is excused only while it misses (the way of 50r): the pull request
+ * that builds it takes its name out.
+ */
+async function rimsCheck() {
+  const BAR = 1.4, LEAST = 40, IDS = ['film', 'fine'];
+  const owed = new Set((flag('owed') ?? '').split(',').filter(Boolean)), unknown = [...owed].filter((id) => !IDS.includes(id));
+  let bad = 0;
+  const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) bad++; };
+  if (unknown.length) line(false, `every name in --owed is a line of this check: unknown ${unknown.join(', ')} (known: ${IDS.join(', ')})`);
+  const ask = (read) => { const wavy = read.reduce((a, r) => a + 100 * r.rim.wavy.p90, 0) / read.length, least = Math.min(...read.map((r) => r.rim.n)); return { wavy, least, ok: wavy <= BAR && least >= LEAST }; };
+  const say = (r) => `the ninth rim in ten stands ${r.wavy.toFixed(2)}% of its radius wavy, the mean of the readings at ${AT.join(', ')} s (at most ${BAR}), with ${r.least} rims read at the fewest (at least ${LEAST})`;
+  const owes = (id, r, text) => {
+    if (!owed.has(id)) return line(r.ok, `${text}: ${say(r)}`);
+    if (r.ok) return line(false, `${text}: ${say(r)}; it passes, so it is no longer owed: take "${id}" out of --owed`);
+    if (r.least < LEAST) return line(false, `${text}: ${say(r)}; owed for wavy rims, and this is too few rims to read`);
+    return console.log(`owed ${text}: ${say(r)}`);
+  };
+  const film = ask(await runArm('film-512', {}, { n: 512 }));
+  const fine = ask(await runArm('fine-768', {}, { n: 768 }));
+  const bare = ask(await runArm('fine-768-no-facing', {}, { n: 768, src: [[CAPF, 'export const CAP_TIGHT = [1, 1.5];', 'export const CAP_TIGHT = [-2, -1];']] }));
+  owes('film', film, `Lava Pop's drops keep round rims on the films' grid, 512²`);
+  owes('fine', fine, `and on 768², where a strong GPU is taken`);
+  line(bare.least >= LEAST && bare.wavy > BAR, `the control, 768² with the facing share of the tension's spread taken out, misses it: ${say(bare)}`);
+  return bad ? 1 : 0;
+}
+
+if (PROBE) { await runArm(flag('label') ?? LOOK, over); process.exit(0); }
+if (RIMS) process.exit(await rimsCheck());
 
 /*
  * The check: three minutes under the look's own kick and rock, at 384², the

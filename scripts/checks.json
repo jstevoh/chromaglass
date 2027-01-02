@@ -8866,6 +8866,21 @@
       ]
     },
     {
+      "name": "Lava Pop's drops keep round rims at 512² and 768²",
+      "shard": "plate",
+      "run": "npm run crowdrims -- --owed=fine",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16dq: the owner's films of Lava Pop showed lobed rims that no check saw, since",
+        "every check of the look ran at 384². A minute of its own hand on 512² and on 768²: the",
+        "wave the ninth rim in ten carries, the mean at 10, 30 and 60 s, at most 1.4% of its",
+        "radius. The control is 768² with the facing share of the tension's spread taken out,",
+        "and must miss. 768² is owed (--owed=fine): the thin oil's step there is stiffer than",
+        "CAP_STIFF_FULL, so the share goes out and the rims read 2.1%; the pull request that",
+        "keeps them round takes the name out. Needs a real GPU, about a quarter of an hour."
+      ]
+    },
+    {
       "name": "Two touching drops of Lava Pop's oil run into one in about a second",
       "shard": "plate",
       "run": "npm run joinround",
