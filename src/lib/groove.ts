@@ -93,8 +93,11 @@
  *      advantage (`t >= 2.2`, lighter share `>= 0.06`) still breaks the tie
  *      for songs played on one chord.
  *
- * The remaining fields (`split`, `swing`, `feel`, `floor`, `strikes`,
- * `phrase`) stay null until their items (57-92 to 57-94).
+ * `feel`, `floor` and `strikes` live in `grooveFeel.ts` (`GrooveFeelEar`,
+ * PLAN.md 57-93) so this file stays well under 40 KB.
+ *
+ * The remaining fields (`split`, `swing`, `phrase`) stay null until their
+ * items (57-92, 57-94).
  *
  * Not listened for, and why: fast uneven bars counted in eighths (a 7/8 as
  * two, two and three, the aksak rhythms of the Balkans and Turkey), because
@@ -105,6 +108,7 @@
 import type { AudioReading } from './audioFeatures.ts';
 import { BarFold, mod } from './barEvidence.ts';
 import { type BarGrid, MIN_BEAT_CONFIDENCE } from './barGrid.ts';
+import { GrooveFeelEar } from './grooveFeel.ts';
 
 /** The backbeat's pace: one a bar of four, two a bar, or one to every beat. */
 export type Feel = 'half' | 'even' | 'double';
@@ -148,6 +152,7 @@ export interface GrooveNow {
 }
 
 const KICK_BAND = 1;
+const SNARE_BAND = 3;
 const NOTES = 12;
 const LIKE_LEAST = 4;
 const METRE_LAG = 12;
@@ -188,9 +193,10 @@ export class Groove {
   /** What is heard now. One object for the life of the ear: read it, never keep it. */
   readonly now: GrooveNow = { beats: null, groups: null, split: null, swing: null, feel: null, floor: null, strikes: null, phrase: null };
 
-  // Frame ring for measuring per-beat low-end rise and unit chroma.
+  // Frame ring for measuring per-beat low-end rise, snare-band rise and unit chroma.
   private readonly frameT = new Float64Array(FRAME_CAP);
   private readonly frameLow = new Float64Array(FRAME_CAP);
+  private readonly frameSnare = new Float64Array(FRAME_CAP);
   private readonly frameChroma = new Float64Array(FRAME_CAP * NOTES);
   private frameHead = 0;
   private frameCount = 0;
@@ -200,6 +206,7 @@ export class Groove {
   private anchorAt: number | null = null;
   private anchorPeriod = 0;
   private anchorIndex = 0;
+  private lastAgreeTime = -Infinity;
   private lastLikes12 = 0;
   private lastLikes14 = 0;
 
@@ -224,6 +231,7 @@ export class Groove {
   private readonly riseFold7 = new BarFold(7, FOLD_DECAY);
   private readonly noteFold5 = new BarFold(5, FOLD_DECAY);
   private readonly noteFold7 = new BarFold(7, FOLD_DECAY);
+  private readonly feelEar = new GrooveFeelEar();
 
   // Hysteresis state for the heard bar length and grouping.
   private oddBar: 0 | 5 | 7 = 0;
@@ -246,6 +254,7 @@ export class Groove {
     this.anchorAt = null;
     this.anchorPeriod = 0;
     this.anchorIndex = 0;
+    this.lastAgreeTime = -Infinity;
     this.lastLikes12 = 0;
     this.lastLikes14 = 0;
     this.beatIdx.fill(-Infinity);
@@ -259,23 +268,38 @@ export class Groove {
     this.riseFold7.forget();
     this.noteFold5.forget();
     this.noteFold7.forget();
+    this.feelEar.forget();
     this.oddBar = 0;
     this.fourByLike = false;
     this.groupA = -1;
     this.groupB = -1;
     this.now.beats = null;
     this.now.groups = null;
+    this.now.feel = null;
+    this.now.floor = null;
+    this.now.strikes = null;
   }
 
   /**
    * One reading, after the grid has had it (`grid.update`) and on the same
-   * clock. Today this fills `beats` (3, 4, 5 or 7) and `groups` (for five and
-   * seven); the other fields stay null until PLAN.md 57-92 to 57-94.
+   * clock. Today this fills `beats` (3, 4, 5 or 7), `groups` (for five and
+   * seven), `feel`, `floor` and `strikes`; `split`, `swing` and `phrase` stay
+   * null until PLAN.md 57-92 and 57-94.
    */
   listen(reading: AudioReading, time: number, grid: BarGrid): void {
     if (this.lastTime > -Infinity && (time < this.lastTime - 0.5 || time > this.lastTime + 5)) this.reset();
     this.lastTime = time;
-    if (!reading || !reading.db) { this.now.beats = null; this.now.groups = null; this.oddBar = 0; this.fourByLike = false; return; }
+    if (!reading || !reading.db) {
+      this.oddBar = 0;
+      this.fourByLike = false;
+      this.feelEar.clearLive();
+      this.now.beats = null;
+      this.now.groups = null;
+      this.now.feel = null;
+      this.now.floor = null;
+      this.now.strikes = null;
+      return;
+    }
     this.pushFrame(time, reading);
 
     const g = grid.now;
@@ -292,8 +316,12 @@ export class Groove {
       this.fourByLike = false;
       this.groupA = -1;
       this.groupB = -1;
+      this.feelEar.clearLive();
       this.now.beats = null;
       this.now.groups = null;
+      this.now.feel = null;
+      this.now.floor = null;
+      this.now.strikes = null;
       return;
     }
 
@@ -332,12 +360,16 @@ export class Groove {
 
     this.now.beats = beats;
     this.now.groups = beats === 5 || beats === 7 ? this.pickGroups(beats) : ((this.groupA = -1), (this.groupB = -1), null);
+    this.now.feel = this.feelEar.pickFeel(beats);
+    this.now.floor = this.feelEar.pickFloor(beats, this.anchorIndex, this.lastKickBeat, this.riseFold5, this.riseFold7);
+    this.now.strikes = this.feelEar.pickStrikes(beats, this.anchorIndex, g.place, g.half, this.groupA, this.now.floor, this.now.strikes);
   }
 
   private pushFrame(time: number, reading: AudioReading): void {
     const slot = (this.frameHead + this.frameCount) % FRAME_CAP;
     this.frameT[slot] = time;
     this.frameLow[slot] = 10 ** (reading.db[KICK_BAND] / 20);
+    this.frameSnare[slot] = 10 ** (reading.db[SNARE_BAND] / 20);
     const ch = reading.chroma, base = slot * NOTES;
     for (let k = 0; k < NOTES; k++) this.frameChroma[base + k] = ch ? ch[k] : 0;
     if (this.frameCount === FRAME_CAP) this.frameHead = (this.frameHead + 1) % FRAME_CAP;
@@ -361,6 +393,7 @@ export class Groove {
       this.anchorAt = beatAt;
       this.anchorPeriod = period;
       this.anchorIndex = 0;
+      this.lastAgreeTime = time;
       this.recordBeat(0, beatAt, period);
       this.nextRiseAt = 0;
       this.nextNoteAt = 0;
@@ -368,7 +401,24 @@ export class Groove {
       const moved = (beatAt - this.anchorAt) / this.anchorPeriod;
       const step = Math.round(moved);
       const agrees = Math.abs(moved - step) <= SLIP && Math.abs(period - this.anchorPeriod) <= TEMPO_SLIP * period;
-      if (!agrees) return;
+      if (!agrees) {
+        // An early beat locked at a slightly wrong tempo (tresillo, waltz) can
+        // disagree with the settled grid forever without `beatLikeCount` dropping;
+        // re-anchor once disagreement persists past four beats (3 s floor) so
+        // tracking recovers without wiping healthy folds during a brief slip.
+        if (this.lastAgreeTime > -Infinity && time - this.lastAgreeTime > Math.max(3.0, 4 * period)) {
+          this.forgetBar();
+          this.anchorAt = beatAt;
+          this.anchorPeriod = period;
+          this.anchorIndex = 0;
+          this.lastAgreeTime = time;
+          this.recordBeat(0, beatAt, period);
+          this.nextRiseAt = 0;
+          this.nextNoteAt = 0;
+        }
+        return;
+      }
+      this.lastAgreeTime = time;
       if (step > 0) {
         const prev = this.anchorIndex;
         const next = prev + step;
@@ -399,6 +449,7 @@ export class Groove {
       const bt = this.beatT[slot], bp = this.beatPeriod[slot];
       if (time < bt + bp) break;
       this.foldNote(b, bt, bp);
+      this.feelEar.foldBeat(b, bt, bp, this.frameT, this.frameLow, this.frameSnare, this.frameHead, this.frameCount, FRAME_CAP);
       this.nextNoteAt++;
     }
   }
@@ -430,6 +481,7 @@ export class Groove {
     const x = this.riseMean > 0 ? Math.min(HEFT_TOP, rise / this.riseMean) : 0;
     this.riseFold5.add(index, x);
     this.riseFold7.add(index, x);
+    this.feelEar.addBeatRise(index, x);
   }
 
   private foldNote(index: number, beatAt: number, period: number): void {
@@ -449,7 +501,14 @@ export class Groove {
     this.chromaIdx[dst] = index;
 
     const j = index - 1;
-    const sm2 = mod(j - 2, BEAT_CAP), sm1 = mod(j - 1, BEAT_CAP), sp0 = mod(j, BEAT_CAP), sp1 = mod(j + 1, BEAT_CAP);
+    const sm1 = mod(j - 1, BEAT_CAP), sp0 = mod(j, BEAT_CAP);
+    if (this.chromaIdx[sm1] === j - 1 && this.chromaIdx[sp0] === j) {
+      let d1 = 0;
+      for (let k = 0; k < NOTES; k++) d1 += Math.abs(this.chromaBuf[sp0 * NOTES + k] - this.chromaBuf[sm1 * NOTES + k]);
+      this.feelEar.addChromaChange1(j, d1);
+    }
+
+    const sm2 = mod(j - 2, BEAT_CAP), sp1 = mod(j + 1, BEAT_CAP);
     if (this.chromaIdx[sm2] !== j - 2 || this.chromaIdx[sm1] !== j - 1 || this.chromaIdx[sp0] !== j || this.chromaIdx[sp1] !== j + 1) return;
     let d2 = 0;
     for (let k = 0; k < NOTES; k++) {
