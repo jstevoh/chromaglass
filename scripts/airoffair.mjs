@@ -3,7 +3,7 @@
  * The air's bookkeeping costs nothing where there is no air (PLAN 52-13a-9).
  *
  *   npm run airoffair                    (every line has to hold)
- *   npm run airoffair -- --owed=idle,same   (main until 52-13a-9 is built)
+ *   npm run airoffair -- --owed=idle,same   (only for a tree from before PR 2827)
  *
  * Always runs on software WebGPU (`openLab({ software: true })`) so every
  * machine measures the same rasteriser and readings compare directly.
@@ -39,7 +39,7 @@
  * `textureStore`.
  *
  * Lines:
- *   idle  (owed) On `small`, every active air kernel works on under 2% of
+ *   idle  On `small`, every active air kernel works on under 2% of
  *         its cells (the tile mark skips tiles without air). Time is always
  *         measured and printed alongside, but GPU cell count carries `idle`:
  *         on SwiftShader today's turn-to-turn spread (1.079 and 1.274) is far
@@ -61,10 +61,10 @@
  *         snapshot restored: the snapshot does not carry the oil's capillary
  *         history, so two runs from one snapshot differ after one step
  *         whatever the air does (the comment at the arms has the numbers).
- *   same  (owed) After 30 steps of `small`, `dye`, `oilDye`, `mix`, `vel` and
+ *   same  After 30 steps of `small`, `dye`, `oilDye`, `mix`, `vel` and
  *         `heat` are identical bit for bit (`Uint32Array`) whether tiles
  *         without air are skipped or not, checked in one process through the
- *         lab switch the build must add:
+ *         lab switch PR 2827 added:
  *           CONTRACT: `solver.airAllTiles` (boolean on `WebGPUFluid`, default
  *           `false`, matching `onePass` and `foldZero` in
  *           `src/gpu/fluid/core.ts`): when `true`, the air tile mark treats
@@ -75,8 +75,8 @@
  *           8 core air kernels, those two among them, for air work on over
  *           95% of the plate's cells with the switch on. It is read each
  *           step, so it may be thrown on a plate already made.
- *         Today `solver.airAllTiles` does not exist; `same` is owed for that
- *         reason alone and fails plainly once the switch exists if any bit
+ *         On a tree without `solver.airAllTiles` the line may be owed for that
+ *         reason alone; with the switch there it fails plainly if any bit
  *         differs (or if `solver.airAllTiles = true` does not bring all 8
  *         core air kernels back over 95% of expected plate cells in exactly
  *         the dispatches expected, if any compared field — `dye`, `oilDye`,
@@ -87,6 +87,11 @@
  *         laid and before its carries (`velForced`), so what the thirtieth
  *         step's own last passes did to the velocity is seen only through
  *         the other four fields.
+ *   edge  The question of `same`, asked of bubbles that lie on the edges of
+ *         the tiles and drift over them through coloured liquid, where a tile
+ *         with no air of its own hands colour to the air next door. With
+ *         the mark's four border reads taken out (2027-01-02) every other line
+ *         held and this one failed: 44,485 of the dye's 65,536 words differed.
  *
  * Measured on main (2026-12-27, 128², SwiftShader, 7 substeps on all plates):
  *   run 1: none 327.5 ms, small 558.8 ms (ratio 1.647, spread 1.079, gap/3 0.166),
@@ -108,6 +113,9 @@
  *          (spread 0.277) and 1.947 (spread 0.161), half/none per substep
  *          3.423 and 4.141; all 8 kernels 100.00% of expected plate cells
  *          (airDonorSub/SubSplit stores 0.39%/54.69%).
+ * With the tile mark (2027-01-02, PR 2827): 11 passed, nothing owed; the most any
+ *          air kernel works on small is 0.39% of the plate; `same` and `edge`
+ *          0 differing bits.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -131,6 +139,18 @@ const PUSH_AT = [0.75, 0.50];
 const PUSH_WIDTH = 0.10;
 const PUSH_SPEED = 18;
 
+/*
+  The line `edge`: bubbles lying on the edges of the 8 by 8 tiles, over coloured
+  liquid, drifting a third of a cell a step. In cells: one that meets a tile's
+  west side, one on the corner of four tiles, one on an east side, one wide.
+  `small` cannot stand for these. Its bubble and the ring of cells round it lie
+  inside one tile, in clear liquid, so no cell of a tile without air ever hands
+  it anything; with the four border reads taken out of the tile mark (PR 2827's
+  review) every line above still had nothing to see.
+*/
+const EDGE_BUBBLES = [[41.5, 44, 3.4], [64, 64, 2.6], [80, 52, 2.2], [60, 90, 9]];
+const EDGE_DRIFT = [0.31, 0.17];
+const EDGE_STEPS = 8;
 const SMALL_BUBBLES = [[(2 * TILE + 4) / N, (2 * TILE + 4) / N, 2.0 / N]];
 const HALF_BUBBLES = [[0.25, 0.25, 0.30], [0.25, 0.75, 0.30]];
 
@@ -400,7 +420,7 @@ try {
   timeLab.page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) timeErrors.push(m.text().slice(0, 200)); });
   timeLab.page.on('pageerror', (e) => timeErrors.push(String(e).slice(0, 200)));
 
-  const timed = await timeLab.page.evaluate(async ({ N, smallB, halfB, turns, pushAt, pushWidth, pushSpeed, heatPatch, sameSteps, sameFields }) => {
+  const timed = await timeLab.page.evaluate(async ({ N, smallB, halfB, turns, pushAt, pushWidth, pushSpeed, heatPatch, sameSteps, sameFields, edgeB, edgeDrift, edgeSteps }) => {
     const s0 = lab.look('classic').settings;
     const over = { ...s0, thinGap: 1, turbScale: 0, oilBodies: 1, bubbleClear: 1 };
     const pack = (bs) => {
@@ -618,7 +638,41 @@ try {
       same.air.push(forced.air);
     }
 
-    return { adapter: lab.adapter(), warm, times, ns, courants, flags, same };
+    // `edge`: the same question of bubbles that lie on the tiles' edges, over colour, and move.
+    const edgeArm = async (allTiles) => {
+      await lab.create(N, N);
+      const sv = lab.solver();
+      lab.dyeDisc(0.5, 0.5, 0.45, [0.2, 0.5, 0.9], 1);
+      sv.addMix(0.45, 0.5, 0.3, { oil: 1 });
+      lab.vel(0.5, 0.5, 0.3, [0, 0, 1, 0]);
+      lab.flush();
+      await lab.step(2, over, false);
+      const put = (k) => sv.setBubbles(pack(edgeB.map(([x, y, r]) => [(x + k * edgeDrift[0]) / N, (y + k * edgeDrift[1]) / N, r / N])), edgeB.length, new Float32Array(4 * edgeB.length));
+      put(0);
+      await lab.step(3, over, false);
+      const start = await readBits(sv);
+      if (allTiles) sv.airAllTiles = true;
+      lab.whirl(pushAt[0], pushAt[1], pushWidth, pushSpeed);
+      lab.flush();
+      let n = 0;
+      let airSteps = 0;
+      for (let k = 1; k <= edgeSteps; k++) {
+        put(k);
+        await lab.step(1, over, k === 1);
+        if (sv['airCarry']) airSteps++;
+        if (k === 1) n = (await sv.readCarry())?.n ?? 0;
+      }
+      const end = await readBits(sv);
+      return { start: start.bits, end: end.bits, nonZero: end.nonZero, n, airSteps };
+    };
+    let edge = null;
+    if (hasAllTiles) {
+      const skip = await edgeArm(false);
+      const all = await edgeArm(true);
+      edge = { start: differ(skip.start, all.start), end: differ(skip.end, all.end), moved: differ(skip.start, skip.end), nonZero: skip.nonZero, n: [skip.n, all.n], airSteps: [skip.airSteps, all.airSteps] };
+    }
+
+    return { adapter: lab.adapter(), warm, times, ns, courants, flags, same, edge };
   }, {
     N,
     smallB: SMALL_BUBBLES,
@@ -630,6 +684,9 @@ try {
     heatPatch: HEAT_PATCH,
     sameSteps: SAME_STEPS,
     sameFields: SAME_FIELDS,
+    edgeB: EDGE_BUBBLES,
+    edgeDrift: EDGE_DRIFT,
+    edgeSteps: EDGE_STEPS,
   });
 
   await timeLab.close();
@@ -1036,7 +1093,7 @@ fn cgFlush() {
     console.log(`    ${name}: ran ${sm.dispatches}/${hf.dispatches} dispatches (exp ${smExpD}/${hfExpD}; ${sm.encoded}/${hf.encoded} encoded), inv ${sm.inv}/${hf.inv} (exp ${smCells}/${hfCells}), airReads ${smA}/${hfA}${stText}`);
   }
 
-  // Judge `idle` (owed): unconditionally carried by GPU cell count on SwiftShader
+  // Judge `idle`: unconditionally carried by GPU cell count on SwiftShader
   // (time is still printed above; SwiftShader's spread exceeds gap/3 and even
   // an immediate tile early-exit still reads ~2.5x on SwiftShader).
   const missingSmall = CORE_AIR_KERNELS.filter((k) => !(counted.small.stats[k]?.inv > 0));
@@ -1133,7 +1190,7 @@ fn cgFlush() {
             : 'dye did not move',
   );
 
-  // Judge `same` (owed): bit-for-bit equality over 30 steps through solver.airAllTiles.
+  // Judge `same`: bit-for-bit equality over 30 steps through solver.airAllTiles.
   if (!timed.same.hasSwitch) {
     owedCheck(
       'same',
@@ -1178,6 +1235,29 @@ fn cgFlush() {
                 : zeroFields.length
                   ? `zero compared field: ${zeroFields.join(', ')}`
                   : 'dye did not move',
+    );
+  }
+
+  // `edge`: judged only where there is a mark to judge; without the switch `same` says so above.
+  if (timed.edge) {
+    const e = timed.edge;
+    // The film's cells that lie on a tile's side, with no air in the cell across it: what the mark's border reads are for.
+    const filled = (x, y) => EDGE_BUBBLES.some(([cx, cy, r]) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r);
+    let onEdge = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (!filled(x, y)) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (((x >> 3) !== ((x + dx) >> 3) || (y >> 3) !== ((y + dy) >> 3)) && !filled(x + dx, y + dy)) onEdge++;
+      }
+    }
+    const startBad = wordsOf(e.start);
+    const endBad = wordsOf(e.end);
+    const still = SAME_FIELDS.filter((f) => !(e.nonZero[f] > 0) || e.moved[f].diff === 0);
+    const live = onEdge > 0 && e.airSteps.every((k) => k === EDGE_STEPS) && e.n[0] >= 3 && e.n[0] === e.n[1];
+    check(
+      `edge: after ${EDGE_STEPS} steps of bubbles drifting over tile edges through colour, skipping tiles without air gives the same bits as solver.airAllTiles = true`,
+      live && startBad.length === 0 && still.length === 0 && endBad.length === 0,
+      `${onEdge} bubble cells lie on a tile's side with no air across it; air carried on ${e.airSteps.join('/')} steps, ${e.n.join('/')} substeps at the push; ${startBad.length ? `the plates differ before the switch: ${listWords(startBad)}` : still.length ? `empty or never moved: ${still.join(', ')}` : endBad.length ? `differing: ${listWords(endBad)}` : `0 differing bits across ${SAME_FIELDS.join(', ')}`}`,
     );
   }
 } catch (err) {

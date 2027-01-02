@@ -12627,13 +12627,13 @@
         "run on software WebGPU so readings compare. Compares no air, one small bubble (1/256",
         "tiles = 0.39%), and a plate half covered in air (49.8% cells, 140/256 tiles = 54.7%).",
         "Prints median step times and spread over nine interleaved turns; GPU cell counts",
-        "divided by 128^2 * expected dispatches carry line idle (owed) because SwiftShader",
+        "divided by 128^2 * expected dispatches carry line idle because SwiftShader",
         "spread exceeds gap/3 and even an immediate tile early-exit still reads 2.489 on",
         "SwiftShader. Line air (control) holds half-air at valid substeps, slower by more than",
         "small's spread, every expected dispatch run, and >= 45% of plate cells on all 8",
         "kernels with small > 0. A dispatch is counted on the GPU, by the invocation at the",
         "origin: the air kernels are dispatched indirectly, so the page encodes 131 where 27",
-        "run, and a count of calls passed with every third one dropped. Line same (owed)",
+        "run, and a count of calls passed with every third one dropped. Line same",
         "fails if idle passes without solver.airAllTiles, and once present checks bit-for-bit",
         "equality over 30 steps across dye, oilDye, mix, vel and heat (each required non-zero)",
         "plus >95% forced coverage, the donor's own skip included. Its arms are fresh plates",
@@ -12642,7 +12642,10 @@
         "snapshot differ after one step (31,579 words), because a snapshot does not carry the",
         "oil's capillary history (capLast, passes.ts). Dispatch counts are held exactly.",
         "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
-        "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs)."
+        "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs).",
+        "Line edge asks the question of same of four bubbles that lie on the tiles' edges and",
+        "drift over them through colour: with the mark's border reads taken out (2027-01-02)",
+        "every other line held and only this one failed."
       ]
     },
     {
