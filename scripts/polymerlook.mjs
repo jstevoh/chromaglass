@@ -81,8 +81,11 @@ try {
   for (const look of looks) for (const [pi, patch] of patches.entries()) {
     const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
     page.on('pageerror', (e) => console.log('  page:', e.message.slice(0, 160)));
-    await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${look}`, { waitUntil: 'load' });
-    await page.waitForFunction(() => window.chromaglassDebug?.().fluids?.[0]?.gpu?.polymerPlate, null, { timeout: 30000 });
+    await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${look}${opt('query', '')}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.chromaglassDebug?.().fluids?.[0]?.gpu?.polymerPlate, null, { timeout: 90000 }).catch(async () => {
+      const seen = await page.evaluate(() => { const d = window.chromaglassDebug?.(), s = window.chromaglassSettings?.(); return { debug: !!d, renderer: d?.status?.renderer, steps: d?.status?.stepsPerSec, fluids: d?.fluids?.length, gpu: !!d?.fluids?.[0]?.gpu, lens: [s?.physicsLens, s?.physicsLensType] }; });
+      throw new Error(`${look}: no stress field on the plate after 90 s: ${JSON.stringify(seen)}`);
+    });
     if (patch) await page.evaluate((p) => window.chromaglassSettings(p), patch);
     if (music) { await page.mouse.click(480, 360); await page.evaluate(() => window.chromaglassMusic?.()); }
     await page.waitForTimeout(settle * 1000);
@@ -102,6 +105,7 @@ try {
       await page.waitForTimeout(1000);
     }
     await page.close();
+    if (!rows.length) { check(`${look}: the stress was read`, false, 'the plate was gone each time it was asked'); continue; }
     const share = (rs, f) => rs.filter(f).length / Math.max(1, rs.length);
     const tell = (rs) => `lag ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.lag), q).toFixed(0)).join('/')} nm, speed ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.speed), q).toFixed(2)).join('/')} mm/s, gap ${at(rs.map((c) => c.gap), 0.5).toFixed(2)} mm`;
     const coloured = share(rows, (c) => c.chroma > 0.4 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
