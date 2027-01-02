@@ -40,6 +40,12 @@
  *   8. it goes home: after two turns there and back a drop is within HOME of
  *      the picture's width of where it was. A hand that only ever went one way
  *      round read 10% by twelve seconds and 25% by thirty-six
+ *   9. a forgotten hand is a new hand: a glass that took five rolled kicks and
+ *      was then forgotten lays, over the next eight, what a new glass lays, bit
+ *      for bit. A song render forgets the glass when it begins, and the hand
+ *      kept its place round the dish and its count towards the turn, so the
+ *      second render of one song and one seed pressed somewhere else from its
+ *      first kick on: 232 of 240 frames differed on the Mac (PLAN 19ak-30f)
  */
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
@@ -190,5 +196,19 @@ check('5. the dial runs smoothly up', dial.every((d, i) => i === 0 || d.own > di
   const home = gone(U.length), out = Math.max(...[2, 4, 6, 8].map((k) => gone(Math.round(k * BEAT / DT))));
   check('8. it rolls there and back, and the drops come home', home < HOME && out > 0.5, `${home.toFixed(1)}% of the picture's width from where they were after 32 kicks (under ${HOME}%), ${out.toFixed(1)}% on the way out`);
 }
-console.log(bad ? `\n${bad} failed` : '\nall 8 ok');
+{ // 9: a hand that has played and been forgotten against a new one, over the same eight kicks
+  const used = new GlassPress(), fresh = new GlassPress(), A = new Float32Array(N * N), B = new Float32Array(N * N);
+  const kick = (g, k) => { const [x, y] = SPOTS[k % SPOTS.length]; g.press(N, Math.round(x * N), Math.round(y * N), RADII, DEPTH, undefined, 1); };
+  for (let s = 0, next = 0; s < Math.round(5 * BEAT / DT); s++) { if (s * DT >= next * BEAT) kick(used, next++); used.step(N, DT, 0, A, CURVE); }
+  used.forget(); A.fill(0);
+  let differ = 0, laid = 0, first = -1, far = 0;
+  for (let s = 0, next = 0; s < Math.round(8 * BEAT / DT); s++) {
+    if (s * DT >= next * BEAT) { kick(used, next); kick(fresh, next); next++; }
+    used.step(N, DT, 0, A, CURVE); fresh.step(N, DT, 0, B, CURVE);
+    far = Math.max(far, Math.hypot(used.roll.x - fresh.roll.x, used.roll.y - fresh.roll.y));
+    for (let k = 0; k < N * N; k++) { if (A[k] !== B[k]) { differ++; if (first < 0) first = s; } if (B[k] !== 0) laid++; }
+  }
+  check('9. a forgotten hand is a new hand', differ === 0 && laid > 1000, `${differ} cells differ over 8 kicks after 5 kicks and a forget (${laid} laid)${first < 0 ? '' : `, the first at step ${first}`}; the two hands at most ${(100 * far).toFixed(2)}% of the dish apart`);
+}
+console.log(bad ? `\n${bad} failed` : '\nall 9 ok');
 process.exit(bad ? 1 : 0);
