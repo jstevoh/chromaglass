@@ -107,6 +107,38 @@ const api = {
   async light(solver = false) { const t = plate(solver).light, v = await readHalf(inner().device, t, 1); let sum = 0, bad = 0; for (const q of v) { if (Number.isFinite(q)) sum += q; else bad++; } return { side: t.width, sum, bad, max: v.reduce((a, q) => Math.max(a, q), 0) }; },
   async glow(solver = false) { return Array.from(await readHalf(inner().device, plate(solver).glow, 4)); },
   async flow(solver = false) { return Array.from(await readBuf(inner().device, plate(solver).flow.zu)); },
+  /** Light written by hand into the app's own two pictures, in place of what its bubbles gave: `stars` one number everywhere, `loose` three. */
+  shine(stars: number, loose: number[]) {
+    const p = plate(true), side = p.light.width, n = p.glow.width, q = inner().device.queue;
+    q.writeTexture({ texture: p.light }, new Uint16Array(side * side).fill(half(stars)), { bytesPerRow: side * 2 }, [side, side]);
+    const g = new Uint16Array(n * n * 4);
+    for (let i = 0; i < g.length; i++) g[i] = half(i % 4 === 3 ? 1 : loose[i % 4]);
+    q.writeTexture({ texture: p.glow }, g, { bytesPerRow: n * 8 }, [n, n]);
+  },
+  /** What `n` of the app's steps ask the graphics chip for, as lab-polymer.ts counts them; `sono` is how many of those carry this feature's name. */
+  async cost(n: number, over: Record<string, unknown>) {
+    const device = inner().device;
+    const seen = { textures: 0, buffers: 0, passes: 0, dispatches: 0, sono: 0 };
+    const was = { t: device.createTexture, b: device.createBuffer, e: device.createCommandEncoder };
+    const name = (d?: { label?: string }) => { if (/sono|beside force/i.test(d?.label ?? '')) seen.sono++; };
+    device.createTexture = function (d) { seen.textures++; name(d); return was.t.call(device, d); };
+    device.createBuffer = function (d) { seen.buffers++; name(d); return was.b.call(device, d); };
+    device.createCommandEncoder = function (d) {
+      const enc = was.e.call(device, d);
+      const begin = enc.beginComputePass, draw = enc.beginRenderPass;
+      enc.beginComputePass = function (pd) {
+        seen.passes++; name(pd);
+        const pass = begin.call(enc, pd), go = pass.dispatchWorkgroups;
+        pass.dispatchWorkgroups = function (x, y, z) { seen.dispatches++; go.call(pass, x, y, z); };
+        return pass;
+      };
+      enc.beginRenderPass = function (pd) { seen.passes++; name(pd); return draw.call(enc, pd); };
+      return enc;
+    };
+    try { await (window as unknown as { lab: { step(n: number, o: object): Promise<void> } }).lab.step(n, over); }
+    finally { device.createTexture = was.t; device.createBuffer = was.b; device.createCommandEncoder = was.e; }
+    return seen;
+  },
   held() { return { plate: !!inner().sonoPlate, groups: [...inner().groups.keys()].filter((k) => k.includes('addSono')).length }; },
   /** What the app's own map from settings to step asks for. */
   beside(s: Record<string, unknown>, layer: number, out?: Record<string, unknown>) { return { ...besideStep(s as never, layer, out as never) }; },

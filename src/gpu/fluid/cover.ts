@@ -524,9 +524,10 @@ export class FluidCover extends FluidReads {
   protected besideForce(p: GpuStepParams, perSecond: number): void {
     if (this.nematicPlate?.pushes && this.nematicPlate.drive(this.stage('nematic force'), this.vel.read, this.vel.write)) this.vel.swap();
     // The elastic liquid's stress, and the drag of the bubbles the sound drives. On the old open plate there is no glass for those speeds to be held against (a push is kept there, step on step), so they are carried and seen but do not push.
-    if (!this.thinLive) return;
-    if (this.polymerPlate) this.addFlow('addPolymer', this.polymerPlate.flow, perSecond);
-    if (this.sonoPlate) this.addFlow('addSono', this.sonoPlate.flow, perSecond);
+    if (this.polymerPlate && this.thinLive) {
+      this.addFlow('addPolymer', this.polymerPlate.flow, perSecond);
+    }
+    if (this.sonoPlate && this.thinLive) this.addFlow('addSono', this.sonoPlate.flow, perSecond);
   }
 
   /** Lay a field of metres a second over the flow, inside the rim, whose field it is: the shaken dish's kernel. */

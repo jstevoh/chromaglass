@@ -277,8 +277,11 @@ fn dice(slot: u32, salt: u32) -> f32 {
     in step (toward where it swings harder, or away past 1.7 atmospheres) and
     a quarter cycle behind (away from the sounder). From each other bubble:
     density times both volumes' rates over 4 pi d^2, the pull of two sources
-    in open water, and its like for a thin layer past the layer's own depth,
-    where the two sheets of glass hold the swelling in the plane. Between
+    in open water, and past the layer's own depth h twice that over h d, where
+    the two sheets of glass hold the swelling in the plane. The pull between
+    is a row of mirrored bubbles, one a depth above the next, summed: the cube
+    root of the two laws' cubes is within 4% of that sum at every distance,
+    and the two laws added were half as much again too strong at one depth. Between
     bubbles that touch it is the size of the pair that counts, not their
     middles, hence the third of a millimetre that is never closer. Against
     them all: 12 pi eta times radius times speed.
@@ -328,7 +331,9 @@ fn add(j: u32, v: f32) { atomicAdd(&sums[j], i32(round(v))); }
     let d2 = dot(d, d);
     if (d2 > 4.0 * REACH * REACH) { continue; }
     let r = sqrt(d2) + 1e-9;
-    force += d / r * (RHO * me.z * it.z * (1.0 / (4.0 * PI * (d2 + 9e-8)) + 1.0 / (2.0 * PI * s.z * (r + 3e-4))) * exp(-d2 / (REACH * REACH)));
+    let open = 1.0 / (d2 + 9e-8);
+    let shut = 2.0 * sqrt(open) / s.z;
+    force += d / r * (RHO / (4.0 * PI) * me.z * it.z * pow(open * open * open + shut * shut * shut, 1.0 / 3.0) * exp(-d2 / (REACH * REACH)));
     if (d2 < ${f(SONO_MERGE_M * SONO_MERGE_M)} && (it.w > me.w || (it.w == me.w && o < i))) { merged = true; }
   }
   var v = force / (12.0 * PI * ${f(SONO_ETA)} * row.radius);
