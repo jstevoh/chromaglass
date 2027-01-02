@@ -244,7 +244,7 @@
     {
       "id": "fx-passes-built-on-a-frame",
       "plan": "19ak-30e",
-      "fixed": "this PR",
+      "fixed": "#2733",
       "file": "src/gpu/post.ts",
       "find": "      ...WebGPULivingMatterPass.prepare(device, PICTURE_FORMAT, open.living),\n      ...WebGPUOpticsPass.prepare(device, PICTURE_FORMAT, open.optics),\n      ...WebGPUPourMapPass.prepare(device, PICTURE_FORMAT),\n",
       "replace": "",
@@ -256,7 +256,7 @@
     {
       "id": "fx-opening-display-onto-the-canvas",
       "plan": "19ak-30e",
-      "fixed": "this PR",
+      "fixed": "#2733",
       "file": "src/gpu/plate.ts",
       "find": "open.gels || open.slit || open.living || open.optics;\n    const targetFormat",
       "replace": "open.gels || open.slit;\n    const targetFormat",
@@ -268,7 +268,7 @@
     {
       "id": "oil-wall-on-no-list",
       "plan": "19ak-30e",
-      "fixed": "this PR",
+      "fixed": "#2733",
       "file": "src/gpu/fluid.ts",
       "find": "      ['oilMeniscus', [R32], open.oilMeniscus], // 47b-7\n",
       "replace": "",
@@ -280,7 +280,7 @@
     {
       "id": "bead-rings-on-first-frame",
       "plan": "19ak-30e",
-      "fixed": "this PR",
+      "fixed": "#2733",
       "file": "src/engine/frame/present.ts",
       "find": "    if (beadsOn) beadsRef.current.drops = currentSettings.beadDrops ?? 0;\n",
       "replace": "",
