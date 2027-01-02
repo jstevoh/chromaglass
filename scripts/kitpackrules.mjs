@@ -9,7 +9,7 @@
  * of those is what a narrower rule would let past again.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 /** Every file under a folder, sorted, `.git` and node_modules left out. */
 export const walk = (dir, base = dir) => !existsSync(dir) ? [] : readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -91,6 +91,40 @@ export function testedFirst(t, sends) {
   const needs = (j) => (j.match(/^ {4}needs:\s*((?:.|\n {6,}-)*)/m)?.[1].match(/[\w-]+/g) ?? []).filter((n) => jobs[n]);
   const tested = (n, seen = []) => TEST.test(jobs[n]) || needs(jobs[n]).some((m) => !seen.includes(m) && tested(m, [...seen, n]));
   return sends.map((re) => { const n = Object.keys(jobs).find((k) => re.test(jobs[k])); return !!n && (TEST.test(jobs[n]) ? jobs[n].search(TEST) < jobs[n].search(re) : needs(jobs[n]).some((m) => tested(m))); });
+}
+
+/**
+ * What is wrong with the packages a tree asks for, a line each. `imports` is the
+ * bundler's own list, `{ file: [{ path, external }] }`; `packages(dir)` is that
+ * folder's package.json, or null.
+ *
+ * A file's packages are listed in the nearest package.json at or above it, which
+ * is where Node looks and where `npm install` puts them. The root's may list only
+ * `ws`, and need not where Node 22 is asked for, so `npx chromaglass-mcp` brings
+ * nothing else with it. `kit/` has a package.json of its own, for one thing in it:
+ * the add-on tester in `kit/try/`, whose sandbox is a WebAssembly build that has to
+ * be the app's own, to the version. The first draft of this rule allowed nothing but
+ * `ws` anywhere and turned the tester away. Allowing whatever `kit/package.json`
+ * lists would have been too loose: the checker and the pretend show could then
+ * come to need an install without a line going red.
+ */
+const SANDBOX = 'kit/try/', TESTER = 'kit/try.mjs';
+export function unlisted(imports, packages, builtin) {
+  const wrong = [], root = packages('.') ?? {}, from = Number(String(root.engines?.node ?? '').match(/\d+/)?.[0]);
+  const lists = (p) => ({ ...p?.dependencies, ...p?.optionalDependencies });
+  const near = (f) => { for (let d = dirname(f); d !== '.'; d = dirname(d)) if (packages(d)) return d; return '.'; };
+  for (const name of Object.keys(lists(root))) if (name !== 'ws') wrong.push(`package.json lists ${name}`);
+  if (!(from >= 22) && !lists(root).ws) wrong.push('Node 20 is promised and ws is not listed');
+  for (const [name, version] of Object.entries(lists(packages('kit')))) if (!/^\d+\.\d+\.\d+$/.test(version)) wrong.push(`kit/package.json lists ${name} at ${version}, not one exact version`);
+  for (const [f, list] of Object.entries(imports)) for (const { path, external } of list) {
+    if (!external) { if (path.startsWith(SANDBOX) && !f.startsWith(SANDBOX) && f !== TESTER) wrong.push(`${f} imports ${path}, and so needs its packages`); continue; }
+    if (builtin(path)) continue;
+    const name = path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/'), dir = near(f);
+    if (dir === '.' && name === 'ws' && from >= 22) continue;
+    if (!lists(packages(dir))[name]) wrong.push(`${f} asks for ${name}, which ${dir === '.' ? '' : `${dir}/`}package.json does not list`);
+    else if (dir !== '.' && !f.startsWith(SANDBOX)) wrong.push(`${f} asks for ${name}, and only ${SANDBOX} may need an install`);
+  }
+  return [...new Set(wrong)];
 }
 
 /**

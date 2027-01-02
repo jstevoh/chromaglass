@@ -46,7 +46,11 @@ the top section of the changelog all carry it.
 
 **It stands alone.** Nothing in the tree is read or imported from outside it. It needs no
 package installed: Node 22 has a WebSocket of its own, so either `engines` asks for 22, or `ws`
-is a dependency for those on 20.
+is a dependency for those on 20. One thing in it needs an install, and says so: the add-on
+tester, `kit/try.mjs`, runs an add-on in the app's own sandbox, which is two WebAssembly packages.
+They are listed in `kit/package.json`, each at the one version the app uses, and `npm install` in
+`kit/` brings them. Only the tester may ask for them, so the checker, the pretend show and
+the server still start with nothing installed, and the root's package.json never lists them.
 
 **Nothing private.** No home or machine folder, no address, no model's name, no key and none of
 the owner's own servers, in any file. No page in it speaks of a plan item or of "the owner",

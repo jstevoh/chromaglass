@@ -41,7 +41,7 @@ import { createHash } from 'node:crypto';
 import { builtinModules } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { closedIn, flow, inside, privates, read, TEST, testedFirst, triggers, walk, writeHook } from './kitpackrules.mjs';
+import { closedIn, flow, inside, privates, read, TEST, testedFirst, triggers, unlisted, walk, writeHook } from './kitpackrules.mjs';
 import { assistant, everyWay, INFO, ROOM, standIn } from './kitpacktalk.mjs';
 import { port } from './ports.mjs';
 
@@ -241,11 +241,11 @@ await group('alone', async (row) => {
   const js = walk(TREE).filter((f) => /\.(m?js|cjs)$/.test(f));
   // The bundler finds every import, a late one included, and stops on one it cannot
   // follow. Packages are left out of the bundle and listed, so they can be asked about.
-  let outside = [], asked = new Set(), why = '';
+  let outside = [], asked = {}, why = '';
   try {
     const made = await build({ entryPoints: js.map(at), absWorkingDir: TREE, bundle: true, write: false, outdir: join(WORK, 'none'), platform: 'node', format: 'esm', packages: 'external', metafile: true, logLevel: 'silent' });
     outside = Object.keys(made.metafile.inputs).filter((f) => f.startsWith('..'));
-    asked = new Set(Object.values(made.metafile.outputs).flatMap((o) => o.imports.filter((i) => i.external).map((i) => i.path)));
+    asked = Object.fromEntries(Object.entries(made.metafile.inputs).map(([f, { imports }]) => [f, imports]));
   } catch (e) { why = e.errors?.map((x) => `${x.location?.file}: ${x.text}`).slice(0, 2).join('; ') ?? String(e); }
   // Files are read by a path beside the program, in one of two ways; each has to end in the tree, at something that is there.
   const beside = js.flatMap((f) => { const t = read(at(f)), dir = dirname(f); return [
@@ -253,11 +253,19 @@ await group('alone', async (row) => {
     ...[...t.matchAll(/(?:import\.meta\.dirname|__dirname|dirname\(fileURLToPath\(import\.meta\.url\)\))((?:\s*,\s*['"`][^'"`$]+['"`])+)/g)].map((m) => join(dir, ...[...m[1].matchAll(/['"`]([^'"`]+)['"`]/g)].map((x) => x[1]))).filter((p) => p.startsWith('..')),
   ].map((p) => `${f} reads ${p}`); });
   row('nothing in it is imported or read from outside it', js.length >= 5 && !why && !outside.length && !beside.length, why || some([...outside, ...beside]) || `${js.length} files`);
-  const deps = Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies }), bare = [...asked].filter((p) => !p.startsWith('node:') && !builtinModules.includes(p) && !deps.includes(p));
-  const from = Number(String(pkg.engines?.node ?? '').match(/\d+/)?.[0]);
-  // The server falls back to `ws` where Node has no WebSocket of its own; that is 20, so either 20 is not promised or `ws` is.
-  const fallback = bare.filter((p) => !(p === 'ws' && from >= 22));
-  row('it needs no package but, on Node 20, ws', deps.every((d) => d === 'ws') && !fallback.length && (from >= 22 || deps.includes('ws')), `node ${pkg.engines?.node ?? 'not said'}, dependencies ${deps.join(', ') || 'none'}${fallback.length ? `, and it asks for ${fallback.join(', ')}` : ''}`);
+  // The rule is in kitpackrules.mjs (`unlisted`), and is asked first about trees made up here, one fault each, so that it is known to see them.
+  const builtin = (p) => p.startsWith('node:') || builtinModules.includes(p), box = { dependencies: { wasm: '1.2.3' } }, ask = (path) => [{ path, external: true }];
+  const made = (imports, root = {}, kit = box) => unlisted(imports, (d) => ({ '.': { engines: { node: '>=22' }, ...root }, kit })[d] ?? null, builtin);
+  const fine = made({ 'kit/try/app.mjs': [...ask('wasm/core'), ...ask('node:fs')], 'kit/try.mjs': [{ path: 'kit/try/app.mjs' }], [SERVER]: ask('ws') });
+  const faults = {
+    'a package nobody lists': made({ 'kit/try/app.mjs': ask('other') }), 'a listed one asked for by the checker': made({ 'kit/check.mjs': ask('wasm') }),
+    "the server asking for the tester's": made({ [SERVER]: ask('wasm') }), 'the checker built on the tester': made({ 'kit/check.mjs': [{ path: 'kit/try/app.mjs' }] }),
+    'a version that floats': made({}, {}, { dependencies: { wasm: '^1.2.3' } }), 'one more at the root': made({}, { dependencies: { wasm: '1.2.3' } }), 'Node 20 with no ws': made({}, { engines: { node: '>=20' } }),
+  };
+  const missed = Object.keys(faults).filter((k) => faults[k].length !== 1);
+  row('the rule on packages sees each fault it is for', !fine.length && !missed.length, fine.length ? `it refuses a good tree: ${some(fine)}` : missed.length ? `not once: ${missed.join('; ')}` : `${Object.keys(faults).length} made trees, and a good one`);
+  const wrong = unlisted(asked, (d) => json(at(join(d, 'package.json'))), builtin);
+  row("it needs no package but ws on Node 20, and the add-on tester's own two, listed beside it", !why && !wrong.length, why || some(wrong) || `node ${pkg.engines?.node ?? 'not said'}; kit/package.json lists ${Object.keys(json(at('kit/package.json'))?.dependencies ?? {}).join(', ') || 'nothing, and there is no tester yet'}`);
 
   const good = join(HOME, 'good.json'), bad = join(HOME, 'bad.json');
   const sample = [...read('kit/formats.md').matchAll(/```json\n([\s\S]*?)```/g)][0][1];
