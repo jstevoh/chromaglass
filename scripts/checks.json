@@ -8858,6 +8858,22 @@
       ]
     },
     {
+      "name": "Night Sea under a held breath stirs, and is calm when the breath stops",
+      "shard": "fifth",
+      "run": "npm run nightair",
+      "timeout": 20,
+      "why": [
+        "PLAN 57-31g (scripts/nightair.mjs): filmed with a held note's draught at depth 0.45, Night",
+        "Sea was a slow swirl for four seconds and then flickering stripes that stayed when the note",
+        "ended. Its water, driven that fast, fed the lagging solve that `fastflow` holds for whirls",
+        "left alone (62-2f); a driven flow took three seconds to take off, which the whirls do not",
+        "cover. At the look's own numbers, four seconds of that breath: the stir holds 18.7 cells a",
+        "second and is 1.6 a second after it stops; the old solve, built as the control, goes from",
+        "32 to 67 under the air and is 88 after, combed. On a Mac shard, since Linux runners have no",
+        "Vulkan; a cloud session runs it on Mesa's software Vulkan in about 7 minutes alone, and past 10 beside three other checks (the limit is 20 for that reason)."
+      ]
+    },
+    {
       "name": "Lava Lamp's wax is lit from the bulb under it",
       "shard": "fifth",
       "run": "npm run waxglow",
