@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
+import { stirForDials } from './lib/stir';
 
 /**
  * Looks for the kinds of visual a real light show has and our list was thin on
@@ -271,12 +272,14 @@ export function layKindLooks(looks: Preset[]): void {
     const at = looks.findIndex(p => p.id === k.from);
     if (at < 0) continue;
     const from = looks[at];
+    const settings = k.without
+      ? { ...from.settings, ...k.settings, sceneMappings: (from.settings.sceneMappings ?? []).filter(m => m.role || !k.without?.includes(m.setting)) }
+      : { ...from.settings, ...k.settings };
+    // The house look's stir cord was sized for the house look's dials; a kind that names its own Turbulence or Sound Drive owes its own depth (lib/stir.ts `stirForDials`, PLAN 50l-4g).
     looks.splice(at + 1, 0, {
       id: k.id, name: k.name, description: k.description,
       ...(from.pack ? { pack: from.pack } : {}),
-      settings: k.without
-        ? { ...from.settings, ...k.settings, sceneMappings: (from.settings.sceneMappings ?? []).filter(m => m.role || !k.without?.includes(m.setting)) }
-        : { ...from.settings, ...k.settings },
+      settings: { ...settings, sceneMappings: stirForDials(settings.sceneMappings, settings) },
     });
   }
 }
