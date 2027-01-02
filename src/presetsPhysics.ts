@@ -158,7 +158,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       vorticityConfinement: 0.62,
       automateRate: 0.14,
       faradayHz: 24,
-      faraday: 0.6,
+      faraday: 0.5,
       platePressure: 0.34,
       dishVignette: 0.06,
       sceneMappings: [
