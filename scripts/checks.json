@@ -1995,18 +1995,20 @@
       "name": "The new effects' passes are in the GPU total",
       "shard": "lab2",
       "run": "npm run posttimed",
-      "minutes": 3,
-      "timeout": 15,
+      "minutes": 4.7,
+      "timeout": 20,
       "why": [
         "The 2027-01-02 review of the week's merges, item A9 (scripts/posttimed.mjs). The lens, Living Matter,",
         "the optics, the pour map and the nematic field began 24 passes that never asked a profiler for a",
         "place, so the frame cost the Auto quality governor steers on was short by them. It watches every",
-        "pass the real app begins on four page loads: each of those passes writes its times into its",
+        "pass the real app begins on five page loads: each of those passes writes its times into its",
         "profiler's set at places of its own, none of their families is begun untimed, and the fullest frame",
         "fits the profiler and is resolved on its own encoder. One more line reads the five files: every",
-        "pass they begin asks for a place under its own label, whatever look is drawn. The lens's run is",
-        "judged on a Mac only: software WebGPU drops its GPU when the lens is turned on. Lab2 beside",
-        "glowtimed, which needs the same page on software WebGPU."
+        "pass they begin asks for a place under its own label, whatever look is drawn. The lens's run",
+        "opens a browser of its own with a window, because it holds the queue short (?ahead=2, 19ak-a9b) and",
+        "headless software WebGPU will not say when a frame is done; until then it was judged on a Mac only.",
+        "That run also holds that its page kept its GPU device and went on drawing.",
+        "Lab2 beside glowtimed, which needs the same page on software WebGPU."
       ]
     },
     {
@@ -2831,6 +2833,16 @@
       ]
     },
     {
+      "name": "A lean display widened to a draw holds every effect the draw needs",
+      "shard": "logic",
+      "run": "npm run leanmask",
+      "why": [
+        "PLAN 19ak-a9b (scripts/leanmask.mjs). On software WebGPU the plate draws with a lean display widened to",
+        "what its draws have needed, its mask joined by hand past 32 bits: every gate with every other, read back",
+        "one bit at a time, and only SwiftShader is told the whole display is too big for it."
+      ]
+    },
+    {
       "name": "The show runs at most two frames ahead of the GPU",
       "shard": "logic",
       "run": "npm run ahead",
@@ -3204,6 +3216,23 @@
         "changes it, no pixel outside radius 0.9 moves by more than 1 of 255 with every sound at 1, and the old",
         "bass zoom put back is caught); a build the driver refused is tried again; and the file in",
         "public/cartridges/ is byte for byte what the app's own tunnel packs to. 96 rows, 1 control."
+      ]
+    },
+    {
+      "name": "A lens turned on in the running app keeps the GPU",
+      "shard": "lab",
+      "run": "npm run cartridge -- --live",
+      "env": {"PW_WEBGPU":"1"},
+      "minutes": 7.5,
+      "timeout": 15,
+      "why": [
+        "PLAN 19ak-a9b and 34a-10o (scripts/cartridge-live.mjs). Fractal Tunnel is switched on in the built app,",
+        "from the desk's Add-ons panel and the phone's More sheet: the row reaches playing, its third look moves the",
+        "dials, the tunnel leaves the picture when switched off, and the page keeps its GPU device; then an effect past the",
+        "opening must draw with a wider lean display. With any lens on,",
+        "the plate fell back to its whole display, whose pixel program needs 634,392 bytes of stack where software",
+        "WebGPU's compiler allows 524,288, and the GPU process ended: 2 ok and 4 failed before the plate asked for",
+        "a lean display wide enough for the draw instead (wholeDisplayTooBig, src/gpu/displayLean.ts), 13 ok after."
       ]
     },
     {
@@ -6894,12 +6923,14 @@
     {
       "name": "A maker's name, an id and a version are there the next time something is saved",
       "shard": "browser2",
-      "run": "npm run makermemory",
+      "run": "npm run makermemory -- --owed=remix",
       "why": [
         "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
         "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
         "on the desk and on the phone layout, read back, changed and saved again. While all",
-        "three are owed it opens no browser; built, it is about 22 s after the build."
+        "three are owed it opens no browser; built, it is about 22 s after the build.",
+        "Owed since 2027-01-02 (PLAN 61b-14): a friend's remix of your own file,",
+        "under your id, teaches the device their name."
       ]
     },
     {
@@ -9951,11 +9982,11 @@
       ]
     },
     {
-      "name": "Two drops join at the same pace at 120, 60 and 30 steps a second",
+      "name": "Two drops join at the same pace at 120, 60, 30 and 20 steps a second",
       "shard": "lab21",
       "run": "npm run joinpace",
-      "minutes": 5,
-      "timeout": 15,
+      "minutes": 14,
+      "timeout": 22,
       "why": [
         "PLAN 53-3k: two discs of Classic's oil 4 cells apart joined a fifth",
         "slower in seconds at 30 steps a second than at 60, paced by the",

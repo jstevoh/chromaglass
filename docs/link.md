@@ -457,6 +457,11 @@ more than one song) start with empty boxes and no version box, as today: what is
 the ones with no block, as words alone, in the file and nowhere else. The app's own sequences
 are nobody's, and start with empty boxes and no version box too.
 
+**One hole, still open** *(PLAN 61b-14, owed in `npm run makermemory`)*. A friend who remixes
+your own file sends it back under your `id`, so the app takes it for yours. Save it again and it
+remembers their name and terms, and the next new thing is signed as them. The app is to learn
+`by` and `terms` only from a box you changed, or from a thing that had no block.
+
 **A hand at the laptop** *(not built yet: PLAN 61a-10, `npm run handglide` and `hand` in
 `npm run devicelink`)*. The guard learns of a hand from the settings the page reports, and it
 takes any value between a glide's two ends for the glide's own. So a slider the performer puts

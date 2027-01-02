@@ -33,15 +33,10 @@
  * wall's handle. A line first says the effect's passes were begun at all: a look that lost
  * its effect would otherwise leave nothing to find untimed and pass.
  *
- * The lens is judged on a real GPU only (a Mac). On software WebGPU the lens never draws:
- * within a second of the lens being turned on the GPU process drops and the app asks for a
- * new device, over and over (one device request about every ten seconds for as long as it
- * was watched, on Fractal Tunnel, on Schlieren Plume and with a one-line lens loaded
- * through `__cgCartridge`; its shader alone, compiled on the app's device inside an error
- * scope, and the pass's own buffers and textures made there, drop nothing). A line that
- * waited for its pass here would be red for a reason that is not the one it names, so the
- * run says it was not judged and why, and does not count. What is open is in
- * docs/plan/needs/19ak-a9-lens-on-software-webgpu.md.
+ * The lens was judged on a Mac only until 19ak-a9b: on software WebGPU the GPU process ended
+ * soon after any lens was turned on. The cause was the plate's whole display, which that
+ * renderer cannot compile (`wholeDisplayTooBig`, src/gpu/displayLean.ts), and the plate no
+ * longer asks it to, so the lens draws here and its run is judged like the others.
  *
  * Not caught here: two places given under one name. The profiler's list is kept by name
  * (`GpuProfiler.ms`), so the second would stand on the first; the names are only read when
@@ -57,7 +52,7 @@
  * At the end it lists, without failing, the older passes of the frame that are still
  * untimed, so the next one to time is not a search.
  *
- * The real app, on software WebGPU, four page loads (five on a Mac). About three minutes.
+ * The real app, on software WebGPU, five page loads. About four minutes.
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -81,9 +76,6 @@ await untilServing(PORT, { child: server });
 await new Promise((r) => setTimeout(r, 1500));
 if (server.exitCode !== null) throw new Error(`the preview server exited (${server.exitCode}): port ${PORT} is held by another program, so this run would have read its build, not this one`);
 
-/** A GPU whose lens draws: the launcher uses the Mac's own unless it is told not to (chromium.mjs). */
-const REAL_GPU = process.platform === 'darwin' && !process.env.PW_SOFTWARE;
-
 /** How many more frames (or steps) are watched once every wanted pass has been seen. */
 const MORE_GROUPS = 12;
 
@@ -99,7 +91,10 @@ const OPTICS_ALL = ['opticsFX extract', 'opticsFX curvature 0', 'opticsFX curvat
  * 'frame'), the solver's step for what a step encodes (encoder 'step').
  */
 const RUNS = [
-  { name: 'the lens', look: 'classic', set: { physicsLens: 1, physicsLensType: 1 }, encoder: 'frame', anchor: 'plate', want: ['cartridge'], realGpu: true },
+  { name: 'the lens', look: 'classic', set: { physicsLens: 1, physicsLensType: 1 }, encoder: 'frame', anchor: 'plate', want: ['cartridge'],
+    // Its shader is built once it is asked for, and on software WebGPU that waits behind every frame already queued: the queue is held to two (lib/framesAhead.ts, `aheadWaitAsked`).
+    // In a browser of its own with a window to present into: headless, SwiftShader refuses to say when a frame is done, so nothing could be held.
+    query: '&ahead=2&aheadwait=60000', present: true },
   {
     name: 'Living Matter (tracers, slime mould)', look: 'slime-veins', encoder: 'frame', anchor: 'plate',
     want: ['livingMatter init', ...LIVING_TRACERS, 'living physarum clear', 'living physarum step', 'living physarum diffuse', 'livingMatter composite', 'opticsFX extract', 'opticsFX composite'],
@@ -124,8 +119,7 @@ if (!runs.length) { console.error(`no run is named like "${only}": ${RUNS.map((r
  * end (the check's review, 2027-01-02). So every `beginRenderPass(` and `beginComputePass(`
  * in the six files has to ask `timing` for a place, under the label it is begun with: two
  * passes asking under one label would be summed as one, and a pass asking under another's
- * would be charged to it. This line does not depend on what runs, so it judges the lens's
- * pass in the cloud too, where its run cannot.
+ * would be charged to it. This line does not depend on what runs.
  */
 const TIMED_FILES = ['src/gpu/cartridgePass.ts', 'src/gpu/livingMatterPass.ts', 'src/gpu/opticsPass.ts', 'src/gpu/pourMapPass.ts', 'src/gpu/nematicPlate.ts', 'src/gpu/polymerPlate.ts'];
 if (!only) {
@@ -157,11 +151,8 @@ const olderUntimed = new Set();
 const browser = await launchChromium(chromium);
 try {
   for (const run of runs) {
-    if (run.realGpu && !REAL_GPU) {
-      console.log(`\n${run.name}\n  not judged here: on software WebGPU the GPU drops out when the lens is turned on and its pass is never begun; run this on a Mac (docs/plan/needs/19ak-a9-lens-on-software-webgpu.md)`);
-      continue;
-    }
-    const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
+    const own = run.present ? await launchChromium(chromium, { present: true }) : null;
+    const page = await (own ?? browser).newPage({ viewport: { width: 640, height: 480 } });
     // Every pass, compute or render, by the command encoder it was begun on: a frame's is labelled 'frame' (gpu/stage.ts), a solver step's 'step' (gpu/fluid.ts).
     await page.addInitScript(() => {
       if (!('GPUCommandEncoder' in window)) return;
@@ -191,7 +182,9 @@ try {
         return resolve.call(this, set, first, count, ...rest);
       };
     });
-    await page.goto(`http://localhost:${PORT}/?debug&look=${run.look}&dpr=0.35&play=0`, { waitUntil: 'load' });
+    const lost = [], opened = Date.now();
+    page.on('console', (m) => { if (/device (was |is )?lost|GPU process|external Instance/i.test(m.text())) lost.push(`${((Date.now() - opened) / 1000).toFixed(0)} s: ${m.text().slice(0, 160)}`); });
+    await page.goto(`http://localhost:${PORT}/?debug&look=${run.look}&dpr=0.35&play=0${run.query ?? ''}`, { waitUntil: 'load' });
     let engine = '';
     for (let i = 0; i < 240 && !engine.startsWith('WebGPU ·'); i++) {
       await page.waitForTimeout(250);
@@ -245,7 +238,7 @@ try {
       }
       return { found, all: [...all.values()], fullest, groups: groups.length, mine: groups.filter((g) => g.label === encoder).length };
     }, { want: run.want, encoder: run.encoder });
-    // Ninety seconds for the passes to begin (they do within a few once the effect is on), so four red runs still end inside the check's timeout with their lines printed.
+    // Ninety seconds for the passes to begin (they do within a few once the effect is on), so five red runs still end inside the check's timeout with their lines printed.
     let got = null;
     for (let i = 0; i < 180; i++) {
       await page.waitForTimeout(500);
@@ -255,6 +248,7 @@ try {
     // Then MORE_GROUPS more frames (or steps), counted and not slept for, so a pass that is only untimed now and then is seen: software WebGPU can take a second over one step.
     const sofar = got.mine;
     for (let i = 0; i < 80 && got.mine < sofar + MORE_GROUPS; i++) { await page.waitForTimeout(500); got = await read(); }
+    const more = got.mine - sofar;
     const missing = run.want.filter((l) => !got.found[l]);
     console.log(`\n${run.name} (look ${run.look}${run.set ? `, with ${Object.entries(run.set).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}${run.pour ? ', a picture poured' : ''})`);
     check(`the app begins ${run.want.length === 1 ? 'its pass' : `its ${run.want.length} passes`}`, engine.startsWith('WebGPU ·') && missing.length === 0,
@@ -290,8 +284,14 @@ try {
     check('the profiler has a place for every pass of the fullest frame', !!got.fullest && got.fullest.used < got.fullest.places,
       got.fullest ? `${got.fullest.used} timed passes in the fullest ${run.encoder}, ${got.fullest.places} places` : `no timed ${run.encoder} seen`);
 
+    // These lines read what the page asks for, and a page goes on asking after its GPU process has ended: that is how the lens failed here before 19ak-a9b.
+    // Only where the browser has a window: a headless one on a server loses its device as it presents whatever is drawn, and the app makes another (scripts/chromium.mjs, "a window to present into").
+    if (run.present) check('the page kept its GPU device and went on drawing', lost.length === 0 && more >= MORE_GROUPS,
+      lost.length ? lost.slice(0, 2).join(' | ') : `${more} more ${run.encoder}s of ${MORE_GROUPS} after the passes were seen`);
+
     for (const p of got.all) if (p.untimed > 0 && !FAMILY.test(p.label) && (p.encoder === 'frame' || p.encoder === 'step')) olderUntimed.add(`${p.label || 'no label'} (${p.encoder})`);
     await page.close();
+    await own?.close();
   }
 } finally {
   await browser.close();

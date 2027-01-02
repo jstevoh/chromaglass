@@ -145,7 +145,7 @@
 
 import { isGlobalAmbientMode } from './ambient.ts';
 import { stepsAsked } from './pinnedSteps.ts';
-import { aheadAsked, type FramesAhead } from './framesAhead.ts';
+import { aheadAsked, aheadWaitAsked, type FramesAhead } from './framesAhead.ts';
 import { everyRefreshHeld } from './copies/everyRefresh.ts';
 export { holdEveryRefresh } from './copies/everyRefresh.ts';
 
@@ -463,7 +463,7 @@ export class DrawGate {
 export function imageGate(governor: { current: { stepRate: number } | null }, ahead: FramesAhead | null = null, search: string = globalThis.location?.search ?? ''): DrawGate {
   const gate = new DrawGate('wall');
   // The frames-in-flight cap (13-native-1c) holds whether or not images are drawn once.
-  if (ahead) { ahead.cap = aheadAsked(search); gate.ahead = ahead; }
+  if (ahead) { ahead.cap = aheadAsked(search); ahead.staleMs = aheadWaitAsked(search); gate.ahead = ahead; }
   if (new URLSearchParams(search).get('draws') === 'every') return gate;
   // The rate the solver steps at: `?steps=` first, as the frame loop reads it (sim/stepping.ts `PINNED_STEP_RATE`), then the governor's.
   const pinned = stepsAsked(search);

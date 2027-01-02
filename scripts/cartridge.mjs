@@ -7,8 +7,8 @@
  *   npm run cartridge -- --pack          write public/cartridges/fractal-tunnel.cartridge.json from the sources
  *   npm run cartridge -- --sheet         also write the pictures it drew to node_modules/.cache/cartridge-sheet.png
  *   npm run cartridge -- --before        also draw main's tunnel shader beside this one (printed, not judged)
- *   npm run cartridge -- --live          instead of the groups: switch it on in the built app, desk and phone. For a Mac;
- *                                        in the cloud the whole app loses its GPU device there (scripts/cartridge-live.mjs)
+ *   npm run cartridge -- --live          instead of the groups: switch it on in the built app, desk and phone
+ *                                        (scripts/cartridge-live.mjs, about seven minutes on software WebGPU)
  *
  * What was wrong before it: the app had a slot a cartridge's shader could be loaded into and nothing that
  * loaded one (no panel, no file reader, and no way for the page to reach an engine running in a worker or in
@@ -54,7 +54,6 @@ if (flag('live')) {
   // A reading of the whole app, apart from the groups: every line it prints is judged, and there is no row count to hold.
   const { runLive } = await import('./cartridge-live.mjs');
   const live = await runLive({ built: flag('built') });
-  for (const l of live) console.log(l);
   const red = live.filter((l) => l.startsWith('FAIL')).length;
   console.log(`cartridge, live: ${live.filter((l) => l.startsWith('ok  ')).length} ok, ${red} failed`);
   process.exit(red > 0 || live.length === 0 ? 1 : 0);
