@@ -456,7 +456,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // PLAN 50c-7d-5), made once per effect run beside the clocks; the frame's values its arguments.
   const drainFrame = makeDrain({
     fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
-    macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
+    macroCamRef, activeLayerRef, dropMoveRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
   });
   // The frame's grid and governor's rung, moved to the engine as they were (src/engine/frame/grid.ts,
   // PLAN 50c-7d-6), made once per effect run beside the drain; the frame's values its arguments.
@@ -501,7 +501,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // The component's own refs and helpers as they are; the frame's values its arguments.
   const stepPlate = makeStep({
     c01, fluidsRef, noise2D, lastSeedCount, seedCountRef, drainFrameRef, harmonyRef,
-    harmonyLockRef, presetContractRef, journeyRef, backDyesRef, backHandoffRef, harmonyOf,
+    harmonyLockRef, presetContractRef, journeyRef, backDyesRef, backHandoffRef, platesScratchRef, harmonyOf,
     stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids, pourIntoArea,
     layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, bubblesRef, beadsRef, rockRef,
     coverRef, dropMoveRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,

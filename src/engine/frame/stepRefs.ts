@@ -66,6 +66,7 @@ export interface StepRefs {
   journeyRef: Box<{ lead: number; lastAt: number; }>;
   backDyesRef: Box<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[]; } | null>;
   backHandoffRef: Box<{ start: number; dur: number; last: number; poured: number; seed: Float32Array[] | null; } | null>;
+  platesScratchRef: Box<(VisualizerSettings | null)[]>;
   harmonyOf: (layer: number) => number[];
   stylesOf: (layer: number) => string[];
   liquidsOf: (layer: number) => string[];
