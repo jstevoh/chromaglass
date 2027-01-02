@@ -149,19 +149,14 @@ fn airWall(s: f32, dn: vec2f) -> vec4f {
 }
 /*
   The wall at a point t across its half-round meniscus (dropBand: 0 where
-  the flat window ends, 1 at the contact), where sin θ = t, averaged over
-  the pixel's width there (soft, in the same units) so the bright line at
-  the contact, a tenth of the meniscus wide, does not sparkle on a small
-  bubble. dn is the way out of the bubble.
+  the flat window ends, 1 at the contact), where sin θ = t. One point: the
+  bright line at the contact is a tenth of the meniscus wide and the dark one
+  beside it 0.2 mm, so the bubble block averages eight of these across each
+  pixel (plate/bubblesDrops.ts, PLAN 38h-18i). dn is the way out of the bubble.
 */
 fn airWallAt(t: f32, dn: vec2f) -> vec4f {
   let st = clamp(t, 0.0, 0.9995);
   return airWall(st * inverseSqrt(1.0 - st * st), dn);
-}
-fn airWallSeen(t: f32, soft: f32, dn: vec2f) -> vec4f {
-  let mid = airWallAt(t, dn);
-  let side = 0.5 * (airWallAt(t - 0.5 * soft, dn) + airWallAt(t + 0.5 * soft, dn));
-  return vec4f(0.5 * (mid.xyz + side.xyz), mid.w);
 }
 /*
   The same wall under Dark Field (PLAN 47b-5): Snell, Fresnel and total
@@ -192,17 +187,6 @@ fn airWallDark(s: f32, dn: vec2f) -> WallDark {
 fn airWallDarkAt(t: f32, dn: vec2f) -> WallDark {
   let st = clamp(t, 0.0, 0.9995);
   return airWallDark(st * inverseSqrt(1.0 - st * st), dn);
-}
-fn airWallDarkSeen(t: f32, soft: f32, dn: vec2f) -> WallDark {
-  let mid = airWallDarkAt(t, dn);
-  let lo = airWallDarkAt(t - 0.5 * soft, dn);
-  let hi = airWallDarkAt(t + 0.5 * soft, dn);
-  return WallDark(
-    0.5 * (mid.through + 0.5 * (lo.through + hi.through)),
-    0.5 * (mid.bounced + 0.5 * (lo.bounced + hi.bounced)),
-    0.5 * (mid.front + 0.5 * (lo.front + hi.front)),
-    mid.turn,
-  );
 }
 /*
   The liquid above and below the pocket. A bubble wider than the gap is a

@@ -52,7 +52,8 @@ export function makeStepMusic(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
-    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef, musicAirRef,
+    songShapeRef, barGridRef, rockRef
   } = refs;
   // Made once per stepMusic instance (PLAN 50c-7c-2, 50c-7c-3): these read only
   // destructured refs and step-scoped locals updated synchronously before
@@ -133,6 +134,10 @@ export function makeStepMusic(refs: StepRefs) {
       */
       if (isActiveRef.current && drainFrameRef.current === 0) {
         musicDropsRef.current.length = 0;
+        // Cleared before stepping hands so a pulled air cord leaves drive at 0 for stepDish (PLAN 38x-1).
+        const airOut = musicAirRef.current;
+        airOut.drive = 0;
+        airOut.fired = false;
         const cords = currentSettings.sceneMappings;
         if (cords && cords.length > 0) {
           const active = activeLayerRef.current;
@@ -143,6 +148,9 @@ export function makeStepMusic(refs: StepRefs) {
           }
           curPatchCtx = patchCtx;
           curPatchNow = patchNow;
+          // Where the straws go and how hard they blow is the song's to say (lib/airSong.ts, 57-31), and which way the rocked dish's (57-32).
+          const rocked = (currentSettings.plateRock ?? 0) > 0 ? rockRef.current : null;
+          areaHandsRef.current.song.hear(songShapeRef.current.now, barGridRef.current.now, simStepS, rocked);
           for (let li = 0; li < plates.length; li++) {
             const list = layerCords[li];
             const af = plates[li];
@@ -158,12 +166,21 @@ export function makeStepMusic(refs: StepRefs) {
               // 38x-5: dropper pours by volume/s regardless of gel pace.
               const opts = layOptsRef.current;
               opts.plate = plate;
+              opts.view = af;
               curLayer = li;
               curPlate = plate;
               curPlateDyes = plateDyes;
               hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
               bassPressAt = hands.pressAt;
               pressesPerLayer[li] = hands.presses;
+              const airAt = hands.airAt;
+              if (airAt && airAt.drive > airOut.drive) {
+                airOut.drive = airAt.drive;
+                airOut.fired = airAt.fired;
+                airOut.x = airAt.x;
+                airOut.y = airAt.y;
+                airOut.r = airAt.r;
+              }
             }
           }
         }

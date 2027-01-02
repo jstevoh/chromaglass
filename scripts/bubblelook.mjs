@@ -107,7 +107,7 @@ const RHO_UV = 0.5 * DISH.DISH_GAP_FIELD_UV * DISH.DISH_REST_GAP;
 // liquid column, so the control needs no second decode of its own).
 // Since 38h-16b the line reads liqUse and thrUse: a ball narrower than the
 // gap shows the liquid in its own column, a pancake the liquid by its rim.
-const NEW_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);';
+const NEW_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);';
 const OLD_LINE = 'cp += mix(mix(bgColor, liqB.rgb, liqB.a), mix(tint, vec3f(1.0), 0.18) * (0.95 + 0.55 * dot(rimCol, vec3f(0.299, 0.587, 0.114))), 0.25 + 0.55 * mix(0.3, 0.95, k1));';
 const CONTROL = {
   name: 'dye-middle',
@@ -146,7 +146,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     const list = bubs.flatMap((b) => [b.u, b.v, b.cells / N, 1]);
     // Phases spread so every bubble has its own id, hence its own clarity (k1).
     const fing = bubs.flatMap((_, i) => [0, 0, ((i + 0.5) / bubs.length) * Math.PI * 2 * 0.999, 0]);
-    lab.solver().setBubbles(new Float32Array(list), bubs.length, 0.25, new Float32Array(fing));
+    lab.solver().setBubbles(new Float32Array(list), bubs.length, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
     // The glasses at rest under the row, as line 2's band is placed for (the shader reads the gap there, airHalfGap).
     const sq = await lab.squeeze();
@@ -154,7 +154,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     if (!(Math.abs(gapAt - REST_GAP) <= 0.1 * REST_GAP)) throw new Error(`bubblelook: the gap under the row reads ${gapAt}, not the rest gap ${REST_GAP}`);
     const view = { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5 };
     const grab = async (bubbles, macroAmount = 0) => {
-      const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround }, { ...view, macroAmount, bubbles }));
+      const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround, bubbleGlow: 0, bubbleTint: 0 }, { ...view, macroAmount, bubbles }));
       if (p.length !== SIZE * SIZE * 4) throw new Error(`bubblelook: a picture came back ${p.length} bytes, not ${SIZE * SIZE * 4}`);
       return p;
     };

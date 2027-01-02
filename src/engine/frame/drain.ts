@@ -11,8 +11,15 @@
  * run lasts each layer's solver is handed how far through it is
  * (`drainStep(t)`), and the run advances by the frame's sixtieths of a second
  * so it takes five sixths of a second at any step rate; at its end every
- * layer is cleared. A press of Clear, the same kind of counter, clears the
- * active layer at once, and the bubbles with it on the lead plate.
+ * layer and the plate's oil beads are cleared (PLAN 37x-12o: clearing the
+ * beads when the liquid finishes leaving, rather than at the press, ensures
+ * beads laid during the drain go too). A press of Clear, the same kind of
+ * counter, clears the active layer at once, and the bubbles, pour map and oil
+ * beads with it on the lead plate (layer 0); clearing an upper layer leaves
+ * the plate's bubbles and beads alone. On a Clear of layer 0, `af.bare.hold()`
+ * keeps the look's own oil beads and housekeeping's emergency dye off until
+ * dye is seen on the glass again (PLAN 37x-12p, `src/sim/bareGlass.ts`); a
+ * Clear on an upper layer and a finished Drain hold nothing.
  *
  * Why this stage next. Every stage that leaves the component is a step on
  * the road to the engine on a thread of its own (50d) and to one engine with
@@ -33,9 +40,11 @@
  * line.
  */
 import { pickHarmony } from '../../constants';
+import { dropMoveReset } from '../../lib/dropMoves';
 import type { VisualizerSettings } from '../../types';
 import type { Box } from '../types';
 import type { StepRefs } from './stepRefs';
+import { clearPourMap } from '../../lib/pourMapBridge';
 
 /**
  * What the drain and the clear read and write of the component, each under
@@ -43,7 +52,7 @@ import type { StepRefs } from './stepRefs';
  * the four counters beside them.
  */
 export type DrainRefs = Pick<StepRefs, 'fluidsRef' | 'drainFrameRef' | 'harmonyRef' | 'harmonyLockRef'
-  | 'presetContractRef' | 'harmonyFromContract' | 'bubblesRef' | 'macroCamRef' | 'activeLayerRef'> & {
+  | 'presetContractRef' | 'harmonyFromContract' | 'bubblesRef' | 'beadsRef' | 'macroCamRef' | 'activeLayerRef' | 'dropMoveRef'> & {
   /** The `drainTrigger` prop as it is now: a counter each press of Drain raises. */
   drainTriggerRef: Box<number>;
   /** The drain counter the frame last acted on. */
@@ -63,7 +72,7 @@ export type DrainRefs = Pick<StepRefs, 'fluidsRef' | 'drainFrameRef' | 'harmonyR
 export function makeDrain(refs: DrainRefs) {
   const {
     fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
-    macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
+    beadsRef, macroCamRef, activeLayerRef, dropMoveRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
   } = refs;
   return (currentSettings: VisualizerSettings, sixtieths: number): void => {
     // ── Drain animation ───────────────────────────
@@ -89,6 +98,10 @@ export function makeDrain(refs: DrainRefs) {
       drainFrameRef.current += sixtieths;
       if (drainFrameRef.current > DRAIN_FRAMES) {
         for (const af of fluidsRef.current) af.clearAll();
+        for (const st of dropMoveRef.current) if (st) dropMoveReset(st);
+        if (dropMoveRef.current.length > fluidsRef.current.length) dropMoveRef.current.length = fluidsRef.current.length;
+        clearPourMap();
+        beadsRef.current.clear();
         drainFrameRef.current = 0;
       }
     }
@@ -98,7 +111,14 @@ export function makeDrain(refs: DrainRefs) {
       lastClearTrigger.current = clearTriggerRef.current;
       const af = fluidsRef.current[activeLayerRef.current];
       if (af) af.clearAll();
-      if (activeLayerRef.current === 0) bubblesRef.current.clear();
+      const dm = dropMoveRef.current[activeLayerRef.current];
+      if (dm) dropMoveReset(dm);
+      if (activeLayerRef.current === 0) {
+        if (af) af.bare.hold();
+        bubblesRef.current.clear();
+        clearPourMap();
+        beadsRef.current.clear();
+      }
     }
   };
 }

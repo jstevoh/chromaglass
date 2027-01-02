@@ -33,6 +33,11 @@ import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape,
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
 import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks';
+import { makeFireHeat, walkFire } from '../src/engine/frame/firelight';
+import { layFire, windOnFire } from '../src/lib/fireLamp';
+import { makeEdgeWalk } from '../src/engine/frame/edgelight';
+import { layEdge } from '../src/lib/edgeLamp';
+import { nightGain } from '../src/lib/nightLamp';
 import { MacroCamera } from '../src/lib/macroCamera';
 import { CELL_TRAVEL } from '../src/lib/detailFlow';
 import { BeadField, beadPopulation } from '../src/lib/beads';
@@ -233,6 +238,26 @@ async function encodeWebp(
   throw new Error('unreachable');
 }
 
+/**
+ * The moment to draw a still for looks whose default frame misrepresents them
+ * (PLAN 19ak-105). Every other look keeps its existing 6 s / hardcoded 4.9
+ * gel move so no other card picture changes:
+ *
+ * - `cut-gels`: drawn at its own gel clock (`clocks.cut`, 3.0 moves at 6 s)
+ *   instead of the hardcoded 4.9 shared by every gel look, so its cuts stand
+ *   in a different arrangement from `gel-pool`, which shares the same gel
+ *   settings.
+ * - `spark-field`: drawn with its lumia glass clock at a later second of its
+ *   own show (at `lumiaSpeed` 3), where a violet-blue fold crosses the dark
+ *   frame behind the sparks instead of hugging the top rim. Its plate holds
+ *   no dye, bubbles, beads, chemistry or rotation, so only `lumiaSeconds`
+ *   moves with the show clock.
+ */
+const STILL_MOMENTS: Readonly<Record<string, { lumiaAtSecond?: number; useCutClock?: boolean }>> = {
+  'cut-gels': { useCutClock: true },
+  'spark-field': { lumiaAtSecond: 2181 },
+};
+
 const lookStillsApi = {
   lookIds(): string[] {
     return PRESETS.map((p) => p.id);
@@ -358,6 +383,11 @@ const lookStillsApi = {
           }
           fluid.autoInject(style, Math.round(x), Math.round(y), amount, c.r, c.g, c.b, Math.min(1, amount / 5));
         },
+        // Air on a fire, as the app's own sink has it (engine/palette.ts, PLAN 62-2).
+        blow: baseSink.blow && ((x, y, r, dx, dy, share) => {
+          baseSink.blow!(x, y, r, dx, dy, share);
+          if ((stepSettings.fireLamp ?? 0) > 0.001) windOnFire(clocks.fire, x / GRID_SIZE, y / GRID_SIZE, dx, dy, share);
+        }),
         dose: (x, y, strength, area) => {
           if (area) pourLiquid(fluid, area.liquid, x, y, strength);
           else doseLiquid(fluid, liquids, x, y, strength);
@@ -369,6 +399,10 @@ const lookStillsApi = {
       const hand = makeHandTilt();
 
       const clocks = stageClocks();
+      layFire(clocks.fire);
+      layEdge(clocks.edge);
+      const walkEdge = makeEdgeWalk(clocks.edge);
+      const fireHeat = makeFireHeat(clocks.fire);
       let rot = 0;
       let kaleidoPhase = 0;
       let simTime = 0;
@@ -571,14 +605,17 @@ const lookStillsApi = {
             const ty = Number.isFinite(fluid.tiltY) ? fluid.tiltY : swingY * HOLD_TILT;
             stepPlateBubbles(bubbles, fluid, stepSettings, dt, tx, ty);
             const live = Math.min(bubbles.bubbles.length, MAX_BUBBLES);
-            solver.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger, bubbles.packedShape);
+            solver.setBubbles(bubbles.packed, live, bubbles.packedFinger, bubbles.packedShape);
           } else {
-            solver.setBubbles(bubbles.packed, 0, 0.25, bubbles.packedFinger, bubbles.packedShape);
+            solver.setBubbles(bubbles.packed, 0, bubbles.packedFinger, bubbles.packedShape);
           }
         }
 
+        fireHeat(fluid, dt, stepSettings);
         fluid.step(stepSettings, simTime, noise2D);
         turnClocks(clocks, dt, picSettings);
+        walkFire(clocks.fire, picSettings, audio, dt, shot, rot, { width: srcW, height: srcH });
+        walkEdge(picSettings, audio, dt, shot, rot, { width: srcW, height: srcH }, bubbles.bubbles, [], GRID_SIZE);
         rot += (stepSettings.rotationSpeed ?? 0) * dt;
         kaleidoPhase += (stepSettings.kaleidoSpin ?? 0) * dt * Math.PI * 2;
 
@@ -731,9 +768,15 @@ const lookStillsApi = {
       const lx2 = 0.5 - (lx - 0.5) * 0.7 + noise2D(simTime * 0.019, 27.1) * 0.3 * motion;
       const ly2 = 0.5 - (ly - 0.5) * 0.7 + noise2D(29.3, simTime * 0.023) * 0.3 * motion;
 
+      const moment = STILL_MOMENTS[id];
+      const lumiaSeconds = moment?.lumiaAtSecond !== undefined
+        ? moment.lumiaAtSecond * Math.max(0, picSettings.lumiaSpeed ?? 1)
+        : undefined;
+
       const view: PlateView = {
         settings: picSettings,
         time: simTime,
+        ...(lumiaSeconds !== undefined ? { lumiaSeconds } : {}),
         shot,
         macroAmount,
         isDarkBlend: picSettings.blendMode === 'multiply',
@@ -743,6 +786,7 @@ const lookStillsApi = {
         harmony,
         lamp: { x: lx, y: ly, x2: lx2, y2: ly2 },
         magnets: fluid.lastStep ? magnetsOnPlate(fluid.lastStep) : [],
+        fires: clocks.fire, edges: clocks.edge,
         gelAngle: clocks.gel,
         moireTurn: clocks.moire,
         kaleidoPhase,
@@ -775,7 +819,7 @@ const lookStillsApi = {
       if (post) {
         plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
         if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
-        post.gels(enc, picSettings, 4.9);
+        post.gels(enc, picSettings, moment?.useCutClock ? clocks.cut : 4.9);
         // The slit-scan camera's film is printed end to end off the plate on its first frame (gpu/slitScan.ts), which is a still's whole tunnel.
         post.slitScan(enc, picSettings, 1);
         /*
@@ -806,6 +850,7 @@ const lookStillsApi = {
         });
         post.finish(enc, target.createView(), {
           dimmer: picSettings.dimmer ?? 1,
+          nightLamp: nightGain(picSettings),
           markOn: 0,
           markRect: [0.5, 0.5, 0.5, 0.5],
           markGrade: [1, 1, 1, 0],

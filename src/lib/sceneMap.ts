@@ -89,6 +89,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'env1Attack', 'env1Decay', 'env1On', 'env2Attack', 'env2Decay', 'env2On',
   // And the film's dye (PLAN 20b-13): dye dissolved in the oil does not come and go on the beat.
   'clearFilmDye',
+  // Nor whether it is a galaxy (PLAN 59-60): the beat plays Film Pulse and Film Stars on the arms, not the arms.
+  'clearFilmArms',
   // Nor the tank (PLAN 47n): whether the picture is a tank or the dish is the whole frame, never the beat's. Its feed, dye and nozzle are cords.
   'tank',
   // Vortex Rings (PLAN 56-1b): the rings on or held is a performer's call, never the beat's; the kick fires them through the layer itself.
@@ -97,6 +99,10 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'cutGels', 'slitScan', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn',
   // A hand's alone (midi.ts PATCH_MASTERS): the room never moves the frame.
   'frameSway',
+  // How loosely the top glass sits (lib/coverLean.ts): set by a hand; the rock it shows already hears the song.
+  'rockDepth',
+  // Drop Amount scales a look's move at the drop (lib/dropMoves.ts); the move already hears the song's drops, so it is set by a hand rather than modulated on the beat.
+  'dropAmount',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).
   'slosh',
   // And the Tilt knobs (lib/handTilt.ts): the plate tipped on the beat is the sound moving the whole picture.
@@ -115,6 +121,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   // Closest Viewers says where the room's front row sits (lib/viewers.ts): a fact
   // about the room, and a cord riding it would widen and narrow every press on the beat.
   'closestViewers',
+  // Night is how dark the room is (lib/nightLamp.ts), and a cord on it would pulse the whole picture's light on the beat.
+  'night',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>
@@ -168,15 +176,19 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   // The water layer under a poured drop (PLAN 47g): each plate's own dish.
   'layerDepth',
   // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a),
-  // and how much that liquid thins where it is sheared (PLAN 53-17).
-  'thinGap', 'gapThickness', 'shearThinning',
+  // shear thinning (PLAN 53-17), two-way DST jamming + odd viscosity (PLAN 34a-15),
+  // oil/water dye partitioning + stick-slip glass kinematics (PLAN 34a-17),
+  // and live Beris–Edwards active nematic Q-tensor coupling (PLAN 34a-18).
+  'thinGap', 'gapThickness', 'shearThinning', 'shearThickening', 'oddViscosity', 'oilPartition', 'stickSlip', 'activeNematic',
+  // The wind over the liquid, its slow gusts and its quick flutter, each for a different part of the sound.
+  'wind', 'windFlutter', 'brushwork',
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).
   'liquidMl', 'coverWeight',
   // The liquids' own physics (docs/physics-plan.md): each plate's solver.
   'vorticityConfinement', 'oilTension', 'oilBodies', 'filmHold', 'pourSweep', 'meniscus', 'filmStick', 'filmPop', 'foamCoarsen', 'oilWeight', 'oilThickness', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy', 'plateUpright', 'tiltDirection', 'doubleDiffusion', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'bzReaction', 'liesegang',
   // The clear film (PLAN §20b): the front plate's solver lays it; a back
-  // plate is handed 0 until the display can draw one there (20b-5).
-  'clearFilm',
+  // plate is handed 0 until the display can draw one there (20b-5). Its galaxy with it.
+  'clearFilm', 'clearFilmPulse', 'clearFilmStars',
   /*
     The second phase and its magnet (H7). Each layer is a separate dish with
     its own phase field, so each can have its own domains and its own magnet —

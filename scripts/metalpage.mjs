@@ -84,13 +84,14 @@
  *   5. door: the page asked for no GPU adapter;
  *   6. door: with the film and the pour playing (checked) and a still and
  *      the mark given, the page made no bitmap at all, and said once each
- *      that it went without the three it cannot send (the lines are printed from inside the
+ *      that it went without the two it cannot send (the lines are printed from inside the
  *      branches that would have made the bitmap, so a pump that never
  *      reached a ready film cannot pass as one that made nothing of it).
- *      The mark was a fourth until 37x-12e sent it as pixels: line 7 has it;
- *   7. door: the one `picture` posted is the mark, once, as its pixels, at its own size and
- *      not empty (37x-12e: the helper's Reveal logo pours it), and no other picture (a poured
- *      frame is one, 50d-5e-2b) and no `draw` was posted, to the door or
+ *      The mark (37x-12e) and the still (13-native-6c-4) were a third and a
+ *      fourth until each was sent as pixels: line 7 has them;
+ *   7. door: the two `picture`s posted are the mark and the still, once each, as pixels at
+ *      their own size, the still byte for byte (the helper draws and pours them), and no
+ *      other picture (a poured frame is one, 50d-5e-2b) and no `draw` was posted, to the door or
  *      short of it (the thread's own count of what it kept is read from the
  *      console lines it prints once per kind);
  *  7b. door: none of 1c's five crossed the door or was dropped at it (the
@@ -305,6 +306,8 @@ const INIT = (door) => {
         // of its bytes hold anything, so an empty picture of the right size is not taken for it.
         // `off` is the furthest any pixel's alpha stands from the ramp the mark is (`MARK`: opaque at the
         // left, nothing at the right), so a solid block, a mirrored mark or noise of the right size is not either.
+        // `wrong` is how many bytes are not the still's own pattern (`IMAGE`), which no turned, premultiplied or
+        // re-encoded copy of it keeps.
         if (m.type === 'picture') {
           const raw = m.picture?.rgba ? atob(m.picture.rgba) : '';
           let set = 0;
@@ -312,7 +315,9 @@ const INIT = (door) => {
           const w = m.picture?.width ?? 0;
           let off = raw.length ? 0 : 255;
           for (let i = 3; i < raw.length; i += 4) off = Math.max(off, Math.abs(raw.charCodeAt(i) - 255 * (1 - (((i - 3) / 4) % w + 0.5) / w)));
-          mp.pictures.push({ off, use: m.use, kind: m.picture?.kind ?? 'none', width: m.picture?.width, height: m.picture?.height, bytes: raw.length, set });
+          let wrong = raw.length ? 0 : 1;
+          for (let i = 0; i < raw.length; i++) if (raw.charCodeAt(i) !== (i % 4 === 3 ? 255 : (i * 37) % 256)) wrong++;
+          mp.pictures.push({ off, wrong, use: m.use, kind: m.picture?.kind ?? 'none', width: m.picture?.width, height: m.picture?.height, bytes: raw.length, set });
         }
         if (m.type === 'open') mp.roles.push(m.role);
         if (m.type === 'rect') mp.rect = m.rect;
@@ -985,10 +990,11 @@ try {
     const kept = (o, type) => o.said.some((s) => s.includes(`[engine mac] ${type} stays on the page`));
     // What the page says, once each, that it went without. A zero of bitmaps passes as well on a
     // pump that never reached a ready film as on one that reached it and made none; these lines
-    // are printed from inside the branches that would have made the bitmap, so all three said is
-    // the film's frame, the pour's frame and the still each arriving and being refused.
-    // The mark was the fourth until 37x-12e: it crosses as its pixels now, and the line below holds it to that.
-    const WITHOUT = ['the film\'s frames', 'the poured video\'s frames', 'a poured still'];
+    // are printed from inside the branches that would have made the bitmap, so both said is
+    // the film's frame and the pour's frame each arriving and being refused.
+    // The mark and the still were two more until 37x-12e and 13-native-6c-4: they cross as their pixels
+    // now, and the line below holds them to that.
+    const WITHOUT = ['the film\'s frames', 'the poured video\'s frames'];
     const unsaid = WITHOUT.filter((w) => !d.said.some((s) => s.includes(`[engine mac] ${w} not made on the page`)));
 
     line('control: on a plain address (the page\'s own engine) the page asks for a GPU adapter as it starts',
@@ -1018,17 +1024,21 @@ try {
     line('door: the page asked for no GPU adapter', d.end.adapter === 0, `${d.end.adapter} asks`);
     line('door: with the film and the pour playing and a still and the mark given, the page made no bitmap',
       !!d.playing?.moved && d.end.bitmaps === 0 && d.counted === 1 && unsaid.length === 0,
-      `${d.end.bitmaps} bitmaps (${d.bitmapsWhilePlaying ?? 'no'} while playing); ${play(d)}; the counter moved ${d.counted} for one made here; ${unsaid.length ? `the page never said it went without ${unsaid.join(', ')}` : 'the page said it went without all three'}${d.end.bitmapStacks?.length ? `; from ${d.end.bitmapStacks[0]}` : ''}`);
-    // The one picture that crosses is the mark, as text a line can carry (37x-12e), once, at the 128 by 32
-    // it was given (`MARK`) with four bytes to a pixel. Anything else posted, a second mark too, is a stray.
+      `${d.end.bitmaps} bitmaps (${d.bitmapsWhilePlaying ?? 'no'} while playing); ${play(d)}; the counter moved ${d.counted} for one made here; ${unsaid.length ? `the page never said it went without ${unsaid.join(', ')}` : 'the page said it went without both'}${d.end.bitmapStacks?.length ? `; from ${d.end.bitmapStacks[0]}` : ''}`);
+    // Two pictures cross, each once, as text a line can carry: the mark at the 128 by 32 it was given
+    // (`MARK`, 37x-12e) and the still at its 48 by 24 (`IMAGE`, 13-native-6c-4), four bytes to a pixel.
+    // Anything else posted, a second mark or still too, is a stray.
     const pics = d.end.pictures ?? [];
-    const markSent = pics.length === 1 && pics[0].use === 'mark' && pics[0].kind === 'pixels' && pics[0].width === 128 && pics[0].height === 32
-      && pics[0].bytes === 128 * 32 * 4 && pics[0].set > pics[0].bytes / 4 && pics[0].off <= 4;
-    const others = pics.filter((q) => q.use !== 'mark').map((q) => `${q.use} as ${q.kind}`);
+    const mark = pics.find((q) => q.use === 'mark');
+    const still = pics.find((q) => q.use === 'image');
+    const markSent = mark?.kind === 'pixels' && mark.width === 128 && mark.height === 32
+      && mark.bytes === 128 * 32 * 4 && mark.set > mark.bytes / 4 && mark.off <= 4;
+    const stillSent = still?.kind === 'pixels' && still.width === 48 && still.height === 24 && still.bytes === 48 * 24 * 4 && still.wrong === 0;
+    const others = pics.filter((q) => q !== mark && q !== still).map((q) => `${q.use} as ${q.kind}`);
     const dropped = ['picture', 'draw'].filter((k) => kept(d, k));
-    line('door: the mark crosses once, as its pixels at its own size, and no other picture, pour frame or draw was posted, to the door or short of it',
-      d.wall && markSent && (t.picture ?? 0) === 1 && !t.draw && dropped.length === 0,
-      `${pics.map((q) => `${q.use} as ${q.kind} ${q.width ?? '?'}x${q.height ?? '?'}, ${q.bytes} bytes, ${q.set} set, alpha within ${Math.round(q.off * 10) / 10} of 255 of the ramp drawn`).join('; ') || 'no picture'}; others ${others.length ? others.join(', ') : 'none'}; draws ${t.draw ?? 0}; kept on the page ${dropped.length ? dropped.join(', ') : 'none'}`);
+    line('door: the mark and the still cross once each, as their pixels at their own size, and no other picture, pour frame or draw was posted, to the door or short of it',
+      d.wall && markSent && stillSent && pics.length === 2 && (t.picture ?? 0) === 2 && !t.draw && dropped.length === 0,
+      `${pics.map((q) => `${q.use} as ${q.kind} ${q.width ?? '?'}x${q.height ?? '?'}, ${q.bytes} bytes, ${q.set} set, ${q.use === 'mark' ? `alpha within ${Math.round(q.off * 10) / 10} of 255 of the ramp drawn` : `${q.wrong} not the still's own`}`).join('; ') || 'no picture'}; others ${others.length ? others.join(', ') : 'none'}; draws ${t.draw ?? 0}; kept on the page ${dropped.length ? dropped.join(', ') : 'none'}`);
     const st = d.small?.types ?? {};
     // `media` has no control beside it: a headless browser's screen never changes its range.
     const leaked = [...SMALL, 'media'].filter((k) => t[k] || kept(d, k));

@@ -99,6 +99,7 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
               onRemoveCue={(actionId) => send({ type: 'song-score', do: 'remove', actionId })}
               onToggleLane={(laneId, enabled) => send({ type: 'song-lane', do: 'toggle', laneId, enabled })}
               touch
+              disabled={!connected}
             />
           </section>
         )}

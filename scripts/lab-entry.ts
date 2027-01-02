@@ -14,10 +14,12 @@ import { SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_FULL, SPIKE_PITCH, SPIKE_B
 import { LIFT_ONSET } from '../src/gpu/wgsl/standing';
 import { magnetReach, magnetDepth } from '../src/lib/magnetSize';
 import { MAGNET_RADIUS } from '../src/gpu/wgsl/magnetDisc';
-import { BeadField, rasterDrops } from '../src/lib/beads';
+import { BeadField, beadPopulation, rasterDrops } from '../src/lib/beads';
+import { setShowSeed } from '../src/lib/rng';
 import { BeadPacker, packBytes } from '../src/lib/beadPack';
 import { fillPlateUniforms, magnetsOnPlate, type PlateView } from '../src/gpu/plateUniforms';
 import { sourceSettings } from '../src/lib/plateSources';
+import { builtInSequences } from '../src/lib/sequencer';
 import { WebGPUOutput, fillOutputUniforms } from '../src/gpu/output';
 import { speciesOf } from '../src/lib/liquidProps';
 import { DEFAULT_LIQUID_TYPES } from '../src/types';
@@ -38,7 +40,11 @@ import { squishDisc, glassSpring, PressLift, KICK_HOLD, KICK_RADII, BassPress, k
 import { layLift } from '../src/sim/pressLay';
 import { pourToGpu } from '../src/sim/pourLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
+import { AirDents } from '../src/lib/airDent';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
+import { PopPiles } from '../src/lib/bubbleClose';
+import { layGaps, type GapPlate } from '../src/sim/gapLays';
+import { SheetGapSync } from '../src/sim/sheetGapSync';
 import { PRESS_RING, pressDye, pressGpuDye, pressOil, pressTake } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
 import { STIR_BAR, createStirBar, holdStirBar, stepStirBar, stirRadius, stirHalfLength, type StirBar } from '../src/lib/stirBar';
@@ -109,6 +115,7 @@ type Lab = {
   sheetGap: Float32Array | null;
   /** The clock glass pressed whole on a kick (lib/glassPress.ts), made at its first press. */
   glass?: GlassPress;
+  airDents?: AirDents;
   /** The magnets the plate was last stepped with, as the app hands them to the picture. */
   magnets: { x: number; y: number; height: number; strength: number }[];
 };
@@ -406,24 +413,37 @@ const api = {
    * it on a thin gap where the kick is the glass (FluidSimulation.pressKick,
    * lib/glassPress.ts, PLAN 38w-28): at plate fraction (x, y), each disc of
    * `radii` (cells of a 128 plate) pressed `amount` as the old stamp took it,
-   * so the middle goes as deep as that stamp closed it. Laid by `glassStep`.
+   * so the middle goes as deep as that stamp closed it. `roll` is Glass Roll,
+   * the hand kept on the glass and rolled (lib/glassRoll.ts). Laid by `glassStep`.
    * Returns the depth its middle reaches.
    */
-  glassPress(x: number, y: number, amount: number, radii: number[] = [...KICK_RADII], down?: number) {
+  glassPress(x: number, y: number, amount: number, radii: number[] = [...KICK_RADII], down?: number, roll = 0) {
     const l = lab!;
     if (!l.glass) l.glass = new GlassPress();
     const depth = glassDepth(amount, radii.length);
-    l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down);
+    l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down, roll);
     return depth;
   },
-  /** One step of the glass, its change laid for the next flush beside the sheet's, as the app's liftStep lays it. Returns the cells laid. */
-  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
-    const l = lab!;
-    if (!l.glass?.live) return 0;
-    const out = l.sheetGap ?? new Float32Array(l.L * l.L);
-    const cells = l.glass.step(l.L, dt, spring, out, curve);
-    if (cells > 0) l.sheetGap = out;
-    return cells;
+  /**
+   * One step of the glass, laid as the app lays it: on a thin gap through the
+   * app's own function (src/sim/gapLays.ts, what FluidSimulation.liftStep
+   * calls), so a fault in how that hands the glass to the solver is seen here
+   * and not only in the running app (PLAN 59-57m). It is called with the glass
+   * up as well, since that is when it tells the solver no dent is held. The
+   * sheet stays `sheetStep`'s, so the one handed over here is idle. A plate
+   * that has not stepped as a thin gap keeps no dent, and takes the change for
+   * the next flush beside the sheet's. `thickness` is the look's Thickness,
+   * which sets how fast a breath's dent forms (57-31g: water's is 22 times the
+   * default oil's); left out, the app's own default for a look that names none.
+   */
+  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0, thickness?: number) {
+    const l = lab!, gap = () => l.sheetGap ??= new Float32Array(l.L * l.L);
+    if (!l.solver.thinGapLive) { if (l.glass?.live) l.glass.step(l.L, dt, spring, gap(), curve); return; }
+    layGaps({
+      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve, ...(thickness === undefined ? null : { gapThickness: thickness }) } as GpuStepParams,
+      glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, airDents: l.airDents, sheet: new RhythmSheet(),
+      pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'],
+    }, new SheetGapSync(), gap);
   },
   /** What the glass has pressed and laid: for the checks. */
   glassState() { const g = lab!.glass; return g ? { live: g.live, kicks: g.kicksPressed, steps: g.steps, laid: g.laid, closed: g.closed, opened: g.opened, deepest: g.deepest } : null; },
@@ -485,6 +505,11 @@ const api = {
     if (!l.breath) l.breath = new Float32Array(l.L * l.L * 4);
     return layBreath(l.breath, l.L, x, y, r, dx, dy, share);
   },
+  /** The same air's dent in the film (lib/airDent.ts), which `glassStep` then lays as the app does. */
+  airDent(x: number, y: number, r: number, dx: number, dy: number, share = 1, slant?: number) {
+    const l = lab!;
+    (l.airDents ??= new AirDents()).blow(l.L, x, y, r, dx, dy, share, slant);
+  },
   /** A default breath's stress at its middle, in pascals (lib/breath.ts). */
   breathStress: BREATH_STRESS,
   /*
@@ -545,6 +570,16 @@ const api = {
       l.cellClock = advanceCellClock(l.cellClock, stepDisplacement(p.dt, p.advection, l.N));
     }
     if (wait) await l.solver['device'].queue.onSubmittedWorkDone();
+  },
+  /** A whirl laid into the flow with the next flush, middle at (x, y) and falling off over `width`, in plate units; its edge runs `speed` cells a second, anticlockwise when positive. */
+  whirl(x: number, y: number, width: number, speed: number) {
+    const { velAdd, L } = lab!;
+    for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+      const dx = (i + 0.5) / L - x, dy = (j + 0.5) / L - y;
+      // r·exp(−r²/2w²) is most at r = w, where it is w/√e.
+      const g = speed * Math.sqrt(Math.E) / width * Math.exp(-(dx * dx + dy * dy) / (2 * width * width)), o = (i + j * L) * 4;
+      velAdd[o] -= g * dy; velAdd[o + 1] += g * dx;
+    }
   },
   addPhase(x: number, y: number, r: number, a: number) { lab!.solver.addPhase(x, y, r, a); },
   /**
@@ -661,6 +696,8 @@ const api = {
   foamCellDye: FOAM_CELL_DYE,
   /** Every shipped look's id, for a check that asks something of all of them. */
   lookIds() { return PRESETS.map(p => p.id); },
+  /** Every stage of the shows the app ships, with what it lays over its look. */
+  showStages() { return builtInSequences().flatMap(q => q.stages.map(s => ({ show: q.name, stage: s.name, settings: s.settings ?? {} }))); },
   /** A palette colour as the app lays it: the dye's absorbance per unit (lib/dye.ts). */
   dyeOf(rgb: [number, number, number]) { return dyeAbsorbances(...rgb); },
   /** The film level and gain the app's frame settles on for a dye grid (`density`, size × size, one amount a cell), as sim/filmExposure.ts reads it (`npm run gelpool`). */
@@ -1008,7 +1045,7 @@ const api = {
    */
   MAGNET_E, MAGNET_BS, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, FERRO_NU, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM,
   /** The oil beads and drops, to lay a field on the lab's plate (`cam.beadMask` below). */
-  BeadField, rasterDrops,
+  BeadField, beadPopulation, rasterDrops, setShowSeed,
   /** The beads' list and the plate's GPU drawing of it, for `npm run beadmask` (PLAN 14ab-6). */
   BeadPacker, packBytes,
   /**
@@ -1101,7 +1138,7 @@ const api = {
         dye" are the same pixels, and a fault tied to the wrong plate cannot
         be told from the right one.
       */
-      film?: CanvasImageSource; mark?: CanvasImageSource; backPlate?: boolean; backRotation?: number;
+      film?: CanvasImageSource; mark?: CanvasImageSource; backPlate?: boolean; backRotation?: number; leanX?: number; leanY?: number;
       /**
        * How the view holds the film (`npm run videolamp`, PLAN 50d-5e-2): as the page's playing
        * video (the default), as a worker's last sent frame (`frame`, no video), or as neither
@@ -1116,6 +1153,10 @@ const api = {
         the gel's order turns it to lay a segment that blocks the lumia there
         (PLAN 38h).
       */
+      /** The fires under the dish (lib/fireLamp.ts); one burning low when left out. */
+      fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
+      /** The lamps round the dish and the drum's torches (lib/edgeLamp.ts); the three at rest when left out. */
+      edges?: { at: ArrayLike<number>; light: ArrayLike<number> };
       gelAngle?: number;
       /** The plate drawn this many times into the frame before the one read back, for a timing that the readback does not swamp (the focus pass's cost, PLAN 51b). */
       repeat?: number;
@@ -1229,6 +1270,8 @@ const api = {
         attachment), and the render answers null.
       */
       into?: { texture: GPUTexture; format: GPUTextureFormat };
+      /** A Physics Lens rebuilt on the real surface is drawn after this plate (PLAN 34a-22): the plate writes its surface whatever the light. */
+      lensSurface?: boolean;
     } = {}) {
     const l = lab!;
     // A scene is this render's or none: never the frame before's, read by a caller that forgot to ask.
@@ -1237,6 +1280,7 @@ const api = {
     const fmt: GPUTextureFormat = cam.into?.format ?? 'rgba8unorm';
     const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, fmt);
     plate.surfaceHeld = surfaceHeld;
+    plate.lensSurface = !!cam.lensSurface;
     if (cam.keepPlate && !l.kept) l.kept = plate;
     // The closeup's drop kernels, built behind the show in the app; here before the one frame drawn (PLAN §29a).
     if (plate !== l.kept || !l.keptReady) { await plate.drop.prepare(); if (plate === l.kept) l.keptReady = true; }
@@ -1263,7 +1307,9 @@ const api = {
         macroAmount: cam.macroAmount ?? Math.max(0, Math.min(1, zoom - 1)), isDarkBlend: false,
         // As the app has them: the cells slide on the lab plate's own travel.
         flowRate: CELL_TRAVEL, cellClock: l.cellClock,
-        rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
+        // The top glass's lean on the pool (Rock Depth, `npm run rockdepth`); level unless asked.
+        leanX: cam.leanX, leanY: cam.leanY,
+        rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, fires: cam.fires, edges: cam.edges, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
         rack: cam.rack,
         kaleidoPhase: 0, layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: cam.bubbles ?? 0 },
         bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) }, dimmerGain: 1,
@@ -1341,7 +1387,8 @@ const api = {
       if (cam.readScene && !sceneTex) throw new Error('lab.render: readScene asked for, but the camera is off (settings.camera, chain)');
       post.gels(enc, view.settings, cam.cutTurn ?? 0);
       post.stock(enc, 1, stockOf(view.settings, 0));
-      post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
+      const night = plate.pack.get('nightLamp', []) as unknown as [number, number, number];
+      post.finish(enc, target.createView(), { dimmer: 1, nightLamp: night, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
     } else {
       plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
       // The Vortex Rings look's rings over it, as engine/frame/draw.ts adds them (PLAN 56-1b).
@@ -1438,6 +1485,8 @@ const api = {
   /** The ferrofluid drop's surface the last render solved, in l_c, or null if it solved none (PLAN §29a). */
   dropHeight() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h) } : null; },
   /** Both the solved drop height h and the packed height z = min(h + domes, gap) in l_c (PLAN 29a-11). */
+  /** The kept plate itself, for an entry beside this one that draws a pass after it (scripts/lab-lens.ts). */
+  keptPlate() { return lab!.kept; },
   /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
   async plateSurface() {
     const plate = lab!.kept as unknown as { surfaceBuf: GPUBuffer | null } | undefined;

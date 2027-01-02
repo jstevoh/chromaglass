@@ -53,7 +53,7 @@ export const TrapButton = memo(function TrapButton({ settings, onSetting, disabl
       title={trapped
         ? 'Release: fade the live plate back into the feedback loop by restoring Loop Key.'
         : 'Trap: cut the live plate out (Loop Key 100%) so what is in the loop lives on by itself.'}
-      className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors active:scale-[0.98] disabled:opacity-45 ${
+      className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors active:scale-[0.98] disabled:opacity-60 ${
         trapped ? LIT : 'border-border bg-elevated text-text-2 active:bg-active'
       } ${className}`}
     >

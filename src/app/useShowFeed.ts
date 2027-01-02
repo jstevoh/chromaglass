@@ -5,13 +5,21 @@
   out arrived, and the rest stands beside it, so the one report the server
   turns into both stays one.
 */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { RemoteMessage } from '../lib/remoteProtocol';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { AudioData } from '../hooks/useAudioAnalyzer';
 import type { TempoSource } from '../lib/tempo';
 import { SOUND_OUT, loadOscOut, oscOutTarget, saveOscOut, type OscOutLabel } from '../lib/oscOut';
+import {
+  LIGHTS_ORDERS, lightsHost, loadLightsOut, saveLightsOut,
+  type LightsOrder, type LightsOutConfig, type LightsOutLabel,
+} from '../lib/lightsOut';
 import { publishOscOut, setOscOutDoor } from './outputsNow';
+import { publishLightsOut, setLightsOutDoors, setLightsOutHear, type LightsOutPatch } from './lightsNow';
+import { rigFromEcho } from '../lib/lightsRig';
+import { addonsRunning, subscribeAddons } from './addonsNow';
+import { useDevices } from '../lib/devices';
 
 type OscOutState = Extract<RemoteMessage, { type: 'osc-out' }>;
 
@@ -50,6 +58,8 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
   */
   const hearRef = useRef(hear);
   hearRef.current = hear;
+  // Updated below once `oscOut` and `lightsOut` states are declared; held in a ref so flipping either never resets the 50 ms feed interval.
+  const motionWantedRef = useRef(false);
   useEffect(() => {
     if (!connected) return;
     const id = setInterval(() => {
@@ -61,10 +71,15 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       const master = blackoutRef.current ? 0 : Math.min(1, fill * 1.6);
       const f = hearRef.current()?.features;
       const sound = f ? Object.fromEntries(SOUND_OUT.map(k => [k, f[k]])) : undefined;
+      // Ask the plate for motion and spatial zones only while somebody listens (PLAN 61a-4, 63-1, 63-4).
+      const motion = motionWantedRef.current ? wallRef.current?.motionReport?.() ?? null : null;
+      const zones = motionWantedRef.current ? wallRef.current?.zonesReport?.() ?? null : null;
       relaySendRef.current?.({
         type: 'lights', layers: layers.map(l => ({ colour: l.colour, fill: l.fill })), master,
         ...(f ? { sound, bands: f.bands.slice() } : {}),
         bpm: tempoRef.current?.bpm ?? 0,
+        ...(motion ? { motion } : {}),
+        ...(zones ? { zones } : {}),
       });
     }, 50);
     return () => clearInterval(id);
@@ -106,14 +121,100 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
     return true;
   }, [relaySendRef]);
 
+  // ── Stage Lights (Art-Net out, PLAN 63-1) ───────────────────────────
+  // Mirrors OSC out: null until a show server sends `lights-out`, so the
+  // hosted website never shows a dead UDP switch.
+  const [lightsOut, setLightsOutLabel] = useState<LightsOutLabel | null>(null);
+  const lightsWantRef = useRef<LightsOutConfig>(loadLightsOut());
+  const lightsAskedRef = useRef(-Infinity);
+  useEffect(() => {
+    setLightsOutHear((m) => {
+      const want = lightsWantRef.current;
+      const protocol = m.protocol === 'sacn' ? 'sacn' : 'artnet';
+      const artSync = typeof m.artSync === 'boolean' ? m.artSync : want.artSync;
+      const sacnMulticast = typeof m.sacnMulticast === 'boolean' ? m.sacnMulticast : want.sacnMulticast;
+      const order: LightsOrder = (LIGHTS_ORDERS as readonly string[]).includes(m.order) ? (m.order as LightsOrder) : want.order;
+      const energy = typeof m.energy === 'number' && Number.isFinite(m.energy) ? m.energy : want.energy;
+      const flashLimit = typeof m.flashLimit === 'boolean' ? m.flashLimit : want.flashLimit;
+      const fadeMs = typeof m.fadeMs === 'number' && Number.isFinite(m.fadeMs) ? Math.max(0, Math.min(5000, Math.round(m.fadeMs))) : want.fadeMs;
+      const rig = rigFromEcho(m.rig, want.rig);
+      const nextLabel: LightsOutLabel = {
+        on: m.on, protocol, artSync, sacnMulticast, host: m.host, port: m.port, universe: m.universe, count: m.count,
+        start: m.start, order, rate: m.rate, ceiling: m.ceiling, energy, flashLimit, fadeMs,
+        rig: rig ?? null, locating: m.locating, locatingGroupId: m.locatingGroupId ?? null,
+        pro: m.pro, says: m.says,
+      };
+      setLightsOutLabel(nextLabel);
+      if (m.on) {
+        const synced: LightsOutConfig = {
+          on: true, protocol, artSync, sacnMulticast, host: m.host, universe: m.universe, count: m.count,
+          start: m.start, order, ceiling: m.ceiling, energy, flashLimit, fadeMs, rig: rig ?? null,
+        };
+        lightsWantRef.current = synced;
+        saveLightsOut(synced);
+        return;
+      }
+      if (want.on && !m.on && m.stopped) {
+        lightsWantRef.current = { ...want, on: false };
+        saveLightsOut(lightsWantRef.current);
+        return;
+      }
+      const at = performance.now();
+      if (want.on && !m.on && !m.says.startsWith('off (') && at - lightsAskedRef.current > 2000) {
+        lightsAskedRef.current = at;
+        relaySendRef.current?.({ type: 'lights-out-config', ...want, on: true });
+      }
+    });
+    return () => setLightsOutHear(null);
+  }, [relaySendRef]);
+  useEffect(() => { if (!connected) setLightsOutLabel(null); }, [connected]);
+  const onLightsOut = useCallback((patch: LightsOutPatch): boolean => {
+    const prev = lightsWantRef.current;
+    const host = patch.host === undefined ? prev.host : lightsHost(patch.host);
+    if (!host) return false;
+    const next: LightsOutConfig = {
+      on: patch.on ?? prev.on,
+      protocol: patch.protocol ?? prev.protocol,
+      artSync: patch.artSync ?? prev.artSync,
+      sacnMulticast: patch.sacnMulticast ?? prev.sacnMulticast,
+      host,
+      universe: patch.universe === undefined ? prev.universe : Math.max(0, Math.min(63999, Math.round(patch.universe))),
+      count: patch.count === undefined ? prev.count : Math.max(1, Math.min(170, Math.round(patch.count))),
+      start: patch.start === undefined ? prev.start : Math.max(1, Math.min(512, Math.round(patch.start))),
+      order: patch.order && (LIGHTS_ORDERS as readonly string[]).includes(patch.order) ? patch.order : prev.order,
+      ceiling: patch.ceiling === undefined ? prev.ceiling : Math.round(Math.max(0, Math.min(1, patch.ceiling)) * 100) / 100,
+      energy: patch.energy === undefined ? prev.energy : Math.round(Math.max(0, Math.min(1, patch.energy)) * 100) / 100,
+      flashLimit: patch.flashLimit === undefined ? prev.flashLimit : patch.flashLimit,
+      fadeMs: patch.fadeMs === undefined ? prev.fadeMs : Math.max(0, Math.min(5000, Math.round(patch.fadeMs))),
+      rig: patch.rig === undefined ? prev.rig : patch.rig,
+    };
+    lightsWantRef.current = next;
+    saveLightsOut(next);
+    relaySendRef.current?.({ type: 'lights-out-config', ...next });
+    setLightsOutLabel((o) => (o ? { ...o, ...next } : o));
+    return true;
+  }, [relaySendRef]);
+  const onLightsLocate = useCallback((on = true, groupId?: string | null) => {
+    relaySendRef.current?.({ type: 'lights-out-locate', on, ...(groupId ? { groupId } : {}) });
+  }, [relaySendRef]);
+  useEffect(() => { publishLightsOut(lightsOut); }, [lightsOut]);
+  useEffect(() => {
+    setLightsOutDoors({ configure: onLightsOut, locate: onLightsLocate });
+    return () => setLightsOutDoors(null);
+  }, [onLightsOut, onLightsLocate]);
+
   /*
-    The beat, out at once while OSC out is on: the frame the plate presses on
-    its kick, not the next twentieth-of-a-second report, which would put a
-    VJ app's strobe up to 50 ms behind the plate's own beat. One read of a
-    counter a frame (`kicks`, the visualizer's own count), and nothing at all
-    while OSC out is off.
+    The beat, out at once while OSC out, Stage Lights, an add-on or a gadget is
+    listening: the frame the plate presses on its kick, not the next
+    twentieth-of-a-second report, which would put a VJ app's strobe or a lamp's
+    flash up to 50 ms behind the plate's own beat. One read of a counter a
+    frame (`kicks`, the visualizer's own count), and nothing at all while none
+    of them listens (PLAN 61a-3, 61a-4, 61c-1, 63-1).
   */
-  const sending = connected && !!oscOut?.on && oscOut.pro;
+  const addons = useSyncExternalStore(subscribeAddons, addonsRunning) > 0;
+  const gadgetConnected = useDevices()?.devices.some((d) => d.connected) ?? false;
+  const sending = connected && (addons || gadgetConnected || (!!oscOut?.on && oscOut.pro) || (!!lightsOut?.on && lightsOut.pro));
+  motionWantedRef.current = sending;
   useEffect(() => {
     if (!sending) return;
     let last = wallRef.current?.kicks() ?? 0;

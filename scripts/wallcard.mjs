@@ -23,7 +23,9 @@
  *              card, a cast tab that joins then does too, and a network
  *              display is sent the same over the relay.
  *   silent     the wall's copy of the clip makes no sound in the room.
- *   no clip    a clip that cannot play leaves the plate up, not a black wall.
+ *   no clip    a clip that cannot play leaves the plate up, not a black wall,
+ *              and the next press, with the clip there again, puts the card up
+ *              (54r-0c-2g: the wall keeps one video element as the desk does).
  *   Metal      `metalProjector.ts` over a stand-in for the Mac app's bridge:
  *              the app is asked on a press while its wall is open, and as a
  *              wall opens with the card already on; never with no wall open,
@@ -96,7 +98,7 @@ const deskEntry = `
   const engines = () => [];
   const relayed = [];
   function Desk() {
-    const ready = useRef(() => {}), nudge = useRef(() => {}), toast = useRef(() => {});
+    const ready = useRef(() => {}), toast = useRef(() => {});
     const stage = useRef(null), mark = useRef(null), settings = useRef(DEFAULT_SETTINGS), render = useRef(null);
     const [mirrors, setMirrors] = useState(0);
     const cast = useCastSender(() => ready.current(), (size) => { stage.current = size; });
@@ -104,7 +106,7 @@ const deskEntry = `
       wallLook: null, wallSettings: DEFAULT_SETTINGS, effectiveSettings: DEFAULT_SETTINGS, isActive: true, isAutomated: false,
       activeLayer: 0, seedCount: 0, clearTrigger: 0, drainTrigger: 0, activePresetId: null, presetSeq: 0, paletteLock: null,
       shownOutput: undefined, castSend: cast.send, mirrorCount: mirrors, ridePlate: ride, markUrlRef: mark, bothEngines: engines,
-      setToastRef: toast, castReadyRef: ready, castNudgeRef: nudge, isCasting: cast.isCasting, ear, hear: nothing, songChange: null,
+      setToastRef: toast, castReadyRef: ready, isCasting: cast.isCasting, ear, hear: nothing, songChange: null,
       stageRef: stage, settingsRef: settings, renderAudioRef: render, renderAudio: null,
     });
     feed.relaySendRef.current = (m) => { relayed.push(m); };
@@ -268,9 +270,17 @@ try {
     const g = await glass(page);
     const asked = await page.locator('[data-testid=wall-standby] video').count();
     check('a clip that cannot play leaves the show on the wall, not black', asked === 1 && plate(g), `asked for the clip ${asked === 1}; the show is ${pct(g.show)} of the glass`);
+    await send({ type: 'standby', on: false });
+    await page.waitForTimeout(300);
+    clip = made;
+    await send({ type: 'standby', on: true });
+    await upAt(page);
+    await page.waitForTimeout(300);
+    const next = await glass(page);
+    check('the next press, with the clip there again, puts the card on the wall (54r-0c-2g)', whole(next), `the card is ${pct(next.card)} of the glass, the show ${pct(next.show)}`);
+    await send({ type: 'standby', on: false });
     await page.close();
   }
-  clip = made;
 
   const walls = [['a receiver (a TV, a cast tab)', await receiverOf('/cast.html')], ['the projector\'s window', await mirrorOf('/cast.html')]];
   // One after the other: a message on the channel reaches every wall open, and a hidden tab's clip may be held.

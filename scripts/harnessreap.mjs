@@ -55,7 +55,7 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -231,24 +231,34 @@ async function selftest() {
   check('no ports to look at is an error, not "nothing left"', !!threw, threw ?? 'returned');
 
   const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reap-'));
+  // Its real path: macOS's own temporary folder is behind a link, and a script
+  // run by the link's name does not know itself as the one being run.
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reap-')));
   const ckout = path.join(tmp, 'checkout');
   const other = path.join(tmp, 'checkout-2');
   fs.mkdirSync(ckout); fs.mkdirSync(other);
   // A server started the way the harnesses start theirs: detached, from a
   // parent that then dies, so it is an orphan in a group of its own.
-  const serverJs = (port, pidFile) => `const s=require('http').createServer((q,r)=>r.end('x')).listen(${port},'127.0.0.1',()=>require('fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid)));setInterval(()=>{},1e6)`;
+  // On port 0 it takes one from the system and keeps it, and says which: a port
+  // asked for here and let go could be another copy's by the time it listened.
+  // The pid file is moved into place, so whoever sees it can read it whole.
+  const serverJs = (port, pidFile) => `const f=require('fs'),n=${JSON.stringify(pidFile)},s=require('http').createServer((q,r)=>r.end('x')).listen(${port},'127.0.0.1',()=>{f.writeFileSync(n+'.port',String(s.address().port));f.writeFileSync(n+'.new',String(process.pid));f.renameSync(n+'.new',n)});setInterval(()=>{},1e6)`;
+  const portOf = (tag) => Number(fs.readFileSync(path.join(tmp, `${tag}.pid.port`), 'utf8'));
+  // Up to half a minute for a server to start: at a load of 11 on four cores
+  // five seconds was not always enough, and read as "nothing found".
+  const START_MS = 30_000;
   const orphan = async (cwd, port, tag) => {
     const pidFile = path.join(tmp, `${tag}.pid`);
     const parent = `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(serverJs(port, pidFile))}],{detached:true,stdio:'ignore'}).unref()`;
     spawnSync(process.execPath, ['-e', parent], { cwd });
-    for (let t = 0; t < 5000 && !fs.existsSync(pidFile); t += 50) await sleep(50);
+    for (let t = 0; t < START_MS && !fs.existsSync(pidFile); t += 50) await sleep(50);
     return fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8')) : null;
   };
-  const p1 = await freePort(); const p2 = await freePort();
-  const ours = await orphan(ckout, p1, 'ours');
-  const theirs = await orphan(other, p2, 'theirs');
+  const ours = await orphan(ckout, 0, 'ours');
+  const theirs = await orphan(other, 0, 'theirs');
   check('two orphaned servers up (the setup)', ours && theirs && alive(ours) && alive(theirs));
+  if (!ours || !theirs) { signalAll([ours, theirs].filter(Boolean), 'SIGKILL'); return fails; }
+  const p1 = portOf('ours'); const p2 = portOf('theirs');
   const found = leftovers({ root: ckout, ports: [p1, p2] });
   check('the one from this checkout is found, the other folder\'s is not', found.length === 1 && found[0].pid === ours, JSON.stringify(found));
   const still = await reap(found, { graceMs: 2000 });
@@ -257,8 +267,8 @@ async function selftest() {
   signalAll([theirs], 'SIGKILL');
 
   // More ports than lsof takes on one `-i` (100): the harnesses' own list is past it.
-  const p6 = await freePort();
-  const many = await orphan(ckout, p6, 'many');
+  const many = await orphan(ckout, 0, 'many');
+  const p6 = many ? portOf('many') : 0;
   let seen = [];
   try { seen = leftovers({ root: ckout, ports: [...Array.from({ length: 150 }, (_, i) => 20000 + i), p6] }); } catch (e) { seen = e.message; }
   check('a list of 151 ports still finds the server', Array.isArray(seen) && seen.length === 1 && seen[0].pid === many, JSON.stringify(seen).slice(0, 200));
@@ -275,20 +285,18 @@ async function selftest() {
     try { return JSON.parse(out.stdout.trim().split('\n').at(-1)); } catch { return { timedOut: false, err: out.stderr }; }
   };
   const harness = (port, pidFile) => `node -e ${JSON.stringify(`require('child_process').spawn(process.execPath,['-e',${JSON.stringify(serverJs(port, pidFile))}],{detached:true,stdio:'ignore'});setInterval(()=>{},1e6)`).replace(/\$/g, '\\$')}`;
-  const p3 = await freePort();
   const pf3 = path.join(tmp, 'timeout.pid');
-  const r = await runOne({ run: harness(p3, pf3), timeout: 0.05 });
+  const r = await runOne({ run: harness(0, pf3), timeout: 0.1 });
   const srv = fs.existsSync(pf3) ? Number(fs.readFileSync(pf3, 'utf8')) : null;
   for (let t = 0; t < 3000 && srv && alive(srv); t += 100) await sleep(100);
   check('a check past its timeout leaves no server (checks.mjs signals the tree)', r.timedOut && srv && !alive(srv), `timedOut ${r.timedOut}, server ${srv} ${srv && alive(srv) ? 'still up' : 'gone'}`);
 
   // A cancel: the runner signals checks.mjs, whose handler ends the check.
-  const p5 = await freePort();
   const pf5 = path.join(tmp, 'cancel.pid');
   const js5 = `import { runOne } from ${JSON.stringify(new URL('./checks.mjs', import.meta.url).href)};
-    await runOne(${JSON.stringify({ run: harness(p5, pf5), timeout: 5 })}, { onOut() {}, onErr() {} });`;
+    await runOne(${JSON.stringify({ run: harness(0, pf5), timeout: 5 })}, { onOut() {}, onErr() {} });`;
   const runner = spawn(process.execPath, ['--input-type=module', '-e', js5], { stdio: 'ignore' });
-  for (let t = 0; t < 10_000 && !fs.existsSync(pf5); t += 50) await sleep(50);
+  for (let t = 0; t < START_MS && !fs.existsSync(pf5); t += 50) await sleep(50);
   const srv5 = fs.existsSync(pf5) ? Number(fs.readFileSync(pf5, 'utf8')) : null;
   runner.kill('SIGTERM');
   for (let t = 0; t < 3000 && srv5 && alive(srv5); t += 100) await sleep(100);
@@ -297,20 +305,55 @@ async function selftest() {
 
   // A red check in a shard that crashed past its own cleanup: runShard with
   // reap (as `--ci` runs it) stops the server it left, without it (as the
-  // selftest and quick run it) leaves it. In the third runner's block, which
-  // no Mac uses, so nothing real is on that port; qa's 4178 there is 34178.
+  // selftest and quick run it) leaves it.
+  //
+  // In a made-up checkout: copies of the scripts it runs, and one harness that
+  // asks for 150 ports nobody else on this machine is using (spareports.mjs).
+  // This used qa's port in the third runner's block, "which no Mac uses". Two
+  // copies of this selftest met on it, and that block has been a real runner's
+  // since 19ak-98 (50h-28). 150 because lsof takes 100 on one `-i`, and the
+  // server is on the last, so a list cut at a hundred still fails here.
+  const { claim } = await import('./spareports.mjs');
+  const WIDE = 150;
+  // From the bottom of the second runner's block, below every harness (the
+  // lowest is 4178), and any set a harness does ask for is passed over. Under
+  // 32768, where Linux starts handing out ports of its own (macOS at 49152): in
+  // that range another copy's `freePort` above landed inside a set, one red in
+  // eight runs with four copies going.
+  const asked = new Set(await blockPorts({ ...process.env, HARNESS_PORT_SHIFT: '20000' }));
+  const spare = await claim(Array.from({ length: 26 }, (_, i) => 20100 + i * (WIDE + 1))
+    .map((lock) => ({ lock, ports: Array.from({ length: WIDE }, (_, k) => lock + 1 + k) }))
+    .filter((c) => !c.ports.some((p) => asked.has(p))));
+  const made = path.join(tmp, 'made-up');
+  fs.mkdirSync(path.join(made, 'scripts'), { recursive: true });
+  // checks.mjs and what it imports, followed; ports.mjs and macports.sh are run
+  // by name, and labagreed.json is read as a shard starts. A file it comes to
+  // need later is named on the red line (`err` below).
+  const copied = new Set();
+  const copy = (f) => {
+    if (copied.has(f)) return;
+    copied.add(f);
+    const text = fs.readFileSync(path.join(ROOT, 'scripts', f), 'utf8');
+    fs.writeFileSync(path.join(made, 'scripts', f), text);
+    if (f.endsWith('.mjs')) for (const m of text.matchAll(/^import [^;]*? from '\.\/([\w-]+\.mjs)';/gm)) copy(m[1]);
+  };
+  for (const f of ['checks.mjs', 'ports.mjs', 'macports.sh', 'labagreed.json']) copy(f);
+  fs.writeFileSync(path.join(made, 'scripts/harness.mjs'), spare.ports.map((p) => `port(${p});\n`).join(''));
+  const own = { ...process.env, HARNESS_PORT_SHIFT: '0' };
+  const listed = spawnSync(process.execPath, [path.join(made, 'scripts/ports.mjs'), '--list'], { encoding: 'utf8', env: own }).stdout.trim();
+  check(`the made-up checkout's ports are its own ${WIDE} and no harness's`, listed === spare.ports.join(','), `${listed.split(',').length} ports, ${listed.split(',')[0]}…${listed.split(',').at(-1)}`);
+  const last = spare.ports.at(-1);
   const red = async (reapIt) => {
-    const qaPort = 34178;
     const pf = path.join(tmp, `red-${reapIt}.pid`);
-    const crash = `node -e ${JSON.stringify(`require('child_process').spawn(process.execPath,['-e',${JSON.stringify(serverJs(qaPort, pf))}],{detached:true,stdio:'ignore'});const f=require('fs');const t=setInterval(()=>{if(f.existsSync(${JSON.stringify(pf)})){clearInterval(t);process.exit(1)}},50)`).replace(/\$/g, '\\$')}`;
-    const js = `import { runShard, parseManifest } from ${JSON.stringify(new URL('./checks.mjs', import.meta.url).href)};
+    const crash = `node -e ${JSON.stringify(`require('child_process').spawn(process.execPath,['-e',${JSON.stringify(serverJs(last, pf))}],{detached:true,stdio:'ignore'});const f=require('fs');const t=setInterval(()=>{if(f.existsSync(${JSON.stringify(pf)})){clearInterval(t);process.exit(1)}},50)`).replace(/\$/g, '\\$')}`;
+    const js = `import { runShard, parseManifest } from ${JSON.stringify(pathToFileURL(path.join(made, 'scripts/checks.mjs')).href)};
       const m = parseManifest(${JSON.stringify(JSON.stringify({ shards: { measure: ['r'], mac: ['x'] }, checks: [{ name: 'crashes', shard: 'r', run: crash }, { name: 'other', shard: 'x', run: 'true' }] }))});
       process.exitCode = await runShard('r', m, null, { reap: ${reapIt} });`;
-    const out = spawnSync(process.execPath, ['--input-type=module', '-e', js], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, HARNESS_PORT_SHIFT: '30000' } });
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', js], { encoding: 'utf8', timeout: 60_000, env: own });
     const pid = fs.existsSync(pf) ? Number(fs.readFileSync(pf, 'utf8')) : null;
     const up = pid != null && alive(pid);
     signalAll([pid].filter(Boolean), 'SIGKILL');
-    return { pid, up, said: /stopping a server crashes left: pid \d+ on 34178/.test(out.stdout ?? '') };
+    return { pid, up, said: new RegExp(`stopping a server crashes left: pid \\d+ on ${last}\\b`).test(out.stdout ?? ''), ...(pid ? {} : { err: (out.stderr ?? '').trim().slice(0, 300) }) };
   };
   const withReap = await red(true);
   check('--ci: a red check\'s leftover in this checkout is stopped, and named', withReap.pid && !withReap.up && withReap.said, JSON.stringify(withReap));
@@ -319,21 +362,33 @@ async function selftest() {
 
   // macports.sh's own wait reads the same list: with lsof refusing it, and its
   // errors thrown away, it read "free" over a held port. A server from another
-  // folder (so it is waited for, never stopped) on qa's port in the third block.
-  const held = await orphan(other, 34178, 'held');
-  const wait = () => spawnSync('bash', [path.join(ROOT, 'scripts/macports.sh'), '0'], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, HARNESS_PORT_SHIFT: '30000' } });
+  // folder (so it is waited for, never stopped) on the last of the 150.
+  const held = await orphan(other, last, 'held');
+  const wait = () => spawnSync('bash', [path.join(made, 'scripts/macports.sh'), '0'], { encoding: 'utf8', timeout: 60_000, env: own });
   const w1 = wait();
-  check('macports.sh sees a held port among all the harnesses\' and says so', !!held && w1.status === 1 && /:34178 \(LISTEN\)/.test(w1.stdout), `exit ${w1.status}`);
+  check('macports.sh sees a held port among all the harnesses\' and says so', !!held && w1.status === 1 && w1.stdout.includes(`:${last} (LISTEN)`), `exit ${w1.status}`);
   signalAll([held].filter(Boolean), 'SIGKILL');
   for (let t = 0; t < 3000 && held && alive(held); t += 100) await sleep(100);
   const w2 = wait();
   check('and reads free once it has gone', w2.status === 0 && /harness ports free/.test(w2.stdout), `exit ${w2.status}`);
 
+  await spare.release();
+
+  // The claim itself: refused while it is held, given once it is let go, on a
+  // lock of its own so that no other copy takes it in between.
+  const lock = await freePort();
+  const ask = () => claim([{ lock, ports: [] }]).then((c) => c, () => null);
+  const first = await ask();
+  const second = await ask();
+  await first?.release();
+  const third = await ask();
+  check('a second copy is refused a set that is held, and given it once it is let go', first && !second && third);
+  await third?.release();
+
   // The control: the group alone, as checks.mjs did before.
-  const p4 = await freePort();
   const pf4 = path.join(tmp, 'control.pid');
-  const sh = spawn('bash', ['-e', '-c', harness(p4, pf4)], { detached: true, stdio: 'ignore' });
-  for (let t = 0; t < 5000 && !fs.existsSync(pf4); t += 50) await sleep(50);
+  const sh = spawn('bash', ['-e', '-c', harness(0, pf4)], { detached: true, stdio: 'ignore' });
+  for (let t = 0; t < START_MS && !fs.existsSync(pf4); t += 50) await sleep(50);
   const srv4 = fs.existsSync(pf4) ? Number(fs.readFileSync(pf4, 'utf8')) : null;
   try { process.kill(-sh.pid, 'SIGTERM'); } catch { /* gone */ }
   await sleep(1500);

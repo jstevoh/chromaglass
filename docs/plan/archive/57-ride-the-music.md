@@ -61,3 +61,11 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   milliseconds, or the drift that walked the magnet off the frame in the reel's round 2.
   - 2026-12-24, #2126: Neither fix alone cleared 2× on `magnet-garden` (measured via scratch probes before editing: demagnetised lift with the old gate gave `meanTopSwing = 0.1061`, and resetting the gate with the old lift gave `0.1297`); both together gave `0.2994` (3.87×).
   - 2026-12-24, #2126: Mac GPU verification of `npm run standing`, `npm run spikes`, `npm run domes`, `npm run fingers`, and `npm run wgsl` was left pending because `maclock` stayed held by another session's `soapplate.mjs` past 15 min (`standing` timed out waiting at #2 of 2).
+- **57-20** — **Shipped** 2026-12-26, #2497 (`docs/plan/log/2026-12/26-puff-of-air-on-the-snare.md`). (M): no hand of the music's could blow across the liquid. Shipped here.
+  - 2026-12-27, #2547: the owner's verdict on the new film is still to come (`docs/plan/needs/57-20b-puff-film.md`).
+
+- **57-20b** — **Shipped** 2026-12-27, #2547 (`docs/plan/log/2026-12/27-57-20b-air-at-a-slant.md`). (M): the snare's puff draws a dark ringed spot where the air lands, and its push is hard to find on
+  Comet River and Solar Flare.
+
+- **57-25** — **Shipped** 2026-12-26, #2518 (`docs/plan/log/2026-12/26-bubbles-on-the-hats.md`). (S, open): **bubbles on the hats**, a stream of small ones from an air stone, once the bubble hand
+  (38x-1, in review) is in. For Foam Cells, Splodascope and Clock Glass.

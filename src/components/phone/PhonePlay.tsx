@@ -11,6 +11,8 @@ import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../
 import { eventTime } from '../../lib/relayClock';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
 import { hypot } from '../../lib/hypot';
+import type { RollKind } from '../../lib/mashup';
+import { PhoneRolls } from './PhoneRolls';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { findPreset } from '../../presets';
@@ -26,7 +28,10 @@ import { TurnPhoneNote } from './TurnPhoneNote';
 import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { GadgetsStopAll } from '../GadgetsList';
+import { AddonsStopAll } from '../AddonsPanel';
 import { startHintsWanted } from '../../lib/startHints';
+import { useGpuStopped } from '../NeedsWebGpu';
 import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
 
 /**
@@ -85,7 +90,8 @@ export interface PhonePlayProps {
   /** The look on stage's place in `looks`, which way the slide tray clicks (PLAN 35g). */
   lookSlot?: number | null;
   onLook: (id: string) => void;
-  onShuffle: () => void;
+  /** Randomise; with a kind, a mash-up or the colours alone. */
+  onShuffle: (kind?: RollKind) => void;
   /** Save the plate as a new look under a name, asked for every time (QA-18), as the desks' Save. */
   onSave?: (name: string, description?: string, forSong?: boolean) => void;
   /** The name the field starts with. */
@@ -184,6 +190,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   /** The name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
   const [hintsWanted] = useState(startHintsWanted);
+  const gpuStopped = useGpuStopped();
 
   /*
     The tray's pick is the app's hand as Play opens and whenever it changes:
@@ -400,7 +407,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   });
   const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
-  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && accountShows.length === 0;
+  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && !gpuStopped && accountShows.length === 0;
 
   return (
     <div
@@ -473,6 +480,8 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
 
       {/* ── The bottom: the hint, then the tray or the sheet ── */}
       <div className="pointer-events-none flex flex-col items-center">
+        <GadgetsStopAll touch className="mx-auto" />
+        <AddonsStopAll touch className="mx-auto" />
         {accountShows.length > 0 && (
           <div className="pointer-events-auto mb-2 flex w-full max-w-[560px] flex-col gap-1.5 px-3" data-testid="account-shows">
             {accountShows.map((show) => (
@@ -607,7 +616,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   })}
                 </div>
               </div>
-              <TouchSlider glass label="Macro Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
+              <TouchSlider glass label="Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
                 display={readSetting('macroZoom', zoom, rangeOf('macroZoom').min, rangeOf('macroZoom').max)} onChange={p.onZoom} testId="play-slider-zoom" />
               <TouchSlider glass label="Evolve Speed" setting="automateRate" {...rangeOf('automateRate')} value={s.automateRate ?? 0}
                 display={readSetting('automateRate', s.automateRate ?? 0, rangeOf('automateRate').min, rangeOf('automateRate').max)} resetTo={p.lookValueOf?.('automateRate')} onChange={onEvolve} testId="play-slider-evolve" />
@@ -671,9 +680,10 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${(s.stageMode ?? 0) > 0.5 ? 'bg-accent' : 'bg-muted'}`} />
                   <span className="truncate">Stage mode</span>
                 </button>
+                <PhoneRolls onRoll={p.onShuffle} />
               </div>
               <div className="mt-2 flex gap-2">
-                <button onClick={p.onShuffle} data-testid="play-sheet-shuffle"
+                <button onClick={() => p.onShuffle()} data-testid="play-sheet-shuffle"
                   className="h-12 min-w-0 flex-1 rounded-[14px] border border-white/10 text-[15px] font-medium text-text active:bg-white/10">Randomise</button>
                 <button onClick={p.onClear} data-testid="play-clear"
                   className="h-12 min-w-0 flex-1 rounded-[14px] border border-white/10 text-[15px] font-medium text-text active:bg-white/10">Clear plate</button>

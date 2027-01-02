@@ -13,7 +13,8 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
+import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_TENSION_SIGMA, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
+import { indexPower } from '../../lib/rheology';
 import { CLAMP_BUILDS } from './behind';
 import { FluidCore } from './core';
 
@@ -415,10 +416,10 @@ export class FluidFields extends FluidCore {
   /** The dish's depth for the plate's drawing (red: both layers over the rest depth; green: the oil's share), while it is driven. */
   get sloshDepth(): GPUTexture | null { return this.sloshTex && this.slosh ? this.slosh.depth : null; }
 
-  protected writeSplatArgs(count: number, scale = 1): void {
-    const buf = new ArrayBuffer(16);
+  protected writeSplatArgs(count: number, scale = 1, angle = 0): void {
+    const buf = new ArrayBuffer(32);
     new Uint32Array(buf, 0, 1)[0] = count;
-    new Float32Array(buf, 4, 3).set([this.N, this.L, scale]);
+    new Float32Array(buf, 4, 6).set([this.N, this.L, scale, angle, Math.cos(angle), Math.sin(angle)]);
     this.device.queue.writeBuffer(this.splatArgs, 0, buf);
   }
 
@@ -630,12 +631,11 @@ export class FluidFields extends FluidCore {
   }
 
   /**
-   * The bubbles, from the list. The third number was how much of a bubble's
-   * radius its edge faded over; every pocket is now laid with the wall
-   * surface tension gives it (wgsl/air.ts), so nothing reads the number and it
-   * stays only because every caller passes it (38h-16af).
+   * The bubbles, from the list. Every pocket is laid with the wall surface
+   * tension gives it (wgsl/air.ts), using half the live cover gap as a share
+   * of the dish width.
    */
-  setBubbles(packed: Float32Array, count: number, _soft = 0.25, finger?: Float32Array, shape?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, finger?: Float32Array, shape?: Float32Array): void {
     if (count <= 0 && !this.air) return;
     const air = this.ensureAir();
     if (count > 0) this.airQuietSeconds = 0;
@@ -654,10 +654,19 @@ export class FluidFields extends FluidCore {
   /** The closeup's fine dye (PLAN 47a-1, fineDye.ts), made when the closeup first asks for it. */
   protected fine: FineDye | null = null;
 
-  /** Where the closeup looks and how much fine dye it shows, for the next step (plateUniforms.ts); null stops it. */
-  setCloseupWindow(w: CloseupWindow | null, amount: number): void {
+  /** Where the closeup looks, how much fine dye it shows and how sharp its edges are born (Fine Edges), for the next step (plateUniforms.ts); null stops it. */
+  setCloseupWindow(w: CloseupWindow | null, amount: number, edge = 0): void {
     if (w && !this.fine) this.fine = new FineDye(this.device);
-    this.fine?.setWindow(w, amount);
+    this.fine?.setWindow(w, amount, edge);
+    // A cut is drawn from this frame's own window and not the next step's (PLAN 47a-3h, `FineDye.cut`). Its own submit,
+    // ahead of the frame's, and not counted as a write: no field of the solver changes, and a count would ask for a
+    // readback, which the camera reads. With no window held the slot is the particles', if the look has any, and the
+    // cut waits for the step: the plate would read their splat as the detail on this frame.
+    if (this.fine?.cut && (this.fine.window || !this.particles)) {
+      const enc = this.device.createCommandEncoder({ label: 'fine dye cut' });
+      this.fine.step(enc, this.dye.read, this.velForced, this.N, 0, 0, 0, this.dishMetres, true);
+      this.submitRead(enc);
+    }
   }
 
   /** The window the fine detail is in, and how much the plate adds; null and 0 when there is none. */
@@ -707,6 +716,106 @@ export class FluidFields extends FluidCore {
       this.blankRGBA = this.disposer.track(this.device.createTexture({ label: 'blank rgba', size: [1, 1], format: 'rgba32float', usage }));
     }
     return kind === 'r' ? this.blankR : this.blankRGBA;
+  }
+
+  /** Lazy 16-byte storage stand-in for `hsPrep`'s poured-shear buffer when no pad is down. */
+  protected blankShear(): GPUBuffer {
+    return (this.blankShearBuf ??= this.disposer.track(this.device.createBuffer({
+      label: 'blank poured shear', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    })));
+  }
+
+  protected ensurePouredShear(): PingPong {
+    return (this.pouredShear ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'poured shear'));
+  }
+
+  protected ensureHsShearPoured(): GPUBuffer {
+    return (this.hsShearPoured ??= this.disposer.track(this.device.createBuffer({
+      label: 'thin gap poured shear thinning', size: Math.max(16, this.N * this.N * 4),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+    })));
+  }
+
+  /** Lay a poured ink carrier's shear-thinning exponent into `pouredShear` (PLAN 37x-12a).
+   *  Stored as positive `(1 - n) / 2` because `bodyAdvect` floors carried channels at 0. */
+  protected layInkShear(pass: GPUComputePassEncoder, pad: GPUTexture, carrier: { share: number; lnNu: number; shearIndex?: number }): void {
+    const p = carrier.shearIndex === undefined ? 0 : indexPower(carrier.shearIndex);
+    if (p < 0) {
+      const ps = this.ensurePouredShear();
+      this.ensureHsShearPoured();
+      if (!this.pouredShearLive) for (const t of [ps.a, ps.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      this.run(pass, 'inkSpecies', ps.write, [ps.read, pad, this.sampler], this.arg('ink poured shear', [Math.min(1, carrier.share), Math.max(0, carrier.lnNu), -p, 0]));
+      ps.swap();
+      this.pouredShearLive = true;
+    } else if (this.pouredShearLive && this.pouredShear) {
+      const ps = this.pouredShear;
+      this.run(pass, 'inkSpecies', ps.write, [ps.read, pad, this.sampler], this.arg('ink poured shear clear', [Math.min(1, carrier.share), 0, 0, -1]));
+      ps.swap();
+    }
+  }
+
+  /** Replace `pouredShear` under a Newtonian pour laid in place (no push). */
+  protected splatPouredShear(pass: GPUComputePassEncoder, x: number, y: number, radius: number, take: number): void {
+    const ps = this.pouredShear;
+    if (!ps) return;
+    this.run(pass, 'speciesSplat', ps.write, [ps.read, this.squeeze.read], this.arg('poured shear clear', [x, y, radius, take, 0, 0, 0, -1]));
+    ps.swap();
+  }
+
+  /** Resample a carried `pouredShear` field onto this solver's grid (`takeOver`). */
+  protected takePouredShear(pass: GPUComputePassEncoder, tex: GPUTexture, n: number): void {
+    const ps = this.ensurePouredShear();
+    this.ensureHsShearPoured();
+    this.run(pass, 'carryArea', ps.write, [tex], this.arg('carry poured shear', [n, this.N, 0, 0]));
+    ps.swap();
+    this.pouredShearLive = true;
+  }
+
+  /** Take the mix and the reactions off the plate (moved from inputs.ts to keep it under 100 KB). */
+  clearChemistry(): void {
+    const enc = this.device.createCommandEncoder({ label: 'clear chemistry' });
+    const pass = enc.beginComputePass();
+    if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.clearMixBead();
+    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.filmDrainLive = false;
+    if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.liquidsLive = false;
+    if (this.surfaceHeight) this.surfaceHeight.clear(pass);
+    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pouredShear) for (const t of [this.pouredShear.a, this.pouredShear.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.speciesLive = false;
+    this.pouredShearLive = false;
+    this.solventLive = this.cloudFresh = false;
+    this.gardenLive = this.gardenFresh = false;
+    this.speciesClears++;
+    this.speciesPoured = null;
+    this.speciesSnap = null;
+    this.pendingPlankton.length = 0;
+    this.glowPlate?.reset();
+    // With the oil gone its colour is the water's: the share is emptied, the dye kept.
+    if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.oilPoured = 0;
+    this.soapPoured = false;
+    this.oilSigma = OIL_TENSION_SIGMA;
+    this.oilNuPoured = null;
+    this.oilRhoPoured = null;
+    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+    this.carrierWetLive = false;
+    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
+    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
+    // Gray–Scott too: it was left out, so a look's coral kept growing, and
+    // depositing, under the next look, in that look's colours.
+    if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    pass.end();
+    if (this.hsShearPoured) enc.clearBuffer(this.hsShearPoured);
+    this.submit(enc);
+    this.mixLive = false;
+    this.rxnLive = false;
+    this.liesLive = false;
+    this.chemLive = false;
+    this.reagentLive = false;
   }
 
   /**
@@ -877,7 +986,7 @@ export class FluidFields extends FluidCore {
       velForced: this.velForced,
       grain: this.grain?.read ?? null,
       /** The particle splat, or in the closeup the fine detail in its place (PLAN 47a-1); null with neither. */
-      particles: this.fineDetail ?? (this.particles && !this.particles.idle ? this.particles.target : null),
+      particles: this.fineDetail ?? (this.particles ? (this.particles.idle ? null : this.particles.target) : this.fine?.spare ?? null),
       /** The air field (H6), or null when no bubble or air edge is on this plate. */
       air: this.airOutLive && this.airOutTex ? this.airOutTex : this.air?.any ? this.air.field : null,
       /** The bubbles as that field was stamped from them, for the plate to draw each from its own disc (38h-15). */
@@ -921,6 +1030,8 @@ export class FluidFields extends FluidCore {
       layerMetres: this.layerLive && this.dropLayer && this.layerDepthM > 0 ? this.layerDepthM : 0,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
+      /** Live 2D Beris–Edwards Q-tensor active nematics field (`rgba32float`, PLAN 34a-18), or null when off. */
+      nematicQ: this.nematicPlate?.field ?? null,
     };
   }
 
@@ -943,6 +1054,8 @@ export class FluidFields extends FluidCore {
     this.surfaceHeight = null;
     this.glowPlate?.dispose();
     this.glowPlate = null;
+    this.nematicPlate?.dispose();
+    this.nematicPlate = null;
     this.slosh = null;
     this.disposer.dispose();
     this.groups.clear();

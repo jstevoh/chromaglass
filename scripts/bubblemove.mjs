@@ -98,7 +98,7 @@ const read = (page, how) => page.evaluate(async (how) => {
     const x = 0.5 + out * Math.cos(turn), y = 0.5 + out * Math.sin(turn);
     if (crowd.every((b) => Math.hypot(b[0] - x, b[1] - y) > b[2] + r + 0.002)) crowd.push([x, y, r]);
   }
-  const put = (count = crowd.length) => lab.solver().setBubbles(new Float32Array(crowd.flatMap((b) => [...b, 1])), count, 0.25, new Float32Array(crowd.length * 4));
+  const put = (count = crowd.length) => lab.solver().setBubbles(new Float32Array(crowd.flatMap((b) => [...b, 1])), count, new Float32Array(crowd.length * 4));
   /** The solver's own air field: the least of it at a bubble's middle, and the most of it at any cell 3 cells or more clear of every rim. */
   const airSeen = async () => {
     const air = await lab.solver().readAir();

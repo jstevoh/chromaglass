@@ -286,7 +286,7 @@ function ReportSheet({ fatal, back, onClose, onDone }: { fatal: crashLog.CrashEn
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={saveFile} disabled={!!busy} testId="crash-save">{busy === 'Save file' ? 'Saving…' : 'Save file'}</Button>
-          <Button onClick={saveShot} disabled={!!busy} testId="crash-save-shot">Save screenshot</Button>
+          <Button onClick={saveShot} disabled={!!busy} testId="crash-save-shot">{busy === 'Save screenshot' ? 'Saving…' : 'Save screenshot'}</Button>
           <Button onClick={copyText} disabled={!!busy} testId="crash-copy">Copy text</Button>
           {crashLog.REPORT_URL && <Button onClick={send} disabled={!!busy} testId="crash-send">{busy === 'Send' ? 'Sending…' : 'Send'}</Button>}
         </div>

@@ -150,6 +150,11 @@ export function goRemote(): void {
   window.location.href = saved ? remoteHref(saved) : at('/?remote=1');
 }
 
+/** Open the phone app's TV-ear page (`/?tvear=1`). */
+export function goTvEar(): void {
+  window.location.href = at('/?tvear=1');
+}
+
 /** Switch the app back to playing the show itself. */
 export function goPlay(): void {
   // The site's show is at /show, past the webpage at / (lib/showPath.ts); the

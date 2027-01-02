@@ -387,10 +387,12 @@ the checks and the build §19.
 - **14m-guest-2** (S): guests' dyes ignore a locked palette. A guest is offered all 24 dyes even when the desk has
   locked the palette, so they can put a colour on the wall that the locked harmony left out. Their
   dyes could follow the lock.
+  - 2026-12-26, #2467: (2026-12-26, no code changed): blocked on (1) wire-shape changes across `server/` and `src/lib/remoteProtocol.ts` (`guest-you` at `server/guests.js:233` / `src/lib/remoteProtocol.ts:678` carries only `n`, `plate`, and `level`, `guests-set` / `GuestsStatus` at `src/lib/remoteProtocol.ts:536,672` carry no palette lock, `src/components/phone/GuestPad.tsx:56,192` shows all 24 `PALETTE` dyes, and `src/app/useRemote.ts:731` indexes `PALETTE[message.dye]`), (2) the relay's guest security filter (`server/guests.js:280`, `server/remote-server.js:943`), which belongs to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, feed rules) and currently allows any integer `0..255`, and (3) a missing check (neither `scripts/showkey.mjs` nor `scripts/guestpad.mjs` locks the palette or asserts that disallowed dyes are hidden or dropped; `scripts/guestpad.mjs:159` pins guest 1 to `guest-dye-7`). Cleared by Claude Code choosing the wire shape (including whether `From picture` slots `PALETTE_RGB[24..27]` are sent or mapped, and whether only `display` may set the lock), adding relay/display enforcement and `GuestPad.tsx` filtering, and adding locked-palette assertions to `scripts/showkey.mjs` and `scripts/guestpad.mjs`.
 
 - **14m-guest-3** (S): twelve guests share one address (the relay's own cap of sockets per address is sixteen). On a
   venue's Wi-Fi every phone has its own; through the internet tunnel or a second router a whole
   audience is one address and the thirteenth is told the plate is full.
+  - 2026-12-26, #2467: (2026-12-26, no code changed): blocked on (1) an owner decision on the per-address cap and DoS trade-off (`docs/plan/14-show-at-the-gig.md:391-393` names no target number, and `server/remote-server.js:358-364` explicitly keeps `MAX_PER_ADDRESS = 16` until "the owner can raise it in a later item if a gig needs it"; raising `GUESTS_PER_ADDRESS = 12` at `server/guests.js:44,216` alone eats the 4-socket headroom for the show's phones, raising `MAX_PER_ADDRESS` lets fewer addresses fill `MAX_SOCKETS = 200` at `server/remote-server.js:365`, and `verifyClient` at `server/remote-server.js:384-392` runs before `hello` so guests cannot be counted separately there without a separate path overlapping `14m-guest-4`; note `14m-tunnel` at lines 397-402 reads `cf-connecting-ip`, so shared-address collisions happen behind a shared venue NAT or second router), (2) the relay guest-admission and socket-cap security boundary in `server/guests.js` and `server/remote-server.js` (left to Claude Code under `AGENTS.md`, `docs/handoff.md`, and `.agents/rules/server.md`), and (3) `scripts/showkey.mjs:279` (`opened === 16`, four `429` refusals) and `scripts/showkey.mjs:499` (`stayed === 12`, `full === 2`) pinning the current caps with no new number specified by the item. Cleared by the owner choosing the cap or path design (keeping show-phone headroom and bounding `MAX_SOCKETS` exhaustion) and Claude Code updating `server/guests.js`, `server/remote-server.js`, and those two `scripts/showkey.mjs` pins (with `review-owed`).
 
 - **14m-guest-4** (M): a venue's own Wi-Fi often keeps guests from the laptop, since it keeps its users apart from each
   other. Guests through the tunnel would need a guest-only path of their own.
@@ -543,11 +545,6 @@ floor at any movement passed the three alone.
   back once the nine seconds are over; red if the card is missing, never drops, or covers more
   than its band.
 
-- **14g-1b** (S, Claude, open) the interface moved to another USB socket while the app is closed:
-  its id is new and WebKit hides names before the first capture, so it cannot be recognised and
-  has to be picked from the list. Open the default input once to unlock the names, then match.
-  Only for an interface with no serial number: the owner's has one and keeps its id on any socket.
-
 - **14r-10** (M, open): other looks put a drum on a light with no rise, and only Wax Glow has a check. Cyberpunk's
   snare on Lamp Hotspot (0.55 deep: the mean light 0.90 times, a tenth or more changed over 38% of the picture), the
   kick on Slit Flash in the slit looks (exposure up to 1.7 times at 0.5), Spark Field's hats on Side Light, Broken
@@ -566,10 +563,12 @@ floor at any movement passed the three alone.
   reproduced: classic to anamorphic and back on both walls, no dark frame, longest wait between captured frames
   0.07 s. Not tried: other lenses, the Metal plate (both walls drew the page's plate), or a lens change with a song.
   - 2026-12-26, #2368: most likely the film jobs' relaunches on the wall and not the lens (above); that   path is closed by 13-native-1i. Stays open until 14r-13b reads every Lens Type on the real   wall.
+  - 2026-12-26, #2467: most likely the film jobs' relaunches on the wall and not the lens (above); that   path is closed by 13-native-1i. Stays open until 14r-13b reads every Lens Type on the real   wall.
 
 - **14r-13b** (S, open, the MacBook Pro with a projector): every Lens Type changed on the real
   wall, the first within seconds of launch (`docs/plan/needs/14r-13b-lens-wall-mbp.md`).
   - 2026-12-26, #2368: the wall test now needs `CHROMAGLASS_WALL=1` wherever a check's launch is used,   and a build from main after 2026-12-25; the needs file says so.
+  - 2026-12-26, #2467: the wall test now needs `CHROMAGLASS_WALL=1` wherever a check's launch is used,   and a build from main after 2026-12-25; the needs file says so.
 
 - **14r-13d** (S, open): the glint and focus passes never compile their scene display on the
   frame while the lean display is in its `behind` mode (`sceneDisplayFor`), and the app keeps
@@ -580,6 +579,7 @@ floor at any movement passed the three alone.
 - **14r-13e** (S, open): a failed pipeline is remembered until `resetFailures()`, and the plate
   falls back without saying so. A lens (or glint, or focus) that stays off because its pipeline
   failed should say it once in the black box, so a report from a show names it.
+  - 2026-12-26, #2467: looks done: `markFailed` in `src/gpu/kit.ts` logs each pipeline that fails.
 
 - **14r-13f** (S, open): nothing the app writes says which screen each of its windows opened
   on, or when, so a day later a report about the wall could only be matched to launches by
@@ -601,6 +601,5 @@ floor at any movement passed the three alone.
   family 10 dB or so under the music costs the kicks, and the level looks healthy meanwhile. Say it
   as the clipping is said, and try whether the ear can let a steady hum go before it looks for a kick.
 
-- **14g-1e** *A line of the knocked cable check passes on nothing* (S, open). "and it asks for no other input
-  in the meantime" is true when the app asks for nothing at all. It reads 3 asks today; it should also
-  want at least one, as the line on the twin already does.
+- **14ab-5b** (S, open): `npm run framegroups` loses its device in a cloud session ("A valid external
+  Instance reference no longer exists"), on main's own code as well, so there it reads nothing.

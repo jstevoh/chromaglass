@@ -19,6 +19,7 @@ import { Disposer, PipelineCache, type Prep, layoutEntries, layoutFromWgsl, type
 import type { Opening } from './opening';
 import type { AirGeo } from './air';
 import { UniformPack } from './uniforms';
+import { copyPicture, type PictureSource } from './pixels';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { DERIVE_WGSL, DISPLAY_MAIN, plateWgsl } from './wgsl/plate';
 import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl } from './displayLean';
@@ -39,6 +40,7 @@ import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { type LumiaGrid, makeLumiaGrid, prepareLumia, throwLumia } from './lumia';
+import { layFilmRings, prepareFilmRing } from './filmRing';
 import { type BubbleCausticHold, emptyBubbleCaustic, holdBubbleCaustic, prepareBubbleCaustic } from './bubbleCaustic';
 import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
@@ -74,7 +76,7 @@ const PACK_ARGS = 16;
  * length object rather than a number, which is why each is taken only when
  * it is one.
  */
-export function pictureSize(image: CanvasImageSource): [number, number] {
+export function pictureSize(image: PictureSource): [number, number] {
   const it = image as unknown as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);
   const w = num(it.videoWidth) || num(it.naturalWidth) || num(it.displayWidth) || num(it.width);
@@ -302,6 +304,53 @@ export class WebGPUPlate {
 
   private layers: LayerTargets[] = [];
   private stagedLayers: { size: number; layers: LayerTargets[] } | null = null;
+  private readonly leadAux: {
+    size: number;
+    dye: GPUTexture | null;
+    vel: GPUTexture | null;
+    derived: GPUTexture | null;
+    faradayEta: GPUBuffer | null;
+    faradayN: number;
+    surfaceHeight: GPUTexture | null;
+    mix: GPUTexture | null;
+    nematicQ: GPUTexture | null;
+    surface: GPUBuffer | null;
+    view: Float32Array;
+  } = { size: 0, dye: null, vel: null, derived: null, faradayEta: null, faradayN: 0, surfaceHeight: null, mix: null, nematicQ: null, surface: null, view: new Float32Array([1, 0, 1, 0.5, 0.5]) };
+  /** Layer-0 packed fluid textures + auxiliary solver fields for solver-driven Cartridge passes (PLAN 34a-10, 34a-16, 34a-18). */
+  get leadFields(): {
+    readonly size: number;
+    readonly dye: GPUTexture;
+    readonly vel: GPUTexture;
+    readonly derived: GPUTexture;
+    readonly faradayEta: GPUBuffer | null;
+    readonly faradayN: number;
+    readonly surfaceHeight: GPUTexture | null;
+    readonly mix: GPUTexture | null;
+    readonly nematicQ: GPUTexture | null;
+    readonly surface: GPUBuffer | null;
+    readonly view: Float32Array;
+  } | null {
+    const l0 = this.layers[0];
+    if (!l0) return null;
+    this.leadAux.size = l0.size;
+    this.leadAux.dye = l0.dye;
+    this.leadAux.vel = l0.vel;
+    this.leadAux.derived = l0.derived;
+    return this.leadAux as {
+      readonly size: number;
+      readonly dye: GPUTexture;
+      readonly vel: GPUTexture;
+      readonly derived: GPUTexture;
+      readonly faradayEta: GPUBuffer | null;
+      readonly faradayN: number;
+      readonly surfaceHeight: GPUTexture | null;
+      readonly mix: GPUTexture | null;
+      readonly nematicQ: GPUTexture | null;
+      readonly surface: GPUBuffer | null;
+      readonly view: Float32Array;
+    };
+  }
   /**
    * Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9).
    * With the textures it was packed from: a solver hands over another texture with no write to count
@@ -310,7 +359,7 @@ export class WebGPUPlate {
    */
   private packedState: ({
     writes: number; bodies: boolean; drop: boolean;
-    dye: GPUTexture; velForced: GPUTexture; species: GPUTexture | null; oilDye: GPUTexture | null; mix: GPUTexture | null;
+    dye: GPUTexture; velForced: GPUTexture; species: GPUTexture | null; oilDye: GPUTexture | null; mix: GPUTexture | null; air: GPUTexture | null | undefined;
   } | null)[] = [];
   private sources = new Map<string, Source>();
   private aux: GPUTexture | null = null;
@@ -410,6 +459,11 @@ export class WebGPUPlate {
   private surfaceBuf: GPUBuffer | null = null;
   /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
   surfaceHeld = false;
+  /**
+   * A Physics Lens built on the real surface is drawn this frame (PLAN 34a-22, wgsl/lensSurface.ts): the painter sets
+   * it before `draw`, and the surface is then written under Classic light too, for the lens alone (`leadFields.surface`).
+   */
+  lensSurface = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
   private readonly bubbleCaustic: BubbleCausticHold = emptyBubbleCaustic();
   private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
@@ -447,8 +501,8 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share, spec), displayRecipe(device, f, toTexture, aux, mask, share, spec), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass and a slit-scan camera (post.ts), the five that hold a chain from the first frame.
-    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit;
+    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass, a slit-scan camera, Living Matter, the optics and a Physics Lens (post.ts), the eight that hold a chain from the first frame.
+    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics || open.physicsLens >= 0;
     const targetFormat = open.camera ? camFormat : chain ? picture : format;
     const targetTex = open.camera || chain;
     const targetAux = open.camera;
@@ -464,9 +518,10 @@ export class WebGPUPlate {
       ...PlateSurface.prepare(cache),
       ...prepareFaradayCaustic(cache, open),
       ...prepareBubbleCaustic(device, cache),
+      ...prepareFilmRing(cache, open),
       ...prepareLumia(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
-      ...BeadMask.prepare(cache),
+      ...BeadMask.prepare(cache, open),
     );
     // Passes active on the opening look (lens / focus) queue their lean scene
     // display and pass pipelines first behind the show before unused whole variants.
@@ -648,7 +703,7 @@ export class WebGPUPlate {
    * picture, not its pixels, and asking each kind for its own measurement in
    * every caller is how the two engines would come to disagree about one.
    */
-  setSource(name: string, image: CanvasImageSource | null, width = 0, height = 0): void {
+  setSource(name: string, image: PictureSource | null, width = 0, height = 0): void {
     if (image && (width <= 0 || height <= 0)) [width, height] = pictureSize(image);
     // A picture for the beads stands in place of a list not yet drawn.
     if (name === 'beads') this.beads.cancel();
@@ -657,11 +712,7 @@ export class WebGPUPlate {
       if (have) { this.disposer.release(have.texture); this.sources.delete(name); this.sourceVer++; }
       return;
     }
-    this.device.queue.copyExternalImageToTexture(
-      { source: image as GPUCopyExternalImageSource },
-      { texture: this.sourceAt(name, width, height) },
-      [width, height],
-    );
+    copyPicture(this.device.queue, image, this.sourceAt(name, width, height), width, height);
     this.sourceVer++;
   }
 
@@ -754,7 +805,7 @@ export class WebGPUPlate {
     encoder: GPUCommandEncoder,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; nematicQ?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     /** True when this frame goes into a texture another pass will sample. */
     toTexture = false,
@@ -765,6 +816,8 @@ export class WebGPUPlate {
      * with an error behind it.
      */
     format = this.format,
+    /** Stage profiler allocator for passes encoded here ('bubble caustic', 'bubble shade', and 'plate' when `timestamps` is omitted). */
+    timing?: (label: string) => GPURenderPassTimestampWrites | undefined,
   ): void {
     if (!fields.length) return;
     const grid = fields[0].dye.width;
@@ -876,7 +929,7 @@ export class WebGPUPlate {
       if (prev.writes !== f.writes || prev.bodies !== bodiesOf[i] || (bodiesOf[i] && oilLayoutDirty)) return true;
       // Named, not an array of them: this runs every frame for every layer, and the frame makes no objects (gpu.md).
       if (prev.dye !== f.dye || prev.velForced !== f.velForced || prev.species !== (f.species ?? null)
-        || prev.oilDye !== (f.oilDye ?? null) || prev.mix !== (f.mix ?? null)) return true;
+        || prev.oilDye !== (f.oilDye ?? null) || prev.mix !== (f.mix ?? null) || prev.air !== f.air) return true;
       return i === 0 && (dropWanted || prev.drop);
     });
     if (dropWanted || packLayer.some(Boolean)) {
@@ -893,7 +946,7 @@ export class WebGPUPlate {
         const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
         if (pipeVel) {
           packPass.setPipeline(pipeVel);
-          packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies]));
+          packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies, fields[i].air ?? this.blank]));
           packPass.dispatchWorkgroups(groups, groups);
         }
         /*
@@ -908,14 +961,14 @@ export class WebGPUPlate {
           pipeOil = this.pipelines.computePipeline('packOil', PACK_KERNELS.packOil);
           if (pipeOil) {
             packPass.setPipeline(pipeOil);
-            packPass.setBindGroup(0, groupOf(this.device, pipeOil, [this.oilPackArgs[i], fields[i].dye, fields[i].oilDye!, fields[i].mix!, this.oilBuf]));
+            packPass.setBindGroup(0, groupOf(this.device, pipeOil, [this.oilPackArgs[i], fields[i].dye, fields[i].oilDye!, fields[i].mix!, this.oilBuf, fields[i].air ?? this.blank]));
             packPass.dispatchWorkgroups(groups, groups);
           }
         }
         const writes = fields[i].writes;
         this.packedState[i] = writes !== undefined && pipeVel && (!bodies || pipeOil)
           ? { writes, bodies, drop: i === 0 && !!height, dye: fields[i].dye, velForced: fields[i].velForced,
-              species: fields[i].species ?? null, oilDye: fields[i].oilDye ?? null, mix: fields[i].mix ?? null }
+              species: fields[i].species ?? null, oilDye: fields[i].oilDye ?? null, mix: fields[i].mix ?? null, air: fields[i].air }
           : null;
       }
       if (height) {
@@ -955,11 +1008,32 @@ export class WebGPUPlate {
         pass.end();
       }
     }
+    // Expose Layer-0 live Faraday, SurfaceHeight, oil-mix, and active nematic Q-tensor fields read-only to WebGPUCartridgePass (PLAN 34a-16, 34a-18).
+    const f0 = fields[0];
+    this.leadAux.faradayEta = f0?.faraday?.eta ?? null;
+    this.leadAux.faradayN = f0?.faraday?.n ?? 0;
+    this.leadAux.surfaceHeight = f0?.surfaceHeight ?? null;
+    this.leadAux.mix = f0?.mix ?? null;
+    this.leadAux.nematicQ = f0?.nematicQ ?? null;
     // ── Surface ─────────────────────────────────────────────────────
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
     // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
+    /*
+      A lens built on the real surface (lensSurface, PLAN 34a-22) asks for it
+      under Classic light too. The display and the caustics go on reading
+      `surfaceBuf`, which stays null unless Physical light asked, so Classic
+      with such a lens draws the plate it always drew (`npm run lensreal`
+      holds that to the byte) and pays one compute pass and the buffer, which
+      it did not before; with no such lens nothing here changes.
+    */
     this.surfaceBuf = null;
-    const surfaced = derive && !this.surfaceHeld && this.pack.scalar('lightModel') > 0.001 && this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001;
+    this.leadAux.surface = null;
+    const forDisplay = derive && !this.surfaceHeld && this.pack.scalar('lightModel') > 0.001 && this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001;
+    const surfaced = forDisplay || (derive && !this.surfaceHeld && this.lensSurface);
+    // The plate's view for the lens, as the display's uvToFluid maps a pixel (wgsl/plate/lighting.ts): the turn, then the shot.
+    const lensView = this.leadAux.view, turn = -this.pack.scalar('rotation0');
+    lensView[0] = Math.cos(turn); lensView[1] = Math.sin(turn); lensView[2] = this.pack.scalar('camZoom');
+    lensView[3] = this.pack.scalar('camCenter', 0); lensView[4] = this.pack.scalar('camCenter', 1);
     if (!surfaced) this.surface.drop();
     else {
       const n = Math.min(2, fields.length);
@@ -980,7 +1054,9 @@ export class WebGPUPlate {
         s.beadTex = i === 0 ? beadTex : this.blank;
         s.layer = (i === 0 && f.layer) || this.blankSpecies;
       }
-      this.surfaceBuf = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'), layerDepthM);
+      const written = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'), layerDepthM);
+      this.surfaceBuf = forDisplay ? written : null;
+      this.leadAux.surface = written;
     }
 
     /*
@@ -1031,9 +1107,13 @@ export class WebGPUPlate {
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
       fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
     throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('lumiaSeconds'));
+    // The dye round each bubble, for the film it leaves (PLAN 38h-16cf, gpu/filmRing.ts): before the pass below, which copies the list it is laid in.
+    if (this.pack.scalar('bubbleStrength') > 0.001) layFilmRings(this.device, this.pipelines, encoder, fields[0].airGeo, this.layers[0].dye, this.pack.scalar('bubbleWet'));
     // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
+    // Timed on the stage's profiler (PLAN 38h-16bs) before asking for 'plate' so query indices stay in encode order.
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
-      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));
+      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'), timing);
+    const plateTs = timestamps ?? timing?.('plate');
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1050,17 +1130,17 @@ export class WebGPUPlate {
     const aux = this.aux ? viewOf(this.aux) : null;
 
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
-    if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
+    if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, plateTs, toTexture, format, this.trackBuf)) return;
     const downstreamTarget = projLensOn ? this.projLens.sceneView(size.width, size.height) : target;
     if (lensOn && aux && this.aux) {
-      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
+      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
       this.glint.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank, runSpec);
       if (projLensOn) this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
     if (focusOn && aux) {
       const into = this.focus.targets(size.width, size.height, two);
-      this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
+      this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
       const glints = satsOnly && this.focus.scene
         ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, fields[0].air ?? this.blank, this.focus.scene, size.width, size.height)
         : null;
@@ -1072,7 +1152,7 @@ export class WebGPUPlate {
       this.keptMissStreak = 0;
       this.releaseKept();
       // The display chosen at the head (projSceneFor), which was named for this branch's aux: the camera's alone.
-      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, PROJECTOR_LENS_FORMAT,
+      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, PROJECTOR_LENS_FORMAT,
         projScene && !!aux === this.pack.scalar('cameraOn') > 0.5 ? { pipe: projScene } : undefined);
       this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
@@ -1091,7 +1171,7 @@ export class WebGPUPlate {
         if (texMatches && this.keptState?.valid) {
           lastDisplay = pipeName;
           this.fieldRate.kept++;
-          this.blitKept(encoder, target, blitPipe, timestamps);
+          this.blitKept(encoder, target, blitPipe, plateTs);
           return;
         }
       } else {
@@ -1108,7 +1188,7 @@ export class WebGPUPlate {
           this.keptFormat = format;
           if (this.keptState) this.keptState.valid = false;
         }
-        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, timestamps, false, format)) {
+        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, plateTs, false, format)) {
           if (this.keptState) this.keptState.valid = true;
           this.blitKept(encoder, target, blitPipe);
           return;
@@ -1120,7 +1200,7 @@ export class WebGPUPlate {
       this.keptMissStreak = 0;
       this.releaseKept();
     }
-    this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
+    this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, toTexture, format);
   }
 
   /**
@@ -1193,7 +1273,7 @@ export class WebGPUPlate {
     kind: string,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; nematicQ?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     format = this.format,
   ): void {
@@ -1254,7 +1334,7 @@ export class WebGPUPlate {
       };
       this.keptState = st;
     }
-    const rings = this.beads.rings;
+    const rings = this.beads.list;
     const hasOil = !!this.oilBuf && fields.some((f) => !!f.oilDye && !!f.mix && f.oilDye.width === f.dye.width && f.mix.width === f.dye.width);
     const oilBuf = hasOil ? this.oilBuf : null;
     const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
@@ -1336,7 +1416,7 @@ export class WebGPUPlate {
     uniforms: GPUBuffer,
     /** What `uniforms` was written from: which of the display's effects this draw turns on. */
     bytes: ArrayBuffer,
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; nematicQ?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps: GPURenderPassTimestampWrites | undefined,
     toTexture: boolean,
     format: GPUTextureFormat,
@@ -1381,7 +1461,7 @@ export class WebGPUPlate {
       timestampWrites: timestamps,
     });
     pass.setPipeline(display);
-    const rings = this.beads.rings;
+    const rings = this.beads.list;
     const hasOil = !!this.oilBuf && fields.some((f) => !!f.oilDye && !!f.mix && f.oilDye.width === f.dye.width && f.mix.width === f.dye.width);
     pass.setBindGroup(0, groupOf(this.device, display, [
       uniforms, this.sampler,
@@ -1393,7 +1473,7 @@ export class WebGPUPlate {
       // The lead plate's bubbles as its air was stamped (38h-15); per-pixel oil dye (47z-1b) in slot 21.
       // With the bubbles' landed light laid inside it when the lens is off the liquid (38h-16ap).
       this.bubbleCaustic.lit ?? fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
-      // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
+      // The beads' list the mask was drawn from (rings and drops, with walls behind the tile entries), read at the screen's resolution (38h-17, 38r-2c).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
       // The shaken dish's standing waves' caustic light (48f, 48f-11), the front plate's alone.
       this.faradayCaustic.buf ?? this.blankStore,

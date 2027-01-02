@@ -27,7 +27,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
-import { ARTNET_PORT, encodeArtDmx } from '../server/artnet.js';
+import { encodeArtDmx } from '../server/artnet.js';
 import { signLicenseKey } from '../server/license-key.js';
 import { createServerLicenseManager } from '../server/server-license.js';
 import { renderPortraitLines } from './tiersRender.mjs';
@@ -314,6 +314,7 @@ try {
     const LINK_PORT = PORT + 1;
     const LINK_ORIGIN = `http://127.0.0.1:${LINK_PORT}`;
     const oscPort = await freeUdp();
+    const artnetInPort = await freeUdp();   // not 6454: a second copy on this machine listens too (PLAN.md 50h-30)
     const rig = createSocket({ type: 'udp4', reuseAddr: true });
     let rigPackets = 0;
     rig.on('message', () => { rigPackets += 1; });
@@ -329,6 +330,7 @@ try {
         ARTNET_PORT: String(rig.address().port),
         ARTNET_RATE: '30',
         ARTNET_IN: '1:colorSpeed',
+        ARTNET_IN_PORT: String(artnetInPort),
         ARTNET_IN_UNIVERSE: '7',
         REMOTE_DIST: DIST,
         SHOW_KEY_FILE: join(linkDir, 'show-key'),
@@ -368,7 +370,7 @@ try {
         for (let i = 0; i < 10; i++) {
           level = (level + 37) % 256;
           tx.send(oscMessage('/chromaglass/setting/audioImpact', level / 255), oscPort, '127.0.0.1');
-          tx.send(encodeArtDmx(7, i + 1, new Uint8Array([level, 0, 0, 0])), ARTNET_PORT, '127.0.0.1');
+          tx.send(encodeArtDmx(7, i + 1, new Uint8Array([level, 0, 0, 0])), artnetInPort, '127.0.0.1');
           await new Promise((r) => setTimeout(r, 100));
         }
         await new Promise((r) => setTimeout(r, 200));

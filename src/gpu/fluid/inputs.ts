@@ -19,13 +19,14 @@ import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
 import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
-import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PHASE_EDGE_CELLS, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
+import { OIL_TENSION_SIGMA, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PHASE_EDGE_CELLS, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
 import { KEEP_BUILDS } from './behind';
 import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
+import { copyArms } from './filmArmsState';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
 /** Configuration for pulsed source-sink Hele-Shaw stirring (Jones & Aref 1988; PLAN 47f-4). */
@@ -178,14 +179,9 @@ export class FluidInputs extends FluidPasses {
       }
       this.uploads.write(q, this.cpuBreathTex!, breath, 16, rows, this.L);
     }
-    if (sheet) {
-      if (!this.sheetTex) {
-        const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
-        this.cpuSheetTex = this.disposer.track(this.device.createTexture({ label: 'sheet (cpu)', size: [this.L, this.L], format: R32, usage }));
-        this.sheetTex = this.disposer.track(this.device.createTexture({ label: 'sheet', size: [this.N, this.N], format: R32, usage }));
-      }
-      this.uploads.write(q, this.cpuSheetTex!, sheet, 4, null, this.L);
-    }
+    if (sheet) this.uploadGapLay('sheet', sheet);
+    const glass = this.glassLaid;
+    if (glass) { this.uploadGapLay('glass', this.glassGap!); this.glassGap!.fill(0); this.glassLaid = false; }
     this.simF[0] = this.N; this.simF[1] = this.L; this.simF[2] = dt;
     this.simWrite();
     // The presses' bowls since the last flush, as records (pressBowl).
@@ -215,10 +211,10 @@ export class FluidInputs extends FluidPasses {
     // Kept until the step takes them: a second flush before it (pullStateFromGpu's) brings no hands of its own.
     if (hands) this.handLive = true;
     if (breath) { this.upsample(pass, this.cpuBreathTex!, this.breathTex!); this.breathLive = true; }
-    // The sheet by a cubic (upsampleCubic, PLAN 18a-15): a solved plate, smooth, the bilinear drew it in facets.
-    if (sheet && (this.sheetBilinear || !this.splatRun(pass, 'upsampleCubic', R32, [this.cpuSheetTex!, this.sheetTex!], this.N))) this.upsample(pass, this.cpuSheetTex!, this.sheetTex!);
+    if (sheet) this.raiseGapLay(pass, 'sheet');
+    if (glass) this.raiseGapLay(pass, 'glass');
     if (oilAdd) { this.upsample(pass, this.cpuOilTex!, this.deltaOilTex!); this.oilLayPending = true; }
-    this.foldDeltas(pass, !!sheet, bodyMul, true);
+    this.foldDeltas(pass, (sheet ? 1 : 0) + (glass ? 2 : 0), bodyMul, true);
     pass.end();
     this.submit(enc);
   }
@@ -375,7 +371,7 @@ export class FluidInputs extends FluidPasses {
    * carrier's share is carried with the dye from then on, so the two stay
    * together until the wash breaks them up and the plate mixes them in.
    */
-  pourInk(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array }): boolean {
+  pourInk(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array; shearIndex?: number }): boolean {
     if (!(n > 0) || mask.length < n * n || !(density > 0)) return false;
     const d = this.device;
     if (!this.inkSrc || this.inkSrc.width !== n) {
@@ -418,6 +414,7 @@ export class FluidInputs extends FluidPasses {
       }
       this.run(pass, 'inkSpecies', s.write, [s.read, pad, this.sampler], this.arg('ink species', [Math.min(1, carrier.share), Math.max(0, carrier.lnNu), 0, carrier.index]));
       s.swap();
+      this.layInkShear(pass, pad, carrier);
       this.speciesLive = true;
       this.speciesQuiet++;
       // With ouzo on the plate (PLAN 48s): the ink takes the column's place, so the same share of the ethanol and the oil goes with what it replaced.
@@ -496,6 +493,27 @@ export class FluidInputs extends FluidPasses {
     this.submit(enc);
   }
 
+  /**
+   * Paint laid over the plate (sim/brushwork.ts): in each box a cell keeps `keep` of its dye and takes `add`.
+   * The boxes must not touch, since the fold is one pass over the plate. The rest is told to keep all and take nothing.
+   */
+  layOver(patches: readonly { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array }[]): void {
+    const wipe = this.device.createCommandEncoder({ label: 'paint wipe' }), clear = wipe.beginComputePass({ label: 'paint wipe' });
+    this.fill(clear, this.deltaMulTex, [1, 0, 0, 0], this.N);
+    this.fill(clear, this.deltaDyeTex, [0, 0, 0, 0], this.N);
+    clear.end();
+    this.submit(wipe);
+    const put = (texture: GPUTexture, origin: [number, number], data: Float32Array, w: number, h: number, size: number) =>
+      this.device.queue.writeTexture({ texture, origin }, data as Float32Array<ArrayBuffer>, { bytesPerRow: w * size }, [w, h]);
+    for (const { x, y, w, h, keep, add } of patches) { put(this.deltaMulTex, [x, y], keep, w, h, 4); put(this.deltaDyeTex, [x, y], add, w, h, 16); }
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.simWrite();
+    const enc = this.device.createCommandEncoder({ label: 'paint fold' }), pass = enc.beginComputePass({ label: 'paint fold' });
+    this.foldDye(pass);
+    pass.end();
+    this.submit(enc);
+  }
+
   /** One splat record in the splat buffer, for a pour of one thing (pourImage, pourInk). */
   private oneRecord(rec: Float32Array): void {
     if (!this.splatBuf || this.splatBuf.size < rec.byteLength) {
@@ -524,7 +542,7 @@ export class FluidInputs extends FluidPasses {
    * False when nothing was poured (no frame yet, a frame that cannot be
    * read, a kernel not built), so the app can try its own way.
    */
-  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
+  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60, angle = 0): boolean {
     const w = 'videoWidth' in src ? src.videoWidth : src.width;
     const h = 'videoHeight' in src ? src.videoHeight : src.height;
     if (!w || !h) return false;
@@ -554,7 +572,8 @@ export class FluidInputs extends FluidPasses {
       return false;
     }
     const frames = this.videoFrames, dye = this.videoDye!, vel = this.videoVel!;
-    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0), Math.max(0, dt) * 60);
+    // `angle` turns both raw frames in `videoFlow` at the dish's present turn (37x-12e-j).
+    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0), Math.max(0, dt) * 60, angle);
     const enc = d.createCommandEncoder({ label: 'video pour' });
     const pass = enc.beginComputePass({ label: 'video pour' });
     /*
@@ -616,6 +635,12 @@ export class FluidInputs extends FluidPasses {
     const w = Math.ceil(size / 8);
     pass.dispatchWorkgroups(w, w);
     return true;
+  }
+
+  /** A gap change by a cubic (upsampleCubic, PLAN 18a-15): a solved plate, smooth, the bilinear drew it in facets. */
+  private raiseGapLay(pass: GPUComputePassEncoder, kind: 'sheet' | 'glass'): void {
+    const { cpu, full } = this.gapLay[kind]!;
+    if (this.sheetBilinear || !this.splatRun(pass, 'upsampleCubic', R32, [cpu, full], this.N)) this.upsample(pass, cpu, full);
   }
 
   private upsample(pass: GPUComputePassEncoder, src: GPUTexture, dst: GPUTexture): void {
@@ -699,13 +724,17 @@ export class FluidInputs extends FluidPasses {
    * edge can be read there (squeezeUpdate's palmShare). Records lay at the
    * solver's own cells and the grid still holds the last hand's, so they
    * bring a blank.
+   *
+   * `lays`: which gap changes came up with it (squeezeUpdate's A.a.z): 1 the
+   * rhythm sheet's, 2 the glass's, 3 both.
    */
-  private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true, handsLaid = false): void {
+  private foldDeltas(pass: GPUComputePassEncoder, lays = 0, fullRes = true, handsLaid = false): void {
     const hands = handsLaid ? this.cpuVelTex : this.blank('rgba');
     this.foldDye(pass, true, fullRes);
     this.primeMixGap(pass, this.thinLive);
-    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!, hands], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
-    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r'), hands], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
+    const none = this.blank('r'), y = this.thinArg();
+    const sheet = lays & 1 ? this.gapLay.sheet!.full : none, glass = lays & 2 ? this.gapLay.glass!.full : none;
+    this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, sheet, hands, glass], this.arg(y > 1.5 ? 'squeeze delta, no dent' : 'squeeze delta', [1, y, lays, 0]));
     this.squeeze.swap();
   }
 
@@ -913,6 +942,7 @@ export class FluidInputs extends FluidPasses {
       if (!this.speciesLive) for (const t of [s.a, s.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       this.run(pass, 'speciesSplat', s.write, [s.read, this.squeeze.read], this.arg('species splat', [x, y, radius, take, sp.lnNu, sp.scatter ?? 0, sp.index, push ? 1 : 0]));
       s.swap();
+      if (this.pouredShearLive && !push) this.splatPouredShear(pass, x, y, radius, take);
       this.speciesLive = true;
       this.speciesQuiet++;
       this.speciesPoured = pouredOf(what ?? sp, plateSigma);
@@ -1391,50 +1421,6 @@ export class FluidInputs extends FluidPasses {
     this.rxnLive = true;
   }
 
-  /** Take the mix and the reactions off the plate. */
-  clearChemistry(): void {
-    const enc = this.device.createCommandEncoder({ label: 'clear chemistry' });
-    const pass = enc.beginComputePass();
-    if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.clearMixBead();
-    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.filmDrainLive = false;
-    if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.liquidsLive = false;
-    if (this.surfaceHeight) this.surfaceHeight.clear(pass);
-    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.speciesLive = false;
-    this.solventLive = this.cloudFresh = false;
-    this.gardenLive = this.gardenFresh = false;
-    this.speciesClears++;
-    this.speciesPoured = null;
-    this.speciesSnap = null;
-    this.pendingPlankton.length = 0;
-    this.glowPlate?.reset();
-    // With the oil gone its colour is the water's: the share is emptied, the dye kept.
-    if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.oilPoured = 0;
-    this.soapPoured = false;
-    this.oilSigma = OIL_TENSION_SIGMA;
-    this.oilNuPoured = null;
-    this.oilRhoPoured = null;
-    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
-    this.carrierWetLive = false;
-    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
-    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
-    // Gray–Scott too: it was left out, so a look's coral kept growing, and
-    // depositing, under the next look, in that look's colours.
-    if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    pass.end();
-    this.submit(enc);
-    this.mixLive = false;
-    this.rxnLive = false;
-    this.liesLive = false;
-    this.chemLive = false;
-    this.reagentLive = false;
-  }
-
   /**
    * The liquids that live only here, copied out for the next solver (PLAN 9w).
    *
@@ -1552,6 +1538,7 @@ export class FluidInputs extends FluidPasses {
       oilNuPoured: this.oilNuPoured,
       oilRhoPoured: this.oilRhoPoured,
       species: copy(this.species, this.speciesLive),
+      pouredShear: copy(this.pouredShear, this.pouredShearLive),
       liquids0: copy(this.liquids0, this.liquidsLive),
       liquids1: copy(this.liquids1, this.liquidsLive),
       speciesPoured: this.speciesPoured ? { ...this.speciesPoured } : null,
@@ -1681,6 +1668,7 @@ export class FluidInputs extends FluidPasses {
       this.speciesQuiet++;
       this.speciesPoured = carry.speciesPoured ? { ...carry.speciesPoured } : null;
     }
+    if (carry.pouredShear) this.takePouredShear(pass, carry.pouredShear, carry.n);
     /*
       And the ouzo's ethanol and oil with it (PLAN 48s). The species came
       across a governor's move from 18d-10 on, and a plate that kept its
@@ -1777,6 +1765,8 @@ export class FluidInputs extends FluidPasses {
       liquids1: this.liquids1,
       species: this.species,
       ensureSpecies: () => (this.species ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'species')),
+      pouredShear: this.pouredShear,
+      ensurePouredShear: () => this.ensurePouredShear(),
       solvent: this.solvent,
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
       garden: this.garden,
@@ -1812,6 +1802,7 @@ export class FluidInputs extends FluidPasses {
         oilLayPending: this.oilLayPending,
         liquidsLive: this.liquidsLive,
         speciesLive: this.speciesLive,
+        pouredShearLive: this.pouredShearLive,
         solventLive: this.solventLive,
         gardenLive: this.gardenLive,
         carrierWetLive: this.carrierWetLive,
@@ -1834,6 +1825,7 @@ export class FluidInputs extends FluidPasses {
         airCoverPrev: this.airCoverPrev,
         airQuietSeconds: this.airQuietSeconds,
         filmLaid: this.filmLaid,
+        armsLive: copyArms(this.armsLive),
         grainAge: this.grainAge,
         heatSeconds: this.heatSeconds,
         coverGap: this.coverGap,
@@ -1873,6 +1865,8 @@ export class FluidInputs extends FluidPasses {
     this.oilLayPending = s.oilLayPending;
     this.liquidsLive = s.liquidsLive;
     this.speciesLive = s.speciesLive;
+    this.pouredShearLive = !!s.pouredShearLive;
+    if (this.pouredShearLive) this.ensureHsShearPoured();
     this.carrierWetLive = s.carrierWetLive;
     this.speciesClears = s.speciesClears;
     this.speciesPoured = s.speciesPoured ? { ...s.speciesPoured } : null;
@@ -1897,12 +1891,14 @@ export class FluidInputs extends FluidPasses {
     this.airQuietSeconds = s.airQuietSeconds;
     this.air?.setBoilAlpha(this.boilLive && this.boilAlpha ? this.boilAlpha.read : null);
     this.filmLaid = s.filmLaid;
+    this.armsLive = copyArms(s.armsLive);
     this.grainAge = s.grainAge;
     this.heatSeconds = s.heatSeconds;
     this.coverGap = s.coverGap;
     this.lastCurve = s.lastCurve;
     this.lastGroove = s.lastGroove;
     this.thinLive = s.thinLive;
+    this.dropGlass(); // the picture's dent has no hand on it now
     this.hsPrimed = s.hsPrimed;
     this.phaseGapPrimed = s.phaseGapPrimed;
     this.mixGapPrimed = false;

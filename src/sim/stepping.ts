@@ -52,6 +52,20 @@ export const STAGE_TIMINGS = (() => {
 })();
 
 /**
+ * `?stages=kernels`: time every kernel inside each stage as well (PLAN 52-13a-8).
+ *
+ * The stage timer says "advect dye" is 57 % of a 768² step and cannot say
+ * which of that stage's kernels the time is; this gives each kernel its own
+ * pass, which is several hundred pass boundaries a step where `?stages` adds
+ * forty, so it is a separate word and not what `?stages` means. Read once at
+ * load like the flag above, because the solver sizes its timestamp queries
+ * for it when it is built (`gpu/fluid/kernelPass.ts`).
+ */
+export const KERNEL_TIMINGS = (() => {
+  try { return new URLSearchParams(window.location.search).get('stages') === 'kernels'; } catch { return false; }
+})();
+
+/**
  * `?debug`: the page is being looked at by someone measuring it. The
  * visualizer builds the GPU pass list for the Simulation readout only then
  * (PLAN.md 14ab-17), so the show never makes it. Read once, like `?stages`.
@@ -137,8 +151,34 @@ export function engineLabel({ grid, dpr, post, stage }: { grid: number; dpr: num
  */
 
 // choice to the frame-time governor.
-/** How many times a lost device is asked for again before the screen says it is gone (~2 min of backoff). */
-export const RECOVERY_TRIES = 8;
+/**
+ * How many times a lost device is asked for again before the screen says it is
+ * gone (~2.5 min of backoff: 1, 2, 4, 8, 16, 30, 30, 30, 30 s = 151 s, or
+ * 150 s when both devices died young and the 1 s ask was already spent).
+ *
+ * Chrome refuses an adapter for 120.2 s after two GPU process crashes close
+ * together (measured 2026-12-25, PLAN 54r-4f). Eight tries ended at 121.0 s
+ * (120.0 s after two young losses), dropping the show onto "The GPU stopped"
+ * a fifth of a second before the GPU came back. A ninth 30 s ask clears the
+ * refusal with ~30 s to spare while still reaching that page inside 200 s if
+ * the GPU is gone for good.
+ */
+export const RECOVERY_TRIES = 9;
+
+/** How long the recovery ladder waits after failed ask `tries` (0-indexed). */
+export const recoveryWaitMs = (tries: number): number => Math.min(30_000, 1000 * 2 ** tries);
+
+/**
+ * Total wait left on the recovery ladder starting at ask `tries` (inclusive),
+ * before the show stops retrying and puts up "The GPU stopped". Worked out from
+ * `RECOVERY_TRIES` and `recoveryWaitMs` so widening the ladder (PLAN 54r-4f)
+ * updates the countdown without a second copy of the list.
+ */
+export function recoveryRemainingMs(tries: number): number {
+  let total = 0;
+  for (let i = Math.max(0, tries); i < RECOVERY_TRIES; i++) total += recoveryWaitMs(i);
+  return total;
+}
 
 /** Consecutive frames that throw before the stage is rebuilt (about 1.5 s at 60 fps). */
 export const SELF_HEAL_FRAMES = 90;

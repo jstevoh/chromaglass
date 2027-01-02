@@ -47,6 +47,13 @@
              held to its own rays and six to theirs: one near wall fills a
              narrow part of the ring's horizon, and light that did not care
              how many walls there were would pass either alone.
+             What stands between the two is asked as well: the same neighbour
+             eight cells off, with and without a pool of dark dye half way.
+             The wall's light crosses that pool, so the ring's side facing it
+             keeps the share Beer's law leaves and no more. As first built the
+             whole way was charged with the dye at the rim, which is clear
+             here, and the pool took nothing: 0.99 of the light came through
+             where 0.18 should.
              A drop of oil is not here on purpose. Its edge against water turns
              a lamp ray at most about 50 degrees, where 48.6 are needed to stay
              in the guide, so it feeds the ring next to nothing; the item names
@@ -157,13 +164,26 @@ const PALE = 0.02, DARK = 0.4;
  * own law. At this one it comes to 0.90, where a grey of the same depth is 0.84.
  */
 const MAGENTA = [0.8, 0.35, 0.8];
+/**
+ * How much finer the grid of the two fine scenes is: 384, where every other scene is on 192. There
+ * one gap of liquid happens to be about two cells, so a trace that walked in cells (38h-16o as it
+ * was first written) was right in all of them. The shows draw at 256 to 1024, where it stopped
+ * short of what lies past the near dye: at 576, clear water there cost the ring nothing (1.00 times
+ * the level dye's light) where it should cost a third. A 576 grid takes this check minutes a
+ * picture and a 384 one half a minute, so the pool starts seven plain cells out instead of five:
+ * one of the finer grid's cells past where seven steps of two of them are last read.
+ */
+const FINER = 2;
 /** Six neighbours' rims, this far from the bubble's own: a gap and a half. */
 const APART = 2.9;
+/** One neighbour far enough off (four gaps) to stand a pool between, and the pool: cells past the rim, clear of the rim's own reading and of the neighbour. */
+const APART_POOL = 8, POOL = [3.5, 6.5];
 
 /**
  * Every picture. `near` and `far` are the dye's amount beside the bubble and
  * past `width` cells from its rim (`side`: only on the right of it), `around`
- * how many bubbles of its own size stand round it.
+ * how many bubbles of its own size stand round it, `apart` cells from its rim,
+ * and `pool` a band of dark dye on its right with clear water on both sides.
  */
 const SCENES = {
   level: { near: PALE, far: PALE, width: NEAR },
@@ -174,7 +194,13 @@ const SCENES = {
   alone: {},
   one: { around: 1 },
   six: { around: 6 },
+  oneFar: { around: 1, apart: APART_POOL },
+  poolAlone: { pool: POOL },
+  poolBetween: { pool: POOL, around: 1, apart: APART_POOL },
   magenta: { near: 0.3, far: 0.3, width: NEAR, rgb: MAGENTA },
+  // The same dish on a finer grid (`FINER`), last because the solver is made again for them.
+  levelFine: { near: PALE, far: PALE, width: 7, finer: FINER },
+  poolFine: { near: PALE, far: DARK, width: 7, finer: FINER },
 };
 
 /**
@@ -182,28 +208,29 @@ const SCENES = {
  * after, so none of it is displaced by a pocket arriving: what the scene says
  * is beside the rim is what is there.
  */
-async function draw(page, scene) {
+async function draw(page, { finer = 1, ...scene }) {
   return page.evaluate(async (o) => {
     const { lab } = window;
     const dt = lab.look('oil-and-water').settings.globalSpeed * 0.2;
     const still = { thinGap: 1, dt };
     const u = (Math.floor(0.5 * o.N) + 0.37) / o.N, v = (Math.floor(0.5 * o.N) + 0.61) / o.N;
     const solver = lab.solver();
-    solver.setBubbles(new Float32Array(0), 0, 0.25, new Float32Array(0));
+    solver.setBubbles(new Float32Array(0), 0, new Float32Array(0));
     solver.clear();
     const at = [[u, v]];
     for (let i = 0; i < (o.around ?? 0); i++) {
       const t = i * Math.PI / 3, d = (2 * o.CELLS + o.APART) / o.N;
       at.push([u + d * Math.cos(t), v + d * Math.sin(t)]);
     }
-    solver.setBubbles(new Float32Array(at.flatMap(([x, y]) => [x, y, o.CELLS / o.N, 1])), at.length, 0.25,
+    solver.setBubbles(new Float32Array(at.flatMap(([x, y]) => [x, y, o.CELLS / o.N, 1])), at.length,
       new Float32Array(at.flatMap(() => [0, 0, 1.3, 0.5])));
     await lab.step(2, { ...still, bubbleClear: 1 });
     const rgb = o.rgb ?? [0.5, 0.5, 0.5], dye = new Array(o.N * o.N * 4).fill(0);
-    if (o.near) {
+    if (o.near || o.pool) {
       for (let j = 0; j < o.N; j++) for (let i = 0; i < o.N; i++) {
         const dx = i + 0.5 - u * o.N, dy = j + 0.5 - v * o.N, past = Math.hypot(dx, dy) - o.CELLS;
-        const amount = past < -1 ? 0 : past > o.width && (!o.side || dx > 0) ? o.far : o.near;
+        const amount = o.pool ? (dx > 0 && past > o.pool[0] && past < o.pool[1] ? o.DARK : 0)
+          : past < -1 ? 0 : past > o.width && (!o.side || dx > 0) ? o.far : o.near;
         const k = 4 * (i + j * o.N);
         for (let c = 0; c < 3; c++) dye[k + c] = rgb[c] * amount;
         dye[k + 3] = amount;
@@ -212,9 +239,9 @@ async function draw(page, scene) {
     lab.addDye(dye);
     lab.flush(dt);
     await lab.step(1, { ...still, bubbleClear: 0 });
-    const px = await lab.render(o.SIZE, { lampGround: 1 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
+    const px = await lab.render(o.SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
     return { px: Array.from(new Uint8ClampedArray(px)), u, v };
-  }, { ...scene, N, SIZE, ZOOM, CELLS, APART });
+  }, { ...scene, width: (scene.width ?? 0) * finer, N: N * finer, SIZE, ZOOM, DARK, CELLS: CELLS * finer, APART: (scene.apart ?? APART) * finer });
 }
 
 // ── Reading a picture ───────────────────────────────────────────────────────
@@ -344,7 +371,10 @@ const pic = (name) => { if (!pics[name]) throw new Error(`${name} was not drawn:
 let walls = null;
 try {
   await page.evaluate((size) => window.lab.create(size, size), N);
+  let made = N;
   for (const [name, scene] of Object.entries(SCENES)) {
+    const size = N * (scene.finer ?? 1);
+    if (size !== made) await page.evaluate((s) => window.lab.create(s, s), made = size);
     const drawn = draw(page, scene).catch((e) => { thrown[name] = String(e?.message ?? e).split('\n')[0]; return null; });
     // The page is another process, so the rays cost the run nothing while it draws its first picture.
     walls ??= { none: menisciLight(0), one: menisciLight(1), six: menisciLight(6) };
@@ -356,6 +386,8 @@ try {
 
 const G = 1, R = 0, BLUE = 2;
 const LEFT = Math.PI, ARC = 1;
+/** Half the arc, in radians, that faces the one neighbour: its wall lights about 15 degrees either way, brightest in the middle. */
+const FACING = 0.12;
 const times = (a) => `${a.toFixed(2)}×`;
 const safely = (f) => { try { return f(); } catch { return NaN; } };
 /** How much of the level dye's ring a scene's ring has, on the plate and traced. */
@@ -422,6 +454,10 @@ owedCheck('trace', [
     const a = share('poolBeyond');
     return [a > 1.35 && a < 2.4, `${times(a)} (1.35 to 2.4), traced ${times(tracedShare('poolBeyond'))}`];
   }),
+  line('38h-16o: and on a grid twice as fine a pool as many gaps out does too', () => {
+    const a = ring(pic('poolFine'), G) / ring(pic('levelFine'), G), t = traced(column(pic('poolFine'), G)) / traced(column(pic('levelFine'), G));
+    return [t > 1.35 && Math.abs(a / t - 1) < 0.25, `${times(a)}, traced ${times(t)} (over 1.35, and the two within a quarter)`];
+  }),
   line('38h-16o: a pool on the right brightens the right of the ring', () => {
     const p = pic('poolRight'), a = rightOverLeft();
     return [a > 1.3 && a < 2.4, `${times(a)} its left (1.3 to 2.4), traced ${times(traced(column(p, G, 0, ARC)) / traced(column(p, G, LEFT, ARC)))}`];
@@ -438,6 +474,14 @@ owedCheck('menisci', [
   line('38h-16p: one bubble beside it lights it too, and less than six do', () => {
     const one = ring(pic('one'), G), a = one / walls.one, more = ring(pic('six'), G) / one;
     return [a > 1 / 4 && a < 4 && more > 2.5 && more < 12, `level ${lv(one)} where the rays come to ${lv(walls.one)}, ${times(a)} their light (0.25 to 4); six give ${times(more)} its light (2.5 to 12; the rays ${times(walls.six / walls.one)})`];
+  }),
+  line('38h-16p: a dark pool between the two takes its share of the neighbour\'s light', () => {
+    const facing = (s) => ring(pic(s), G, 0, FACING), dye = column(pic('poolAlone'), G, 0, FACING);
+    // From three cells out, half a cell before the pool: nearer the rim the water is clear and the picture there is the rim's own shade, which is not dye.
+    let deep = 0;
+    for (let c = 3.125; c < APART_POOL; c += 0.25) deep += dye(c) * 0.25 / GAP;
+    const kept = (facing('poolBetween') - facing('poolAlone')) / facing('oneFar'), beer = Math.exp(-deep);
+    return [beer < 0.3 && kept > beer / 2 && kept < beer * 2, `${kept.toFixed(2)} of it comes through, where the pool's own dye leaves ${beer.toFixed(2)} (within a factor of two, and under 0.3 so that there is a pool)`];
   }),
 ]);
 check('and by the rays, a bubble alone in clear water has none', walls.none < 1e-6, `${walls.none.toExponential(1)} of the lamp`);

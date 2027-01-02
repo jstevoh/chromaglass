@@ -51,6 +51,8 @@ import { launchChromium, port } from './chromium.mjs';
 import { engineSide, onWorker, workerQuery } from './engineside.mjs';
 
 const PORT = port(4331, 'CRASH_PORT');
+/** How long one question to the engine's worker may go unanswered (ms): the slowest here, a report built on a software GPU, is under five seconds. */
+const ANSWER_WITHIN = 60_000;
 const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok: !!ok, detail });
@@ -123,7 +125,13 @@ try {
   const context = await browser.newContext({ viewport: { width: 960, height: 540 }, acceptDownloads: true });
   const page = await context.newPage();
   // Asked before the page loads, so the engine's worker is seen being made.
-  const eng = engineSide(page);
+  /*
+    Every question this check puts to the engine is a quick one (a count, a hook, a frame), so
+    one that goes a minute unanswered is the finding and not a wait: on the Mac this check
+    stopped at its 12-minute timeout twice with the engine in its worker, a line apart, and
+    could not say where (19ak-30p). Now it stops there with the question named.
+  */
+  const eng = engineSide(page, undefined, { answerWithin: ANSWER_WITHIN });
   await page.goto(URL_BASE, { waitUntil: 'load' });
   await page.evaluate(() => localStorage.removeItem('chromaglass-crash-seen'));
   // `?.()?.`: on the worker path the page's first report is null, until the worker's first answer is in.
@@ -531,8 +539,9 @@ try {
     && /\S/.test(await page.locator('[data-testid="crash-tail"]').innerText()));
   const sheetSays = await page.locator('[data-testid="crash-sheet"]').innerText().catch(() => '');
   check('and the sheet says the plate recovered', /The plate stopped, then recovered:/.test(sheetSays), sheetSays.split('\n').find((l) => /The plate stopped/.test(l))?.slice(0, 120) ?? 'no such line');
+  // Longer than a report waits for its picture (FRAME_PATIENCE_MS, lib/crashLog.ts).
   const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+    page.waitForEvent('download', { timeout: 25_000 }).catch(() => null),
     page.locator('[data-testid="crash-save"]').click(),
   ]);
   check('Save file downloads a report', !!download && /chromaglass-report-.*\.json$/.test(download.suggestedFilename()), download?.suggestedFilename() ?? 'no download');
@@ -540,7 +549,7 @@ try {
 
   // The corner dot: one click, no sheet, a report in Downloads with the whole ring.
   const [dotFile] = await Promise.all([
-    page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+    page.waitForEvent('download', { timeout: 25_000 }).catch(() => null),
     page.locator('[data-testid="quick-report"]').click(),
   ]);
   let dotHistory = -1;
@@ -557,7 +566,7 @@ try {
   // by hand, because context.storageState() opens a page of its own, which is a load too.
   const stopped = await page.evaluate(() => ({ origin: location.origin, localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) }));
   // Asked before it loads, as the first page's was: section 6 loses this page's device where its engine is.
-  const eng2 = engineSide(page2);
+  const eng2 = engineSide(page2, undefined, { answerWithin: ANSWER_WITHIN });
   await page.close({ runBeforeUnload: false });
   await page2.goto(URL_BASE, { waitUntil: 'load' });
   await page2.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
@@ -599,7 +608,7 @@ try {
 
   // ── 6. A GPU that stays gone (55-20) ─────────────────────────────
   // What was reported (docs/plan/55-ui-red-team.md, 55-20): after a loss the engine asks for a
-  // device eight times, backing off, for about two minutes (engine/start.ts), and when the last
+  // device nine times, backing off, for about two and a half minutes (engine/start.ts), and when the last
   // ask fails the plate fell to the page a first visitor gets on a browser without WebGPU:
   // "ChromaGlass needs WebGPU… runs in Chrome or Edge", with "Be the laptop's remote" offered on
   // the laptop itself. That page is right for somebody who has never seen the plate and wrong for
@@ -607,12 +616,12 @@ try {
   // way a dead GPU process does (every adapter request answers null, which is what Chrome hands
   // back then), loses the device, and reads what the screen says when the engine gives up.
   //
-  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30 and 30 seconds. The four long ones are cut to
-  // two seconds here and nothing else is touched: the same eight asks in the same order, about
-  // 23 seconds instead of 121, which is still longer than the 20 seconds the heartbeat takes to
+  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30, 30 and 30 seconds. The five long ones are cut to
+  // two seconds here and nothing else is touched: the same nine asks in the same order, about
+  // 25 seconds instead of 151, which is still longer than the 20 seconds the heartbeat takes to
   // call the stall fatal, so the button's words are read in the state a performer meets them
-  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder,
-  // slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
+  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder
+  // (151 seconds of the page's 160), slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
   // waiting on a timer. A timer of exactly 16 or 30 seconds that is somebody else's would fire
   // early while the GPU is held away: nothing this section reads hangs on one.
   //
@@ -648,11 +657,12 @@ try {
   // (public/looks/*.webp, 2026-12-25): the darkest, Chemical Garden, has 6.3 % of its pixels over
   // that. (The look on the plate here is the one a first visit opens on, whatever the address asks
   // for, and has no still of its own.) Asked again every three seconds, since the
-  // first frames after a new device are laid before the liquid is. The report gives its picture
-  // two seconds and then goes without (lib/crashLog.ts), and software WebGPU that presents takes
-  // about three to draw one frame in a cloud session, so there the answer was null every time
-  // (measured 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any).
-  // Thirty seconds without one is taken as a bench that has none to give.
+  // first frames after a new device are laid before the liquid is. The report gave its picture
+  // two seconds and then went without, and software WebGPU that presents takes about three to
+  // draw one frame in a cloud session, so there the answer was null every time (measured
+  // 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any). It waits
+  // twenty now (FRAME_PATIENCE_MS, lib/crashLog.ts, 55-20g). No ask is begun after thirty
+  // seconds without one, two asks at the least, and that is taken as a bench with none to give.
   let litShare = 0; // of the last picture opened
   const painted = async (p, ms = 90_000) => {
     litShare = 0;
@@ -686,8 +696,8 @@ try {
   // with no picture to give skips it by name rather than passing it.
   const paintedLine = async (p, name, came) => {
     const picture = came ? await painted(p) : false;
-    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s two seconds');
-    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'the report carried no picture in 30 s' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
+    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s patience');
+    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'no report carried a picture, asked for 30 s and more' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
   };
   // Where presenting was asked for (the Mac; software WebGPU with PW_PRESENT), a load that never
   // draws is a failure, not a reason to skip: a skip there would be green on the one bench that
@@ -703,17 +713,17 @@ try {
     await goneForGood(eng2);
     const text = await stoppedPage(page2);
     check('a GPU that stays gone ends on a page that says the GPU stopped', /The GPU stopped/.test(text ?? ''), says(text));
-    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the three 30 s asks
-    // are one line with two repeats, unless the heartbeat's fatal lands between two of them and
-    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30", and
-    // a ladder that gave up after six or seven tries reads one or two and is red: read as one
-    // "30" per line, six, seven and eight tries all looked the same (the check-skeptic's pass).
+    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the four 30 s asks
+    // are one line with three repeats, unless the heartbeat's fatal lands between two of them and
+    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30 30",
+    // and a ladder that gave up after seven or eight tries reads two or three and is red: read as one
+    // "30" per line, six tries and nine all looked the same (the check-skeptic's pass).
     // A device lost in its first five seconds is "short-lived" (engine/start.ts): the loss itself
     // waits the ladder's first second, with no line, and the lines begin at 2. This page's device
     // may be either, so both are the whole ladder.
     const ladder = await page2.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => /no device yet after a loss/.test(e.msg))
       .flatMap((e) => Array(1 + (e.repeats ?? 0)).fill(/asking again in (\d+)s/.exec(e.msg)?.[1])).join(' '));
-    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
+    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
     const tryText = await page2.locator('[data-testid="gpu-retry"]').innerText({ timeout: 3000 }).catch(() => null);
     const reloadText = await page2.locator('[data-testid="gpu-reload"]').innerText({ timeout: 3000 }).catch(() => null);
     check('it offers Try again and Reload', tryText === 'Try again' && reloadText === 'Reload', `"${tryText}" and "${reloadText}"`);

@@ -830,3 +830,25 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   - 2026-12-24, #2122: a six-minute reading with the owner waiting at the laptop sat eighteenth in the maclock   queue. A `--front` option is wanted. Do not rename or delete another job's ticket to jump the queue:   its waiter makes it again and the head of the queue wedges.
   - 2026-12-24, #2332: a six-minute reading with the owner waiting at the laptop sat eighteenth in the maclock   queue. A `--front` option is wanted. Do not rename or delete another job's ticket to jump the queue:   its waiter makes it again and the head of the queue wedges.
   - 2026-12-25, #2332: the label and the hook that 50h-4b needs on the MacBook Pro are the same two steps this item   already waits on, so one visit to that Mac does both.
+- **50d-5e-1e** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-restore-count-report-picture-corded-dishes.md`). *(S, V2)*: a cord (sound or a wave) that moves `dishSpread` or `macroZoom` draws
+  the plate by the corded value (`plateUniformsParts.ts`, `frame/draw.ts`) while the pointer's
+  page half (`pointer.ts`) places the hand by the uncorded one, on the page and in a worker
+  alike: the colour lands beside the finger by as much as the cord moves the dish. The engine's
+  own number belongs in the `shot` it already pushes. Check: `npm run cordhand`
+  (`--owed=cord,zoom,finger,worker`).
+  - 2026-12-26, #2467: a worker posts its shot only when something in it changed, so that comparison needs the   dishes as well, or a cord that moves nothing else never reaches the page.
+- **50h-21** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-50h-21-turns-in-the-mac-line.md`). (M, done): short jobs take turns between long ones in each Mac's line, nothing waits
+  for ever, a long job can offer a turn, and every hold and wait is logged.
+  - 2026-12-26, #2528: the short jobs' turn is live on both Macs, and the gap it left behind marks is 50h-31.
+
+- **50h-26** — **Shipped** 2026-12-26, #2500 (`docs/plan/log/2026-12/26-the-air-has-the-hook.md`). (S, gap): the light runners are not installed, and the hook on the Macs is older than main's (on
+  2026-12-26 it turned away the nightly sweep's Mac jobs). Both are one run of the setup script per Mac,
+  before the switch.
+  - 2026-12-26, #2467: done on the MacBook Pro. The Air still has the older hook (`docs/plan/needs/50h-26-light-runners.md`).
+
+- **50h-27** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-two-runners-side-by-side.md`). (S, gap): the site has not been published from macOS. The build passes there; `deploy.yml` by hand
+  with `machine: owner-mac-b` is the trial.
+
+- **50h-30** — **Shipped** 2026-12-26, #2481 (`docs/plan/log/2026-12/26-two-copies-on-the-mac.md`). (S, bug): three more checks met another copy of themselves on one Mac. Shipped here.
+
+- **50h-28** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-two-runners-side-by-side.md`). (S, bug): two runners on one Mac turned each other's checks red. Shipped here.

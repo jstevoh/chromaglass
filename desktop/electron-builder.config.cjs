@@ -67,7 +67,7 @@ module.exports = {
     'preload.cjs',
     'package.json',
     { from: '../dist', to: 'dist', filter: ['**/*'] },
-    { from: '../server', to: 'server', filter: ['remote-server.js', 'artnet.js', 'osc.js', 'dawBridge.js', 'abletonLink.js', 'account-shows.js', 'firebase-token.js', 'server-license.js', 'signin-handoff.js', 'laptop.js', 'ownAddresses.js', 'license-key.js', 'assistant.js', 'assistantLicence.js', 'assistantMusic.js', 'sendFile.js', 'assistantEar.js', 'assistantRecord.js', 'assistantUpdates.js', 'assistantSound.js', 'assistantMedia.js', 'assistantOutputs.js', 'assistantProjector.js', 'assistantDesk.js', 'assistantEdit.js', 'assistant-room-keys.json', 'tv-pairing.js', 'tv-remote.js', 'guests.js', 'bonjour.js'] },
+    { from: '../server', to: 'server', filter: ['remote-server.js', 'devices.js', 'deviceGuard.js', 'deviceFeed.js', 'addons.js', 'device-dials.json', 'artnet.js', 'lightsRelease.js', 'sacn.js', 'lightsEngine.js', 'osc.js', 'oscquery.js', 'dawBridge.js', 'abletonLink.js', 'account-shows.js', 'firebase-token.js', 'server-license.js', 'signin-handoff.js', 'laptop.js', 'ownAddresses.js', 'license-key.js', 'assistant.js', 'assistantLicence.js', 'assistantMusic.js', 'sendFile.js', 'assistantEar.js', 'assistantRecord.js', 'assistantUpdates.js', 'assistantSound.js', 'assistantMedia.js', 'assistantOutputs.js', 'assistantProjector.js', 'assistantDesk.js', 'assistantEdit.js', 'assistant-room-keys.json', 'tv-pairing.js', 'tv-remote.js', 'guests.js', 'bonjour.js'] },
   ],
   // All of it in one archive: Electron reads the site (the server's fs calls)
   // and imports the server (an ES module) from inside it. `npm run desktop --
@@ -79,14 +79,15 @@ module.exports = {
   // looks for it there) and koffi's, which the NDI helper loads (desktop/libndi.js).
   asarUnpack: ['native/metal/build/*.node', 'node_modules/koffi/**', 'node_modules/@koromix/**'],
   extraResources: ndi ? [{ from: 'vendor/ndi', to: 'ndi', filter: ['libndi.dylib', 'libndi_licenses.txt', 'Version.txt'] }] : [],
-  // Where the app looks for its next version (desktop/updates.js): this repo's
-  // GitHub Releases, which desktop.yml publishes to when the owner asks for a
-  // release. electron-builder writes this into the app as app-update.yml and
+  // Where the app looks for its next version (desktop/updates.js): the
+  // releases of `chromaglass-releases`, which holds the finished downloads and stays
+  // public whatever this repository is (19ak-96); desktop.yml publishes here when the
+  // owner asks for a release, and that repository's job copies it. electron-builder writes this into the app as app-update.yml and
   // writes latest-mac.yml beside the download; it never uploads anything itself
   // (`--publish never` in package.json), so a pull request's build cannot make a
-  // release. The repository's newest release must be the app's: another kind of
-  // release on this repo would be made with `--latest=false`.
-  publish: { provider: 'github', owner: 'jstevoh', repo: 'chromaglass', releaseType: 'release' },
+  // release. That repository's newest release must be the app's: another kind of
+  // release there is made with `--latest=false`.
+  publish: { provider: 'github', owner: 'jstevoh', repo: 'chromaglass-releases', releaseType: 'release' },
   mac: {
     target: [{ target: 'dmg', arch: ['arm64'] }, { target: 'zip', arch: ['arm64'] }],
     category: 'public.app-category.entertainment',

@@ -34,13 +34,18 @@
 	<key>NSCameraUsageDescription</key>
 	<string>ChromaGlass can show what the camera sees as a film in the light show, and let movement in the room stir the liquid.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>ChromaGlass finds the show running on your laptop, and connects to it, when you use this phone or iPad as its remote.</string>
+	<string>ChromaGlass finds your laptop or ChromaGlass TV on this Wi-Fi, and connects to it, when you use this phone or iPad as a remote or as the TV's ear.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_chromaglass._tcp</string>
+		<string>_chromaglass-tv._tcp</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ChromaGlass listens to the music in the room so the liquid moves with it.</string>
+	<string>ChromaGlass listens to the room while you ask it to. The sound never leaves this phone and nothing is kept; when you listen for a TV, only eight numbers a measure go to the TV on your home network.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

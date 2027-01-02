@@ -1,5 +1,15 @@
 # ChromaGlass for the Mac
 
+> **No new builds since 2027-01-01** (the owner's word; PLAN.md 13-electron-off). The shows
+> run on the native app in `mac/`, and `desktop.yml` builds and releases this app only while
+> the repository variable `ELECTRON_BUILDS` is `on`, which only the owner sets. Nothing here
+> is deleted yet: the installed copies are the spare for the show on 01-19, the last release
+> (1.3.4038) is still what the site's download gives, and the native app's own build and
+> checks read files in this folder (`electron-builder.config.cjs`, `fetch-ndi.mjs`,
+> `liveSession.js`, `live.js`, `rtmp.js`, `libndi.js`, `ndi.js`, `ndiHelper.js`, `keys.js`,
+> `updates.js`, `preload.cjs`). When and in what order it goes is in
+> `docs/plan/60-native-app-2.md`, "Taking the Electron app out". It takes no new work.
+
 The show, its server and the projector in one app (PLAN.md §13 step 1). It is the
 website as `npm run build` makes it, packed into an Electron app together with the
 show server (`server/remote-server.js`, the same file `npm run show` runs). Open it
@@ -53,7 +63,7 @@ terminal show is still `CHROMAGLASS_LICENSE_KEY=cg1.… npm run show`.
 ## Getting the app
 
 **The download.** The newest release is always at
-<https://github.com/jstevoh/chromaglass/releases/latest/download/ChromaGlass-mac-arm64.dmg>,
+<https://github.com/jstevoh/chromaglass-releases/releases/latest/download/ChromaGlass-mac-arm64.dmg>,
 which is what the site's Download for Mac (Profile & Store, for Pro, and the
 landing page) links to. Open it and drag ChromaGlass into Applications.
 
@@ -153,6 +163,16 @@ branches and add `main`; no required reviewers), not as repository secrets:
 | `APPLE_ID` | Your Apple ID email |
 | `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password from account.apple.com → Sign-In and Security |
 | `APPLE_TEAM_ID` | The ten-character team ID from developer.apple.com → Membership |
+
+The same environment holds one more, `DOWNLOADS_TOKEN`, which signs nothing: it lets a
+release reach the public repository people download from, `jstevoh/chromaglass-releases`
+(PLAN.md 19ak-96b, `scripts/downloads.mjs`, the last job of `desktop.yml`). It is a
+fine-grained personal access token (GitHub → Settings → Developer settings →
+Fine-grained tokens): repository access to `chromaglass-releases` alone, the one
+permission Contents: Read and write, and a year to live. Each release says so from 45
+days before it runs out; make a new one the same way and save it over the old. Without
+it a release here still succeeds and the job warns; once this repository is private it
+is red instead, because installed Macs would not hear of the version.
 
 With them a Run workflow on main signs with the hardened runtime and notarizes; every
 other run (each pull request, a run on a branch) signs ad hoc, which is what lets an

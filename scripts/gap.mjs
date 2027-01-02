@@ -147,10 +147,10 @@ check(`the rest gap is ${MM}, and the field's rest number times its metres is th
   const clamps = [...src.matchAll(/, (0\.00[0-9]+), (0\.0[0-9]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
   const floors = [...src.matchAll(/max\(([0-9.]+), /g)].map((m) => Number(m[1]));
   check('the gap kernels lay the rest number, floor and ceiling the lib holds, and no other',
-    // Exactly as many as the two kernels write (3 rests, 4 clamps, 3 floors, and the shared grooved()'s clamp once in each kernel's text, PLAN 59-9), so one written another way is missed by count.
+    // Exactly as many as the two kernels write (3 rests, 4 clamps, 4 floors: the fourth is the squeeze's home under a held dent, PLAN 59-57m; and the shared grooved()'s clamp once in each kernel's text, PLAN 59-9), so one written another way is missed by count.
     rests.length === 3 && [...src.matchAll(/grooved\(clamp\(/g)].length === 3 && rests.every((v) => v === L.DISH_REST_GAP) && means === 'S.cover:S.plateCurve A.a.z:A.a.x A.a.w:A.a.y'
       && clamps.length === 4 + 2 && clamps.every(([a, b]) => a === L.DISH_GAP_RANGE[0] && b === L.DISH_GAP_RANGE[1])
-      && floors.length === 3 && floors.every((v) => v === L.DISH_GAP_RANGE[0]),
+      && floors.length === 4 && floors.every((v) => v === L.DISH_GAP_RANGE[0]),
     `rests ${[...new Set(rests)].join(', ')} (${rests.length}) about ${means}; clamps ${[...new Set(clamps.map((c) => c.join('–')))].join(', ')} (${clamps.length}); floors ${[...new Set(floors)].join(', ')}`);
   // Laying a plate at rest is a branch of the squeeze, not a kernel of its own (PLAN 53-12d-4i), so the counts above no longer say
   // that the rest is what it writes: a branch taken out, or one storing a flat number, passes them all. Held here to the line itself,

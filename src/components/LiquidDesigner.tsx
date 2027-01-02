@@ -13,11 +13,16 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { Download, FlaskConical, Plus, Trash2, Upload } from 'lucide-react';
+import { MAX_BOTTLE_NAME_LENGTH } from '../bottles';
 import type { LiquidBehaviour, LiquidType } from '../types';
 import {
   BEHAVIOUR_PROPERTIES, DROP_RANGES, freshId, isCustomLiquid, meets, readLiquidFile, writeLiquidFile,
 } from '../lib/liquidFile';
 import { bottleSwatch } from '../lib/liquidColour';
+import { fileText, madeHasVisible, withMade } from '../lib/strangerFile.ts';
+import { applyMadeToMany, askMadeExport } from '../lib/madeExport';
+import { askItemMadeExport } from '../lib/makerMemory';
+import { MadeCredit, MadeCredits, type MadeCreditEntry } from './MadeFields';
 import { ProMakerUpsell, useCanMakeOwn } from './ProMaker';
 
 export interface LiquidDesignerProps {
@@ -61,7 +66,7 @@ function Row({ label, hint, value, min, max, step, onChange, fmt }: {
 
 export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesignerProps) {
   const [draft, setDraft] = useState<LiquidType | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; lines: string[] } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; lines: string[]; credits?: MadeCreditEntry[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const custom = shelf.filter(isCustomLiquid);
   // Design, Edit and Load are Pro's. Read on every render, so a key typed or
@@ -98,18 +103,42 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
     setDraft(null);
   };
 
+  const exportOneLiquid = (l: LiquidType, fromDraft = false) => {
+    askItemMadeExport({
+      title: `Export ${l.name}`,
+      item: l,
+      name: l.name,
+      write: (next) => writeLiquidFile([next]),
+      download: (next, text) => download(fileName(next.name), text),
+      keep: fromDraft
+        ? (next) => setDraft((d) => (d && d.id === next.id ? withMade(d, next.made) : d))
+        : (next) => onShelve([next]),
+    });
+  };
+  const exportLiquids = (list: LiquidType[]) => {
+    if (list.length === 1) { exportOneLiquid(list[0]); return; }
+    askMadeExport({
+      title: 'Export liquids',
+      multi: true,
+      note: 'What you type goes on each liquid that doesn’t say who made it. One that does keeps its own.',
+      onExport: (draft) => download('my.liquids.json', writeLiquidFile(applyMadeToMany(list, draft))),
+    });
+  };
+
   const importFiles = async (files: FileList | null) => {
     if (!files?.length || !canMake) return;
     const made: LiquidType[] = [];
+    const credits: MadeCreditEntry[] = [];
     const lines: string[] = [];
     let tone: 'ok' | 'warn' | 'error' = 'ok';
     let running = shelf;
     for (const f of Array.from(files)) {
       try {
         if (f.size > 512 * 1024) throw new Error('larger than a liquids file can be (512 KB)');
-        const { liquids, warnings, replaces } = readLiquidFile(await f.text(), running);
+        const { liquids, warnings, replaces } = readLiquidFile(await fileText(f), running);
         running = [...running.filter((l) => !liquids.some((m) => m.id === l.id)), ...liquids];
         made.push(...liquids);
+        for (const l of liquids) if (l.made && madeHasVisible(l.made)) credits.push({ label: l.name, made: l.made });
         lines.push(`${f.name}: ${liquids.map((l) => l.name).join(', ')}${replaces.length ? ` (${replaces.length} updated)` : ''}`);
         if (warnings.length) { tone = 'warn'; lines.push(...warnings.map((w) => `  ${w}`)); }
       } catch (e) {
@@ -118,7 +147,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
       }
     }
     if (made.length) onShelve(made);
-    setNotice({ tone: made.length ? tone : 'error', lines });
+    setNotice({ tone: made.length ? tone : 'error', lines, credits });
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -164,7 +193,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
           </>
         )}
         {custom.length > 0 && (
-          <button type="button" onClick={() => download('my.liquids.json', writeLiquidFile(custom))}
+          <button type="button" onClick={() => exportLiquids(custom)}
             className="px-3 py-1.5 pointer-coarse:min-h-11 rounded-md bg-white/10 hover:bg-white/15 text-[12px] flex items-center gap-1.5">
             <Download size={12} /> Save all to a file
           </button>
@@ -175,23 +204,31 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
         <div role="status" className={`text-[12px] rounded-md px-3 py-2 mb-3 whitespace-pre-wrap ${
           notice.tone === 'error' ? 'bg-red-500/15 text-red-200' : notice.tone === 'warn' ? 'bg-amber-500/15 text-amber-100' : 'bg-emerald-500/15 text-emerald-100'}`}>
           {notice.lines.join('\n')}
+          {notice.credits && notice.credits.length > 0 && (
+            <MadeCredits entries={notice.credits} className="mt-2 whitespace-normal" testId="liquid-import-credits" />
+          )}
         </div>
       )}
 
       {custom.length > 0 ? (
         <ul className="mb-4 divide-y divide-white/5">
           {custom.map((l) => (
-            <li key={l.id} className="flex items-center gap-2 py-1.5">
-              <span className="w-4 h-4 rounded-full border border-white/20 shrink-0" style={bottleSwatch(l)} />
-              <button type="button" className="text-left flex-1 min-w-0" onClick={() => onPick?.(l.id)} title="Pick this bottle">
-                <div className="text-[13px] truncate">{l.name}</div>
-                {l.description && <div className="text-[12px] text-muted truncate">{l.description}</div>}
-              </button>
-              {canMake && <button type="button" data-testid="liquid-edit" className="text-[12px] px-2 py-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-white/5 hover:bg-white/10" onClick={() => edit(l)}>Edit</button>}
-              <button type="button" aria-label={`Save ${l.name} to a file`} className="flex items-center justify-center p-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-white/5 hover:bg-white/10"
-                onClick={() => download(fileName(l.name), writeLiquidFile([l]))}><Download size={12} /></button>
-              <button type="button" aria-label={`Remove ${l.name}`} className="flex items-center justify-center p-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-white/5 hover:bg-red-500/20"
-                onClick={() => { if (window.confirm(`Take ${l.name} off the shelf?`)) onRemove(l.id); }}><Trash2 size={12} /></button>
+            <li key={l.id} className="py-1.5">
+              <div className="flex items-center gap-2">
+                <span className="w-4 h-4 rounded-full border border-white/20 shrink-0" style={bottleSwatch(l)} />
+                <button type="button" className="text-left flex-1 min-w-0" onClick={() => onPick?.(l.id)} title="Pick this bottle">
+                  <div className="text-[13px] truncate">{l.name}</div>
+                  {l.description && <div className="text-[12px] text-muted truncate">{l.description}</div>}
+                </button>
+                {canMake && <button type="button" data-testid="liquid-edit" className="text-[12px] px-2 py-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-white/5 hover:bg-white/10" onClick={() => edit(l)}>Edit</button>}
+                <button type="button" aria-label={`Save ${l.name} to a file`} className="flex items-center justify-center p-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-white/5 hover:bg-white/10"
+                  onClick={() => exportOneLiquid(l)}><Download size={12} /></button>
+                <button type="button" aria-label={`Remove ${l.name}`} className="flex items-center justify-center p-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded bg-white/5 hover:bg-red-500/20"
+                  onClick={() => { if (window.confirm(`Take ${l.name} off the shelf?`)) onRemove(l.id); }}><Trash2 size={12} /></button>
+              </div>
+              {l.made && madeHasVisible(l.made) && (
+                <MadeCredit made={l.made} className="mt-1.5 ml-6" testId={`liquid-made-${l.id}`} />
+              )}
             </li>
           ))}
         </ul>
@@ -216,7 +253,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
           <div className="flex gap-2 mb-2">
             <input type="color" value={draft.color} aria-label="Colour" className="w-10 h-9 bg-transparent rounded"
               onChange={(e) => setDraft({ ...draft, color: e.target.value })} />
-            <input type="text" value={draft.name} placeholder="Name" maxLength={40} aria-label="Name"
+            <input type="text" value={draft.name} placeholder={`Name (max ${MAX_BOTTLE_NAME_LENGTH})`} maxLength={MAX_BOTTLE_NAME_LENGTH} aria-label="Name"
               className="flex-1 bg-white/5 rounded px-2 text-[13px]" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </div>
           <input type="text" value={draft.description} placeholder="What it is, in a line" maxLength={200} aria-label="Description"
@@ -262,7 +299,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
             <button type="button" onClick={save} className="px-3 py-1.5 pointer-coarse:min-h-11 rounded-md bg-emerald-500/25 hover:bg-emerald-500/35 text-[12px]">
               Put it on the shelf
             </button>
-            <button type="button" onClick={() => download(fileName(finished.name), writeLiquidFile([finished]))}
+            <button type="button" onClick={() => exportOneLiquid(finished, true)}
               className="px-3 py-1.5 pointer-coarse:min-h-11 rounded-md bg-white/10 hover:bg-white/15 text-[12px] flex items-center gap-1.5">
               <Download size={12} /> Save to a file
             </button>

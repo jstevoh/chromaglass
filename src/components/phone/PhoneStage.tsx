@@ -11,7 +11,7 @@ import {
   Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
   Smartphone, Undo2, Shuffle, RotateCw, Trash2, Waves, SlidersVertical, Lightbulb,
   Laptop, Save, Video, User, LogIn, Cable, FlaskConical, Sliders, Camera, Download,
-  Crosshair, LayoutGrid, Share2, Moon,
+  Crosshair, LayoutGrid, Share2, Moon, Tv,
 } from 'lucide-react';
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
@@ -20,6 +20,7 @@ import { AttentionGlyph, Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { PhoneTipOrTiller } from './PhoneTipOrTiller';
+import { PhoneClearFilm, type ClearFilmDials } from './PhoneClearFilm';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
@@ -48,20 +49,26 @@ import { InputFactsNote } from '../InputFactsNote';
 import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
-import { clearFilmGroundNote } from '../../lib/controlHelp';
 import type { LiquidType, VisualizerSettings } from '../../types';
 import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
 import { PhoneInkTitle } from './PhoneInkTitle';
 import { PhoneReady } from './PhoneReady';
+import { PhoneGadgets } from './PhoneGadgets';
+import { GadgetsStopAll } from '../GadgetsList';
+import { PhoneAddons } from './PhoneAddons';
+import { PhoneCartridges } from './PhoneCartridges';
+import { AddonsStopAll } from '../AddonsPanel';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
 import { PhoneLookControls } from './PhoneLookControls';
 import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
 import { findPreset } from '../../presets';
+import { PhoneRockStyle } from './PhoneRockStyle';
 import { STACK_PAIRING_NOTE } from '../../lib/stackedLook';
 import { LookChip, LookPicture } from '../ui/LookChip';
+import { FavMark } from './PhoneFavorites';
 import { isPackLocked } from '../../lib/tierGates';
 import { TierLockBadge, openTierLock } from '../TierLock';
 import { CrashReportButton } from '../CrashReportButton';
@@ -69,7 +76,8 @@ import { PanelGuard } from '../PanelGuard';
 import { FeedbackPane } from '../settings/FeedbackPane';
 import { VideoShelf, type VideoShelfProps } from '../VideoShelf';
 import { SongScore, type SongScoreProps } from '../SongScore';
-import { goRemote, isPhoneApp } from '../../lib/appLink';
+import { goRemote, goTvEar, isPhoneApp } from '../../lib/appLink';
+import { canUseTvNear } from '../../lib/tvNear';
 import { canShareClip, shareClip } from '../../lib/shareClip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { buildStageStatus, type StageStatus } from '../desk/stageMode';
@@ -388,7 +396,7 @@ export interface PhoneStageProps {
    * poured: the Oil and Alcohol bottles then thicken it and punch holes in it.
    * With its dye (PLAN 20b-13) beside it, so the settings come as one piece.
    */
-  film: Pick<VisualizerSettings, 'clearFilm' | 'clearFilmDye' | 'clearFilmDyeColor'>;
+  film: ClearFilmDials;
   onFilm: (patch: Partial<VisualizerSettings>) => void;
   // Slosh: how far a tilt sloshes the liquid (lib/slosh.ts), beside the Tilt tile.
   slosh: number;
@@ -487,6 +495,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const groups = [...new Set(p.looks.map(l => l.group))];
   const deskBrightness = Math.max(0.25, Math.min(1, p.mixer.settings.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
+  const tiltNoSensor = !p.tilt.on && (p.tilt.refused || p.tilt.silent);
 
   return (
     <div
@@ -534,7 +543,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             />
           </div>
           <Slider
-            label="Macro Zoom"
+            label="Zoom"
             value={zoomInMode}
             {...pinSlider('macroZoom', zoomInMode)}
             step={0.05}
@@ -816,23 +825,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
 
-          <div className="mt-3">
-            <Slider label="Clear Film" value={p.film.clearFilm ?? 0} {...pinSlider('clearFilm', p.film.clearFilm ?? 0)} step={0.05} onChange={(v) => p.onFilm({ clearFilm: v })}
-              touch testId="phone-clear-film" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">
-              A clear film over the colour that tears into lace. Alcohol opens holes in it, oil thickens it. {clearFilmGroundNote(p.lampGround, p.film.clearFilmDye) ?? 'White on the Lamp Ground.'}
-            </p>
-            {(p.film.clearFilm ?? 0) > 0.001 && (
-              <div className="mt-3 flex items-end gap-3">
-                <div className="flex-1">
-                  <Slider label="Film Dye" value={p.film.clearFilmDye ?? 0} {...pinSlider('clearFilmDye', p.film.clearFilmDye ?? 0)} step={0.05} onChange={(v) => p.onFilm({ clearFilmDye: v })}
-                    touch testId="phone-film-dye" />
-                </div>
-                <input type="color" aria-label="Film dye colour" data-testid="phone-film-dye-colour" value={p.film.clearFilmDyeColor ?? '#ffd21a'}
-                  onChange={(e) => p.onFilm({ clearFilmDyeColor: e.target.value })} className="mb-5 h-11 w-11 cursor-pointer rounded-lg border-0 bg-transparent p-0" />
-              </div>
-            )}
-          </div>
+          <PhoneClearFilm film={p.film} lampGround={p.lampGround} onFilm={p.onFilm} />
 
           <SectionLabel>{liquid ? `${liquid.name}'s colour` : 'Colour'}</SectionLabel>
           {/*
@@ -1047,6 +1040,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                     >
                       {/* A pack's look without the pack wears the lock its row wore (PLAN 49j), over the chip's foot. */}
                       {locked && <TierLockBadge label="Pro" className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 text-[11px]" />}
+                      <FavMark of={l} />
                     </LookChip>
                       {own && (p.onExportLook || p.onDeleteLook) && (
                       <div className="flex">
@@ -1332,9 +1326,30 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <div className={`grid gap-1.5 ${p.tilt.supported ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <Tile icon={Hourglass} label="Evolve" on={p.evolving} onPress={() => p.onEvolve(!p.evolving)} testId="phone-evolve" />
             {p.tilt.supported && (
-              <Tile icon={Smartphone} label={p.tilt.on ? 'Tilting' : 'Tilt'} on={p.tilt.on} onPress={p.tilt.onToggle} testId="phone-tilt" />
+              <button
+                type="button"
+                onClick={p.tilt.onToggle}
+                aria-pressed={p.tilt.on}
+                data-testid="phone-tilt"
+                className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 text-[13px] transition-colors active:scale-[0.97] ${
+                  p.tilt.on ? LIT
+                    : tiltNoSensor ? 'border-warn/60 bg-warn/15 text-warn active:bg-warn/25'
+                    : 'border-border bg-elevated text-text-2 active:bg-active'
+                }`}
+              >
+                <Smartphone size={20} />
+                <span className="whitespace-nowrap tabular-nums leading-tight">
+                  {p.tilt.on ? 'Tilting' : tiltNoSensor ? 'No sensor' : 'Tilt'}
+                </span>
+              </button>
             )}
           </div>
+          {p.tilt.silent && !p.tilt.on && (
+            <p className="mt-2 text-[13px] leading-snug text-warn" role="status">No motion sensor answered, so Tilt is off. It needs a phone or a tablet.</p>
+          )}
+          {p.tilt.refused && !p.tilt.on && (
+            <p className="mt-2 text-[13px] leading-snug text-warn" role="status">The phone said no to its motion sensor. Settings → Safari → Motion &amp; Orientation Access turns it back on.</p>
+          )}
           {/* The controller's grid on the glass (PLAN 30c): pads held as long as a finger is on them. */}
           <div className="mt-3">
             <p className="mb-1.5 text-[13px] font-medium text-text">Pads</p>
@@ -1352,6 +1367,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             <Slider label="Slosh" value={p.slosh} {...pinSlider('slosh', p.slosh)} step={0.05} onChange={p.onSlosh}
               touch testId="phone-slosh" />
           </div>
+          <PhoneRockStyle settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           {/*
             The desk's two Tilt knobs (lib/handTilt.ts, PLAN 18a-13m): a hand's tip of
             the flat plate that stays where it is put, for a phone on a stand. Not the
@@ -1363,8 +1379,6 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             <Slider label="Tilt up/down" value={p.mixer.settings.plateTiltY ?? 0} {...pinSlider('plateTiltY', p.mixer.settings.plateTiltY ?? 0)} step={0.01} onChange={(v) => p.mixer.onSetting({ plateTiltY: v })}
               touch testId="phone-tilt-y" />
           </div>
-          {p.tilt.silent && !p.tilt.on && <p className="mt-2 text-[13px] leading-snug text-warn">No motion sensor answered, so Tilt is off. It needs a phone or a tablet.</p>}
-          {p.tilt.refused && !p.tilt.on && <p className="mt-2 text-[13px] leading-snug text-warn">The phone said no to its motion sensor. Settings → Safari → Motion &amp; Orientation Access turns it back on.</p>}
           <div className="mt-4">
             <Slider label="Evolve Speed" value={p.evolveSpeed} {...pinSlider('automateRate', p.evolveSpeed)} step={0.01} onChange={p.onEvolveSpeed}
               disabled={!p.evolving} touch testId="phone-evolve-speed" />
@@ -1636,6 +1650,9 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           )}
           <SectionLabel>Ready for the show</SectionLabel>
           <PhoneReady />
+          <PhoneGadgets />
+          <PhoneCartridges />
+          <PhoneAddons />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             <Tile
@@ -1681,6 +1698,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                 laptop. Not on the website, whose https page cannot reach a
                 laptop's plain ws:// relay (lib/appLink.ts). */}
             {isPhoneApp() && <Tile icon={Laptop} label="Laptop remote" onPress={() => { close(); goRemote(); }} testId="phone-laptop-remote" />}
+            {canUseTvNear() && <Tile icon={Tv} label="Listen for a TV" onPress={() => { close(); goTvEar(); }} testId="tv-ear-open" />}
           </div>
           <PhoneDawBridge
             audioSource={p.audioSource}
@@ -1717,6 +1735,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             Full layout is the laptop's, for the rest of this visit. The phone's comes back next time.
             {p.onPlayScreen && ' Play is the plain one: the plate, the dyes and three hands.'}
             {isPhoneApp() && ' Laptop remote makes this phone the remote for a show running on the laptop; Play here brings it back.'}
+            {canUseTvNear() && ' Listen for a TV keeps the sound on this phone and sends eight numbers that describe it to ChromaGlass on your TV over Wi-Fi.'}
           </p>
           </PanelGuard>
         </PhoneSheet>
@@ -1775,7 +1794,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           <button
             onClick={p.onToggleZoom}
             aria-expanded={p.zoomOpen}
-            aria-label="Macro Zoom"
+            aria-label="Zoom"
             data-testid="phone-zoom"
             className={`flex h-12 w-12 items-center justify-center rounded-full ${p.zoomOpen || p.zoomed ? LIT : 'text-text-2 active:bg-active'}`}
           >
@@ -1835,6 +1854,8 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           </span>
         </button>
       ))}
+      <GadgetsStopAll touch />
+      <AddonsStopAll touch />
     </div>
   );
 });

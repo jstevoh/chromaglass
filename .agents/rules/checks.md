@@ -15,7 +15,9 @@ Generated from .claude/rules/checks.md by npm run rules; edit that file, not thi
   new check is an entry in `scripts/checks.json` (its shard, its command, why), never a step
   in `.github/workflows/checks.yml`. A lab check says `"shard": "lab"` and its `minutes`,
   never a part's number: `scripts/labparts.mjs` packs the parts under 18 minutes each when the
-  file is read, so two merges cannot overfill one (PLAN.md 19ak-57d).
+  file is read, so two merges cannot overfill one (PLAN.md 19ak-57d). A `logic` check over ten
+  seconds that is not about every change says `"pr": "own"`: a pull request then runs it only for
+  its own files, and main always (`scripts/prchecks.mjs`, 19ak-20b).
 - A check's bar or input under `scripts/`: name each under `Check changes:` in the PR body
   (`docs/handoff.md`), or `Measure` is red.
 - The `panel` check greps the source for `npm run <name>` and fails if `<name>` is not a

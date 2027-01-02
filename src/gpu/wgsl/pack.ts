@@ -18,6 +18,9 @@
  * look while lifting the absorbance cap past 60,000 and removing 8-bit banding.
  */
 
+import { AIR_FILL_WGSL } from './airFill.ts';
+import { OIL_TRACE_WGSL } from './oilTrace.ts';
+
 export const PACKED_DYE_FORMAT = 'rgba16float' as const;
 
 /**
@@ -125,6 +128,24 @@ export const PACK_KERNELS: Record<string, string> = {
    * the light bent out of the lens at the rim, which is 47z-4's, and the
    * plate keeps drawing it there (the rim term in plateWgsl).
    *
+   * **A trace is not that cell** (PLAN 38h-16aw). The rule above rests on the
+   * cell being the smear of a sharp edge. Out in the open there is another
+   * kind: water with a few per cent of oil through it, no edge near. That
+   * oil is not a column from glass to glass with the lamp shining up it, it
+   * is spread through the depth, and every ray crosses all of the water's
+   * dye still there. Drawn by the edge's rule it was a hole: clear oil at 5%
+   * let 5% of the bare lamp through, and in display light on a deep blue
+   * that is 61 levels of 255 on a channel the water holds at 5. In the films
+   * of a dish left still (Classic, 40 s) such haze lay over 8.7% of the
+   * water, wide, pale and with a front where the share crossed 1.2%, which is
+   * where the display begins to call oil oil (OIL_PURE, plateInterface.ts,
+   * the same mistake met before at traces under a hundredth and cut there).
+   * So where no edge stands (oilTrace.ts says how that is told) the light
+   * goes through both dyes one after the other, exp(-k(w + o)): 5% of clear
+   * oil thins the water's colour by a twentieth and does no more. The trace's
+   * own dye goes with it, into the liquid it is mixed in, so none is lost and
+   * an edge keeps its own two colours; packOil below does the same.
+   *
    * Where the oil carries no colour of its own (Oil Bodies off, a print)
    * there is nothing to tell the two liquids' dyes apart by, and packVel
    * packs dye as it always did.
@@ -139,13 +160,17 @@ const K = ${DYE_PATH};
 // its colour at a concentration so high the light through it is nothing,
 // times an area of nothing.
 const E = 0.001;
+${OIL_TRACE_WGSL}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
   let t = max(textureLoad(dye, p, 0), vec4f(0.0));
-  let o = clamp(textureLoad(oilDye, p, 0), vec4f(0.0), t);
-  let w = t - o;
-  let c = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
+  let oilHere = clamp(textureLoad(oilDye, p, 0), vec4f(0.0), t);
+  let share = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
+  let liquids = sideBySide(oilHere, t - oilHere, share, oilEdgeAt(mixT, p, share));
+  let o = liquids.oil;
+  let w = liquids.water;
+  let c = liquids.share;
   let T = c * exp(-K * o.rgb / max(c, E)) + (1.0 - c) * exp(-K * w.rgb / max(1.0 - c, E));
   let a = -log(clamp(T, vec3f(1e-6), vec3f(1.0))) / K;
   // Never more than the sum: where c rounds to an end, the plain product.
@@ -193,15 +218,26 @@ struct OilPackArgs {
 @group(0) @binding(2) var oilDye: texture_2d<f32>;
 @group(0) @binding(3) var mixT: texture_2d<f32>;
 @group(0) @binding(4) var<storage, read_write> outBuf: array<u32>;
+@group(0) @binding(5) var air: texture_2d<f32>;
+${AIR_FILL_WGSL}
+${OIL_TRACE_WGSL}
 const DENSITY_SCALE = 8.0;
 const OIL_PACK_WORDS = ${OIL_PACK_WORDS}u;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= A.n || id.y >= A.n) { return; }
   let p = vec2i(id.xy);
-  let t = max(textureLoad(dye, p, 0), vec4f(0.0));
-  let o = clamp(textureLoad(oilDye, p, 0), vec4f(0.0), t);
-  let w = t - o;
-  let c = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
+  var dyeP = textureLoad(dye, p, 0);
+  var oilP = textureLoad(oilDye, p, 0);
+  var mixP = textureLoad(mixT, p, 0);
+  // Beside a bubble each is its amount in the liquid, not in the cell (38h-16ck).
+  if (airFillAt(air, p)) { dyeP = airFilled(dye, p); oilP = airFilled(oilDye, p); mixP = airFilled(mixT, p); }
+  let t = max(dyeP, vec4f(0.0));
+  let oilHere = clamp(oilP, vec4f(0.0), t);
+  let share = clamp(mixP.r, 0.0, 1.0);
+  let liquids = sideBySide(oilHere, t - oilHere, share, oilEdgeAt(mixT, p, share));
+  let o = liquids.oil;
+  let w = liquids.water;
+  let c = liquids.share;
   let k = A.off + OIL_PACK_WORDS * (id.y * A.n + id.x);
   let os = sqrt(clamp(o, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE);
   let ws = sqrt(clamp(w, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE);
@@ -227,11 +263,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<${PACKED_VEL_FORMAT}, write>;
 @group(0) @binding(5) var species: texture_2d<f32>;
+@group(0) @binding(6) var air: texture_2d<f32>;
+${AIR_FILL_WGSL}
 fn finite1(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
-  let d = textureLoad(dye, p, 0);
+  var d = textureLoad(dye, p, 0);
+  var sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
+  // Beside a bubble, the dye and milk scatter in the liquid, not in the cell (38h-16ck, 38h-16cm).
+  if (airFillAt(air, p)) {
+    d = airFilled(dye, p);
+    if (textureDimensions(species).x > 1u) { sp = airFilled(species, p); }
+  }
   let dSafe = vec4f(
     select(0.0, clamp(d.r, 0.0, 60000.0), finite1(d.r)),
     select(0.0, clamp(d.g, 0.0, 60000.0), finite1(d.g)),
@@ -242,7 +286,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let v = textureLoad(vel, vec2i(id.xy), 0).xy;
   let temp = textureLoad(vel, p, 0).z;
   let tempZ = select(0.0, clamp(temp, -60000.0, 60000.0), finite1(temp));
-  let sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
   textureStore(dst, p, vec4f(clamp(v, vec2f(-60000.0), vec2f(60000.0)), tempZ, max(0.0, sp.b)));
 }`,
 };

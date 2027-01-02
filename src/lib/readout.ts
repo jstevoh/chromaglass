@@ -30,6 +30,7 @@ import type { EngineStatus } from './platform';
 import { DISH_GAP_METRES, SPIN_AUTO_NAMES } from './turntable';
 import { lensTypeLabelAt } from './lensUi';
 import { viewerReadout } from './viewers';
+import { nightReadout } from './nightLamp';
 import { shutterLabel } from './shutter';
 
 const signedZero = (v: number, digits = 1): number => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v);
@@ -54,6 +55,8 @@ const UNITS: Record<string, (v: number) => string> = {
   deskBrightness: v => `${Math.round(v * 100)}%`,
   // The seat and the angle the picture fills from it, "Close · 90°" (lib/viewers.ts).
   closestViewers: v => viewerReadout(v),
+  // The lamp and the light left, "2200 K · 33%" (lib/nightLamp.ts).
+  night: v => nightReadout(v),
   macroZoom:  v => `${v.toFixed(2)}×`,
   // How many times real: ×1 is the dye's measured index (38u-10).
   dyeIndexBoost: v => v < 1.5 ? '×1 real' : `×${Math.round(v)}`,
@@ -61,6 +64,7 @@ const UNITS: Record<string, (v: number) => string> = {
   macroHold:  v => `${v.toFixed(1)}s`,
   beatLead:   v => `${Math.round(v)} ms`,
   inputDelay: v => `${Math.round(v)} ms`,
+  lookShuffleEvery: v => (v < 120 ? `${Math.round(v)} s` : `${(v / 60).toFixed(1)} min`),
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
   cutSpeed: v => `${v.toFixed(2)}×`,

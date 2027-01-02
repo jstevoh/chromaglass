@@ -112,7 +112,8 @@
  *   yes or no at that angle (PLAN 19ak-59's log, Found).
  * - The layer's carried light is a filled, uniform guide: the dye at the
  *   pocket stands for the dye all round it, its scatter goes equally every
- *   way, and one albedo serves every colourant (layerLight, PLAN 38h-16l).
+ *   way, and one pigment model serves every colourant (layerLight, PLAN
+ *   38h-16l, 38h-16n: dissolved dyes and fluorescence wait for 53-19b).
  * - The ray from the far face re-reflected inside the pocket (Fresnel's
  *   (1 − R)·R) is dropped: at most 4% at the band's inner edge.
  * - The liquid was water only until PLAN 38h-18b: `bubbleIndexRgb(oil)` mixes
@@ -384,16 +385,22 @@ export function lampPass(d: number): number {
   than absorbs. 0.16 is India ink's, a carbon pigment in water, measured at
   632.8 nm by three laboratories for use as a reference absorber (Di Ninni,
   Martelli and Zaccanti, Optics Express 18, 2010: 0.161 there, about 0.115
-  at 751 and 833 nm). One value for every colourant and channel is a
-  shortcut and is on the plan (38h-16n): a true dye in solution scatters a
-  hundredth of that and its ring would be darker still, a coloured pigment
-  scatters most of what it passes, and a fluorescent dye sends on a third
-  to nine tenths of what it absorbs, at a longer wavelength. Left out, each
-  its own plan item: lamp light other menisci and drop edges turn into the
-  layer, milk's haze at the pocket (the `haze` argument, 0 from the shader
-  until the pocket reads it), and the projector's own veiling glare, which
-  lifts every black on a real screen and is likely most of why real
-  footage never shows a pure black ring.
+  at 751 and 833 nm). On a coloured pigment, particle scatter is broadly flat
+  across visible wavelengths while absorption varies by band, so the pigment
+  half of PLAN 38h-16n takes the mean extinction across the three lamp lines
+  (1/3 each) as its proxy for pigment amount and scales it by DYE_ALBEDO,
+  clamped per channel to the channel's own extinction (factor 1: energy
+  conservation, single-scattering albedo <= 1, since a channel cannot scatter
+  more light than it removes from the beam). A grey dye keeps DYE_ALBEDO * x
+  identically; a magenta pigment scatters more in its green pass band and
+  less in its absorbed red and blue. Dissolved dyes (albedo near 0.001 to
+  0.01) and fluorescence (wavelength shift between channels) need to know
+  which ink is in the plate and wait for PLAN 53-19b. Left out, each its own
+  plan item: lamp light other menisci and drop edges turn into the layer,
+  milk's haze at the pocket (the `haze` argument, 0 from the shader until
+  the pocket reads it), and the projector's own veiling glare, which lifts
+  every black on a real screen and is likely most of why real footage never
+  shows a pure black ring.
 */
 /** The lamp's whole light at the plate, per unit of what the aperture takes of it on a level plate. */
 export const LAMP_WHOLE = LAMP_BULB_W + LAMP_STRAY_W;
@@ -401,16 +408,36 @@ export const LAMP_WHOLE = LAMP_BULB_W + LAMP_STRAY_W;
 export const DYE_ALBEDO = 0.16;
 
 /**
+ * Per-channel scattering optical depth across one gap for a pigment dye with
+ * extinction optical depths `x` (R, G, B at `BUBBLE_LINES_NM`; PLAN 38h-16n,
+ * pigment half only). A suspended pigment's particle scatter is broadband
+ * across visible wavelengths while its absorption sets the hue, so the mean
+ * extinction over the three lamp lines (1/3 each) proxies pigment amount at
+ * carbon's measured `DYE_ALBEDO` (0.16, Di Ninni et al. 2010), clamped to the
+ * channel's own extinction (<= 1.0, conservation of energy). Reduces to
+ * `DYE_ALBEDO * x` on any grey dye.
+ */
+export function dyeScatter(x: readonly [number, number, number]): [number, number, number] {
+  const dr = Math.max(x[0], 0), dg = Math.max(x[1], 0), db = Math.max(x[2], 0);
+  const s = DYE_ALBEDO * (dr + dg + db) / 3;
+  return [Math.min(s, dr), Math.min(s, dg), Math.min(s, db)];
+}
+
+/**
  * The lamp light the liquid layer carries, as a ray trapped in it sees it:
  * a share of the lamp's light (1 on a level, clear plate), for one channel
  * of index n whose beam the dye dims by e^−x across one gap. `haze` is any
  * colourless scatter's optical depth across the gap (milk), all of it sent on.
+ * Optional `scatter` is the dye's own scattering optical depth for this
+ * channel (from `dyeScatter` across all three lines); omitted, it uses the
+ * neutral grey law `DYE_ALBEDO * x`.
  */
-export function layerLight(x: number, n: number, haze = 0): number {
+export function layerLight(x: number, n: number, haze = 0, scatter?: number): number {
   const dye = Math.max(x, 0), fog = Math.max(haze, 0);
   const X = dye + fog;
   if (X <= 0) return 0;
-  const w = (DYE_ALBEDO * dye + fog) / (X + 1 / GUIDE_GAPS);
+  const s = scatter === undefined ? DYE_ALBEDO * dye : Math.min(Math.max(scatter, 0), dye);
+  const w = (s + fog) / (X + 1 / GUIDE_GAPS);
   const kept = Math.sqrt(1 - 1 / (n * n));
   // The beam's mean strength through the layer; its series where X is too small to divide by.
   const mean = X < 1e-3 ? 1 - 0.5 * X : (1 - Math.exp(-X)) / X;
@@ -418,20 +445,57 @@ export function layerLight(x: number, n: number, haze = 0): number {
 }
 
 /**
+ * The dark-field ring's whole irradiance at the plate, per unit of what the
+ * aperture takes from the level bright-field bulb (PLAN 38h-16r). The ring
+ * carries the bulb's radiance (`plateDarkField.ts`), so each zone adds its
+ * area over the bulb's disc, weighted by that zone's colour.
+ */
+export function darkRingWhole(rIn: number, rMid: number, rOut: number, bulbFill = BUBBLE_BULB_FILL, inner = 1, outer = 1): number {
+  const b2 = bulbFill * bulbFill;
+  return ((rMid * rMid - rIn * rIn) * inner + (rOut * rOut - rMid * rMid) * outer) / b2;
+}
+
+/**
+ * The dye's own scattered light seen directly by the lens, as a faint veil
+ * over dyed liquid (PLAN 38h-16s, 38h-16n): a share of the lamp's light (1 on
+ * a level, clear plate), for one channel of index n and dye optical depth `x`
+ * across one gap. With scattering optical depth `s` (`dyeScatter` for a
+ * pigment, or `DYE_ALBEDO * x` when `scatter` is omitted), single scatter from
+ * depth z in [0, 1] is `s * e^(-x z)` and exits to the top glass through
+ * `e^(-x (1 - z))`, giving `s * e^(-x)` integrated across the gap; trapped
+ * light from `layerLight` scattered once more into the lens cone adds
+ * `(s / x) * sqrt(1 - 1/n^2) * (1 - e^(-x)) * layerLight(x, n, 0, s)`.
+ * Clear liquid (`x = 0`) scatters nothing and returns 0.
+ */
+export function dyeVeil(x: number, n: number, scatter?: number): number {
+  const dye = Math.max(x, 0);
+  if (dye <= 0) return 0;
+  const s = scatter === undefined ? DYE_ALBEDO * dye : Math.min(Math.max(scatter, 0), dye);
+  const t = Math.exp(-dye);
+  const kept = Math.sqrt(1 - 1 / (n * n));
+  const mean = dye < 1e-3 ? 1 - 0.5 * dye : (1 - t) / dye;
+  const single = LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / (4 * n * n) * s * t;
+  const fromGuide = s * mean * kept * layerLight(dye, n, 0, s);
+  return single + fromGuide;
+}
+
+/**
  * The lamp's light at `s` on the lamp ground, in the three ways it reaches
  * the lens, each a share of the lamp's light for one channel of index n
  * whose beam the dye dims by e^−x across one gap: `through` the pocket (the
  * window and its band), off the wall as a `mirror` (the outline's thread),
- * and from the `layer` (the trapped band). The shader's lampT, in light.
+ * and from the `layer` (the trapped band). Optional `scatter` forwards the
+ * channel's scattering optical depth to `layerLight` (omitted = grey law).
+ * The shader's lampT, in light.
  */
-export function meniscusLamp(s: number, n: number, x: number, ball = 1, haze = 0): { through: number; mirror: number; layer: number } {
+export function meniscusLamp(s: number, n: number, x: number, ball = 1, haze = 0, scatter?: number): { through: number; mirror: number; layer: number } {
   const ray = meniscusRay(s, n, ball);
   const dye = Math.max(x, 0);
   return {
     through: Math.exp(-dye * ray.share) * ray.lamp * lampPass(ray.sinOut / BUBBLE_NA),
     mirror: Math.exp(-dye * ray.downPath) * ray.down * lampPass(ray.sinDown / BUBBLE_NA),
     // The trapped ray reaches the wall through the wedge of liquid over it, half of `share`.
-    layer: Math.exp(-dye * 0.5 * ray.share) * ray.guided * layerLight(dye, n, haze),
+    layer: Math.exp(-dye * 0.5 * ray.share) * ray.guided * layerLight(dye, n, haze, scatter),
   };
 }
 
@@ -477,13 +541,34 @@ export function meniscusLight(s: number, n: number, a: number, ball = 1): { lamp
  * line half way out lands about twice as far out (s 0.5 → 1.1 radii on the
  * 3 mm middle of the dish for a ball of 0.7 ρ). This is why a real bubble
  * is a little window onto the dye with the dye's own patterns shrunk in it,
- * not a white dot. Past the critical angle (n s ≥ 1) nothing gets through
- * (meniscusRay gives no lamp there): the line is held at its last crossing,
- * and a chord that would leave through the upper half is held at the
- * equator, where it leaves sideways into the liquid round the ball.
+ * not a white dot.
+ *
+ * Where the view ends (PLAN 38h-16db). The line has turned δ = 2(θa − θ) from
+ * straight down, and it only gets out of the dish while n sin δ < 1. Past that
+ * the bottom glass's outer face throws it back and it runs on along the layer,
+ * trapped (meniscusRay's `guided`): it images no point under the ball. Until
+ * 2026-12-27 the line was held only where the ball's own wall turns it away
+ * (n s = 1), so every line past that, the outer quarter of the ball, landed
+ * where δ is steepest: for a ball of 0.7 ρ 7 radii out in water, 21 in a liquid
+ * half oil, and past n = √2 (58% oil), where δ is over a right angle and the
+ * tangent has gone through infinity, on the far side of the plate. Neighbouring
+ * pixels of the rim showed dye from places cells apart: a ring of coloured
+ * confetti round every small bubble, which is what the owner saw as pixels. So
+ * the line is held at the last one that leaves, sin δ = 1/n: with φ = δ/2,
+ * n sin θ = sin(θ + φ) gives s = sin φ / √(n² − 2 n cos φ + 1), 0.70 in water
+ * and 0.56 in oil, the same places bubbleLight's lamp ends and its trapped ring
+ * begins. The same ball then sees 2.1 radii out in water and 1.7 in oil.
+ *
+ * What a trapped ray really gathers is the dye's light all along its way, some
+ * GUIDE_GAPS gaps of it; it is given the dye where the last free ray lands,
+ * one point on that way (a shortcut: PLAN 38h-16dc). A chord that would leave
+ * through the ball's upper half is held at the equator, where it leaves
+ * sideways into the liquid round the ball.
  */
 export function ballSeen(s: number, n: number, ball: number): number {
-  const ss = Math.min(Math.max(s, 0), (1 - 1e-4) / n);
+  const flat = 0.5 * Math.asin(1 / n);
+  const last = Math.sin(flat) / Math.sqrt(n * n - 2 * n * Math.cos(flat) + 1);
+  const ss = Math.min(Math.max(s, 0), last);
   const th = Math.asin(ss);
   const ta = Math.asin(n * ss);
   const e = Math.min(2 * ta - th, Math.PI / 2);

@@ -5,6 +5,11 @@
 #   bash scripts/channelbuild.sh verify <stable> <latest>  # after publishing
 #   bash scripts/channelbuild.sh stable                    # which commit Stable shows
 #
+# `build` takes `live` for Stable (the commit it shows now) and `newest` for
+# Latest (main's newest commit in this clone). Both of deploy.yml's publishes
+# ask for `newest`, so the order they run in cannot put Latest back
+# (deploy.yml, "Latest is always"; `npm run latestorder`).
+#
 # What was asked (the owner, 2026-12-18): "offer the newest version as well as
 # a stable version", the way model makers keep a newest and a stable model side
 # by side, with the newest at chromaglass.art/latest. Until then every merge to
@@ -72,6 +77,34 @@ stable_now() {
   rm -f "$body"
 }
 
+# The commit Latest should be. `newest` is main as this clone fetched it, and
+# the clone has to stand on it: the packages, firebase.json and these scripts
+# are the checkout's, so a checkout of an older commit would publish the newest
+# app with yesterday's hosting rules. A sha is somebody putting Latest back by
+# hand, and like a promote it must be a commit main holds.
+latest_of() {
+  local sha main
+  main=$(sha_of refs/remotes/origin/main) || exit 1
+  if [ "$1" = newest ]; then
+    [ "$(git rev-parse HEAD)" = "$main" ] || {
+      echo "::error title=Not main's newest::the checkout is $(git rev-parse --short HEAD) and main is ${main:0:7}; check out main to publish it." >&2
+      exit 1
+    }
+    echo "$main"
+    return
+  fi
+  [[ $1 =~ ^[0-9a-f]{7,40}$ ]] || {
+    echo "::error title=Not a commit::Latest takes \`newest\` or a commit sha of main (7 to 40 hex characters)." >&2
+    exit 1
+  }
+  sha=$(sha_of "$1") || exit 1
+  git merge-base --is-ancestor "$sha" "$main" || {
+    echo "::error title=Not on main::$sha is not on main." >&2
+    exit 1
+  }
+  echo "$sha"
+}
+
 # A channel's build: the commit's own tree (this checkout when it is HEAD,
 # a worktree otherwise), its own dependencies, the given base.
 build_one() {
@@ -92,9 +125,9 @@ case "${1:-}" in
     stable_now
     ;;
   build)
-    [ $# = 3 ] || { echo "usage: channelbuild.sh build <stable|live> <latest>" >&2; exit 2; }
+    [ $# = 3 ] || { echo "usage: channelbuild.sh build <stable|live> <latest|newest>" >&2; exit 2; }
     if [ "$2" = live ]; then stable=$(stable_now); else stable=$(sha_of "$2"); fi
-    latest=$(sha_of "$3")
+    latest=$(latest_of "$3")
     # A promote of a commit from before this file existed would put an old
     # service worker at the root, one that deletes every cache but its own
     # and answers for /latest/ too: refused (deploy.yml's promote checks it
@@ -142,7 +175,7 @@ case "${1:-}" in
     done
     ;;
   *)
-    sed -n '2,6p' "$0" >&2
+    sed -n '2,11p' "$0" >&2
     exit 2
     ;;
 esac

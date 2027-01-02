@@ -10,6 +10,8 @@ import { PH_WGSL } from '../../../lib/phIndicator';
 import { PROJECTOR_WGSL } from '../projectors';
 import { LIGHT_WGSL } from '../plateLight';
 import { SLOPE_WGSL } from '../plateSlope';
+import { DISH_GAP_METRES } from '../../../lib/turntable';
+import { LEAN_FLOOR } from '../../../lib/coverLean';
 
 /** Bindings every plate shader shares. */
 export const HEAD = /* wgsl */ `
@@ -77,6 +79,13 @@ fn decodeDensity(a: f32) -> f32 { return a * a * DENSITY_SCALE; }
 var<private> gapScale: f32 = 1.0;
 
 /*
+  The pool under a tipped top glass, as a share of its level depth, at a
+  plate's own uv (Rock Depth, lib/coverLean.ts): a straight slope through 1 at
+  the middle. The floor is the film both glasses keep where they touch.
+*/
+fn leanDepth(lean: vec2f, fuv: vec2f) -> f32 { return max(1.0 + dot(lean, fuv * 2.0 - 1.0), ${LEAN_FLOOR}); }
+
+/*
   The lamp through the dye (PLAN 18b): what fraction of the lamp, colour by
   colour, gets through the dye the last decode read. Left by every decode
   for the caller to pick up straight after, as gapScale is handed in, so the
@@ -95,6 +104,19 @@ var<private> gapScale: f32 = 1.0;
   the same depth of dye on either ground.
 */
 var<private> dyeThrough: vec3f = vec3f(1.0);
+/*
+  Raised by the bubbles round their own samples of the liquid (bubblesDrops.ts),
+  so a decode fills dyeThrough whatever the ground. On the dye-as-light ground
+  (Lamp Ground 0, no glow) the decode leaves it at 1 because nothing on that
+  ground looks through the dye; a bubble there does. Its ring is lit by the
+  light the dye beside it traps and scatters (layerLight), and its film of
+  liquid is a filter, and both read clear water where the dye should have
+  been: the ring's trapped light on that ground added 0 of 255, with the dye
+  beside it at 184 (38h-16r). A flag and not the gate opened for good, because the
+  plate's own decodes would then pay an exp per layer for a number that
+  ground never reads.
+*/
+var<private> wantThrough: bool = false;
 
 fn lampThrough(unit: vec3f, amount: f32) -> vec3f {
   // unit is exp(-a) for one unit of the dye, so unit^amount is exp(-a·amount).
@@ -136,21 +158,42 @@ var<private> milkGap: f32 = 1.0;
 ${PROJECTOR_WGSL}
 
 /**
- * Milky liquids scatter light (Mie / Kubelka-Munk, PLAN 18j).
+ * Milky liquids scatter light (Mie / Kubelka-Munk, PLAN 18j, 38i).
+ *
+ * One wavelength-dependent scattering spectrum for both reflectance and
+ * extinction (PLAN 38i): casein micelles (~50-300 nm, Rayleigh-Gans) tilt
+ * blue higher than red while large fat globules (1-10 um, Mie) scatter flat,
+ * giving MILK_KAPPA = (0.85, 0.95, 1.20). Using the same spectrum on both
+ * sides produces a faintly cool diffuse backscatter on black ground and a
+ * warm amber shadow in transmitted projector light, instead of treating one
+ * liquid as flat Mie in reflection and Rayleigh-Gans in extinction.
  *
  * 1. Black Ground (diffuse backscatter):
- *    In two-flux Kubelka-Munk theory, a non-absorbing scattering layer of
- *    thickness d = d_0 * gap (rest gap d_0 = 6.0 mm from DISH_REST_GAP = 0.03
- *    on a 0.2 m plate) has optical scattering depth Sd = sc * (6.0 * gap).
- *    Diffuse reflectance is R_KM = Sd / (1.0 + Sd), exactly conserving energy
- *    (R + T = 1.0). Large fat globules (1-10 um) scatter flat across visible
- *    wavelengths (Mie), providing an opaque white body (R_KM) over the ground
- *    for dyes to sit on as pastel or vibrant colour (PLAN §4).
+ *    In two-flux Kubelka-Munk theory, a non-absorbing scattering layer has
+ *    optical scattering depth Sd and diffuse reflectance R_KM = Sd / (1 + Sd),
+ *    conserving energy (R + T = 1.0) per channel. The 6.0 mm rest factor
+ *    remains until PLAN 38r-17 moves it to DISH_GAP_METRES (2.0 mm) together
+ *    with ouzo's translucency bar (scripts/ouzo.mjs line 12).
  */
-fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
-  if (sc <= 0.001) { return 0.0; }
-  let sd = sc * (6.0 * gap);
-  return sd / (1.0 + sd);
+const MILK_KAPPA: vec3f = vec3f(0.85, 0.95, 1.20);
+const MILK_GAP_MM: f32 = ${(DISH_GAP_METRES * 1000).toFixed(6)};
+
+fn milkDiffuseReflectance(sc: f32, gap: f32) -> vec3f {
+  if (sc <= 0.001) { return vec3f(0.0); }
+  let sd = MILK_KAPPA * (sc * (6.0 * gap));
+  return sd / (vec3f(1.0) + sd);
+}
+
+/**
+ * Direct (unscattered) projector beam surviving a scattering slab of local
+ * thickness gap * DISH_GAP_METRES with reduced scattering coefficient sc
+ * (1/mm). Shared by milkTransmission and layer0's glowFilter so both
+ * attenuate the straight beam with the same law (PLAN 38i).
+ */
+fn milkDirect(sc: f32, gap: f32) -> vec3f {
+  if (sc <= 0.001) { return vec3f(1.0); }
+  let tau = MILK_KAPPA * (max(0.0, sc) * MILK_GAP_MM * max(0.0, gap));
+  return exp(-tau);
 }
 
 /*
@@ -164,10 +207,17 @@ fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
   backscattering provides an opaque white body (Kubelka–Munk) for dye to sit on;
   on the lamp ground, forward extinction and halo attenuate the transmission.
 */
-fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
+fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f { return onMilkyGround(bg, f, through, milkScatter, milkGap); }
+
+/*
+  The same with the milk handed over instead of read from milkScatter and milkGap. The front plate asks here (layer0.ts), so
+  only the bubbles set those two, after the two passes' cut: set on both sides they were carried across it, a float each, though
+  a bubble always writes its own milk over what crossed (npm run halves).
+*/
+fn onMilkyGround(bg: vec3f, f: vec4f, through: vec3f, sc: f32, gap: f32) -> vec3f {
   var painted = mix(bg, f.rgb, f.a);
-  if (milkScatter > 0.001) {
-    let rKM = milkDiffuseReflectance(milkScatter, milkGap);
+  if (sc > 0.001) {
+    let rKM = milkDiffuseReflectance(sc, gap);
     let effBg = mix(bg, vec3f(1.0), rKM);
     painted = mix(effBg, f.rgb, f.a);
   }
@@ -575,7 +625,7 @@ fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) ->
   */
   let body = clamp(U.colourBody, 0.0, 1.0);
   let amount = depth * gapScale * (1.0 + 3.0 * body);
-  if (U.lampGround > 0.001 || U.glow > 0.001) { dyeThrough = lampThrough(unit, amount); }
+  if (U.lampGround > 0.001 || U.glow > 0.001 || U.uvLamp > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }
   // Written out as it always was, not as amount × the fudge: the same
   // product in another order can round a byte apart, and at Lamp Ground 0
   // the picture is today's to the byte (npm run lamp).

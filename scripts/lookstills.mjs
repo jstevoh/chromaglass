@@ -46,7 +46,7 @@ const onlyArg = onlyFlag
   ? onlyFlag.slice('--only='.length)
   : (() => {
       const i = args.indexOf('--only');
-      return i > 0 ? args[i + 1] : null;
+      return i >= 0 ? args[i + 1] : null;
     })();
 const ONLY = onlyArg ? new Set(onlyArg.split(',').map((s) => s.trim()).filter(Boolean)) : null;
 

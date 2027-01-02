@@ -28,6 +28,7 @@ import { dyeAbsorbance } from '../src/lib/dye.ts';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, PRESET_PHASE_POUR } from '../src/presetPlate.ts';
 import { PRESET_AREAS, plateAreas, areaForBand, areaDye, pointInArea, pickArea } from '../src/lib/plateAreas.ts';
 import { DEFAULT_LIQUID_TYPES, DEFAULT_SETTINGS } from '../src/types.ts';
+import { MAX_BOTTLE_NAME_LENGTH } from '../src/bottles.ts';
 import { MIX_SOURCE_INFO } from '../src/lib/mixer.ts';
 import { readsAsLamp } from './lookOrLamp.mjs';
 import { PALETTE, COLOR_HARMONIES, COLOR_HARMONY_NAMES } from '../src/constants.ts';
@@ -65,6 +66,12 @@ const behaviourOf = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l.behaviour]));
     }
   }
   check('every key is a preset that exists', stray.length === 0, stray.join(', '));
+}
+
+// ── 1a. Bottle names stay within the 3-column shelf character limit ───
+{
+  const over = DEFAULT_LIQUID_TYPES.filter(l => l.name.length > MAX_BOTTLE_NAME_LENGTH).map(l => `${l.id} ("${l.name}", ${l.name.length})`);
+  check(`every bottle name is at most ${MAX_BOTTLE_NAME_LENGTH} characters`, over.length === 0, over.join(', '));
 }
 
 // ── 1b. A ferrofluid pour is only named for a look that pours any ─────

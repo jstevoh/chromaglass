@@ -427,8 +427,18 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         if let w = notification.object as? NSWindow, w !== window { projectors.note("entering full screen", w) }
     }
 
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, w !== window {
+            projectors.enteredFullScreen(w)
+            if #available(macOS 14.0, *), let up = metal as? MetalProjector, up.window === w { up.follow() }
+        }
+    }
+
     func windowDidExitFullScreen(_ notification: Notification) {
-        if let w = notification.object as? NSWindow, w !== window { projectors.leftFullScreen(w) }
+        if let w = notification.object as? NSWindow, w !== window {
+            projectors.leftFullScreen(w)
+            if #available(macOS 14.0, *), let up = metal as? MetalProjector, up.window === w { up.follow() }
+        }
     }
 
     /// A window that moved to another screen has a new `currentScreen`.

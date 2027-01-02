@@ -28,11 +28,14 @@
  *      that amount, and this item is which looks, not how many. It is what a
  *      look lays; Evolve may still wander a look's air to twice that and back
  *      (dialWindow in lib/drift.ts), as before
- *   3b. the one look made OF air, Fizz (presetsKinds.ts, 59-18), lays all of
- *      it, and it is the only look past that 0.2. Loose bubbles are one of the
+ *   3b. two looks are made OF air. Fizz (presetsKinds.ts, 59-18) lays all of
+ *      it. Loose bubbles are one of the
  *      kinds of show the owner asked on 2026-12-23 to be able to play, and a
  *      dish of bubbles at 0.2 is a dish with some bubbles in it. So it is
- *      named here, alone: a second look past 0.2 still fails 3
+ *      named here. Edge Light (presetsNight.ts, 62-4) is the second, at 0.4:
+ *      its picture is the lit rims of drops and bubbles and nothing else, and
+ *      the owner chose to keep them on 2026-12-27. A third look past 0.2, or
+ *      Edge Light past the 0.4 they chose, still fails 3b
  *   4. the dial is still there to turn air on in a look without it: Bubbles
  *      is pinnable and on the Recipe strip the desk and the phone draw
  *   5. Feeling Lucky rolls air about one look in five, never past 0.3
@@ -60,9 +63,9 @@ const AIR_LOOKS = ['classic', 'oil-and-water', 'clock-glass', 'splodascope'];
 const BEFORE = 0.2;
 // A pack look is its house look's dish under the sheets, and a kind look its house look's dish in a mirror, so each has the house look's air.
 const LAID_OVER = [...MOIRE_LOOKS, ...KIND_LOOKS];
-// The look whose subject is air (59-18). One, by name: see 3b above.
-const MADE_OF_AIR = 'fizz';
-const madeForAir = (id) => AIR_LOOKS.includes(id) || LAID_OVER.some((m) => m.id === id && AIR_LOOKS.includes(m.from));
+// The looks whose subject is air, by name, and the most each may lay: see 3b above.
+const MADE_OF_AIR = { fizz: 1, 'edge-light': 0.4 };
+const madeForAir = (id) => id in MADE_OF_AIR || AIR_LOOKS.includes(id) || LAID_OVER.some((m) => m.id === id && AIR_LOOKS.includes(m.from));
 
 const known = AIR_LOOKS.filter((id) => PRESETS.some((p) => p.id === id));
 check('every look named for air ships', known.length === AIR_LOOKS.length, AIR_LOOKS.filter((id) => !known.includes(id)).join(', ') || 'all found');
@@ -76,15 +79,16 @@ const stray = laid.filter((l) => !madeForAir(l.id) && l.air !== 0);
 check('2. every other look lays no air over a plate full of it', stray.length === 0,
   stray.map((l) => `${l.name} ${l.air}`).join(', ') || `${laid.filter((l) => !madeForAir(l.id)).length} looks at 0`);
 
-const air = laid.filter((l) => madeForAir(l.id) && l.id !== MADE_OF_AIR);
-const want = AIR_LOOKS.length + LAID_OVER.filter((m) => AIR_LOOKS.includes(m.from) && m.id !== MADE_OF_AIR).length;
+const air = laid.filter((l) => madeForAir(l.id) && !(l.id in MADE_OF_AIR));
+const want = AIR_LOOKS.length + LAID_OVER.filter((m) => AIR_LOOKS.includes(m.from) && !(m.id in MADE_OF_AIR)).length;
 check('3. the sandwich looks still lay air, no more than before', air.length === want && air.every((l) => l.air > 0 && l.air <= BEFORE),
   air.map((l) => `${l.name} ${l.air}`).join(', '));
-const past = laid.filter((l) => l.air > BEFORE).map((l) => l.id);
-check('3b. one look is made of air, and no other lays more than that', past.join() === MADE_OF_AIR, past.join(', ') || 'none');
+const past = laid.filter((l) => l.air > BEFORE);
+check('3b. two looks are made of air, and no other lays more than that', past.map((l) => l.id).sort().join() === Object.keys(MADE_OF_AIR).sort().join() && past.every((l) => l.air <= MADE_OF_AIR[l.id]),
+  past.map((l) => `${l.name} ${l.air}`).join(', ') || 'none');
 
 {
-  const galaxy = PRESETS.find((p) => p.id === 'galaxy');
+  const galaxy = PRESETS.find((p) => p.id === 'spiral-galaxy');
   check('4. the dial is still there for a look without air', targetLook(full, galaxy.settings).bubbles === 0
     && PIN_RANGE.has('bubbles') && DEFAULT_RECIPE.includes('bubbles'),
     `Galaxy lays ${targetLook(full, galaxy.settings).bubbles}; Bubbles pinnable ${PIN_RANGE.has('bubbles')}, on the Recipe ${DEFAULT_RECIPE.includes('bubbles')}`);

@@ -1,4 +1,12 @@
 {
+ "activeNematic": {
+  "label": "Active Nematic",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off."
+ },
  "advection": {
   "label": "Advection",
   "min": 0,
@@ -135,7 +143,7 @@
   "max": 1,
   "section": "show",
   "learnable": true,
-  "help": "Turns the bead rings into round drops, each its own colour and acting as a lens."
+  "help": "Dyes the oil beads: 0 is clear oil, seen only as dark rings; 1 is drops of colour, each a lens."
  },
  "beads": {
   "label": "Oil Beads",
@@ -143,7 +151,7 @@
   "max": 1,
   "section": "show",
   "learnable": true,
-  "help": "Hundreds of small dark-rimmed oil droplets riding the flow."
+  "help": "Small drops of oil riding the flow: how many, and how strong."
  },
  "beatAccent": {
   "label": "Accent the One",
@@ -151,7 +159,7 @@
   "max": 1,
   "section": "show",
   "learnable": true,
-  "help": "Lets the press and the tip follow the bar: the one hits hardest, three lighter, the rest let go."
+  "help": "Lets the press and the tip follow the bar: hardest where the song lands heaviest, the rest lighter or let go."
  },
  "beatLead": {
   "label": "Beat Lead (ms)",
@@ -207,6 +215,14 @@
   "section": "texture",
   "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
+ },
+ "brushwork": {
+  "label": "Brushwork",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "How often a fresh stroke of the look's own colors is painted over the plate, so the paint keeps its marks and never muddies."
  },
  "bubbleDrift": {
   "label": "Bubble Drift",
@@ -305,6 +321,14 @@
   "learnable": true,
   "help": "How long the camera's shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp."
  },
+ "causticDispersion": {
+  "label": "Prism Spread",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Cauchy spectral dispersion separating red, green, and blue caustic rays into prismatic fringes. Needs Photon Caustics above 0."
+ },
  "cellophaneAngle": {
   "label": "Cellophane Angle",
   "min": 0,
@@ -378,6 +402,14 @@
   "learnable": true,
   "help": "Lays a clear oil film that tears into lace. Shows bright on Lamp Ground; darkens on black ground unless dyed."
  },
+ "clearFilmArms": {
+  "label": "Film Arms",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Feeds the clear film as two spiral arms round a bright middle, a galaxy. Higher holds the arms more firmly. Needs Clear Film above 0."
+ },
  "clearFilmDye": {
   "label": "Film Dye",
   "min": 0,
@@ -385,6 +417,22 @@
   "section": "oil",
   "learnable": true,
   "help": "Dyes the clear film, so the lace takes a colour, deeper where it is thick, and its holes show the water."
+ },
+ "clearFilmPulse": {
+  "label": "Film Pulse",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "A quick push up sends one ring of light out from the middle along the arms; a cord from the kick plays it. Needs Film Arms above 0."
+ },
+ "clearFilmStars": {
+  "label": "Film Stars",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "A quick push up lays a new set of stars between the arms; a cord from the clap plays it. Needs Film Arms above 0."
  },
  "closestViewers": {
   "label": "Closest Viewers",
@@ -621,6 +669,22 @@
   "learnable": true,
   "help": "The round edge of a projected dish: dark beyond the rim and a thin bright ring at it."
  },
+ "dlaBranching": {
+  "label": "Dendrite Branching",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Controls crystal sticking probability, from dense coral frost clusters at low values to sharp lightning dendrites."
+ },
+ "dlaGrowth": {
+  "label": "Crystal Growth",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Grows 32,768 Brownian ion walkers into Witten-Sander fractal crystals that fracture dynamically under fluid shear."
+ },
  "doubleDiffusion": {
   "label": "Heat Spread",
   "min": 0,
@@ -628,6 +692,14 @@
   "section": "physics",
   "learnable": true,
   "help": "Heat spreads faster than dye, as in real water. With Dye Weight it makes salt fingers."
+ },
+ "dropAmount": {
+  "label": "Drop Amount",
+  "min": 0,
+  "max": 2,
+  "section": "tilt",
+  "learnable": true,
+  "help": "How strong the At the Drop move is: 0 is off, 1 is the measured move, 2 is twice as strong."
  },
  "dropHeight": {
   "label": "Drop Height",
@@ -670,6 +742,14 @@
   "section": "look",
   "learnable": true,
   "help": "How much the dye bends light. ×1 is real dye, too faint to see; turn it up for bright and dark lines at every dye edge out of focus."
+ },
+ "edgeLamp": {
+  "label": "Edge Lamps",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Lights the dish from its sides, so only the rims of drops and bubbles show. A drum sends a light once round one rim."
  },
  "edgeRelief": {
   "label": "Edge Relief",
@@ -745,6 +825,22 @@
   "section": "lamp",
   "learnable": true,
   "help": "On the lamp, the camera's iris: more light, every colour keeping its contrast. On black, thin dye reads as bare glass."
+ },
+ "falloffRadius": {
+  "label": "Zone Reach",
+  "min": 0.05,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Radius, threshold, or knife-edge position of the active optical bench spatial falloff zone."
+ },
+ "falloffSoftness": {
+  "label": "Zone Feather",
+  "min": 0.05,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Penumbra feathering width of the active optical bench spatial falloff boundary."
  },
  "faraday": {
   "label": "Shake",
@@ -1068,6 +1164,22 @@
   "learnable": true,
   "help": "A press pushes the liquid out in radial fingers, the way a thin liquid does when it is squeezed (Saffman-Taylor)."
  },
+ "fireFlicker": {
+  "label": "Flicker",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "How much the fire flickers by itself: 0 a steady glow, 1 like a real fire, 2 like one in a draught."
+ },
+ "fireLamp": {
+  "label": "Firelight",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Swaps the white lamp for a fire under the dish: three flames that rise and sink with the song over seconds, and flicker a little."
+ },
  "foamBorder": {
   "label": "Foam Border",
   "min": 0,
@@ -1231,6 +1343,14 @@
   "learnable": true,
   "help": "How deep the winding channels in the glass are. Liquid runs along them and creeps over the ridges between. 0 is plain glass."
  },
+ "glassRoll": {
+  "label": "Glass Roll",
+  "min": 0,
+  "max": 1,
+  "section": "show",
+  "learnable": true,
+  "help": "The kick's hand stays on the top glass and rolls it, carrying drops past each other. Needs Press the Whole Glass and Beat Squeeze."
+ },
  "glassSmear": {
   "label": "Glass Smear",
   "min": 0,
@@ -1362,6 +1482,14 @@
   "learnable": true,
   "help": "Minutes per step of a slow walk through the look's dyes. At zero the hues are not walked."
  },
+ "inkWater": {
+  "label": "Black Water",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Black ink in the water, so light only comes through where oil, air or colour has pushed it aside. Good with Firelight."
+ },
  "inputDelay": {
   "label": "Input Delay (ms)",
   "min": 0,
@@ -1397,11 +1525,11 @@
  "kaleidoscope": {
   "label": "Kaleidoscope",
   "min": 0,
-  "max": 8,
+  "max": 12,
   "step": 2,
   "section": "kaleidoscope",
   "learnable": true,
-  "help": "Mirrors the plate into 2 to 8 folds. Zero is off."
+  "help": "Mirrors the plate into 2 to 12 folds. Zero is off."
  },
  "kickBloom": {
   "label": "Kick Bloom",
@@ -1725,6 +1853,14 @@
   "learnable": true,
   "help": "How many beats a revealed logo is held still to be read before rods drawn through it on the next kick tear it into streaks."
  },
+ "lookShuffleEvery": {
+  "label": "Shuffle Every (s)",
+  "min": 10,
+  "max": 600,
+  "section": "audio-input",
+  "learnable": true,
+  "help": "How long a shuffled look stays. On a Drop, the look changes on the first drop heard after this long."
+ },
  "lumia": {
   "label": "Lumia",
   "min": 0,
@@ -1830,6 +1966,14 @@
   "learnable": true,
   "help": "The close-up camera's depth of field: how fast the liquid goes soft away from the point it is focused on."
  },
+ "macroEdge": {
+  "label": "Fine Edges",
+  "min": 0,
+  "max": 1,
+  "section": "macro",
+  "learnable": true,
+  "help": "Thin dye edges up close: soft rims draw in, to clear outlines at full. The faint glow round them goes too. Needs Fine Detail."
+ },
  "macroFine": {
   "label": "Fine Detail",
   "min": 0,
@@ -1872,7 +2016,7 @@
   "help": "How much the close-up camera follows the music: cuts on kicks, with bass, energy and treble moving the frame."
  },
  "macroZoom": {
-  "label": "Macro Zoom",
+  "label": "Zoom",
   "min": 1,
   "max": 2,
   "section": "macro",
@@ -2093,6 +2237,23 @@
   "learnable": true,
   "help": "Spins the upper sheet on its own, turns a minute; negative turns it back."
  },
+ "night": {
+  "label": "Night",
+  "min": 0,
+  "max": 2,
+  "step": 0.05,
+  "section": "master",
+  "learnable": true,
+  "help": "For a dark room: dims and warms the picture, and stays on from look to look. 1 is a third of the light, by a flame."
+ },
+ "oddViscosity": {
+  "label": "Odd Viscosity",
+  "min": -1,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Twists pressure-driven flow without extra drag: positive spirals counter-clockwise, negative clockwise. 0 is achiral."
+ },
  "oilBodies": {
   "label": "Oil Bodies",
   "min": 0,
@@ -2100,6 +2261,14 @@
   "section": "oil",
   "learnable": true,
   "help": "Oil and water each keep their own colour, and an oil body's colour travels with it. Needs Oil Tension."
+ },
+ "oilPartition": {
+  "label": "Oil Partition",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Blocks dye from crossing oil/water rims and sharpens combed marbling bands without ringing. 0 is standard mixing."
  },
  "oilTension": {
   "label": "Oil Tension",
@@ -2149,6 +2318,14 @@
   "learnable": true,
   "help": "How far a particle's own colour is trusted over the grid's. Needs Dye Particles."
  },
+ "particleTracers": {
+  "label": "Lagrangian Tracers",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Advects 65,536 GPU particles with RK2 midpoint flow for razor-sharp pigment filaments free of grid diffusion."
+ },
  "particles": {
   "label": "Dye Particles",
   "min": 0,
@@ -2197,6 +2374,46 @@
   "learnable": true,
   "help": "How hard the ferrofluid refuses to blur into a grey wash."
  },
+ "photonCaustics": {
+  "label": "Photon Caustics",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Forward 65,536-ray photon-splatted refractive caustics bent by live optical thickness gradients (0 is off)."
+ },
+ "physarum": {
+  "label": "Slime Network",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Runs 32,768 GPU Physarum chemotaxis agents that forage along flow and oil rims into living bioluminescent veins."
+ },
+ "physarumSense": {
+  "label": "Forage Reach",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "How far ahead Physarum sensors sample chemoattractant, shifting from tight meshes to wide branching trunks."
+ },
+ "physicsLens": {
+  "label": "Physics Lens",
+  "min": 0,
+  "max": 1,
+  "section": "physics",
+  "learnable": true,
+  "help": "How strongly the solver-driven liquid physics material lens blends over the fluid plate (0 is off)."
+ },
+ "physicsLensDetail": {
+  "label": "Lens Detail",
+  "min": 0,
+  "max": 1,
+  "section": "physics",
+  "learnable": true,
+  "help": "Material scale, pitch, stretch, or lock threshold of the active Physics Lens. Needs Physics Lens above 0."
+ },
  "plateCurve": {
   "label": "Plate Shape",
   "min": -1,
@@ -2220,7 +2437,7 @@
   "curve": 2,
   "section": "tilt",
   "learnable": true,
-  "help": "A hand tips the dish with the beat, and the heavier colour runs downhill each way."
+  "help": "A hand tips the dish with the song: small in the quiet, winding up in a build, one big tip there and back on the drop."
  },
  "plateSpring": {
   "label": "Press Lift",
@@ -2464,6 +2681,14 @@
   "learnable": true,
   "help": "The colour only a steep curve reaches in dark field (205 is blue)."
  },
+ "rockDepth": {
+  "label": "Rock Depth",
+  "min": 0,
+  "max": 1,
+  "section": "tilt",
+  "learnable": true,
+  "help": "How loosely the top glass sits. Up, liquid gathers on the low side as the dish rocks, so colour deepens there and pales on the other."
+ },
  "rotationSpeed": {
   "label": "Rotation Speed",
   "min": 0,
@@ -2557,6 +2782,14 @@
   "learnable": true,
   "help": "Sharpens soft colour gradients over solver steps so edges stay crisp; already-sharp oil rims barely change."
  },
+ "shearThickening": {
+  "label": "Shear Thickening",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Locks the liquid solid under fast shear, like cornstarch Oobleck. Calm drift stays runny; brisk presses jam and deflect flow."
+ },
  "shearThinning": {
   "label": "Shear Thinning",
   "min": 0,
@@ -2580,6 +2813,14 @@
   "section": "lamp",
   "learnable": true,
   "help": "Where round the dish the side lamp stands, in degrees from the right."
+ },
+ "sideLightGel": {
+  "label": "Side Gel",
+  "min": 0,
+  "max": 1,
+  "section": "lamp",
+  "learnable": true,
+  "help": "How deep the side lamp's colour is: 0 is a plain white lamp, 1 the full colour."
  },
  "sideLightHue": {
   "label": "Side Colour",
@@ -2833,6 +3074,22 @@
   "learnable": true,
   "help": "How much the motor drifts off its set speed, now and then turning back on itself."
  },
+ "ssfrDroplets": {
+  "label": "3D Droplets",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Curvature-flow 3D liquid droplet domes with Snell refraction, Beer-Lambert depth absorption, and Fresnel highlights."
+ },
+ "ssfrGloss": {
+  "label": "Droplet Gloss",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Surface reflectance of 3D droplets from clear glass and mineral oil up to liquid mercury mirror. Needs 3D Droplets above 0."
+ },
  "stageMode": {
   "label": "Stage mode",
   "min": 0,
@@ -2841,6 +3098,14 @@
   "section": "master",
   "learnable": true,
   "help": "Darkens the desk and phone around the plate so the screen does not light your face."
+ },
+ "stickSlip": {
+  "label": "Stick-Slip",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Adds static glass-on-liquid adhesion: slow drags hold fast then snap free into kinetic slip. 0 is smooth glide."
  },
  "stock": {
   "label": "Film Stock",
@@ -2884,6 +3149,14 @@
   "section": "stock",
   "learnable": true,
   "help": "The picture wandering a little in the projector's gate, as old film does. Needs Film Stock above 0."
+ },
+ "subsurfaceGlow": {
+  "label": "Subsurface Glow",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Wavelength-separated dipole subsurface scattering that makes thick turbid emulsions glow warmly from within."
  },
  "surfactantFlow": {
   "label": "Soap Bursts",
@@ -3038,6 +3311,14 @@
   "learnable": true,
   "help": "Which way the tilted plate runs downhill, as a compass on the screen. Zero is toward the top."
  },
+ "tracerShimmer": {
+  "label": "Mica Shimmer",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "How strongly suspended mica platelets align in shear (Jeffery orbits) and catch specular projector glints."
+ },
  "transmission": {
   "label": "Light Through Dye",
   "min": 0,
@@ -3095,6 +3376,22 @@
   "section": "layers",
   "learnable": true,
   "help": "Lays the layers over each other as two projectors on one screen, so their light adds."
+ },
+ "uvFade": {
+  "label": "Dye Fade",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "How fast the glowing dyes bleach under the black light: 0 never, a quarter in about eight seconds, 1 in half a second."
+ },
+ "uvLamp": {
+  "label": "UV Lamp",
+  "min": 0,
+  "max": 3,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Swaps the white lamp for a black light: clear water goes black and the dyes glow, yellow as green, pink as orange, blue as blue."
  },
  "vibrationFrequency": {
   "label": "Vibration",
@@ -3193,5 +3490,21 @@
   "section": "oil",
   "learnable": true,
   "help": "Lights the oil as a lava lamp's wax: cloudy bodies glowing from a bulb under the glass, hot near it. Needs Oil Tension."
+ },
+ "wind": {
+  "label": "Wind",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it."
+ },
+ "windFlutter": {
+  "label": "Wind Flutter",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "The wind's quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it."
  }
 }

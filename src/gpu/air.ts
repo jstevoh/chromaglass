@@ -21,6 +21,7 @@
 import { hypot } from '../lib/hypot';
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
 import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
+import { airListRoom } from './wgsl/filmRing';
 import type { Opening } from './opening';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
@@ -34,6 +35,15 @@ const NBR_PACK_BASE = 1024;
 
 /** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. `count` is how many it holds this frame. */
 export type AirGeo = { readonly data: GPUBuffer; count: number };
+
+/** The kept plate's own bubbles, copied out of the list for 8 s Undo (PLAN 38h-22c). */
+export interface AirSnapshot {
+  readonly count: number;
+  readonly rho: number;
+  readonly packed: Float32Array;
+  readonly fingers: Float32Array;
+  readonly shapes: Float32Array;
+}
 
 /**
  * The splat's pipeline, apart from the class so `WebGPUAir.prepare` builds
@@ -136,6 +146,7 @@ export class WebGPUAir {
   private boilTex: GPUTexture | null = null;
   /** The list as last handed over, for the coverage the source needs. */
   private packed = new Float32Array(0);
+  private static readonly EMPTY_PACKED = new Float32Array(0);
   private readonly emptyFingers: Float32Array;
   private readonly uniformData = new ArrayBuffer(16);
   private readonly uniformU32 = new Uint32Array(this.uniformData, 0, 1);
@@ -183,7 +194,12 @@ export class WebGPUAir {
       handed over since may have lost a bubble and moved every index after it.
     */
     if (capacity > AIR_LOOK_SPAN) throw new Error(`WebGPUAir: room for ${capacity} bubbles, and the field's index holds ${AIR_LOOK_SPAN}`);
-    const cap = Math.max(1, capacity);
+    /*
+      Room for more bubbles than there can be: the dye round each one (PLAN
+      38h-16cf, wgsl/filmRing.ts) is laid by the plate where the discs of
+      those would lie, and every reader finds the later parts from the length.
+    */
+    const cap = airListRoom(Math.max(1, capacity));
     this.cap = cap;
     // First 2 * cap vec4fs are interleaved [disc, rim] pairs; the tail holds
     // AIR_GEO_NBR_VEC4S * cap vec4fs of touching-neighbour indices (PLAN 38g-2)
@@ -234,7 +250,7 @@ export class WebGPUAir {
       label: n,
       size: [grid, grid],
       format: 'rgba16float',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
     }));
     this.fields = [one('air a'), one('air b')];
   }
@@ -434,6 +450,75 @@ export class WebGPUAir {
       }
     }
     pass.end();
+  }
+
+  /**
+   * Copy the plate's live bubble list for Undo (PLAN 38h-22c), or null when
+   * no bubbles are stamped on the plate. Read from `geoCpu` only when a
+   * snapshot is taken, so a frame with no undo does no extra work.
+   */
+  snapshot(): AirSnapshot | null {
+    const count = this.live;
+    if (this.disposed || count <= 0 || this.geo.count <= 0) return null;
+    const packed = new Float32Array(count * 4);
+    const fingers = new Float32Array(count * 4);
+    const shapes = new Float32Array(count * 4);
+    const shapeFloatBase = this.cap * (AIR_GEO_VEC4S - 1) * 4;
+    for (let i = 0; i < count; i++) {
+      const pair = i * 8;
+      const dst = i * 4;
+      packed[dst] = this.geoCpu[pair];
+      packed[dst + 1] = this.geoCpu[pair + 1];
+      packed[dst + 2] = this.geoCpu[pair + 2];
+      packed[dst + 3] = this.geoCpu[pair + 3];
+      fingers[dst] = this.geoCpu[pair + 4];
+      fingers[dst + 1] = this.geoCpu[pair + 5];
+      fingers[dst + 2] = this.geoCpu[pair + 6];
+      fingers[dst + 3] = this.geoCpu[pair + 7];
+      const sBase = shapeFloatBase + dst;
+      shapes[dst] = this.geoCpu[sBase];
+      shapes[dst + 1] = this.geoCpu[sBase + 1];
+    }
+    return { count, rho: this.uniformF32[0], packed, fingers, shapes };
+  }
+
+  /**
+   * Lay a kept plate's own bubbles into both air fields and `geo` so the
+   * first step after Undo sees them as standing rather than arriving (PLAN
+   * 38h-22c). Copies `snap.packed` so later callers cannot share the
+   * snapshot's backing array.
+   */
+  restore(enc: GPUCommandEncoder, snap: AirSnapshot): void {
+    if (snap.count <= 0) { this.clear(enc); return; }
+    this.setBubbles(new Float32Array(snap.packed), snap.count, snap.rho, snap.fingers, snap.shapes);
+    this.splat(enc);
+    enc.copyTextureToTexture({ texture: this.field }, { texture: this.prev }, [this.grid, this.grid]);
+    this.wideIn[1 - this.which] = this.wide;
+  }
+
+  /** Forget any bubbles that stood on the undone plate, leaving `boilTex` as the caller set it. */
+  clear(enc: GPUCommandEncoder): void {
+    this.live = 0;
+    this.wide = 0;
+    this.wideIn[0] = 0;
+    this.wideIn[1] = 0;
+    this.geo.count = 0;
+    this.packed = WebGPUAir.EMPTY_PACKED;
+    this.clearLeft = this.boilTex ? 2 : 0;
+    this.uniformU32[0] = 0;
+    this.device.queue.writeBuffer(this.uniform, 0, this.uniformData);
+    for (const tex of this.fields) {
+      const pass = enc.beginRenderPass({
+        label: 'air clear',
+        colorAttachments: [{
+          view: viewOf(tex),
+          loadOp: 'clear',
+          storeOp: 'store',
+          clearValue: { r: 0, g: 0, b: 0, a: 0 },
+        }],
+      });
+      pass.end();
+    }
   }
 
   dispose(): void {

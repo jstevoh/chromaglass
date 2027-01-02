@@ -52,7 +52,7 @@ export function randomLooks({ check }) {
   const open = run({});
   const share = open.moire / N;
   check('a random look counts the moiré pack as one choice, not seven: about one pick in sixteen, not one in five',
-    // A fixed band, not one read from PACK_WEIGHT: a pack that never comes up
+    // A fixed band, not one read from PACK_SHARE: a pack that never comes up
     // is as wrong as one that comes up every fifth pick.
     packLooks.length >= 7 && share > 0.04 && share < 0.09,
     `${(share * 100).toFixed(1)}% moiré over ${N} picks (${packLooks.length} pack looks, ${house.length} house; an even pick was ${(packLooks.length / (PRESETS.length - 3 - 1) * 100).toFixed(1)}%)`);

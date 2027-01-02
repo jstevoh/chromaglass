@@ -29,12 +29,18 @@ import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { oscQueryAnswers, oscQueryRespond } from './oscquery.js';
 import { startDawBridge } from './dawBridge.js';
-import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
+import { artnetConfig, artnetInPort, artnetInUniverse, createLightsOut, decodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
+import { releaseOnSignals } from './lightsRelease.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
 import { LOOPBACK, isLaptop } from './laptop.js';
+import { DEVICES_MAX, LINK_VERSION, createDevices, deniedMessage, readHello } from './devices.js';
+import { DEVICE_PACE, GADGET_LINGER_MS, createDeviceGuard } from './deviceGuard.js';
+import { createDeviceFeed } from './deviceFeed.js';
+import { addonHeaders, createAddons } from './addons.js';
 import { ipv6Caller, lanAddresses, nearbyIpv6, watchLocalName } from './ownAddresses.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
@@ -45,7 +51,7 @@ import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistant
 import { createTvPairing, TV_KEY } from './tv-pairing.js';
 import { createTvRemote } from './tv-remote.js';
 import { createGuests, GUEST_FRAME_MAX } from './guests.js';
-import { advertise, instanceLabel } from './bonjour.js';
+import { OSCQUERY_SERVICE_TYPE, advertise, instanceLabel } from './bonjour.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const DIST = resolve(process.env.REMOTE_DIST ?? join(HERE, '..', 'dist'));
@@ -201,6 +207,7 @@ let showTier = null;
 // not at the switch's next second: set below, beside the switch's watch.
 let onTierRead = () => {};
 const refreshTier = async () => {
+  const prevTier = showTier;
   try {
     const s = await licenseManager.currentStatus();
     showTier = s.valid ? s.tier : s.enforced ? 'free' : 'pro';
@@ -209,6 +216,7 @@ const refreshTier = async () => {
   // closes OSC and Art-Net: the session is left, not kept on (13.5-link-gate).
   if (link && !proLinks()) setLink(false);
   dawBridge?.onTierChange();
+  if (showTier !== prevTier) lightsOut?.onTierChange();
   onTierRead();
   return showTier;
 };
@@ -216,7 +224,8 @@ const proLinks = () => showTier === 'pro';
 const homeLinks = () => showTier === 'home' || showTier === 'pro';
 /** For the Mac app's menu and Show Server Details: the tier the server last read, and whether OSC and Art-Net are open to it. */
 export const linkTier = () => ({ tier: showTier, pro: proLinks() });
-void licenseManager.initFromEnv().then(refreshTier);
+let tierRead = false;
+const firstTier = licenseManager.initFromEnv().then(refreshTier).finally(() => { tierRead = true; });
 setInterval(refreshTier, 2000).unref?.();
 
 // ── Static files, with SPA fallback ────────────────────────────────────
@@ -240,6 +249,43 @@ const handle = (req, res) => {
   ) {
     void licenseManager.handleRequest(req, res, url.pathname, isLaptop(req)).then(refreshTier);
     return;
+  }
+  // OSCQuery 1.0 discovery (`GET /?HOST_INFO`, `GET /oscquery`, `GET /oscquery/...`, PLAN 54x-5).
+  // It is answered where the OSC door itself listens and to nobody else
+  // (`oscQueryAnswers`, PLAN 63-rev-oscdoor): a Pro show with OSC In on, a caller on
+  // this machine or, when the door is open to the network, on it; never what
+  // the tunnel carried in, and never a web page at another address. There is no
+  // `Access-Control-Allow-Origin` here on purpose: the programs this is for are
+  // not pages and need none, and with it any page could read this machine's
+  // name and address. A caller turned away is told so, and nothing else.
+  if (req.method === 'GET') {
+    const oscq = oscQueryRespond(url, {
+      name: instanceLabel(hostname()),
+      oscIp: lanAddresses()[0] ?? '127.0.0.1',
+      oscPort: oscSocket ? OSC_PORT : 0,
+    });
+    if (oscq) {
+      const from = req.socket.remoteAddress ?? '';
+      const answered = oscQueryAnswers({
+        door: proLinks() ? oscInMode(oscStatus) : 'off',
+        loopback: LOOPBACK.test(from),
+        near: isPrivateAddress(from),
+        forwarded: !!(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip']),
+        host: req.headers.host,
+        origin: req.headers.origin,
+        names: [hostname(), localName.name()],
+      });
+      const headers = { 'Cache-Control': 'no-store' };
+      if (!answered) {
+        res.writeHead(403, { ...headers, 'Content-Type': MIME['.json'] });
+        res.end(JSON.stringify({ error: 'OSCQuery answers programs on this machine or this network while OSC In is on (Pro).' }));
+        return;
+      }
+      if (oscq.status === 204) { res.writeHead(204, headers); res.end(); return; }
+      res.writeHead(oscq.status, { ...headers, 'Content-Type': MIME['.json'] });
+      res.end(JSON.stringify(oscq.body));
+      return;
+    }
   }
   // The display asks for this before opening a socket, so a page served from
   // anywhere else knows not to try. Static hosts answer with index.html.
@@ -278,6 +324,7 @@ const handle = (req, res) => {
     type: MIME[extname(filePath)] ?? 'application/octet-stream',
     size: found.size,
     cache: 'no-cache',
+    headers: addonHeaders(filePath),
   });
 };
 const server = createServer(handle);
@@ -501,7 +548,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you']);
+const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'lights-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you', 'device-list', 'device-code', 'device-key', 'welcome', 'mode', 'answer', 'feed', 'addon-in', 'addon-out', 'addon-answer', 'addon-feed', 'addon-beat']);
 /** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
@@ -652,7 +699,10 @@ const assistantMode = () => effectiveAssistantMode(assistantNow, showTier);
   Mac app does not keep the assistant's network choice in show.json either.
 */
 let assistantOpenedOsc = null;
-const guard = createAssistantGuard((m) => broadcastTo('display', JSON.stringify(m)));
+const guard = createAssistantGuard((m) => {
+  if (m.type === 'tilt') deviceGuard.tilted();
+  broadcastTo('display', JSON.stringify(m));
+});
 // A picture of the plate goes to an assistant only while it has asked in the
 // last three seconds, the same lease a remote's Draw holds (lib/padPicture.ts).
 let assistantWantsPicture = -Infinity;
@@ -685,7 +735,141 @@ const applyAssistantMode = () => {
     }
   }
 };
-onTierRead = applyAssistantMode;
+
+// ── Gadgets (PLAN 61a-2, docs/link.md) ─────────────────────────────────
+// Things other people make, let in one at a time by the performer. The door is
+// `devices.js`, what one may say is `deviceGuard.js`, and here are the sockets.
+const devices = createDevices({ file: process.env.CHROMAGLASS_DEVICES_FILE ?? join(HERE, '.devices.json') });
+const deviceFeed = createDeviceFeed({ devices });
+const deviceGuard = createDeviceGuard({
+  dials: guard.dials,
+  send: (m) => broadcastTo('display', JSON.stringify(m)),
+  showing: () => clientsOf('display').length > 0,
+});
+const tellDevices = () => broadcastTo('display', JSON.stringify(devices.list()));
+/** The same for gadgets asking, coming and going, four times a second at most, as `tellGuestsSoon`. What the performer does is told at once. */
+let devicesToTell = null, devicesTold = 0;
+const tellDevicesSoon = () => {
+  devicesToTell ??= setTimeout(() => { devicesToTell = null; devicesTold = Date.now(); tellDevices(); }, Math.max(0, devicesTold + 250 - Date.now()));
+};
+/** When the last gadget left the show with none. */
+let gadgetsLeftAt = -Infinity;
+/** A gadget's socket has gone, or is being closed: what it held is let go of. What `devices.drop` says. */
+const deviceGone = (socket) => {
+  const was = devices.drop(socket);
+  if (typeof was !== 'string') return was;
+  deviceGuard.letGo(was);
+  if (!devices.connected().length) gadgetsLeftAt = Date.now();
+  return was;
+};
+/** Told why and closed, as a guest is (`refuseGuest`), and heard no more from this moment. */
+const turnAway = (socket, reason, more) => {
+  deviceGone(socket);
+  roles.set(socket, 'gone');
+  sendTo(socket, deniedMessage(reason, more));
+  try { socket.close(); } catch { /* gone */ }
+  setTimeout(() => socket.terminate(), 1000).unref();
+};
+/** Every gadget, in or asking, out: the switch, or a licence that no longer allows them. */
+const turnAllAway = (reason) => {
+  for (const s of devices.endAsks()) turnAway(s, reason);
+  for (const id of devices.connected()) turnAway(devices.socketOf(id), reason);
+  guard.dials.stop();
+};
+/** With nobody listening the page has been saying nothing, so what the guard holds may be old (`newcomer`, assistant.js). Not when a gadget has only just gone: what changed since is the performer's hand. */
+const joining = () => {
+  if (Date.now() - gadgetsLeftAt > GADGET_LINGER_MS && !addons.count() && ![...wss.clients].some((c) => ['controller', 'assistant', 'device'].includes(roles.get(c)))) guard.dials.newcomer();
+};
+/** Other people's scripts, walled off in the laptop's page and heard here as gadgets are (PLAN 61c-1). */
+const addons = createAddons({ guard: deviceGuard, send: (socket, m) => sendTo(socket, m), allowed: () => homeLinks(), joining, left: () => { gadgetsLeftAt = Date.now(); } });
+const letIn = (socket, device) => {
+  joining();
+  const old = devices.connect(device.id, socket);
+  if (old) { deviceGuard.letGo(device.id); roles.set(old, 'gone'); old.terminate(); }
+  roles.set(socket, 'device');
+  console.log(`  gadget ${device.id} connected, to ${device.mode} (${devices.connected().length} now)`);
+  sendTo(socket, { type: 'welcome', v: LINK_VERSION, device: device.id, name: device.name, mode: device.mode, ...DEVICE_PACE });
+  broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+};
+/** A gadget's hello: in, asked about, or turned away. The order is the contract's: what is wrong with the hello first. */
+const greetDevice = (socket, message, address, laptop) => {
+  if (message.v !== LINK_VERSION) return turnAway(socket, 'version');
+  const said = readHello(message);
+  if (!said) return turnAway(socket, 'hello');
+  if (!devices.on()) return turnAway(socket, 'off');
+  if (!homeLinks()) return turnAway(socket, 'licence');
+  if (message.pair === true && !message.key) {
+    if (devices.full()) return turnAway(socket, 'full');
+    const ask = devices.ask(socket, address, laptop, said);
+    if (ask.replaced) turnAway(ask.replaced, 'expired');
+    if (ask.busy) turnAway(socket, 'busy');
+    else {
+      roles.set(socket, 'device-pairing');
+      console.log(`  a gadget asks to pair: ${ask.code}`);
+      sendTo(socket, { type: 'device-code', code: ask.code });
+    }
+    return tellDevicesSoon();
+  }
+  const device = devices.byKey(message.key);
+  if (!device) return turnAway(socket, 'key');
+  if (devices.full(device.id)) return turnAway(socket, 'full');
+  devices.describe(device.id, said);
+  letIn(socket, device);
+  return tellDevicesSoon();
+};
+/** What the laptop's page may say about gadgets, and only it: a phone is lent, and this hands out keys. */
+const DEVICE_DESK = {
+  'devices-on'({ on }) {
+    // One switch stops everything that is not the performer's own, whether or not a gadget was let in.
+    if (on === false) addons.end('off');
+    if (typeof on !== 'boolean' || !devices.setOn(on)) return;
+    if (!on) turnAllAway('off');
+  },
+  'device-allow'({ id, mode }) {
+    const yes = devices.allow(id, mode);
+    if (!yes) return;
+    // Gone in the moment between: nobody would hold the key.
+    if (yes.socket.readyState !== 1) { devices.forget(yes.device.id); return; }
+    sendTo(yes.socket, { type: 'device-key', key: yes.device.key });
+    // The last place went to another while this one was asking: it has its key, and can come back.
+    if (devices.connected().length >= DEVICES_MAX) turnAway(yes.socket, 'full');
+    else letIn(yes.socket, yes.device);
+  },
+  'device-refuse'({ id }) {
+    const no = devices.refuse(id);
+    if (!no) return;
+    // As a TV's No does: a stranger asking again and again is locked out, never the laptop itself.
+    if (no.address) wrongKey(no.address);
+    turnAway(no.socket, 'refused');
+  },
+  'device-mode'({ id, mode }) {
+    const d = devices.setMode(id, mode);
+    if (!d) return;
+    if (mode === 'listen') deviceGuard.stop(id);
+    const socket = devices.socketOf(id);
+    if (socket) sendTo(socket, { type: 'mode', mode });
+  },
+  'device-forget'({ id }) {
+    const socket = devices.socketOf(id);
+    if (!devices.forget(id)) return;
+    deviceGuard.stop(id);
+    deviceGuard.forget(id);
+    if (socket) turnAway(socket, 'key');
+  },
+};
+const askWatch = setInterval(() => {
+  const old = devices.expire();
+  for (const s of old) turnAway(s, 'expired');
+  if (old.length) tellDevices();
+}, 5000);
+askWatch.unref?.();
+
+onTierRead = () => {
+  applyAssistantMode();
+  if (!homeLinks()) addons.end('licence');
+  // A key taken out closes the gadgets as it closes the assistant (the owner, 2026-12-26: they need Home or Pro).
+  if (!homeLinks() && (devices.connected().length || devices.list().asks.length)) { turnAllAway('licence'); tellDevices(); }
+};
 const assistantWatch = setInterval(applyAssistantMode, 1000);
 assistantWatch.unref?.();
 
@@ -723,6 +907,16 @@ wss.on('connection', (socket, req) => {
     }
     // Put out for flooding, with its close still on the way: heard no more.
     if (roles.get(socket) === 'gone') return;
+    // A gadget: like a guest, nothing below this ever sees what it says. It is
+    // answered even when it is not JSON, and hung up on when it floods, or
+    // asks for answers without ever reading them.
+    if (roles.get(socket) === 'device') {
+      const device = devices.byId(devices.idOf(socket));
+      if (socket.bufferedAmount > 1_000_000) { console.log(`  gadget ${device?.id} was put out: it does not read its answers`); socket.terminate(); return; }
+      if (device && !deviceGuard.counted(device.id)) { console.log(`  gadget ${device.id} was put out: too many messages a second`); roles.set(socket, 'gone'); if (deviceGone(socket)) tellDevicesSoon(); socket.terminate(); return; }
+      if (device) sendTo(socket, deviceGuard.hear(device, data.toString()));
+      return;
+    }
     const raw = data.toString();
     let message;
     try {
@@ -735,7 +929,7 @@ wss.on('connection', (socket, req) => {
     if (message.type === 'hello') {
       // One hello a socket: a second would be a free guess past the lock.
       if (roles.get(socket) !== 'unknown') return;
-      const role = message.role === 'display' ? 'display' : message.role === 'mirror' ? 'mirror' : message.role === 'assistant' ? 'assistant' : message.role === 'tv' ? 'tv' : message.role === 'guest' ? 'guest' : 'controller';
+      const role = message.role === 'display' ? 'display' : message.role === 'mirror' ? 'mirror' : message.role === 'assistant' ? 'assistant' : message.role === 'tv' ? 'tv' : message.role === 'guest' ? 'guest' : message.role === 'device' ? 'device' : 'controller';
       // Only from this Mac, and only while the owner's switch is on. Not a
       // guess at the key, so it never counts towards a lockout.
       // And only with a Home or Pro key (PLAN 44l-1, assistantLicence.js).
@@ -752,8 +946,18 @@ wss.on('connection', (socket, req) => {
       const locked = laptop ? 0 : lockedFor(address);
       if (locked > 0) {
         console.log(`  ${role} refused: ${address} is locked out for ${Math.ceil(locked / 60_000)} min`);
+        if (role === 'device') { turnAway(socket, 'locked', { retryMs: locked }); return; }
         socket.send(JSON.stringify({ type: 'denied', reason: 'locked', retryMs: locked }));
         socket.close();
+        return;
+      }
+      if (role === 'device') {
+        // A show just switched on has not read its licence yet, and "no
+        // licence" tells a gadget to stop for good: the hello waits for it.
+        if (!tierRead) { void firstTier.then(() => { if (socket.readyState === 1) socket.emit('message', data); }); return; }
+        named(req);
+        clearTimeout(deadline);
+        greetDevice(socket, message, address, laptop);
         return;
       }
       // A guest: its own key, and never the show's (nor its key any other
@@ -854,6 +1058,7 @@ wss.on('connection', (socket, req) => {
         }
         broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
         sendTo(socket, guests.message());
+        if (socket.readyState === 1) socket.send(lightsOut.message());
       }
       if (role === 'mirror') {
         broadcastTo('display', JSON.stringify({ type: 'request-cast' }));
@@ -877,8 +1082,9 @@ wss.on('connection', (socket, req) => {
           // Tells the page Link is here to switch on, which a page with no
           // show server behind it never hears, so it never offers the switch.
           socket.send(linkMessage());
-          // And OSC out's state, which offers its switch the same way.
+          // And OSC out's and Stage Lights' states, which offer their switches the same way.
           socket.send(oscOutMessage());
+          socket.send(lightsOut.message());
           const dawState = dawBridge?.state();
           // Locked too: a display joining a Free show heard nothing until the plugin's
           // next hello, so its DAW switch read as off rather than locked (review of #694).
@@ -886,6 +1092,7 @@ wss.on('connection', (socket, req) => {
           // And the TVs asking to pair, and how many are paired.
           socket.send(JSON.stringify(pairingMessage()));
           socket.send(JSON.stringify(guests.message()));
+          socket.send(JSON.stringify(devices.list()));
         }
         // TVs waiting with no show (the laptop's page reloaded, or the app
         // just opened) are this display's now.
@@ -896,7 +1103,7 @@ wss.on('connection', (socket, req) => {
 
     const from = roles.get(socket);
     // Nothing is relayed for a socket that never said hello with the key.
-    if (from === 'unknown' || from === 'pairing' || RELAY_ONLY.has(message.type)) return;
+    if (from === 'unknown' || from === 'pairing' || from === 'device-pairing' || RELAY_ONLY.has(message.type)) return;
     // The relay clock (PLAN 54i-2b, src/lib/relayClock.ts): a display or a
     // phone asks this clock's time and keeps the offset from its quickest
     // answer, so a phone's hand stamped on its own clock can be laid on the
@@ -905,6 +1112,13 @@ wss.on('connection', (socket, req) => {
     // read counts against the half-RTT the estimate is good to.
     if (message.type === 'clock-ping') {
       if (Number.isFinite(message.t0)) sendTo(socket, { type: 'clock-pong', t0: message.t0, t1: performance.now() });
+      return;
+    }
+    if (addons.hear(from === 'display' ? socket : null, message)) return;
+    if (Object.hasOwn(DEVICE_DESK, message.type)) {
+      if (from !== 'display') return;
+      DEVICE_DESK[message.type](message);
+      tellDevices();
       return;
     }
     // The laptop's answer to a TV asking to pair, and its Forget. From the
@@ -1095,14 +1309,25 @@ wss.on('connection', (socket, req) => {
       plate = {
         layers: Array.isArray(message.layers) ? message.layers.slice(0, 64) : [],
         master: typeof message.master === 'number' ? message.master : 1,
+        sound: message.sound && typeof message.sound === 'object' ? message.sound : null,
+        bands: Array.isArray(message.bands) ? message.bands.slice(0, 32) : null,
+        bpm: typeof message.bpm === 'number' && Number.isFinite(message.bpm) ? message.bpm : 0,
+        motion: message.motion && typeof message.motion === 'object' ? message.motion : null,
+        zones: message.zones && typeof message.zones === 'object' ? message.zones : null,
       };
       if (oscOut) sendOscOut(encodeBundle(feedMessages(message)));
+      deviceFeed.feed(message);
+      addons.report(socket, message);
       return;
     }
-    // A beat the plate pressed on, out to the VJ app at once: 1 now, 0 a
-    // twentieth of a second later, a button's press and release.
+    // A beat the plate pressed on, out to lights, gadgets and the VJ app at once: OSC
+    // sends 1 now and 0 a twentieth of a second later, a button's press and release.
     if (message.type === 'beat') {
-      if (from !== 'display' || !oscOut) return;
+      if (from !== 'display') return;
+      lightsOut.beat();
+      deviceFeed.beat();
+      addons.beat(socket);
+      if (!oscOut) return;
       sendOscOut(encodeOsc('/chromaglass/out/beat', [1]));
       clearTimeout(beatRelease);
       beatRelease = setTimeout(() => { beatRelease = null; sendOscOut(encodeOsc('/chromaglass/out/beat', [0])); }, 50);
@@ -1114,6 +1339,20 @@ wss.on('connection', (socket, req) => {
     // remote's job.
     if (message.type === 'osc-out-enable') {
       if (from === 'display') setOscOut(message.on === true ? oscOutTarget(message.target) : null);
+      return;
+    }
+    if (message.type === 'lights-out-config') {
+      if (from === 'display') lightsOut.configure(message);
+      else if (from === 'controller') {
+        const live = {};
+        if (message.ceiling !== undefined) live.ceiling = message.ceiling;
+        if (message.energy !== undefined) live.energy = message.energy;
+        if (Object.keys(live).length > 0) lightsOut.configure(live);
+      }
+      return;
+    }
+    if (message.type === 'lights-out-locate') {
+      if (from === 'display' || from === 'controller') lightsOut.locate(message.on, undefined, message.groupId);
       return;
     }
     // Link on or off, from the laptop's own page only: a phone switching the
@@ -1166,7 +1405,7 @@ wss.on('connection', (socket, req) => {
     }
     // Displays talk to phones; phones talk to displays. A phone's patch is
     // the performer's hand, which the assistant then leaves alone.
-    if (from === 'controller') guard.onPerformer(message);
+    if (from === 'controller') { guard.onPerformer(message); if (message.type === 'tilt') deviceGuard.tilted(); }
     broadcastTo(from === 'display' ? 'controller' : 'display', raw, socket);
   });
 
@@ -1185,6 +1424,9 @@ wss.on('connection', (socket, req) => {
     }
     if (role === 'pairing' && pairing.drop(socket)) tellPairing();
     if (role === 'guest' && guests.drop(socket)) tellGuestsSoon();
+    if (role === 'device' || role === 'device-pairing') {
+      if (deviceGone(socket)) tellDevicesSoon();
+    }
     if (role === 'tv') {
       const display = tvDisplay.get(socket);
       if (display) sendTo(display, { type: 'tv-leave', id: tvIds.get(socket) });
@@ -1192,6 +1434,9 @@ wss.on('connection', (socket, req) => {
     // A display gone: its TVs move to another, or hear the show is off.
     if (role === 'display') {
       displayStates.delete(socket);
+      addons.gone(socket);
+      // No plate, no light: the last colours a closed display sent were resent to the rig for good (review 2026-12-27, B4).
+      if (![...wss.clients].some(c => c !== socket && roles.get(c) === 'display')) plate = { layers: [], master: 0 };
       for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
       // The phones are told too. Nothing else says it: their own link is to this server and stays up, so the last thing the show
       // said would stand on the phone as if it were still being said (the Ready list kept its green lines with the laptop's lid shut).
@@ -1247,6 +1492,18 @@ export function setOsc(port, host = '127.0.0.1') {
     const unixNow = Date.now();
     let msgs;
     try { msgs = readOsc(buf); } catch { return; }
+    // Collect every valid message in the datagram before asking the line for
+    // room (PLAN 54i-2e-straddle). Asking message by message split any bundle
+    // that arrived with fewer places left than it had messages: the first part
+    // waited for its tag while the rest went at arrival, so a drop could land
+    // before the colour change beside it in the same bundle. Asking once via
+    // `holdAll` keeps the whole bundle together: either all of its future-
+    // tagged messages wait (each at its own tag, so a nested bundle keeps its
+    // own time), or none do and the whole datagram goes at arrival in written
+    // order. Held items carry `receivedAt + lead` on a copy so a refused bundle
+    // keeps `e.out` clean for `oscHandAt` (which stamps future tags at arrival,
+    // never with the later time they could not wait for).
+    const ready = [];
     for (const m of msgs) {
       const out = oscToMessage(m, OSC_IN);
       if (!out) continue;
@@ -1254,16 +1511,22 @@ export function setOsc(port, host = '127.0.0.1') {
       // (PLAN 54i-2e, server/osc.js oscLeadOf): the message waits here for its
       // lead and its hand is stamped with the moment it was due, which is
       // when it goes. Every message is held, settings and cues too, so a
-      // bundle that sets a colour and then drops keeps its order. A full
-      // line takes no more, and the message goes at arrival, as before.
+      // bundle that sets a colour and then drops keeps its order.
       const lead = oscLeadOf(m.time, unixNow);
-      const hand = out.type === 'blow' || out.type === 'drop' || out.type === 'press';
-      if (lead > 0) {
-        if (hand) out.at = receivedAt + lead;
-        if (oscLine.hold(m.time, receivedAt + lead, out)) continue;
-      }
-      if (hand) out.at = oscHandAt(m.time, receivedAt, unixNow);
-      passOsc(out);
+      // Hands and setting patches carry the sender's time on the server's clock
+      // (PLAN 54i-2b, 54i-2d-osc); tilt stays unstamped as a held pose.
+      const stamped = out.type === 'blow' || out.type === 'drop' || out.type === 'press' || out.type === 'patch';
+      ready.push({ time: m.time, lead, out, stamped });
+    }
+    const toHold = ready.filter((e) => e.lead > 0);
+    const held = toHold.length > 0 && oscLine.holdAll(toHold.map((e) => {
+      const due = receivedAt + e.lead;
+      return { time: e.time, due, item: e.stamped ? { ...e.out, at: due } : e.out };
+    }));
+    for (const e of ready) {
+      if (held && e.lead > 0) continue;
+      if (e.stamped) e.out.at = oscHandAt(e.time, receivedAt, unixNow);
+      passOsc(e.out);
     }
   });
   return new Promise((done) => {
@@ -1285,29 +1548,19 @@ setOsc(OSC_PORT, OSC_BIND);
 //
 // In: a lighting desk drives settings, the same way OSC does, for a show
 // where the desk is the thing with the running order in it.
-const artnet = artnetConfig();
 const ARTNET_IN = parseInMap(process.env.ARTNET_IN);
 const ARTNET_IN_UNIVERSE = artnetInUniverse();
-let artnetStatus = artnet ? `${artnet.host}:${artnet.port} universe ${artnet.universe}` : 'off';
+const ARTNET_IN_PORT = artnetInPort();
 /** The last thing the display said about the plate, resent at the frame rate. */
 let plate = { layers: [], master: 0 };
-let artSeq = 0;
 
-if (artnet) {
-  const out = createSocket({ type: 'udp4', reuseAddr: true });
-  out.on('error', (err) => { artnetStatus = `off (${err.code ?? err.message})`; try { out.close(); } catch { /* already */ } });
-  // Broadcast needs asking for, and a lighting network is very often reached
-  // that way — 2.255.255.255 and 10.255.255.255 are both conventional here.
-  out.bind(() => { try { out.setBroadcast(true); } catch { /* unicast only, which is fine */ } });
-  const tick = setInterval(() => {
-    // Not Pro, no packets: a rig left dark rather than one held on a last frame.
-    if (!proLinks()) return;
-    const frame = buildUniverse(plate.layers, { ...artnet, master: plate.master });
-    const packet = encodeArtDmx(artnet.universe, (artSeq = (artSeq % 255) + 1), frame);
-    out.send(packet, artnet.port, artnet.host, () => { /* a rig that is not there is not an error */ });
-  }, Math.round(1000 / artnet.rate));
-  tick.unref?.();
-}
+const lightsOut = createLightsOut({
+  initial: artnetConfig(),
+  proLinks,
+  getPlate: () => plate,
+  onState: (msg) => { broadcastTo('display', msg); broadcastTo('controller', msg); },
+  createUdp: () => createSocket({ type: 'udp4', reuseAddr: true }),
+});
 
 if (ARTNET_IN.size > 0) {
   const seen = new Map();
@@ -1315,11 +1568,15 @@ if (ARTNET_IN.size > 0) {
   listen.on('error', () => { try { listen.close(); } catch { /* already */ } });
   listen.on('message', (buf, rinfo) => {
     if (!isPrivateAddress(rinfo.address) || !proLinks()) return;
+    // Art-Net carries no timetag, so stamp its setting patch on arrival on the
+    // server's clock (PLAN 54i-2d-osc).
+    const receivedAt = performance.now();
     const packet = decodeArtDmx(buf);
     // Our own output, if we are broadcasting into the same universe we listen
     // on: taking it back in would be a loop that slowly walks every mapped
     // setting to whatever the fixture channel happens to hold.
-    if (!packet || (artnet && packet.universe === artnet.universe)) return;
+    const outUni = lightsOut.activeUniverse();
+    if (!packet || (outUni !== null && packet.universe === outUni)) return;
     // A lighting network carries every universe its desk drives, and each of
     // them would otherwise be read as ours: a dimmer rack's universe on
     // channel 1 walking audioImpact to whatever the house lights are at.
@@ -1327,9 +1584,13 @@ if (ARTNET_IN.size > 0) {
     // is heard, as before, for a desk that drives nothing else.
     if (ARTNET_IN_UNIVERSE !== null && packet.universe !== ARTNET_IN_UNIVERSE) return;
     const settings = patchFromUniverse(packet.data, ARTNET_IN, seen);
-    if (settings) { guard.onPerformer({ type: 'patch', settings }); broadcastTo('display', JSON.stringify({ type: 'patch', settings })); }
+    if (settings) {
+      const msg = { type: 'patch', settings, at: receivedAt };
+      guard.onPerformer(msg);
+      broadcastTo('display', JSON.stringify(msg));
+    }
   });
-  listen.bind(ARTNET_PORT, '0.0.0.0');
+  listen.bind(ARTNET_IN_PORT, '0.0.0.0');
 }
 
 // ── Ableton Link ───────────────────────────────────────────────────────
@@ -1579,8 +1840,15 @@ await Promise.all([tlsReady, dawBridge.ready]);
 // The Bonjour advert, so a TV app finds this show by itself (PLAN 12-tv-2,
 // `bonjour.js`). CHROMAGLASS_BONJOUR=0 keeps it quiet.
 let bonjour = null;
+let oscQueryBonjour = null;
+/** Send the rig its dark frame and stop, for a quit (`lightsRelease.js`); `done` when it has left. Electron ends by its own quit, so only a plain Node process takes the signals. */
+export const stopLights = (done) => lightsOut.stop(done);
+if (!process.versions.electron) releaseOnSignals(stopLights);
 /** Say goodbye on the network, for the Mac app's quit. */
-export const stopBonjour = () => { bonjour?.stop(); bonjour = null; };
+export const stopBonjour = () => {
+  bonjour?.stop(); bonjour = null;
+  oscQueryBonjour?.stop(); oscQueryBonjour = null;
+};
 /**
  * The same show on IPv6, for the cable. An iPad plugged in by USB-C has its
  * link-local IPv6 address the moment the link is up, while the 169.254 address
@@ -1604,14 +1872,18 @@ const listenIpv6 = () => {
   server6.listen({ port: PORT, host: '::', ipv6Only: true });
 };
 server.listen(PORT, '0.0.0.0', () => {
-  if (process.env.CHROMAGLASS_BONJOUR !== '0') bonjour = advertise({ port: PORT, id: pairing.showId(), name: instanceLabel(hostname()) });
+  if (process.env.CHROMAGLASS_BONJOUR !== '0') {
+    const label = instanceLabel(hostname());
+    bonjour = advertise({ port: PORT, id: pairing.showId(), name: label });
+    oscQueryBonjour = advertise({ port: PORT, id: pairing.showId(), name: label, serviceType: OSCQUERY_SERVICE_TYPE, txt: { path: '/oscquery' } });
+  }
   const hosts = lanAddresses();
   console.log('\n  ChromaGlass show server\n');
   console.log(`  Show key:           ${SHOW_KEY}${process.env.SHOW_KEY ? '' : '  (kept between launches; delete server/.show-key for a new one)'}`);
   console.log(`  Laptop (the show):  http://localhost:${PORT}/`);
   if (oscOut) console.log(`  OSC out:            ${oscOutSays}  (/chromaglass/out/colour, /sound, /band, /bpm, /beat; docs/osc.md)`);
-  if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
-  if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
+  if (lightsOut.config().on) { const a = lightsOut.config(); console.log(`  Art-Net out:        ${lightsOut.status()}  (${a.count} x ${a.order} from channel ${a.start}, ${a.rate} fps)`); }
+  if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_IN_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
   if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /wall/blow /wall/drop /wall/press /tilt /dye; every address: docs/osc.md)`);
   if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);
   if (DAW_BRIDGE_PORT > 0) {

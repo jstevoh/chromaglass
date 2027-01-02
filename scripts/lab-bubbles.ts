@@ -82,7 +82,7 @@ interface Row { ring: number; out: number; near: number; fast: number; s: number
       let joined = false;
       for (let t = 0; t < 1200 && !joined; t++) {
         const n = Math.min(f.pack(), MAX_BUBBLES), p = f.packed.slice(), g = f.packedFinger.slice(), h = f.packedShape.slice();
-        before = () => s.setBubbles(p, n, 0.25, g, h);
+        before = () => s.setBubbles(p, n, g, h);
         f.step(1 / 60, (x: number, y: number) => { const v = (x - 96) * ux + (y - 96) * uy < 0 ? 0.003 : -0.003; return [v * ux, v * uy]; }, 0, 0);
         joined = f.events.some((e) => e.kind === 'merge');
       }

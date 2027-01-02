@@ -5,7 +5,13 @@ import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
 import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
+import type { RockStyle } from './lib/rockStyles.ts';
+import type { DropMoveId } from './lib/dropMoves.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
+import { PHYSICS_LENS_DEFAULTS, PHYSICS_LENS_TYPES, type PhysicsLensSettings } from './lib/physicsLens.ts';
+import { OPTICS_FX_DEFAULTS, FALLOFF_MODES, type OpticsFxSettings } from './lib/opticFX.ts';
+import { LIVING_MATTER_DEFAULTS, type LivingMatterSettings } from './lib/livingMatter.ts';
+export { PHYSICS_LENS_TYPES, FALLOFF_MODES };
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -13,150 +19,7 @@ export type BlendMode = (typeof BLEND_MODES)[number];
 export const MIX_BLENDS = ['own', 'screen', 'add', 'multiply', 'key'] as const;
 export type MixBlend = (typeof MIX_BLENDS)[number];
 
-/**
- * What a liquid writes into the plate's liquid field when it lands — see
- * `src/lib/liquidPhase.ts`, which is what turns these into forces that go on
- * acting rather than a shove at the moment of the drop.
- */
-export interface LiquidBehaviour {
-  /** Breaks the surface tension: liquid runs away from it while it is there. */
-  soap?: number;
-  /** Thicker than water: it crawls where it lies while the plate flows past. */
-  body?: number;
-  /** Feeds the Turing reaction. */
-  reagent?: number;
-  /** Refuses to let go of itself: a pool of it keeps its edge. */
-  repel?: number;
-  /*
-    The two below are a different kind of number from the three above, and the
-    difference is worth stating because it decides how they are stored.
-
-    Soap, body and repel are **amounts**: how much of that property has been
-    put here, they add up, and they saturate. Weight and polarity are **kinds**:
-    what the liquid in this cell *is*. Two drops of oil in one place are not
-    twice as oily — they are oil. So these mix toward the liquid that arrives
-    instead of summing, and they decay back toward water, which is the carrier
-    everything else is suspended in and therefore the zero of both scales.
-  */
-  /**
-   * Denser than water, or lighter, as a fraction. Oil is about −0.12 and
-   * syrup about +0.35. It decides which way a liquid goes when the plate is
-   * tilted or rocked: heavy settles downhill, light rides up over it.
-   */
-  weight?: number;
-  /**
-   * How polar it is, against water. Water is 0, oil is about −0.9, silicone
-   * lower still; a salt or sugar solution is positive.
-   *
-   * This is what makes repulsion *pairwise* — like dissolves like, so two
-   * liquids mix in proportion to how close their polarities are and separate
-   * in proportion to how far apart. `repel` above cannot say that: it is one
-   * number per cell, so a pool refuses to mix with whatever it meets rather
-   * than with a particular other liquid.
-   */
-  polarity?: number;
-  /** Acid (+) or base (−), for a pH indicator in the dye. An amount: acid and base cancel. */
-  acid?: number;
-  /**
-   * The BZ reaction's activator (bromous acid), into its gel: where it lands
-   * the gel fires and a wave runs out from there, as a real dish of it does
-   * where a silver wire touches it (PLAN 25i). Nothing without BZ Reaction on.
-   */
-  bz?: number;
-  /**
-   * Ferrofluid: how much of each drop goes into the dark liquid a magnet
-   * pulls (the solver's second phase). That liquid never mixes with the dye;
-   * the magnet, and the maze field, move it.
-   */
-  magnetic?: number;
-  /**
-   * A solvent: where it lands on a clear film (PLAN §20b) it lowers the film's
-   * surface tension, the film is pulled away from it (Marangoni), and a hole
-   * opens. Alcohol, at about 22 mN/m against water's 72, is the performer's
-   * gesture for it. Soap does the same through its own `soap`.
-   */
-  solvent?: number;
-  /*
-    What the liquid *is*, in real units at room temperature (PLAN 18d), for
-    the bottles that are a liquid of their own rather than something
-    dissolved in the plate's. Water, the dyes, ink, soap, vinegar and washing
-    soda carry none: each is a few percent of something in the plate's own
-    clear liquid, and a dilute solution is as thick, as heavy and as bright
-    as what it is dissolved in. The clear liquid itself is the look's
-    Thickness (thinGapViscosity in src/gpu/fluid.ts).
-
-    Only the viscosity is read so far: a miscible bottle carries it into
-    the GPU's species field (src/lib/liquidProps.ts), and the thin gap's
-    drag takes it from there. The density, tension and index ride along in
-    the same field for 18d's next pieces (the tilt's buoyancy, alcohol's
-    Marangoni burst, edges from refraction) and nothing reads them yet.
-  */
-  /** Dynamic viscosity, mPa·s (water 1.0). */
-  viscosity?: number;
-  /** Density, g/cm³ (water 1.00). */
-  density?: number;
-  /** Surface tension against air, mN/m (water 72.8). */
-  tension?: number;
-  /**
-   * For a liquid that will not mix with water, the tension of its interface
-   * with water, mN/m: what rounds an oil drop between the glasses, and the
-   * one of these the oil's capillary force reads (PLAN 38e; lib/liquidProps.ts
-   * interfacialTension, which falls back to Antonow's rule on `tension` for
-   * a bottle without it).
-   */
-  interfacial?: number;
-  /** Refractive index (water 1.333). */
-  index?: number;
-  /**
-   * How strongly it scatters light, the reduced scattering coefficient
-   * μs′ in 1/mm: whole milk's fat droplets about 2 (so a dish's depth of it
-   * is opaque), a clear liquid 0. Read so far only to lay a scattering
-   * liquid as a white body (lib/liquidColour.ts); the plate's own
-   * scattering is PLAN 18j.
-   */
-  scatter?: number;
-  /**
-   * How much of the bottle is ethanol, and how much is anise oil dissolved
-   * in it, each a volume fraction of the bottle (PLAN 48s). The solver
-   * carries both where the bottle is poured, and wherever water has thinned
-   * the ethanol past what holds the oil, the oil comes out as a white cloud
-   * of micron droplets: the ouzo effect (lib/ouzo.ts has the measured curve).
-   * Ethanol alone clouds nothing, and poured on a cloud dissolves it.
-   */
-  ethanol?: number;
-  anise?: number;
-  /** Bioluminescent dinoflagellates (PLAN 48c-1): seawater carrying plankton that glow when sheared. */
-  plankton?: number;
-  /**
-   * A metal salt (cobalt, copper, iron, nickel) and sodium silicate, each a
-   * share of the shelf bottle's strength (PLAN 48t, lib/garden.ts). Where
-   * the two meet in the dish they precipitate at once as a solid wall that
-   * the flow then has to go round: a chemical garden.
-   */
-  metal?: number;
-  silicate?: number;
-}
-
-export interface LiquidType {
-  id: string;
-  name: string;
-  /** The colour it pours: its own (`own`) until a dye is picked, then the dye in it. */
-  color: string;
-  /**
-   * The liquid's own colour, with no dye in it: what a dish's depth of it
-   * (6 mm, the rest gap before PLAN 38r; 38r-5) lets through of the lamp's light, per channel.
-   * White is clear. A bottle without one is a dye (Ink, the owner's own),
-   * and its colour is all it is. See lib/liquidColour.ts for how a dye
-   * picked for it tints it.
-   */
-  own?: string;
-  description: string;
-  injectRadius: number;   // cells — how wide each drop spreads
-  injectAmount: number;   // density injected per frame while held
-  heatAmount: number;     // heat injected (drives buoyancy-based rise)
-  /** What it does to the plate beyond colouring it. Absent = it is only a dye. */
-  behaviour?: LiquidBehaviour;
-}
+export type { LiquidBehaviour, LiquidType } from './typesLiquid.ts';
 
 export { DEFAULT_LIQUID_TYPES } from './bottles.ts';
 export const LED_MODES = ['single', 'rainbow', 'ocean', 'fire', 'cyberpunk'] as const;
@@ -173,6 +36,17 @@ export type AudioFeature = (typeof AUDIO_FEATURES)[number];
 
 export const ON_NEW_SONG_MODES = ['off', 'preset', 'random'] as const;
 export type OnNewSongMode = (typeof ON_NEW_SONG_MODES)[number];
+/** Shuffle (lib/shuffle.ts, PLAN 14z-8): the look moves on by itself, on a timer or on a drop. */
+export const LOOK_SHUFFLE_MODES = ['off', 'timer', 'drop'] as const;
+export type LookShuffle = (typeof LOOK_SHUFFLE_MODES)[number];
+
+/**
+ * When a Go lands (PLAN 10-go, lib/goOnMusic.ts): at once, on the next bar
+ * line the ear hears, in four, eight or sixteen bars, or at the next section
+ * the song's shape hears. `now` is the Go it always was.
+ */
+export const GO_ON_MODES = ['now', 'bar', 'bars4', 'bars8', 'bars16', 'section'] as const;
+export type GoOn = (typeof GO_ON_MODES)[number];
 
 export const VISCOSITY_MODES = ['thick', 'thin'] as const;
 export type ViscosityMode = (typeof VISCOSITY_MODES)[number];
@@ -271,43 +145,12 @@ export type PatchSource = 'room' | 'film' | 'sound' | 'bands' | 'hits' | 'notes'
  * migration step to get wrong. Read them as `?? 'room'` and `?? 'all'` and the
  * old shape is a special case of the new one rather than a thing to convert.
  */
-/**
- * What a hand does to the liquid (PLAN 25h, 38v-1, lib/areaCords.ts): warms
- * it, stirs it with a paddle, pours into it, picks which bottle pours, or
- * presses the glass down on it. A cord aimed at an area does it there; a cord
- * with no area does it to the whole plate, whose bottles are the look's dyes.
- * A cord aimed at an area can take nothing else.
- */
-export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress';
-
-/**
- * A dial a cord can ride as a master (PLAN 38v-1, lib/areaCords.ts
- * `CORD_MASTERS`): the cord's reading is scaled by it, so one knob turns a
- * whole family of cords up or down. Sound Drive is the master of the music's
- * hands, Kick Bloom of the kick's pour.
- */
-export type CordMaster = 'audioImpact' | 'kickBloom';
-
-/**
- * Which of the music's hands a cord stands for (PLAN 38v-1, lib/musicCords.ts),
- * so the coarse wiring on the desk and the phone's sliders can find and turn
- * it. Absent on every other cord.
- */
-/** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin'] as const;
-export type MusicRole = typeof MUSIC_ROLES[number];
-
-/**
- * How a sound or band cord shapes its reading before it moves a setting or an
- * area (PLAN 30a): `follow` rides the reading directly (with `gain` applied),
- * while `gate` fires a shaped pulse when the gained reading crosses `threshold`.
- */
-export type CordMode = 'follow' | 'gate';
-
-export type { SceneMapping } from './typesCord.ts';
+/** What a cord is made of, beside the cord itself (this file is at its size limit). */
+export { MUSIC_ROLES } from './typesCord.ts';
+export type { AreaTarget, CordMaster, CordMode, MusicRole, SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings, PhysicsLensSettings, OpticsFxSettings, LivingMatterSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -349,6 +192,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   feedbackGlassTurn: number;  // that view's own turn, degrees
   feedbackEdge: number;       // how far the screen falls away round towards its edge: 0 a sharp frame
   onNewSong: OnNewSongMode;
+  lookShuffle: LookShuffle;
+  /** Seconds a shuffled look stays; on a drop, at least. */
+  lookShuffleEvery: number;
+  /*
+    When a Go lands (PLAN 10-go): the room's, like the fade's length, and no
+    look carries it (RIG_KEYS). `now` runs none of lib/goOnMusic.ts.
+  */
+  goOn: GoOn;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
     lib/inkTitle.ts). `inkTitle` is the switch: when the identified song
@@ -550,6 +401,32 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   thinGap: number;
   gapThickness: number;
   shearThinning: number;
+  /** Wyart–Cates discontinuous shear thickening (Oobleck jamming, 0..1, default 0; PLAN 34a-15). */
+  shearThickening: number;
+  /** Parity-breaking chiral odd/Hall viscosity (−1..1, default 0; PLAN 34a-15). */
+  oddViscosity: number;
+  /** Hydrophobic oil/water dye partitioning & conservative TVD marbling sharpening (0..1, default 0; PLAN 34a-17). */
+  oilPartition: number;
+  /** Hand-on-glass Coulomb/Stribeck stick-slip adhesion kinematics (0..1, default 0; PLAN 34a-17). */
+  stickSlip: number;
+  /** Live 2D Beris–Edwards active nematic Q-tensor solver docked to oil menisci (0..1, default 0; PLAN 34a-18). */
+  activeNematic: number;
+  /*
+    Wind over the plate (sim/windField.ts). `wind` is the gusts: slow streaks of
+    air, seconds long, that drag the open liquid along and lean anything the
+    look has planted. `windFlutter` is the quick, fine part of the same air: a
+    shiver on the liquid's face and in the leaves. Two dials and not one because
+    the two answer different music, a bass line and a hi-hat, and because in
+    the air they are two things. Both 0 on every look but Windblown.
+  */
+  wind: number;
+  windFlutter: number;
+  /*
+    How often a fresh brush stroke is laid over the plate (sim/brushwork.ts), 0
+    none to 1 two dozen a second. It covers and does not add, so the plate holds
+    its colours and gets its ridges back. 0 on every look but Windblown.
+  */
+  brushwork: number;
   /*
     The liquid on the plate and the glass on it (PLAN 38r-5, lib/cover.ts).
     `liquidMl` is how much liquid is under the cover, in mL: 62.83 fills the
@@ -655,13 +532,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   alcoholBurst: number;
   /**
-   * A clear film against the glass (PLAN §20b): 0 none; up, a clear oil film
-   * that thick (1 is 0.86 of the gap) laid over the plate, which tears open
-   * into a lace of holes by its own physics (dewetting: thin parts and the
-   * dish's dust first, and wherever a drop of alcohol or soap lands). The
-   * dyed water under it is the gap less the film, so it shows white on Lamp
-   * Ground and the colour comes through the holes. Oil poured on it thickens
-   * it. Moved while a film is on, the film is raised or lowered everywhere.
+   * A clear oil film against the glass (PLAN §20b, wgsl/film.ts), 0 none, 1 is 0.86 of the gap:
+   * it tears into a lace of holes by its own physics. White on Lamp Ground, the water's colour
+   * in the holes. Oil poured on it thickens it; moved while on, it is raised or lowered everywhere.
    */
   clearFilm?: number;
   /**
@@ -672,6 +545,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * water's. On the black ground it is painted as the water's dye is.
    */
   clearFilmDye?: number;
+  /** The film fed as a spiral galaxy (PLAN 59-60, wgsl/filmArms.ts), and the music's two strikes on it. */
+  clearFilmArms?: number;
+  clearFilmPulse?: number;
+  clearFilmStars?: number;
   /** What one unit of the film's dye lets through (hex): the colour the lace takes at the dial's middle on a film thin enough to tear. */
   clearFilmDyeColor?: string;
   /** Dye makes the liquid heavier and heat lighter: on a plate that stands up, heavy dye sinks in fingers (Rayleigh–Taylor); flat, a pool of it slumps out along the lower glass, further the heavier it is (PLAN 18m). */
@@ -925,6 +802,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * it. Optional so a show saved before it reads as Far.
    */
   closestViewers?: number;
+  /**
+   * Night (lib/nightLamp.ts, PLAN 62-3): an amber gel and a grey glass over
+   * the projector's lens, for a dark club or a living room. 0 is none (the
+   * default: every look as it was made), 1 a third of the light at a flame's
+   * 2200 K, 2 a ninth at an ember's. A room setting like the one above: it
+   * stays on from look to look, and the liquid does not know it is there.
+   */
+  night?: number;
   automateRate: number;
 
   // Audio visual impact (0 = silent visuals, 1 = maximum reaction)
@@ -958,6 +843,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /** How fast trapped air dissolves into the liquid (PLAN 38b-2): 0 is nature's rate, nil on a show's clock; up, Henry's law with air's diffusivity scaled 1e6 to 1e11 times, very gentle to very extreme, the small bubbles melting first (lib/bubbles.ts meltFactor). */
   bubbleMelt?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
+  /**
+   * How the hand rocks (lib/rockStyles.ts, PLAN 57-30): 'rock' side to side on
+   * the beat, 'sway' one slow lean a bar, 'swirl' round and round once a bar.
+   * Each follows the passage. Optional: a look saved before it is the rock.
+   */
+  rockStyle?: RockStyle;
+  /** Rock Depth: how loosely the top glass sits, so the pool deepens and darkens on the low side of a rock (lib/coverLean.ts, PLAN 57-30f). 0, the default, clamped. */
+  rockDepth?: number;
+  /** What the look does at a song's drop (lib/dropMoves.ts, PLAN 57-70). Optional: saved looks without it are 'none'. */
+  dropMove?: DropMoveId;
+  /** How strong the At the Drop move is, 0..2 (DROP_AMOUNT_RANGE in lib/dropMoves.ts, PLAN 57-70). 1 is the measured move. */
+  dropAmount?: number;
   /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
@@ -1012,14 +909,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   deskBrightness: number;
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
-  beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
+  beads: number;              // oil beads: small drops of oil riding the flow
   /*
     How far the beads go from dark-rimmed rings to drops (PLAN.md batch 3):
     each its own colour from the look's palette, a lens over what is under it
     (no highlight: a plate lit from beneath shows transmitted light), walls
     pressed flat where drops crowd, droplets round the big ones, and a drop
-    that swallowed a smaller one still showing it. 0 is the rings exactly as they
-    were, so every look made before this is the same picture.
+    that swallowed a smaller one still showing it. 0 is clear oil: the projector
+    draws only its dark edge, an empty circle.
   */
   beadDrops: number;
   dishSpread: number;         // each layer its own dish, spread apart like three projectors on one screen
@@ -1081,12 +978,12 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /**
    * Press the Whole Glass (PLAN 38w-28): Beat Squeeze's kick bears on the
    * clock glass across the dish, one rigid piece down and back up
-   * (lib/glassPress.ts), as a 1960s projectionist's hand did, rather than a
+   * (lib/glassPress.ts), as a projectionist's hand did, rather than a
    * fingertip on the rhythm sheet. The whole picture breathes on the kick.
-   * Off by default: every look keeps the sheet but Lava Pop (and Bass Drop,
-   * whose Frame Sway already presses the glass).
+   * Off by default; Bass Drop's Frame Sway already presses the glass.
    */
   kickGlass?: boolean;
+  glassRoll?: number;         // the kick's hand rolls it (lib/glassRoll.ts)
   /**
    * Opening Variety (PLAN 59-55, sim/openingPicture.ts): how differently the
    * look's opening picture is set down each time it is laid, 0 to 1. The
@@ -1120,8 +1017,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /**
    * Accent the One: how far the kick's press (Beat Squeeze) and push (Plate
    * Rock) follow the kick's place in the bar, as a projectionist plays a
-   * rhythm plate: the one pressed hardest, three lighter, two, four and the
-   * "and" let go (lib/barGrid.ts). 0 is every kick alike, as it always was;
+   * rhythm plate: hardest where the song's low end lands heaviest (the one,
+   * mostly; three in a one-drop), the other strong beat lighter, the rest let
+   * go (lib/barGrid.ts). 0 is every kick alike, as it always was;
    * wherever the bar is not yet known, every kick is alike too.
    */
   beatAccent: number;
@@ -1184,10 +1082,17 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   lensStop: number;           // the lens's f-number, 1.4 to 22: wide open the glitter off the focal plane is big discs; stopped down, small discs and long star spikes (47d)
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
+  sideLightGel: number;       // how deep the side lamp's gel is, 0 (a white lamp) to 1 (as it always was)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
   rays: number;               // the projector drawn by rays in the native Mac app (PLAN 52-13d, lib/rays.ts): 0 Off (the plate shader, everywhere else too), 1 Still, 2 Low, 3 High, 4 Max, the ray tracer's tiers cheapest first; needs a GPU that traces rays (M3 on) and the projector drawn by Metal
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  uvLamp: number;             // a 365 nm black light under the dish: 0 the white lamp, 1 the tube alone (clear water black, dyes glow their own colours), to 3 tubes (62-1)
+  fireLamp: number;           // the dish lit by a fire: 0 the white lamp, 1 three flames and the coals under them, burning with the song, to 2 more fuel (lib/fireLamp.ts, 62-2)
+  fireFlicker: number;        // how much those flames flicker by themselves: 0 steady, 1 as a fire does, 2 in a draught (62-2)
+  inkWater: number;           // black ink in the dish's water, so light comes through only where something is poured: 0 none, 1 one part in a hundred through, 2 (62-2)
+  edgeLamp: number;           // the dish lit from its sides, so only rims show: 0 the lamp below, 1 three side lamps alone, to 2 more light; a drum swings a torch round one rim (lib/edgeLamp.ts, 62-4)
+  uvFade: number;             // how fast the dyes bleach under it, 0 never to 1 half a second (lib/blackLight.ts, 62-1)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
@@ -1251,6 +1156,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   macroDepth: number;         // the closeup camera's depth of field (it was also a drawn dome shading, contact shadow and paper grain until PLAN 38u-2)
   /** The dye finer than the grid in the closeup: carried over the frame without diffusion and added as detail below a cell (PLAN 47a-1, gpu/fineDye.ts), 0–1; 0 is the grid magnified. */
   macroFine: number;
+  /** Fine Edges (PLAN 47a-3): how much of the way the closeup's fine dye has its edges sharpened, where the grid holds them soft (`sharpRead` and `edgeDial`, gpu/wgsl/fineDye.ts), 0–1: at a half a soft rim is about twice as thin, at 1 it is an outline; 0 is the grid's own soft edge, and it does nothing with Fine Detail at 0. */
+  macroEdge: number;
   /** The azimuth of the close-up ferrofluid drop's key light in degrees around the plate from upper left (0 keeps today's fixed corner key unchanged). */
   dropLight: number;
   macroRelief: number;        // depth up close: the camera focused past the liquid (a shadowgraph of its curvature), and each cell's wall bending the light from beneath out of the lens (PLAN 38h-2)
@@ -1285,6 +1192,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
 export const DEFAULT_SETTINGS: VisualizerSettings = {
   ...CUT_DEFAULTS,
   ...SLIT_DEFAULTS,
+  ...PHYSICS_LENS_DEFAULTS,
+  ...OPTICS_FX_DEFAULTS,
+  ...LIVING_MATTER_DEFAULTS,
   sensitivity: 0.4,
   bassBoost: 1.0,
   autoCalibrate: true,      // on by default — a fixed level can't serve every room
@@ -1311,7 +1221,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   ...FILM_DIAL_DEFAULTS,     // off (lib/filmDials.ts)
-  ...BUBBLE_DIAL_DEFAULTS,   // off (lib/bubbleDials.ts)
+  ...BUBBLE_DIAL_DEFAULTS,   // lib/bubbleDials.ts
   ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
@@ -1323,6 +1233,11 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     keeps the look unless someone asks for more. `npm run music` holds this.
   */
   onNewSong: 'off',
+  // Off, so no show changes its look by itself until someone asks (lib/shuffle.ts).
+  lookShuffle: 'off',
+  lookShuffleEvery: 60,
+  // Now: a Go is immediate, as it was before there was a choice (PLAN 10-go). `npm run goland` holds the default to it.
+  goOn: 'now',
   // Off: no song is titled until Settings > Logo & Titles or the phone's Title switch turns it on (PLAN 37x-10).
   inkTitle: false,
   inkTitleColor: '',
@@ -1406,7 +1321,15 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
+  wind: 0,                  // still air: every look but Windblown
+  windFlutter: 0,
+  brushwork: 0,             // nobody painting: every look but Windblown
   shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
+  shearThickening: 0,       // off: no Wyart–Cates DST jamming (PLAN 34a-15)
+  oddViscosity: 0,          // off: achiral Newtonian pressure flux (PLAN 34a-15)
+  oilPartition: 0,          // off: default unpartitioned dye dispersion (PLAN 34a-17)
+  stickSlip: 0,             // off: smooth Newtonian wall drag without static pinning (PLAN 34a-17)
+  activeNematic: 0,         // off: lazy Q-tensor active nematic solver stays unallocated (PLAN 34a-18)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
   plateSpring: 0.35,        // a press takes about a second to lift
@@ -1430,6 +1353,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   alcoholBurst: 0,          // off: alcohol thins the liquid and pulls no tension, as every look had it (PLAN 42n-1)
   clearFilm: 0,             // no film: the owner judges the lace before any look lays one (judging.md)
   clearFilmDye: 0,          // undyed: the film as every look has it, byte for byte (npm run lace, 8)
+  clearFilmArms: 0, clearFilmPulse: 0, clearFilmStars: 0, // no arms
   clearFilmDyeColor: '#ffd21a', // a warm yellow, the owner's lace still's
   solutalBuoyancy: 0,
   plateUpright: 0,
@@ -1528,6 +1452,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   pacing: 0,
   songFollow: 0,
   closestViewers: 0,        // Far: nothing is scaled, the picture as tuned (lib/viewers.ts)
+  night: 0,                 // Off: no glass over the lens (lib/nightLamp.ts)
   automateRate: 0.12,
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments
@@ -1559,10 +1484,15 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bubbles: 0,
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
   plateRock: 0.45,
+  rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
+  rockDepth: 0,             // the top glass clamped in its rim, the pool as deep everywhere (lib/coverLean.ts)
+  dropMove: 'none',         // nothing extra happens at the drop, as it was (lib/dropMoves.ts)
+  dropAmount: 1,            // the measured strength once a move is picked (DROP_AMOUNT_RANGE)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,
   beatSqueeze: 0.0,
+  glassRoll: 0,
   kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
   openingVariety: 0,          // the opening laid where the code has it; a built-in look takes OPENING_VARIETY (presetsOpening.ts)
   openingSame: false,         // each night its own opening
@@ -1612,10 +1542,17 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   lensStop: 4,
   sideLight: 0,
   sideLightHue: 30,
+  sideLightGel: 1,
   sideLightAngle: 160,
   rays: 0,                  // Off: the plate shader draws every projector, as before 52-13d
   raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
+  uvLamp: 0,
+  uvFade: 0,
+  fireLamp: 0,
+  fireFlicker: 1,
+  inkWater: 0,
+  edgeLamp: 0,
   meniscus: 0,
   foamCoarsen: 0,
   foamOptics: 0,
@@ -1695,10 +1632,13 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // dish of it, which is hundreds of small dark-rimmed droplets — but this sat
   // at zero, so thirty of the thirty-two presets had none and the only hard
   // edges on those plates were the ones the dye happened to make. Low enough
-  // that a preset which wants a clean wash still reads as one; Fillmore asks
-  // for 0.8 when it wants a field of them.
-  beads: 0.18,
-  beadDrops: 0,             // rings: the look every preset was made with
+  // that a preset which wants a clean wash still reads as one. Was 0.18 of
+  // clear oil, then 0.08 dyed (beadDrops), then this when the drops' rims came
+  // out sharp: 0.07 stands out no more than 0.08 did soft (38r-2c, beadstand).
+  beads: 0.07,
+  // Dyed, as a show's oil is. Clear drops read as empty circles (38h-16bq);
+  // dye gives them a body, so amounts are under half what they were.
+  beadDrops: 1,
   dishSpread: 0,
   cells: 0,
   markMix: 1,
@@ -1746,6 +1686,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   macroRelief: 0.7,
   dropLight: 0,              // keeps the upper-left corner key untouched until a hand turns it (PLAN 29f)
   macroFine: 1,              // the owner asked for the closeup's fine detail (2026-11-13); 0 is the closeup before it
+  macroEdge: 0,              // the fine dye born with the grid's own soft edge, as it always was (PLAN 47a-3)
   sceneDrive: 0,            // the room does nothing to the plate until it is asked to
   sceneHands: 0,
   sceneImpact: 0.5,         // the depth room patches are read at once any are added

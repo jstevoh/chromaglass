@@ -18,12 +18,14 @@ import { OIL_PHASE_KERNELS } from './fluid/oilPhase';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
 import { CAP_FACE_KERNELS } from './fluid/capFace';
 import { DYE_KERNELS } from './fluid/dye';
+import { MARBLING_KERNELS } from './marbling';
 import { GRID_FILTER_KERNELS } from './fluid/gridFilter';
 import { REACTION_KERNELS } from './fluid/reactions';
 import { FIELD_KERNELS } from './fluid/fields';
 import { SEAL_KERNELS } from './fluid/seal';
 import { AIR_EDGE_WGSL_KERNELS } from './fluid/airEdge';
 import { STIR_KERNELS } from './fluid/stir';
+import { CARRY_CLOSE_KERNELS } from './fluid/carryClose';
 import { OUZO_KERNELS } from './fluid/ouzo';
 import { ALCOHOL_KERNELS } from './fluid/alcohol';
 import { GARDEN_KERNELS } from './fluid/garden';
@@ -41,6 +43,7 @@ import { AIR_LEVELS } from './fluid/airLevels';
 import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
 import { airDonorStart, airDonorStep } from './fluid/airDonor';
 import { filmKernels } from './film';
+import { filmArmsKernels } from './filmArms';
 import { slumpKernels } from './slump';
 export { SIM_STRUCT, NOISE_WGSL } from './fluid/shared';
 export { RIM_SAMPLES, FILM_REACH, FILM_DECAY } from './fluid/capillary';
@@ -70,6 +73,7 @@ export const KERNELS: Record<string, string> = {
   ...CAPILLARY_KERNELS,
   ...CAP_FACE_KERNELS,
   ...DYE_KERNELS,
+  ...MARBLING_KERNELS,
   ...GRID_FILTER_KERNELS,
   ...REACTION_KERNELS,
   ...FIELD_KERNELS,
@@ -79,6 +83,7 @@ export const KERNELS: Record<string, string> = {
   ...AIR_EDGE_WGSL_KERNELS,
   // Turbulence on the thin gap as the closed dish's stir (PLAN 18a-25): see wgsl/fluid/stir.ts.
   ...STIR_KERNELS,
+  ...CARRY_CLOSE_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.
   ...OUZO_KERNELS,
   // Alcohol on the surface: its evaporation and the tension it leaves (PLAN 42n-1): see wgsl/fluid/alcohol.ts.
@@ -100,6 +105,8 @@ export const KERNELS: Record<string, string> = {
   ...thinGapKernels(HEAD, W, NOISE_WGSL),
   // A clear film that tears (PLAN §20b): see wgsl/film.ts.
   ...filmKernels(HEAD, W),
+  // The same film fed as a spiral galaxy (PLAN 59-60): see wgsl/filmArms.ts.
+  ...filmArmsKernels(HEAD, W),
   // A drop of ink slumps under its own weight (PLAN 18m): see wgsl/slump.ts.
   ...slumpKernels(HEAD, W),
 };

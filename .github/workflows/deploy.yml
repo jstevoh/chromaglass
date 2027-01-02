@@ -22,14 +22,32 @@ name: Deploy to Firebase Hosting
 # so every URL the build writes stays inside its channel) into one dist/. A
 # push keeps Stable where it is by reading chromaglass.art/version.json first,
 # inside the same concurrency group a promote holds, so a merge can never undo
-# a promote or race one. A promote publishes Latest as the run's own commit
-# (main's head), which keeps `deploygate.sh`'s "the newest successful run's head
-# is live on Latest" true. Each channel serves /version.json and
+# a promote or race one.
+#
+# Latest is always main's newest commit at the moment of publishing, whichever
+# merge's run is doing it. Until 2026-12-27 each run published its own commit,
+# and the group only keeps two publishes from overlapping: it takes them in the
+# order they reach it, not the order they merged. That night two merges landed
+# 16 seconds apart, the newer one's gate answered 5 seconds sooner, and the
+# older one published second: chromaglass.art/latest went back a commit and
+# stayed there with every run green. So both publishing jobs check out `main`
+# once they hold the group, not the commit that started them. Main only moves
+# forward and one job holds the group at a time, so no publish can be older
+# than the one before it. A merge whose waiting run is replaced by another is
+# published by that other. `npm run latestorder` replays that night.
+#
+# Each channel serves /version.json and
 # /latest/version.json (the sha and the channel), and both jobs read them back
 # after publishing, so a green run means the site really shows those commits.
 #
 # Run it by hand with `promote` empty to republish main to Latest (and Stable
 # as it is) without a code change: a changed VITE_* secret goes out that way.
+#
+# To put Latest back on purpose, run it by hand with `latest` set to an older
+# commit of main. It stays there until the next publish (a merge that changes
+# the site, a promote, a hand run), which brings main's newest again: a fault
+# to be kept off Latest for longer is reverted on main. Re-running an old
+# deploy is no longer a way back; it publishes main's newest like any other.
 #
 # This workflow publishes and nothing else, so its colour is about the site: a
 # green run means the commit is live, a red one that it is not. Main's slow
@@ -86,6 +104,10 @@ on:
         description: "Put this commit of main on Stable (chromaglass.art); empty publishes main to Latest (chromaglass.art/latest) as usual"
         type: string
         default: ''
+      latest:
+        description: "Put Latest back to this older commit of main until the next publish; empty means main's newest. Not used with promote"
+        type: string
+        default: ''
       free_space:
         description: "Firebase's storage is full: list the old copies of the site, or delete them for good (the owner approves each deletion). Nothing is published"
         type: choice
@@ -95,6 +117,11 @@ on:
         description: "With free_space: how many of the newest copies stay (the one being served always does)"
         type: string
         default: '10'
+      machine:
+        description: "Where the site is built and published from: as usual, or one of the owner's Macs, to see that it can (docs/mac-runner.md)"
+        type: choice
+        options: [usual, owner-mac-b, home]
+        default: usual
 
 # Never let two deploys race each other onto the live channel.
 # Read-only unless a job says otherwise; what the deploy gate and the checks
@@ -139,7 +166,7 @@ jobs:
     # what needs it (the Latest deploy).
     # So does a run that only frees storage (`hosting-space`).
     if: ${{ !inputs.promote && inputs.free_space != 'list' && inputs.free_space != 'delete' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       # write: the last two steps here may dispatch sweep.yml and
@@ -181,6 +208,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/mainchecksdue.mjs --dispatch
 
+  # A publish asked of a named Mac waits here for it, outside the group the
+  # publish is in: a job waiting for a runner holds its group, so a Mac asleep,
+  # busy or not set up would have kept every merge off the site for up to a day.
+  machine:
+    name: The Mac asked for is there
+    if: ${{ (inputs.machine == 'owner-mac-b' || inputs.machine == 'home') && inputs.promote == '' }}
+    runs-on: ${{ inputs.machine == 'owner-mac-b' && fromJSON('["self-hosted","owner-mac-b"]') || (inputs.machine == 'home' || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "$RUNNER_NAME takes the publish."
+
   # No checks run here, and no Mac. Until PLAN.md 19ak-21 (the owner,
   # 2026-11-22) nothing reached the live site until the app had been measured;
   # from then until 2026-12-25 the checks ran beside the deploy as jobs of this
@@ -201,9 +240,10 @@ jobs:
   # again as it stands.
   deploy:
     name: Build and deploy
-    needs: [verified]
+    needs: [verified, machine]
     if: >-
       ${{ !cancelled() && needs.verified.result == 'success' &&
+          (needs.machine.result == 'success' || needs.machine.result == 'skipped') &&
           needs.verified.outputs.tested != 'nothing' }}
     # One release onto the site at a time, deploys and promotes alike: each
     # reads which commit Stable is inside this group, so a deploy queued
@@ -216,14 +256,21 @@ jobs:
     # hung it held the group above, so no other merge could be published. With no
     # bound here GitHub's own is six hours.
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    # On one of the owner's Macs once the repository is private. `machine` sends
+    # one run there sooner, by hand and from main only, because a publish cannot
+    # be rehearsed any other way: the key is main's alone, and until 2026-12-26
+    # nothing had ever published this site from macOS.
+    runs-on: ${{ inputs.machine == 'owner-mac-b' && fromJSON('["self-hosted","owner-mac-b"]') || (inputs.machine == 'home' || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # Where FIREBASE_SERVICE_ACCOUNT lives (step 3 at the top): main only.
     environment: firebase-live
     permissions:
       contents: read
     steps:
+      # Main as it stands now that this job holds the group, not the commit
+      # that started the run: see "Latest is always" at the top.
       - uses: actions/checkout@v5
         with:
+          ref: main
           # Stable's commit is built from its own tree, so the history must be here.
           fetch-depth: 0
 
@@ -240,8 +287,9 @@ jobs:
       # main on Stable.
       - name: Build both channels
         id: build
-        run: bash scripts/channelbuild.sh build live "$GITHUB_SHA"
+        run: bash scripts/channelbuild.sh build live "${BACK:-newest}"
         env:
+          BACK: ${{ inputs.latest }}
           VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
           VITE_FEEDBACK_URL: ${{ secrets.VITE_FEEDBACK_URL }}
           VITE_FIREBASE_HOSTED_SITE: '1'
@@ -283,16 +331,28 @@ jobs:
         # the moving v0 tag: this step holds the key that publishes the site,
         # and a tag can be moved to other code by whoever controls that repo.
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        env:
+          TMPDIR: ${{ runner.temp }}
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: chromaglass
           channelId: live
 
+      # The action writes the key to a temporary file and leaves it there. On
+      # GitHub's machine that dies with the machine; on the owner's Mac the next
+      # job, a pull request's among them, could have read it (2026-12-26). So
+      # the file is put in this job's own folder and taken away, whatever
+      # happened. `npm run homeruns` holds every publish to both.
+      - name: Leave no key behind
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/tmp-*
+
       - name: Check both channels show their commits
         env:
           STABLE: ${{ steps.build.outputs.stable }}
-        run: bash scripts/channelbuild.sh verify "$STABLE" "$GITHUB_SHA"
+          LATEST: ${{ steps.build.outputs.latest }}
+        run: bash scripts/channelbuild.sh verify "$STABLE" "$LATEST"
 
   # Stable: put one commit of main on chromaglass.art (PLAN.md 13-train-5). Run
   # by hand, or by the Mac release train at 7 PM on its days, with `promote`
@@ -309,13 +369,16 @@ jobs:
       cancel-in-progress: false
     # The same bound for the same reason: it holds the same group.
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     environment: firebase-live
     permissions:
       contents: read
     steps:
+      # Main's newest, as in `deploy`: a promote that waited behind a merge's
+      # deploy would otherwise put Latest back to main as it was when asked.
       - uses: actions/checkout@v5
         with:
+          ref: main
           fetch-depth: 0
 
       # The input is typed by a person or the train: read it from the
@@ -355,9 +418,9 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Stable is the promoted commit; Latest is this run's own commit, main's
-      # head when the promote was asked for.
+      # Stable is the promoted commit; Latest is main's newest.
       - name: Build both channels
+        id: build
         env:
           SHA: ${{ steps.pick.outputs.sha }}
           VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
@@ -368,7 +431,7 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_LICENSES_URL: ${{ secrets.VITE_FIREBASE_LICENSES_URL }}
-        run: bash scripts/channelbuild.sh build "$SHA" "$GITHUB_SHA"
+        run: bash scripts/channelbuild.sh build "$SHA" newest
 
       # The secret exists now, so a run that builds but cannot publish means it
       # was removed or renamed. That is worth a red X: it used to be pending
@@ -385,16 +448,28 @@ jobs:
       - name: Publish to Stable
         # The same pinned commit as the deploy, for the same reason.
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        env:
+          TMPDIR: ${{ runner.temp }}
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: chromaglass
           channelId: live
 
+      # The action writes the key to a temporary file and leaves it there. On
+      # GitHub's machine that dies with the machine; on the owner's Mac the next
+      # job, a pull request's among them, could have read it (2026-12-26). So
+      # the file is put in this job's own folder and taken away, whatever
+      # happened. `npm run homeruns` holds every publish to both.
+      - name: Leave no key behind
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/tmp-*
+
       - name: Check both channels show their commits
         env:
           SHA: ${{ steps.pick.outputs.sha }}
-        run: bash scripts/channelbuild.sh verify "$SHA" "$GITHUB_SHA"
+          LATEST: ${{ steps.build.outputs.latest }}
+        run: bash scripts/channelbuild.sh verify "$SHA" "$LATEST"
 
   # Firebase keeps the files of every release until somebody deletes them, and
   # once its storage is full it refuses every deploy (2026-12-25). Every deploy
@@ -413,7 +488,7 @@ jobs:
       group: firebase-hosting-live
       cancel-in-progress: false
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     environment: firebase-live
     permissions:
       contents: read

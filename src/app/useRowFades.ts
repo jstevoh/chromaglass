@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, type RefObject, type Dispatch,
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { fadeTempo, barsToMs, fadeBarsOf, type RowFades, type FadeWay } from '../lib/mixFade';
 import { type MixSource, MIX_SOURCE_INFO } from '../lib/mixer';
+import { activePlateRide } from '../lib/ride';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
+
+/** React slider flush cadence during a 62.5 Hz take fade: keeps slider lag ~16-24 ms (<50 ms bar in scripts/phone.mjs) while cutting full-App renders ~67% (53-13-4c). */
+const ROW_REACT_FLUSH_MS = 48;
 
 /**
  * A mixer row's take button (`lib/mixFade.ts`): out over its fade, or back in
@@ -37,6 +41,7 @@ export function useRowFades({
     out from a pad while the operator watches the wall must still go.
   */
   const rowFadeTimer = useRef<ShowIntervalHandle | null>(null);
+  const lastFlushRef = useRef(0);
   const fadeBpm = (): number => {
     const bar = wallRef.current?.songShape().bar;
     return fadeTempo(tempoRef.current?.bpm ?? 0, bar?.period ?? 0, bar?.beatConfidence ?? 0);
@@ -66,23 +71,52 @@ export function useRowFades({
     const c = fadeDepsRef.current;
     const cur = c.settingsRef.current as unknown as Record<string, unknown>;
     const levelKey = String(MIX_SOURCE_INFO[id].level);
-    const level = typeof cur[levelKey] === 'number' ? cur[levelKey] as number : 1;
+    const ride = activePlateRide();
+    const overlaid = ride?.readKeyOverlay(levelKey);
+    const level = overlaid !== undefined ? overlaid : (typeof cur[levelKey] === 'number' ? cur[levelKey] as number : 1);
     // A song's glide of this level stops: the button is the later hand.
     const glide = c.glidesRef.current.get(levelKey);
     if (glide) { clearShowInterval(glide); c.glidesRef.current.delete(levelKey); }
     const first = c.rowFades.press(id, level, barsToMs(fadeBarsOf(c.settingsRef.current, id), fadeBpm()), showNow());
     traceFade({ [id]: first });
-    if (first !== level) c.setSettings(prev => ({ ...prev, [levelKey]: first }));
+    if (first !== level) {
+      if (ride?.readsFadeOverlay) { ride.setKeyOverlay(levelKey, first, !c.rowFades.isFading(id)); ride.toldReact({ [levelKey]: first }); }
+      c.setSettings(prev => ({ ...prev, [levelKey]: first }));
+      lastFlushRef.current = performance.now();
+    }
     c.setDocDirty(true);
     c.setRowFading(c.rowFades.running());
     if (rowFadeTimer.current || !c.rowFades.isFading(id)) return;
+    lastFlushRef.current = performance.now();
     rowFadeTimer.current = showInterval(() => {
       const x = fadeDepsRef.current;
       const levels = x.rowFades.step(showNow());
       traceFade(levels);
-      const patch = Object.fromEntries(Object.entries(levels).map(([row, v]) => [String(MIX_SOURCE_INFO[row as MixSource].level), v]));
-      if (Object.keys(patch).length) x.setSettings(prev => ({ ...prev, ...patch }));
       const running = x.rowFades.running();
+      const entries = Object.entries(levels);
+      if (entries.length) {
+        const patch: Record<string, number> = {};
+        const finishedKeys: string[] = [];
+        for (const [row, v] of entries) {
+          const k = String(MIX_SOURCE_INFO[row as MixSource].level);
+          patch[k] = v as number;
+          if (!(row in running)) finishedKeys.push(k);
+        }
+        const liveRide = activePlateRide();
+        const nowPerf = performance.now();
+        if (liveRide?.readsFadeOverlay) {
+          const shouldFlush = finishedKeys.length > 0 || !Object.keys(running).length || (nowPerf - lastFlushRef.current) >= ROW_REACT_FLUSH_MS;
+          liveRide.setKeyOverlays(patch, shouldFlush ? finishedKeys : undefined);
+          if (shouldFlush) {
+            lastFlushRef.current = nowPerf;
+            // So the ride knows this render for its own echo and keeps the overlay (lib/ride.ts, `toldReact`).
+            liveRide.toldReact(patch);
+            x.setSettings(prev => ({ ...prev, ...patch }));
+          }
+        } else {
+          x.setSettings(prev => ({ ...prev, ...patch }));
+        }
+      }
       x.setRowFading(prev => Object.keys(prev).join() === Object.keys(running).join() && Object.values(prev).join() === Object.values(running).join() ? prev : running);
       if (!Object.keys(running).length && rowFadeTimer.current) { clearShowInterval(rowFadeTimer.current); rowFadeTimer.current = null; }
     }, 16, 'row-fade');

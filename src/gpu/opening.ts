@@ -27,9 +27,12 @@
 
 import { gelsOn } from '../lib/cutGels';
 import { slitOn } from '../lib/slitScan';
+import { livingMatterOn } from '../lib/livingMatter';
+import { opticsFxOn } from '../lib/opticFX';
+import { physicsLensOn } from '../lib/physicsLens';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
-import { closeupFine } from './closeupWindow';
+import { closeupEdge, closeupFine } from './closeupWindow';
 import { WHOLE_DISPLAY, displayMayMask } from './displayLean';
 import { COVER_FULL_ML, coverNew } from '../lib/cover';
 import { DISH_GAP_FIELD_METRES, carrierViscosity, dishFollow, dragSeconds, liquidFollow, lookMotorRate } from '../lib/turntable';
@@ -80,6 +83,22 @@ export interface Opening {
   videoLoop: boolean;
   /** Analogue video's passes, which open it the same way (videoSignal.ts, PLAN 59-19b). */
   videoSignal: boolean;
+  /**
+   * Living Matter's tracers, slime and crystals, and the optics' droplets
+   * and caustics (livingMatterPass.ts, opticsPass.ts, PLAN 34a-21 and
+   * 34a-20): each opens the chain and draws with pipelines of its own,
+   * which the look that opens on them waits for.
+   */
+  living: boolean;
+  optics: boolean;
+  /**
+   * The Physics Lens the look opens on, as its `physicsLensType` rounded,
+   * or -1 with the lens down (cartridgePass.ts, PLAN 19ak-30h). A number
+   * and not a yes or no: each lens type is a shader of its own, and the
+   * opening waits for the one it draws, not for all eleven. It opens the
+   * chain as the two above do.
+   */
+  physicsLens: number;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -147,6 +166,8 @@ export interface Opening {
    * on the control mid-show, never an opening, so it stays behind the show.
    */
   film: boolean;
+  /** The film fed as a spiral galaxy (Film Arms, wgsl/filmArms.ts): its two kernels, from the first step. */
+  filmArms: boolean;
   /**
    * The sealed bottle (PLAN 27f-9): a thin gap stood up (Plate Upright above
    * nought) takes its weight as the closed cell's circulation from the first
@@ -177,6 +198,13 @@ export interface Opening {
    * plate builds them behind the show, for the hand that zooms in mid-set.
    */
   closeup: boolean;
+  /**
+   * Fine Edges up in a closeup the look opens on (PLAN 47a-3, `sharpRead`):
+   * the fine dye's edge maps, its healing and its wider means, asked
+   * for in the first steps. Macro Bead ships so (47a-3d) and would otherwise
+   * compile them on the frame.
+   */
+  closeupEdges: boolean;
   /**
    * Faraday waves (PLAN 48f, gpu/faraday.ts): the shaken dish's four
    * kernels, from the first step when the look opens with its shaker on
@@ -241,8 +269,29 @@ export interface Opening {
   walls: boolean;
   /** Trapped-air bubbles on the plate at the start, which alone splat the air's field (air.ts, 53-12d-4b). */
   bubbles: boolean;
+  /**
+   * Oil beads on the plate at the start, and which of the two masks draws them
+   * (gpu/beadMask.ts): the rings take one kernel, the drops three others. The
+   * plate asked for the rings on every opening and left the drops' three for
+   * later, which was right while Drops was 0 in nearly every look. Since
+   * 2026-12-26 (38h-16bq) beads are dyed drops by default, so every look with
+   * beads asked for a kernel it never ran and built the three it did run on
+   * its first frames: `npm run startup` read them there in all 32 looks.
+   */
+  beadRings: boolean;
+  beadDrops: boolean;
   /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, Plate Rock above zero and oil that pulls. */
   oilLift: boolean;
+  /**
+   * The oil drawn with its wall across the gap (the Meniscus dial, PLAN
+   * 47b-7) from the first frame: oil waiting on the look and the dial up,
+   * the two `oilMeniscus` in fluid/passes.ts asks before it runs its kernel.
+   * The kernel was on no list at all, so each of the ten looks with the dial
+   * up compiled it on the first frame that drew their oil (`npm run startup`
+   * on the Mac, 2027-01-01: `fluid/oilMeniscus:r32float` among the seventeen
+   * built on a frame across the 32 looks).
+   */
+  oilMeniscus: boolean;
 }
 
 /**
@@ -298,6 +347,9 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     slit: slitOn(s),
     videoLoop: on(s.feedback),
     videoSignal: on(s.tape) || on(s.glitch) || on(s.colorizer) || on(s.raster),
+    living: livingMatterOn(s),
+    optics: opticsFxOn(s),
+    physicsLens: physicsLensOn(s) ? Math.round(Number(s.physicsLensType) || 0) : -1,
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),
@@ -309,9 +361,12 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
         // The Tilt knobs tip it too, either way (lib/handTilt.ts).
         || (on(s.slosh) && (on(s.plateUpright) || on(Math.abs(s.plateTiltX ?? 0)) || on(Math.abs(s.plateTiltY ?? 0))))),
     film: (s.clearFilm ?? 0) > 0.001,
+    filmArms: (s.clearFilm ?? 0) > 0.001 && (s.clearFilmArms ?? 0) > 0.001,
     sealed: thin && on(s.plateUpright),
     soap: (s.soapFilm ?? 0) > 0.001,
     closeup: closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001
+      && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
+    closeupEdges: closeupEdge(s) > 0.001 && closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
     faraday: (s.faradayHz ?? 0) > 0,
     lumia: (s.lumia ?? 0) > 0.001,
@@ -325,6 +380,9 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     oilBodies: oilPull && on(s.oilBodies),
     walls: on(s.glassGrooves) || on(s.waterGlass),
     bubbles: on(s.bubbles),
+    beadRings: on(s.beads) && !on(s.beadDrops),
+    beadDrops: on(s.beads) && on(s.beadDrops),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),
+    oilMeniscus: oilWaiting && (s.meniscus ?? 0) > 0.001,
   };
 }

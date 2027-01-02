@@ -306,6 +306,13 @@ function editPageLines(page, say, guard, undoDepth) {
   r.open = S('open', { name: 'Gig night' }); render();
   want(afterDel === 'Gig night' && r.savedBack.ok && keptNames() === 'Old,Gig night' && emptied === 'Empty:0' && r.open.ok && view.set.name === 'Gig night' && view.set.items.length === 5,
     `kept sets saved, deleted, put back, opened (${afterDel} | ${keptNames()} | ${emptied})`);
+  // A set somebody shared, kept and opened again, still says who made it (docs/link.md, "Who made it"; 61b-3).
+  const by = { id: 'friday', by: 'A. Maker', terms: 'Not for resale.' };
+  S('import', { text: JSON.stringify({ format: 'chromaglass-setlist', version: 1, name: 'Shared', made: by, items: [{ look: 'calm' }] }) }); render();
+  S('save', { name: 'Shared' }); S('new', { name: 'Empty' }); S('open', { name: 'Shared' }); render();
+  const sent = JSON.parse(S('export').data?.text ?? '{}').made;
+  S('open', { name: 'Gig night' }); S('delete-saved', { name: 'Shared' }); render();
+  want(JSON.stringify(sent) === JSON.stringify(by), `a shared set kept, opened and written out names its maker (${JSON.stringify(sent)})`);
 
   // Sequences: a built-in refused, a copy chosen and edited, a new one chosen before a render.
   r.built = Q('edit-stage', { index: 0, fields: { name: 'x' } });
@@ -427,6 +434,7 @@ const PAGE_MUTANTS = [
   ['capture keeps nothing', 'next = { ...it, controls, rides };', 'next = it;'],
   ['seq import not chosen', "put([...userBefore.filter(x => x.id !== q.id), q]); p.choose(q.id);", "put([...userBefore.filter(x => x.id !== q.id), q]); if (m.op !== 'import') p.choose(q.id);"],
   ['show block never reaches the room', 'if (read.show) d.room?.(read.show);', ''],
+  ['a kept set opened without its maker', ', ...(hit.made ? { made: hit.made } : {}) }, true);', ' }, true);'],
 ];
 
 async function editPageMutants(root, say, guard, undoDepth) {

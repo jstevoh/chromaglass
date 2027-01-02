@@ -115,9 +115,17 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     out.wall = st;
     await sleep(3000);
   }
+  const songName = (s) => (s ? String(s).split('/').pop() : '');
+  const songPath = (s) => { try { return new URL(s).pathname; } catch { return String(s || ''); } };
   const SONGS = ${J(songs)}, LOOKS = ${J(looks)};
-  let song = 0, lookAt = 0;
-  try { out.songs.push({ t: 0, song: window.chromaglassMusic(SONGS[0]).src }); } catch (e) { out.songs.push({ t: 0, error: String(e) }); }
+  let song = 0, lookAt = 0, lastSong = '', prevSrc = null;
+  try {
+    const before = document.querySelector('audio')?.currentSrc || null;
+    const first = window.chromaglassMusic(SONGS[0]).src;
+    prevSrc = before;
+    out.songs.push({ t: 0, song: first });
+    lastSong = songName(first);
+  } catch (e) { out.songs.push({ t: 0, error: String(e) }); }
   if (STREAM) {
     try { await live.keys.set(${J(key)}, ${J(key)}); out.keychain = 'kept'; } catch (e) { out.keychain = 'refused: ' + e.message; }
     try {
@@ -144,7 +152,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   // it to the ear (src/app/soundDoor.ts), and null while no look finds such a node with its context running: with the ear silent it
   // says on which side of that stream the sound was lost (54r-1n-s6).
   const soundState = () => { try { return window.chromaglassSound ? window.chromaglassSound() : null; } catch (e) { return { error: String(e) }; } };
-  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, road: null, level: null, frames: lastFrames, at: performance.now() };
+  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, unread: 0, road: null, level: null, frames: lastFrames, at: performance.now() };
   (async () => {
     while (watch.on) {
       await sleep(500);
@@ -156,7 +164,12 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       if (f !== null && f !== watch.frames) { watch.frames = f; watch.at = t; }
       const v = d && d.heard && typeof d.heard.volume === 'number' ? d.heard.volume : null;
       watch.reads++;
-      if (v === null) watch.deaf++;
+      // A look that found no report at all is counted apart from one whose report held no level (54r-1n-s2a): on the
+      // Metal plate the page's debug state is the helper's answer, and a helper launched without its debug switch
+      // answers null for the whole run. The trial of 2027-01-01 read 119 of 119 looks with no level every minute and
+      // could not say whether the helper was deaf or had simply never been asked; this count says which. It is counted
+      // inside the no-level arm and changes nothing else: a level followed by no level is not a level that moved.
+      if (v === null) { watch.deaf++; if (!d || typeof d !== 'object') watch.unread++; }
       else { if (watch.level !== null && v !== watch.level) watch.moved++; if (v > watch.peak) watch.peak = v; }
       watch.level = v;
       const s = soundState();
@@ -172,10 +185,28 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   while (since() < ${Number(minutes) * 60 + 90}) {
     await sleep(5000);
     // The song: when one ends (or stops after it began), the next, as a set plays on.
+    // The app's own player (App.tsx's onEnded, with musicLoop on by default) usually advances
+    // to the next shelf track before this 5 s pass wakes, leaving el.ended and el.paused false;
+    // watching el.currentSrc (the same source a row's song.src reads) records those changes too
+    // (PLAN 54r-1n-s9). prevSrc skips the brief window before el.load() swaps currentSrc after
+    // chromaglassMusic was called so the old track is not logged a second time.
     const el = document.querySelector('audio');
     if (el && (el.ended || (el.paused && el.currentTime > 0))) {
+      const before = el.currentSrc || null;
       song = (song + 1) % SONGS.length;
-      try { window.chromaglassMusic(SONGS[song]); out.songs.push({ t: Math.round(since()), song: SONGS[song] }); } catch (e) { out.songs.push({ t: Math.round(since()), error: String(e) }); }
+      try {
+        window.chromaglassMusic(SONGS[song]);
+        prevSrc = before;
+        out.songs.push({ t: Math.round(since()), song: SONGS[song] });
+        lastSong = songName(SONGS[song]);
+      } catch (e) { out.songs.push({ t: Math.round(since()), error: String(e) }); }
+    } else if (el && el.currentSrc && (prevSrc === null || el.currentSrc !== prevSrc)) {
+      prevSrc = null;
+      const nowSong = songName(el.currentSrc);
+      if (nowSong && nowSong !== lastSong) {
+        out.songs.push({ t: Math.round(since()), song: songPath(el.currentSrc) });
+        lastSong = nowSong;
+      }
     }
     // No Go in the last 15 s: the look would have no time to be read back.
     if (${Number(lookMinutes)} > 0 && since() - lookAt >= ${Number(lookMinutes) * 60} && since() < ${Number(minutes) * 60 + 75}) {
@@ -198,7 +229,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       // what the WebKit leak hunt of 12-24 needed to see per minute (PLAN 54r-1n-h).
       gpuN: d && d.gpuN, gridMoves: d && d.gridMoves, rung: d && d.rung,
       stall: Math.round(watch.stall) / 1000,
-      heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf },
+      heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf, unread: watch.unread },
       // Each stage of the song's road as it stands at the minute, so a silent minute names the stage that
       // stopped: the three-hour soak of 12-24 had only a moving clock and a level of 0, and its clock ran
       // to 10,864 s on a song of 386 s, which the length beside it would have shown on the seventh row.
@@ -238,7 +269,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       }
     }
     // The minute's counts start again; the frame last seen and its time stay, so a stall across the turn of a minute is still one stall.
-    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0; watch.road = null;
+    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0; watch.unread = 0; watch.road = null;
     if (!STREAM) { out.rows.push(shown); continue; }
     const st = await live.state().catch((e) => ({ error: e.message }));
     if (!st) { out.rows.push({ ...shown, error: 'state() said nothing is live' }); continue; }
@@ -276,18 +307,44 @@ export function verdict(marks, stream) {
   return marks.every(([, ok]) => ok === true || (!stream && ok === null));
 }
 
-// Each look the soak went to, read back off the glass: a row more than 10 s
-// after its Go, and no later than the next Go, must show that look's id.
+/*
+  Each look the soak went to, read back off the glass (54r-1n-p, 54r-1n-v).
+
+  Every reading inside the look's time has to agree: each minute row written
+  more than 10 s after the Go and no later than the next Go, and the end
+  reading (`held` at `heldAt`, taken just before the next Go or when the set
+  ends) when it is also more than 10 s after the Go. One matching row used to
+  be enough, so Oil and Water asked for at 721 s, on the glass at 901 s and
+  replaced by Classic from 961 s was still marked "3 of 3 seen".
+
+  Three kinds of reading are not a loss:
+  - A row within 10 s of the Go may still show the look that is leaving (it is
+    dissolving); ten seconds, no more.
+  - The row written at the exact moment of the next Go (`r.t === until`) may
+    already show the next look (`next.id`), because the page runs `readLook()`,
+    calls `chromaglassGo(next.id, 4)` and writes the minute row in the same
+    pass. A row at `until` showing a third look is still a loss, and a row at
+    `until` showing `next.id` does not count as a reading of `l` (so a look
+    with only that row and no `held` stays not seen).
+  - A reading that could not read the glass (`null` or `undefined`) says
+    nothing either way; a look with no non-null reading at all stays not seen.
+
+  `held` is read before the next Go runs, so it is never exempted at `until`.
+  When any reading in the window shows another look, `lost` carries the
+  earliest such reading (`{ t, plate }`) so `looksMark` can name what stood
+  in the look's place and when that was first read.
+*/
 export function looksSeen(looks, rows) {
   return looks.map((l, i, all) => {
-    const until = all[i + 1]?.t ?? Infinity;
-    // held is the glass read at the end of the look's time, as the next Go is about to be made (54r-1n-p).
-    const atEnd = l.heldAt > l.t + 10 && l.held === l.id;
-    const row = rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id);
-    // The end reading stands in only where no row fell inside the look's time: a
-    // row that read some other look there is not overruled by a later reading.
-    const unread = !rows.some((r) => r.t > l.t + 10 && r.t < until);
-    return { ...l, seen: !l.error && (row || (unread && atEnd)) };
+    const next = all[i + 1];
+    const until = next?.t ?? Infinity;
+    const readings = rows
+      .filter((r) => r.t > l.t + 10 && r.t <= until && r.plate != null && !(r.t === until && next && r.plate === next.id && r.plate !== l.id))
+      .map((r) => ({ t: r.t, plate: r.plate }));
+    if (l.heldAt > l.t + 10 && l.held != null) readings.push({ t: l.heldAt, plate: l.held });
+    readings.sort((a, b) => a.t - b.t);
+    const lost = !l.error ? (readings.find((r) => r.plate !== l.id) ?? null) : null;
+    return { ...l, seen: !l.error && readings.length > 0 && !lost, ...(lost ? { lost } : {}) };
   });
 }
 
@@ -297,13 +354,16 @@ export function looksSeen(looks, rows) {
   in the same pass as the next Go and already shows the next look, so a run
   that changed every look read "0 of 21 seen" (54r-1n-p). The page now reads
   the glass just before each Go, and once when the set ends. A run that asked
-  for no look changes has none to see.
+  for no look changes has none to see. When a look was lost inside its time,
+  the words name the look, what stood in its place and when that was first
+  read (54r-1n-v).
 */
 export function looksMark(looks, rows, minutes, lookMinutes) {
   const name = 'every look the soak went to was on the glass';
   if (lookMinutes === 0) return [name, true, 'no look changes asked (--look-minutes 0)'];
   const seen = looksSeen(looks, rows), unseen = seen.filter((l) => !l.seen);
-  return [name, minutes < 2 * lookMinutes || (seen.length > 0 && unseen.length === 0), `${seen.length - unseen.length} of ${seen.length} seen${unseen.length ? `; not ${unseen[0].id} at ${unseen[0].t} s` : ''}`];
+  const first = unseen[0];
+  return [name, minutes < 2 * lookMinutes || (seen.length > 0 && unseen.length === 0), `${seen.length - unseen.length} of ${seen.length} seen${first ? `; not ${first.id} at ${first.t} s${first.lost ? `: ${first.lost.plate} at ${first.lost.t} s` : ''}` : ''}`];
 }
 
 /*
@@ -360,7 +420,63 @@ export function soundMark(rows, warmup) {
   const bad = judged.filter((r) => !heardIt(r.heard));
   const ok = judged.length > 0 && bad.length === 0;
   const least = judged.reduce((m, r) => (r.heard && r.heard.moved / r.heard.reads < (m ? m.heard.moved / m.heard.reads : Infinity) ? r : m), null);
-  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}${r.heard.unread > 0 ? ` (${r.heard.unread} of them found no debug report to read, so they say nothing of the ear)` : ''}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
+}
+
+/*
+  What the app is launched with for the Metal plate, beside CG_METAL_PLATE=1:
+  the Dawn build, the plate's bundle, and the helper's own query.
+
+  The query is here because of what the first Metal trial found (2027-01-01,
+  3 minutes, --show --metal at 3d58be6 on the show Mac, PLAN 54r-1n-s2a). The
+  sound mark failed every minute: 119 looks of 119 found no level, while the
+  song's own node peaked at 0.18 to 0.30 and the ear's context ran. The level
+  is read from the page's debug state, and on the Metal plate that state is the
+  helper's answer to an ask (src/components/plateWorker.ts). The helper's
+  engine makes a debug report only when its own query carries `debug`, and its
+  query is CG_HELPER_QUERY (scripts/dawnplate-host.mjs), not the page's
+  CHROMAGLASS_QUERY. The soak set the page's and not the helper's, so every
+  answer was null: the rows' plate, grid and rung were null beside the level.
+  The mark had failed for want of a report, and said nothing of the ear.
+
+  Dropping the mark on the Metal plate was the obvious way out and the wrong
+  one: the helper hears only what the page sends it as `ear` lines
+  (src/engine/macEar.ts), a road the page plate does not have, so a deaf
+  helper is a fault this soak alone would see. So the helper is asked for its
+  report, as scripts/sleepwake.mjs and scripts/helperlives.mjs ask it. `debug`
+  alone: `lockstep` would step the engine once a frame, which is a check's
+  pace and not a show's.
+
+  What it costs is not measured here. With the switch the helper builds its
+  pass list ten times a second for the status line (src/engine/debug.ts) and
+  its whole report twice a second for the watch, which a show's helper never
+  does; the page plate's soak has always paid the same on the page. A short
+  run on the Mac reads the pace with it on before a long one is started.
+*/
+export const HELPER_QUERY = '?debug';
+export function metalEnv({ dawnNode, plateBundle }) {
+  return { CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: plateBundle, CG_HELPER_QUERY: HELPER_QUERY };
+}
+
+/*
+  Everything the app is launched with, made here and not in nativesoak.mjs so
+  that the test reads the very object the app gets: a line there that set the
+  helper's query and a later one that took it away would both have passed a
+  test of metalEnv alone. `shell` is the environment the soak was started in.
+  What is taken out of it is what would change the show the app opens on: a
+  projector choice left in the shell would open a wall the run did not ask
+  for (CHROMAGLASS_WALL is the word the app's WallPermit asks for, PLAN
+  13-native-1i: a launch that carries a check's question keeps off the
+  projector unless the command sets it, and a --wall run is such a launch
+  that wants the wall); and, as macshell's ask, a show key, port or assistant.
+  A helper query left in the shell by a check, with its lockstep, is replaced
+  by the soak's own on the Metal plate; the page plate launches no helper.
+*/
+export function appEnv({ shell, root, data, query, metal, wall, dawnNode = '', plateBundle = '' }) {
+  const env = { ...shell, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: query, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: metal ? '1' : '0', ...(metal ? metalEnv({ dawnNode, plateBundle }) : {}), ...(wall ? { CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1' } : {}) };
+  if (!wall) { delete env.CG_METAL_PROJECTOR; delete env.CHROMAGLASS_WALL; }
+  for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
+  return env;
 }
 
 /*

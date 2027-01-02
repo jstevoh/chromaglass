@@ -46,7 +46,7 @@ const argv = process.argv.slice(2);
 const arg = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : dflt; };
 const has = name => argv.includes(`--${name}`);
 const SECONDS = Number(arg('seconds', 60));
-const DEFAULT_LOOKS = 'classic,chemical-clock,lava-lamp,oil-and-water,splodascope,ferro-paint,poster-1969,clock-glass,galaxy,acid-trip';
+const DEFAULT_LOOKS = 'classic,chemical-clock,lava-lamp,oil-and-water,splodascope,ferro-paint,poster-1969,clock-glass,spiral-galaxy,acid-trip';
 const allLooks = () => {
   const dir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src');
   return fs.readdirSync(dir).filter(f => /^presets\w*\.ts$/.test(f))

@@ -1,5 +1,6 @@
 import { Lightbulb, SlidersVertical } from 'lucide-react';
 import { groupOf } from '../../lib/settingsMap';
+import { GoOnPicker } from '../GoOnMusic';
 import { MixerPanel } from '../MixerPanel';
 import { Toggle, LIVE, SwitchPill } from '../ui';
 import { LensCap } from '../ui/Playful';
@@ -52,6 +53,20 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ dimmer: v })}
           muted={blackout ? 'Blackout is on (B)' : false}
           settingKey="dimmer"
+        />
+        {/*
+          Beside the dimmer because it is the other thing done to the whole
+          picture for the room it is in, and not with Lamp Warmth, which is the
+          look's own lamp: this one stays on from look to look (lib/nightLamp.ts).
+        */}
+        <Slider
+          label="Night"
+          value={settings.night ?? 0}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ night: v })}
+          settingKey="night"
         />
         <Slider
           label="Desk brightness"
@@ -146,6 +161,17 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ tempoSync: v })}
           settingKey="tempoSync"
+        />
+        {/* When a Go lands (lib/goOnMusic.ts, PLAN 10-go): at once, as it always
+            did, or on the bar, a count of bars or the song's next section. The
+            same control sits under Fade on the Perform desk and the phone's
+            desk, where the Go is pressed; it is here as well because this is
+            where the room's settings are looked for. */}
+        <GoOnPicker
+          value={settings.goOn ?? 'now'}
+          onChange={(v) => onUpdate({ goOn: v })}
+          height={28}
+          testId="settings-go-on"
         />
       </section>
       )}

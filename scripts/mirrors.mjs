@@ -21,6 +21,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MIRRORS_WGSL } from '../src/gpu/wgsl/plate/mirrors.ts';
 import { PRESETS } from '../src/presets.ts';
+import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { KALEIDO_FOLD_OPTIONS, KALEIDO_MAX_FOLDS } from '../src/lib/kaleido.ts';
+import { PIN_RANGE } from '../src/lib/deskPins.ts';
+import { LEARNABLE_SETTINGS } from '../src/lib/midi.ts';
+import { UniformPack } from '../src/gpu/uniforms.ts';
+import { PLATE_LAYOUT } from '../src/gpu/wgsl/plateFields.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push(ok); console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -109,6 +115,32 @@ check('1c. control: with the clamp it had, Pop Mandala\'s bars are seen', pop > 
 check('2. inside the frame the fold is what it was', inside > W * H && moved < 1e-5, `${inside} places, moved at most ${moved.toExponential(1)}`);
 check('3. neighbours on the screen look at neighbours under the mirrors', jump <= 1.05, `at most ${jump.toFixed(3)} pixels of the picture for one of the screen, over the zoom ${jumpAt} (bar 1.05)`);
 check('4. every wedge is the same one', apart < 2e-3, `at most ${apart.toExponential(1)} of the picture apart after a turn of one wedge`);
+const { fillPlateMixerPart } = await import('../src/gpu/plateUniformsParts.ts');
+const pack12 = new UniformPack(PLATE_LAYOUT);
+fillPlateMixerPart(pack12, { ...DEFAULT_SETTINGS, kaleidoscope: KALEIDO_MAX_FOLDS }, { mark: null, kaleidoPhase: 0 }, W, H);
+const packed12 = pack12.scalar('kaleido');
+const pinMax = PIN_RANGE.get('kaleidoscope')?.max, midiMax = LEARNABLE_SETTINGS.find((m) => m.key === 'kaleidoscope')?.max;
+let stuck12 = 0, jump12 = 0, apart12 = 0, apart8As12 = 0;
+for (const t of TIMES) {
+  const turn = -0.006 * t * 2 * Math.PI, now12 = await looksAt(MIRRORS_WGSL, packed12, turn, 0.9);
+  const wedge12 = await looksAt(MIRRORS_WGSL, packed12, turn, 0.9, 2 * Math.PI / packed12);
+  const as8 = await looksAt(MIRRORS_WGSL, 8, turn, 0.9), as8Turn = await looksAt(MIRRORS_WGSL, 8, turn, 0.9, 2 * Math.PI / 12);
+  stuck12 = Math.max(stuck12, stuck(now12));
+  for (let k = 0; k < W * H; k++) {
+    apart12 = Math.max(apart12, Math.abs(wedge12[k * 2] - now12[k * 2]), Math.abs(wedge12[k * 2 + 1] - now12[k * 2 + 1]));
+    apart8As12 = Math.max(apart8As12, Math.abs(as8Turn[k * 2] - as8[k * 2]), Math.abs(as8Turn[k * 2 + 1] - as8[k * 2 + 1]));
+    const x = k % W, y = (k - x) / W;
+    if (x < W - 1 && Math.hypot(x - W / 2, y - H / 2) > 4) {
+      jump12 = Math.max(jump12, Math.hypot((now12[k * 2 + 2] - now12[k * 2]) * ASPECT, now12[k * 2 + 3] - now12[k * 2 + 1]) * H / 0.9);
+    }
+  }
+}
+check('5. 12 folds reaches the plate from the shared limit, MIDI and pins, with clean edges and 12-way symmetry',
+  KALEIDO_MAX_FOLDS === 12 && KALEIDO_FOLD_OPTIONS.includes(12) && pinMax === 12 && midiMax === 12 && packed12 === 12
+    && stuck12 < 0.001 && jump12 <= 1.05 && apart12 < 2e-3,
+  `max ${KALEIDO_MAX_FOLDS}, pin ${pinMax}, midi ${midiMax}, uniform ${packed12}, edge ${(stuck12 * 100).toFixed(2)}%, jump ${jump12.toFixed(3)}, apart ${apart12.toExponential(1)}`);
+check('5c. control: clamped to 8 folds, a 12-way wedge turn disagrees',
+  apart8As12 > 0.05, `at most ${apart8As12.toFixed(3)} of the picture apart at 8 folds turned by a twelfth`);
 check('no GPU validation errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 console.log(checks.every(Boolean) ? '\nok  all passed' : `\nFAIL ${checks.filter((x) => !x).length}`);
 process.exit(checks.every(Boolean) ? 0 : 1);
