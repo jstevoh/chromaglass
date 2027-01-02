@@ -40,6 +40,14 @@ export type OnNewSongMode = (typeof ON_NEW_SONG_MODES)[number];
 export const LOOK_SHUFFLE_MODES = ['off', 'timer', 'drop'] as const;
 export type LookShuffle = (typeof LOOK_SHUFFLE_MODES)[number];
 
+/**
+ * When a Go lands (PLAN 10-go, lib/goOnMusic.ts): at once, on the next bar
+ * line the ear hears, in four, eight or sixteen bars, or at the next section
+ * the song's shape hears. `now` is the Go it always was.
+ */
+export const GO_ON_MODES = ['now', 'bar', 'bars4', 'bars8', 'bars16', 'section'] as const;
+export type GoOn = (typeof GO_ON_MODES)[number];
+
 export const VISCOSITY_MODES = ['thick', 'thin'] as const;
 export type ViscosityMode = (typeof VISCOSITY_MODES)[number];
 
@@ -187,6 +195,11 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   lookShuffle: LookShuffle;
   /** Seconds a shuffled look stays; on a drop, at least. */
   lookShuffleEvery: number;
+  /*
+    When a Go lands (PLAN 10-go): the room's, like the fade's length, and no
+    look carries it (RIG_KEYS). `now` runs none of lib/goOnMusic.ts.
+  */
+  goOn: GoOn;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
     lib/inkTitle.ts). `inkTitle` is the switch: when the identified song
@@ -1223,6 +1236,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // Off, so no show changes its look by itself until someone asks (lib/shuffle.ts).
   lookShuffle: 'off',
   lookShuffleEvery: 60,
+  // Now: a Go is immediate, as it was before there was a choice (PLAN 10-go). `npm run goland` holds the default to it.
+  goOn: 'now',
   // Off: no song is titled until Settings > Logo & Titles or the phone's Title switch turns it on (PLAN 37x-10).
   inkTitle: false,
   inkTitleColor: '',

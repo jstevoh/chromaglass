@@ -24,11 +24,13 @@
  *      after it: not on a drop from before, not on one already seen, not on
  *      one that is old news by the time it is read, and never on the clock.
  *   6. Held (the show stopped, a render, the Design desk, a sequence running,
- *      a look still fading in) nothing changes, and letting go is followed by
+ *      a look still fading in, a Go waiting for the bar) nothing changes, and letting go is followed by
  *      a whole stay. Asked of `ShuffleClock.step`, the one call the page's
  *      hook makes, each hold by itself; and of the same step, that a hand's
  *      slow Go is not replaced mid-fade, that a change of mode starts the
  *      stay again, and that it never picks the look it is told the show is on.
+ *      And where in the music a change lands: a timer's where the room's Go On
+ *      says, a drop's at once (6i), and when a look left waiting is called off (6j).
  *   7. It moves through the starred looks when two or more are starred and
  *      playable, through every look otherwise; never to the look on the
  *      plate, never to a locked pack's or a close-up look, and a star on a
@@ -49,7 +51,7 @@
  * it then picks the look already up.
  */
 import {
-  ShuffleClock, shuffleHeld, shufflePool, shufflePick, shuffleFadeSeconds,
+  ShuffleClock, shuffleHeld, shuffleDropsWait, shufflePool, shufflePick, shuffleFadeSeconds,
   SHUFFLE_EVERY_MIN, SHUFFLE_EVERY_MAX, SHUFFLE_EVERY_DEFAULT, SHUFFLE_DROP_FRESH_S, SHUFFLE_MIN_STARS,
 } from '../src/lib/shuffle.ts';
 import { FAVORITES_KEY, FAVORITES_MAX, favorites, isFavorite, toggleFavorite, onFavorites, reloadFavorites, favoritePool } from '../src/lib/favorites.ts';
@@ -174,11 +176,11 @@ const times = fired => fired.map(f => f.at).join(', ');
 
 // 6. Held, and the one step the page takes (`ShuffleClock.step`: app/useShuffle.ts only reads the moment and sends the answer).
 {
-  const free = { isActive: true, renderHold: false, designing: false, sequencerRunning: false, fading: false };
-  const holds = [['the show stopped', { isActive: false }], ['a render', { renderHold: true }], ['the Design desk', { designing: true }], ['a sequence', { sequencerRunning: true }], ['a look fading in', { fading: true }]];
+  const free = { isActive: true, renderHold: false, designing: false, sequencerRunning: false, fading: false, waiting: false, goOn: 'now' };
+  const holds = [['the show stopped', { isActive: false }], ['a render', { renderHold: true }], ['the Design desk', { designing: true }], ['a sequence', { sequencerRunning: true }], ['a look fading in', { fading: true }], ['a Go waiting for the bar', { waiting: true }]];
   const each = holds.map(([, p]) => shuffleHeld({ ...free, ...p }));
-  check('6a. held while the show is stopped, a film renders, the Design desk is open, a sequence runs or a look is fading in; free otherwise',
-    shuffleHeld(free) === false && each.length === 5 && each.every(Boolean), `free ${shuffleHeld(free)}; each alone ${each.join(', ')}`);
+  check('6a. held while the show is stopped, a film renders, the Design desk is open, a sequence runs, a look is fading in or a Go waits for the music; free otherwise',
+    shuffleHeld(free) === false && each.length === 6 && each.every(Boolean), `free ${shuffleHeld(free)}; each alone ${each.join(', ')}`);
 
   let seed = 0x5eed1234;
   const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
@@ -232,6 +234,18 @@ const times = fired => fired.map(f => f.at).join(', ');
   const heardFree = play({ to: 40, at: now => ({ mode: 'drop', every: 10, lastDrop: now >= 14 ? 14 : null, songTime: Math.min(now, 14.5) }) });
   check('6g. a drop that went by while Shuffle was held is not news when it is let go; the same drop heard free, after the stay, is',
     paused.length === 0 && heardFree.length === 1 && heardFree[0].at === 14, `held: ${paused.length} changes; free: at ${when(heardFree)} s`);
+
+  // Where in the music a change lands (PLAN 14z-9): a timer's where the room's Go On says, a drop's at once.
+  const places = ['now', 'bar', 'bars4', 'bars8', 'bars16', 'section'];
+  const onTimerAt = places.map(goOn => play({ to: 61, at: () => ({ goOn }) })[0]?.on);
+  const onDropAt = places.map(goOn => play({ to: 61, at: now => ({ goOn, mode: 'drop', every: 10, lastDrop: now >= 20 ? 20 : null }) })[0]?.on);
+  check('6i. a timer\'s change asks to land where Go On says, each of the six; a drop\'s asks to land now whatever it says',
+    onTimerAt.join() === places.join() && onDropAt.length === 6 && onDropAt.every(o => o === 'now'), `timer: ${onTimerAt.join(', ')}; drop: ${onDropAt.join(', ')}`);
+  // A look Shuffle left waiting is dropped when Shuffle is turned off or held, and not by the wait or the fade it is itself the cause of.
+  const drops = (p) => shuffleDropsWait({ ...free, mode: 'timer', waiting: true, ...p });
+  const stops = holds.slice(0, 4).map(([, p]) => drops(p));
+  check('6j. a look Shuffle left waiting for the bar is called off by Off, by On a Drop, by a stopped show, a render, the Design desk and a sequence; its own wait or a fade does not call it off',
+    !drops({}) && !drops({ fading: true }) && drops({ mode: 'off' }) && drops({ mode: 'drop' }) && stops.length === 4 && stops.every(Boolean), `free ${drops({})}, fading ${drops({ fading: true })}; Off ${drops({ mode: 'off' })}, On a Drop ${drops({ mode: 'drop' })}; ${holds.slice(0, 4).map(([n], i) => `${n} ${stops[i]}`).join(', ')}`);
 
   // The look it is told the show is on is the one it never picks. Each round a hand puts one of
   // the three starred looks up (so the picker's own memory of what it sent knows nothing of it),

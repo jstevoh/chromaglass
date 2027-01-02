@@ -74,6 +74,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, stat
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dawnPlateFiles, dawnPlateSource } from './dawnPlateSource.mjs';
 import { SURFACE_SERVICE, surfaceRoute, surfaceWord } from './dawnplate-surfaces.mjs';
 import { CHILD_BITS, childWords, surfacePortsBars } from './macpack-ports.mjs';
 
@@ -197,9 +198,9 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
 
 // ---- swift -----------------------------------------------------------------------------------
 {
-  const dir = join(root, 'mac', 'Sources', 'ChromaGlassNative');
-  const files = readdirSync(dir).filter((f) => /^DawnPlate.*\.swift$/.test(f)).sort();
-  const plate = code(files.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n'));
+  // The plate's class whole, every file of it, through the one reader (13-native-6b-22d).
+  const files = dawnPlateFiles(root);
+  const plate = code(dawnPlateSource(root));
   const ports = code(text('mac', 'Sources', 'ChromaGlassNative', 'PlateSurfacePorts.swift'));
   const key = /static let key = "([^"]+)"/.exec(ports)?.[1];
   line(key === SURFACE_SERVICE, 'the variable the app names its service in is the one the helper reads', `${key} / ${SURFACE_SERVICE}`);

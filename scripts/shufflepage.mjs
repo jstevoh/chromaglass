@@ -44,6 +44,15 @@
  *  9. Back to Off, it stops: the look that was up stays up for HOLD_S, which
  *     is longer than any gap between two changes measured above, so a timer
  *     left running after Off could not hide in it.
+ * 14. Go On set to Bar, Shuffle's own change goes through the wait a hand's Go
+ *     goes through (PLAN 14z-9): the desk draws a look waiting, then the look
+ *     lands, and it is a starred one. This page has no sound, so the ear has
+ *     no tempo and the wait gives up after a third of a second; where a wait
+ *     lands with a tempo is `npm run goland`'s. The control is every change in
+ *     lines 6 to 9, made with Go On at Now: none of them drew a wait.
+ * 15. Shuffle turned off while its look waits: that look never lands. The press
+ *     is made by the page itself the moment the wait is drawn, since a third
+ *     of a second is too short to answer from outside.
  *
  * The phone (390 x 844, touch), a browser of its own with no stars:
  *
@@ -189,6 +198,19 @@ try {
   check(`5. control: Shuffle is Off on a page that never touched it, and the look holds for ${STILL_S} s with three looks starred`,
     fresh.mode === 'off' && fresh.every === 60 && still.length === 1 && still[0] === 'classic', `Shuffle ${fresh.mode}, every ${fresh.every} s, glass ${still.join(' -> ')}`);
 
+  // What the desk draws of a look waiting for the music (components/GoOnMusic.tsx), for 14 and 15 and their control.
+  await page.evaluate(() => {
+    window.__waits = 0;
+    window.__onWait = null;
+    let drawn = false;
+    new MutationObserver(() => {
+      const now = !!document.querySelector('[data-go="waiting"]');
+      if (now && !drawn) { window.__waits++; window.__onWait?.(); }
+      drawn = now;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-go'] });
+  });
+  const waits = () => page.evaluate(() => window.__waits);
+
   // 6. On a Timer, at the dial's shortest. Every clock below is read BEFORE the press it times, so a gap can only read long.
   const on = Date.now();
   await page.evaluate(() => window.chromaglassSettings({ lookShuffle: 'timer', lookShuffleEvery: 10 }));
@@ -232,6 +254,21 @@ try {
   await page.waitForTimeout(500);
   const held = await watch(page, HOLD_S);
   check(`9. back to Off, the look that was up holds for ${HOLD_S} s`, held.length === 1 && held[0] === up && STARRED.includes(up), `glass ${held.join(' -> ')} (was ${up})`);
+
+  // 14. Go On at Bar: the timer's change waits as a hand's Go does, then lands.
+  const unasked = await waits();
+  await page.evaluate(() => window.chromaglassSettings({ lookShuffle: 'timer', goOn: 'bar' }));
+  const onBar = await trace(page, FIRST_S + 10, (seen) => seen.length >= 2);
+  const asked = await waits() - unasked;
+  check('14. with Go On at Bar, Shuffle\'s change is drawn waiting and then lands on a starred look; at Now, none of the changes above ever waited',
+    unasked === 0 && asked === 1 && onBar.length === 2 && STARRED.includes(onBar[1].id), `${unasked} waits at Now, ${asked} at Bar, glass ${onBar.map(e => e.id).join(' -> ')}`);
+
+  // 15. Turned off as its look waits, the look does not land.
+  await page.evaluate(() => { window.__onWait = () => { window.__offAt = performance.now(); window.chromaglassSettings({ lookShuffle: 'off' }); }; });
+  const calledOff = await trace(page, FIRST_S + 15);
+  const end = await page.evaluate(() => ({ waits: window.__waits, mode: window.chromaglassSettings().lookShuffle }));
+  check('15. Shuffle turned off while its look waits for the bar: that look never lands',
+    end.waits === unasked + asked + 1 && end.mode === 'off' && calledOff.length === 1, `${end.waits - unasked - asked} wait, Shuffle ${end.mode}, glass ${calledOff.map(e => e.id).join(' -> ')}`);
   await ctx.close();
 
   // ── The phone ────────────────────────────────────────────────────────

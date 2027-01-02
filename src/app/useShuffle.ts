@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { ShuffleClock } from '../lib/shuffle';
+import { ShuffleClock, shuffleDropsWait } from '../lib/shuffle';
 import { activePlateRide } from '../lib/ride';
+import { callOffGo, goWaitNow } from '../lib/goWait';
 import { favorites } from '../lib/favorites';
 import { showInterval, clearShowInterval, showNow } from '../lib/showClock';
 import { isPackLocked } from '../lib/tierGates';
@@ -22,7 +23,7 @@ interface ShuffleDeps {
   activePresetId: string | null;
   pinnedPresetId: string | null;
   wallRef: RefObject<LiquidVisualizerHandle | null>;
-  goLookNow: (presetId: string, seconds?: number) => void;
+  goLookNow: (presetId: string, seconds?: number, on?: VisualizerSettings['goOn']) => void;
 }
 
 /**
@@ -50,6 +51,15 @@ interface ShuffleDeps {
  * fading" is the plate's own fade overlay (lib/ride.ts), up from a Go's first
  * frame to its last, because React hears of the new look only when the fade
  * ends: without it a hand's slow Go late in a stay was replaced mid-fade.
+ *
+ * A timer's change lands where the room's Go On says (PLAN 14z-9), so it may
+ * wait some bars with nothing on the plate changed yet. Whose wait it is
+ * matters: a hand's Go that waits is left alone and holds the clock, while a
+ * look Shuffle itself left waiting is called off when Shuffle is turned off or
+ * held (the show stopped, a Preview opened), or it would land on a show that
+ * had just said no more changes. `mine` is the look this hook left waiting,
+ * forgotten the moment that wait ends, so a hand's later Go to the same look
+ * is never mistaken for it.
  */
 export function useShuffle(deps: ShuffleDeps): void {
   const live = useRef(deps);
@@ -60,16 +70,27 @@ export function useShuffle(deps: ShuffleDeps): void {
     if (mode === 'off') return;
     // A clock per arming: Shuffle turned on starts a whole stay, whatever a clock from an hour ago remembers.
     const clock = new ShuffleClock();
+    let mine: string | null = null;
     const timer = showInterval(() => {
       const d = live.current;
       const song = d.wallRef.current?.songShape().now;
-      const go = clock.step({
+      const wait = goWaitNow();
+      if (wait?.lookId !== mine) mine = null;
+      const moment = {
         ...d, now: showNow() / 1000, mode, every: d.settings.lookShuffleEvery, deskFade: d.fadeSeconds,
         sequencerRunning: d.sequencer.status.running, fading: activePlateRide()?.fadeOverlay != null,
+        waiting: wait !== null, goOn: d.settings.goOn ?? 'now',
         lookId: d.pinnedPresetId ?? d.activePresetId, lastDrop: song?.lastDrop ?? null, songTime: song?.time ?? 0,
-      }, () => ({ all: [...PRESETS, ...d.userPresets.presets.map(asPreset)], starred: favorites(), rand: stream('show.shuffle').float, locked: isPackLocked }));
-      if (go) d.goLookNow(go.id, go.seconds);
+      };
+      if (mine && shuffleDropsWait(moment)) { callOffGo(); mine = null; }
+      const go = clock.step(moment, () => ({ all: [...PRESETS, ...d.userPresets.presets.map(asPreset)], starred: favorites(), rand: stream('show.shuffle').float, locked: isPackLocked }));
+      if (!go) return;
+      d.goLookNow(go.id, go.seconds, go.on);
+      mine = goWaitNow()?.lookId === go.id ? go.id : null;
     }, 250, 'show.shuffle');
-    return () => clearShowInterval(timer);
+    return () => {
+      clearShowInterval(timer);
+      if (mine && goWaitNow()?.lookId === mine) callOffGo();
+    };
   }, [mode]);
 }

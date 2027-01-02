@@ -33,7 +33,7 @@
 import { favoritePool } from './favorites';
 import { pickLook } from './lookPick';
 import type { Preset } from '../presets';
-import type { LookShuffle } from '../types';
+import type { GoOn, LookShuffle } from '../types';
 
 /** The dial's ends and where it opens, in seconds: ten seconds is a strobe of looks, ten minutes a slow night. */
 export const SHUFFLE_EVERY_MIN = 10;
@@ -88,10 +88,25 @@ const clampEvery = (s: number): number =>
  * into its own fade, because the page only learns that the look changed when
  * the fade ends; and a timer's own change, which takes twice the desk's fade,
  * would be overtaken by the next one whenever the stay was the shorter.
+ *
+ * And for the same reason a Go that is waiting for the music (lib/goWait.ts,
+ * PLAN 10-go) holds it, whoever pressed it: nothing on the plate has changed
+ * yet, and any look sent meanwhile would drop the look that waits. An operator
+ * who pressed Go for the next section would have lost it to a timer.
  */
-export interface ShuffleHolds { isActive: boolean; renderHold: boolean; designing: boolean; sequencerRunning: boolean; fading: boolean }
+export interface ShuffleHolds { isActive: boolean; renderHold: boolean; designing: boolean; sequencerRunning: boolean; fading: boolean; waiting: boolean }
+const shuffleStopped = (s: ShuffleHolds): boolean => !s.isActive || s.renderHold || s.designing || s.sequencerRunning;
 export const shuffleHeld = (s: ShuffleHolds): boolean =>
-  !s.isActive || s.renderHold || s.designing || s.sequencerRunning || s.fading;
+  shuffleStopped(s) || s.fading || s.waiting;
+
+/**
+ * Is a look Shuffle left waiting for the bar to be called off? Yes once nobody
+ * wants it any more: Shuffle is not on a timer now, or one of the holds that
+ * say "no changes" has come (not the fade or the wait itself, which are only
+ * the change on its way). Asked about Shuffle's own waiting look alone; a
+ * hand's Go is a hand's to call off.
+ */
+export const shuffleDropsWait = (s: ShuffleHolds & { mode: LookShuffle }): boolean => s.mode !== 'timer' || shuffleStopped(s);
 
 /**
  * Everything one glance of the shuffle reads, as plain values, so the whole
@@ -111,6 +126,8 @@ export interface ShuffleMoment extends ShuffleHolds {
   every: number;
   /** The desk's fade, in seconds (a timer's change takes twice it). */
   deskFade: number;
+  /** Where the room's Go On lands a Go (PLAN 10-go): a timer's change goes there too. */
+  goOn: GoOn;
   lookId: string | null;
   /** The song shape's own `lastDrop` and `time` (lib/songShape.ts); null and 0 when nothing is heard. */
   lastDrop: number | null;
@@ -175,9 +192,12 @@ export class ShuffleClock {
    *   drop that goes by meanwhile needs no marking here: the first glance
    *   after the hold marks it, with a whole stay still to run;
    * - otherwise the clock is asked, and when a change is due the next look is
-   *   picked from the shelf, never the look the show is on.
+   *   picked from the shelf, never the look the show is on. `on` is where in the
+   *   music it lands: a timer knows nothing of the song, so its change goes
+   *   where the room's Go On says, and a drop is the moment itself, so waiting
+   *   for the next bar after it would only be late.
    */
-  step(m: ShuffleMoment, shelf: () => ShuffleShelf): { id: string; seconds: number } | null {
+  step(m: ShuffleMoment, shelf: () => ShuffleShelf): { id: string; seconds: number; on: GoOn } | null {
     const moved = m.lookId !== this.look || m.mode !== this.mode;
     this.look = m.lookId;
     this.mode = m.mode;
@@ -187,7 +207,7 @@ export class ShuffleClock {
     if (!why) return null;
     const s = shelf();
     const next = shufflePick(s.all, s.starred, s.rand, { currentId: m.lookId, locked: s.locked });
-    return next ? { id: next.id, seconds: shuffleFadeSeconds(why, m.deskFade) } : null;
+    return next ? { id: next.id, seconds: shuffleFadeSeconds(why, m.deskFade), on: why === 'timer' ? m.goOn : 'now' } : null;
   }
 }
 

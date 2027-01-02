@@ -171,16 +171,17 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var rimS = vec3f(0.0);
       /*
         The seventh read is the projector's (38h-18): the liquid on this
-        pixel's own line out of the bubble, just past the grid's hole
-        (COLUMN_HOLE, bubbleShape.ts), one gap of it, and the lamp's share
-        through it. A meniscus is lit by the liquid beside it, so a bubble
-        between two colours rims each side in its own. One call site in a
-        loop: every call of decodeFluid is a copy of it in the compiled
-        program, and software WebGPU's compiler has a size it falls over at
-        (PLAN 47z-1f).
+        pixel's own line out of the bubble, at its rim (38h-16cm: this read
+        three texels past the rim to clear the grid's hole until 38h-16ck
+        filled it in wgsl/airFill.ts; reading at the rim rather than inside
+        it keeps finer grids clear of the unfilled cells further in), one gap
+        of it, and the lamp's share through it. A meniscus is lit by the
+        liquid beside it, so a bubble between two colours rims each side in
+        its own. One call site in a loop: every call of decodeFluid is a copy
+        of it in the compiled program, and software WebGPU's compiler has a
+        size it falls over at (PLAN 47z-1f).
       */
       let outB = select(vec2f(1.0, 0.0), (fuvAir - centreB) / max(rB, 1e-6), rB > 1e-6);
-      let holeB = rimB + COLUMN_HOLE / f32(textureDimensions(air0).x);
       /*
         The camera's wall, traced (closeupDepth.ts), from the real gap: one
         half gap of meniscus, or a whole ball, as the projector's is
@@ -189,11 +190,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         all thick black ring). Worked out before the liquid is read, because
         its lens says where: a line through the wall comes down up to
         2ρ·tan(turn) further out than it went in, and the liquid there is
-        what the wall shows. Never nearer than the grid's hole ends, since
-        the liquid at a meniscus is whole; the projector's lands just there.
-        On a plate of 384 cells or fewer the hole is always the further of
-        the two at the resting gap, so there the lens moves nothing yet
-        (PLAN 38h-18j).
+        what the wall shows. Never nearer than the rim (38h-16cm: the
+        three-texel floor that cleared the old hole is gone since wgsl/airFill.ts
+        filled it, and reading at or past the rim avoids the unfilled interior
+        on finer grids), so the lens moves the read outward whenever the wall
+        sends the ray past the rim (PLAN 38h-18j).
       */
       let rho = airHalfGap(fuvAir);
       let tB = dropBand(rr, R, rho);
@@ -202,7 +203,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let flatAll = rB + 0.5 * spx < rimB && dropBand((rB + 0.5 * spx) / max(rimB, 1e-6), rimB, rho) <= 0.0;
       var wallW = 0.0;
       if (dropCam > 0.001 && !flatAll) { wallW = airWallAt(tB, outward).w; }
-      let liqAt = centreB + outB * (holeB + max(rB + 2.0 * rho * wallW - holeB, 0.0) * dropCam);
+      let liqAt = centreB + outB * (rimB + max(rB + 2.0 * rho * wallW - rimB, 0.0) * dropCam);
       // Carry milk's scatter from the rim into the bubble block (PLAN 38h-16q); reset after it.
       let scB = max(0.0, tex2(vel0, liqAt).a);
       milkScatter = scB;
@@ -268,8 +269,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       /*
         Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
         of this same loop (keeping decodeFluid at one call site) walk out from
-        the rim through the solver's dye, starting past the grid's hole
-        (holeB). Straight out, because the mirror of the wall keeps a ray in
+        the rim through the solver's dye, starting half a step past the rim
+        (38h-16cm: the three-texel hole floor is gone since wgsl/airFill.ts
+        filled it). Straight out, because the mirror of the wall keeps a ray in
         the upright plane it came in on. Each step adds the scattered light
         from the dye there plus the rim's milk haze, weighted by what earlier
         steps let through; the final step takes all remaining transmittance
@@ -320,7 +322,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       for (var ri = 0; ri < select(select(8, 15, traces), 21, films && !ringed); ri++) {
         if ((ri == 7 && !ballSide) || (ri > 7 && ri < 15 && !traces)) { continue; }
         let ang = (f32(ri) + select(0.0, 0.5, ri > 14)) * 1.0471976 + id * 6.2831853;
-        let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
+        let traceAt = clamp(centreB + outB * (rimB + (f32(ri - 8) + 0.5) * stepUv), vec2f(0.0), vec2f(1.0));
         let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * ringOut, liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
         let rf = decodeFluid(layer0, at, 0.0, false);
         if (ri > 7 && ri < 15) {
@@ -552,8 +554,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         reflection the liquid round it, and Light Play's softbox. The
         liquid left is the liquid the line lands on (liqUse: under a ball
         its own column, stood back up to one gap, by a pancake the liquid
-        past the grid's hole), on the bare ground, so no hole is read and
-        filled back in (38h-18e).
+        at its rim or where the wall's ray lands past it), on the bare ground,
+        so no hole is read and filled back in (38h-18e).
 
         Combined in linear light and encoded once (PLAN 38h-12, matching
         ferroDrop.ts 29a-13): airWallAt's x (transmittance including the

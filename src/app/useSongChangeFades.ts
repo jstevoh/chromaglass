@@ -42,7 +42,7 @@ interface SongChangeFadesDeps {
   activePresetId: string | null;
   adoptPreset: (presetId: string) => void;
   wallRef: RefObject<LiquidVisualizerHandle | null>;
-  goLookNow: (presetId: string, seconds?: number) => void;
+  goLookNow: (presetId: string, seconds?: number, on?: VisualizerSettings['goOn']) => void;
 }
 
 export function useSongChangeFades({

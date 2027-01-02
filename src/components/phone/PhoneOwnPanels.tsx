@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ImagePlus, Palette, SlidersHorizontal, Video } from 'lucide-react';
-import type { LiquidType, VisualizerSettings } from '../../types';
+import type { GoOn, LiquidType, VisualizerSettings } from '../../types';
+import { GoOnPicker, GoStatus, useGoLabel, useHold } from '../GoOnMusic';
+import { useGoWaiting } from '../../lib/goWait';
 import type { MixTakes } from '../../lib/mixFade';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { PANEL_BY_ID } from '../../lib/deskLayout';
@@ -47,6 +49,9 @@ export interface PhoneOwnDeskData {
   onCue: (id: string) => void;
   onCueNow: (id: string) => void;
   onGo: () => void;
+  goOn: GoOn;
+  onGoOn: (m: GoOn) => void;
+  onGoBar: () => void;
   onBack?: () => void;
   canBack?: boolean;
   fade: number;
@@ -329,6 +334,8 @@ function PhoneToolsPanel({ host }: { host: PhoneOwnHost }) {
 }
 
 function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
+  // Back stays live while a look waits for the music: it is what calls the wait off (lib/goWait.ts).
+  const goWaiting = useGoWaiting();
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -534,27 +541,21 @@ function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
             testId="phone-tab-fade-segmented"
           />
         </div>
+        <GoOnPicker value={own.goOn} onChange={own.onGoOn} height={48} testId="phone-tab-go-on-segmented" />
+        <GoStatus testId="phone-tab-go-status" />
         <div className="flex items-center gap-1.5">
           {own.onBack && (
             <button
               type="button"
               onClick={own.onBack}
-              disabled={!own.canBack}
+              disabled={!own.canBack && !goWaiting}
               data-testid="phone-tab-back-button"
               className="h-12 shrink-0 rounded-lg border border-border-strong bg-bg px-4 text-[14px] text-text-2 active:bg-active disabled:opacity-60"
             >
               Back
             </button>
           )}
-          <button
-            type="button"
-            onClick={own.onGo}
-            disabled={!next}
-            data-testid="phone-tab-go-button"
-            className="h-12 min-w-0 flex-1 truncate rounded-lg bg-primary px-4 text-[14px] font-medium text-on-primary active:opacity-90 disabled:opacity-60"
-          >
-            {next ? `Go to ${next.name}` : 'Nothing cued'}
-          </button>
+          <PhoneGo next={next} onGo={own.onGo} onGoBar={own.onGoBar} />
         </div>
       </div>
     </div>
@@ -729,4 +730,28 @@ export function renderPhoneOwnPanel(
     );
     default: return null;
   }
+}
+
+/**
+ * The phone's Go (PLAN 10-go): a tap is Go, as the room's Go On says; held,
+ * it lands on the next bar whatever the setting, which is the one choice a
+ * thumb wants mid-song without opening anything. While a look waits the
+ * button says "Go now", and a tap sends it.
+ */
+function PhoneGo({ next, onGo, onGoBar }: { next: { name: string } | null | undefined; onGo: () => void; onGoBar: () => void }) {
+  const label = useGoLabel(next);
+  const goWaiting = useGoWaiting();
+  const hold = useHold(onGo, onGoBar);
+  return (
+    <button
+      type="button"
+      {...hold}
+      disabled={!next && !goWaiting}
+      title="Hold to land on the next bar"
+      data-testid="phone-tab-go-button"
+      className="h-12 min-w-0 flex-1 touch-manipulation select-none truncate rounded-lg bg-primary px-4 text-[14px] font-medium text-on-primary active:opacity-90 disabled:opacity-60"
+    >
+      {label}
+    </button>
+  );
 }
