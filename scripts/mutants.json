@@ -519,6 +519,18 @@
       ]
     },
     {
+      "id": "pour-logo-hold-not-told",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(false);",
+      "fault": "The sharp logo is never told it is held, so with Logo keep on it fades off the wall by itself eighteen seconds after the press, between two songs.",
+      "expect": [
+        "A kept logo stays sharp until the next look"
+      ]
+    },
+    {
       "id": "pour-stays-through-new-look",
       "plan": "50l-4f",
       "fixed": "#2716",
@@ -694,6 +706,18 @@
       "find": "    saveFallback([entry, ...existing]);\n",
       "replace": "",
       "fault": "In a browser with no database the second store is never written, and the shelf is empty at the next start.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-database-never-used",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "      req.onsuccess = () => resolve(req.result);",
+      "replace": "      req.onsuccess = () => resolve(null);",
+      "fault": "The browser's database is never used and every logo goes to the small second store, which is a few megabytes for everything the app keeps and says nothing when it is full.",
       "expect": [
         "A logo loaded once stays on the shelf"
       ]

@@ -69,13 +69,13 @@ const entry = `
     clearMark() { plate.clears++; plate.now = null; },
   };
   const engines = () => [engine];
-  const said = [], sent = [];
+  const said = [];
   const settings = {};
   const lay = Object.assign((s) => s, { news: () => () => {} });
   const ride = { desk: (s) => s, wall: (s) => s, cast: lay };
   const ear = { view: { get: () => null, subscribe: () => () => {} }, live: { current: null }, onReading: () => () => {}, debug: () => null };
   const hear = () => null;
-  const castSend = (m) => { if (m.type === 'mark') sent.push(m.dataUrl); };
+  const castSend = () => {};
   const output = {};
   const ref = (v) => ({ current: v });
   const refs = { mark: ref(null), toast: ref((m) => said.push(m)), ready: ref(() => {}), stage: ref(null), settings: ref(settings), audio: ref(null) };
@@ -90,7 +90,7 @@ const entry = `
       songChange: null, stageRef: refs.stage, settingsRef: refs.settings, renderAudioRef: refs.audio, renderAudio: null,
     });
     window.shelf = {
-      plate, said, sent, loadMark, saved: async () => (await listSavedLogos()).filter((l) => !l.builtIn).length,
+      plate, said, loadMark, saved: async () => (await listSavedLogos()).filter((l) => !l.builtIn).length,
       // The shelf as it is on the screen: each row's picture by its own colour, and whether it is marked as on.
       rows: async () => Promise.all([...document.querySelectorAll('[data-testid=saved-logo-shelf] img')].map(async (img) => {
         await img.decode();
@@ -161,8 +161,24 @@ const onIs = (rows, c) => rows.filter((r) => r.on).length === 1 && is(rows.find(
 const rowOf = (rows, c) => kept(rows).find((r) => is(r.rgba, c));
 const click = (page, id) => page.locator(`[data-testid="${id}"]`).click({ timeout: 3000 }).then(() => true, () => false);
 
+/*
+ * How many logos each store holds, read from the stores themselves. The second
+ * is a few megabytes and says nothing when it is full, so an app that fell back
+ * to it with a database there would pass every line below with these small
+ * pictures and lose a client's large one.
+ */
+const stores = (page) => page.evaluate(async () => {
+  const text = localStorage.getItem('chromaglass-saved-logos-v1');
+  const inText = text ? JSON.parse(text).length : 0;
+  if (!window.indexedDB) return { database: 0, text: inText };
+  const db = await new Promise((r, no) => { const q = indexedDB.open('chromaglass-logo-library'); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+  const n = db.objectStoreNames.contains('logos') ? await new Promise((r, no) => { const q = db.transaction('logos').objectStore('logos').count(); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); }) : 0;
+  db.close();
+  return { database: n, text: inText };
+});
+
 // What both stores owe: load, keep through a reload, hand back, remove.
-async function storeKeeps(ctx, where) {
+async function storeKeeps(ctx, where, own) {
   let page = await open(ctx);
   const red = await made(page, RED, 64, 32), blue = await made(page, BLUE, 40, 40);
   const fresh = await settled(page, (r) => r.length === 1);
@@ -186,6 +202,8 @@ async function storeKeeps(ctx, where) {
   page = await open(ctx);
   s = await settled(page, (r) => kept(r).length === 2);
   const back = s.rows;
+  const in2 = await stores(page), other = own === 'database' ? 'text' : 'database';
+  line(in2[own] === 2 && in2[other] === 0, `${where}, which is where they are kept`, `${in2.database} in the database, ${in2.text} in the other store`);
   line(!!rowOf(back, RED) && !!rowOf(back, BLUE) && kept(back).length === 2 && !back.some((r) => r.on) && s.plate.now === null,
     `${where}, both are there when the app is started again, and neither is marked while the plate has none`, shelfSays(back));
 
@@ -200,11 +218,11 @@ async function storeKeeps(ctx, where) {
 
 try {
   const ctx = await browser.newContext();
-  let { page } = await storeKeeps(ctx, 'in the browser\'s database');
+  let { page } = await storeKeeps(ctx, 'in the browser\'s database', 'database');
 
   await click(page, 'saved-logo-builtin:chromaglass');
   let s = await settled(page, (r, p) => p.loads === 2 && r[0].on);
-  line(s.plate.loads === 2 && !is(s.plate.now?.rgba, BLUE) && s.plate.now?.w > 0 && s.rows[0].on && kept(s.rows).length === 2,
+  line(s.plate.loads === 2 && is(s.plate.now?.rgba, s.rows[0].rgba.slice(0, 3)) && !is(s.plate.now?.rgba, RED) && !is(s.plate.now?.rgba, BLUE) && s.rows[0].on && kept(s.rows).length === 2,
     'ChromaGlass\'s own mark is one click too, and is not saved a second time as a logo of the performer\'s', `${plateSays(s.plate.now)}; ${shelfSays(s.rows)}`);
 
   await click(page, 'mark-clear');
@@ -229,7 +247,7 @@ try {
   // No IndexedDB: the second store, in localStorage.
   const old = await browser.newContext();
   await old.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
-  const o = await storeKeeps(old, 'with no database');
+  const o = await storeKeeps(old, 'with no database', 'text');
   await click(o.page, `saved-logo-remove-${o.blueRow?.id}`);
   await settled(o.page, (r) => kept(r).length === 1);
   await o.page.close();

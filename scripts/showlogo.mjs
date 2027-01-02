@@ -2,7 +2,7 @@
  * What the January show is asked for at the picture's own sharpness: a logo or
  * a still poured crisp over the dye, and a black card cut to a logo
  * (PLAN 50l-4f, 37x-12e-k; `npm run showlogo`, or one with
- * `-- --part=pour|stencil`).
+ * `-- --part=pour|kept|stencil`).
  *
  * Both came with PR 2716, both are on the set list of a show on a given day,
  * and neither had a check that would notice it gone. What was measured before
@@ -33,12 +33,16 @@
  *      what it leaves behind is on the wall for forty seconds;
  *   3. a logo lands crisp and upright, and twenty frames into its hold it has
  *      not moved;
- *   4. let go, it does move: the stripes are swirled away while the colours are
- *      still there. A logo that stayed crisp after its hold is a sticker, which
- *      is what the pass was built not to be;
+ *   4. let go, it does move: the stripes are carried off their places while the
+ *      colours are still there. A logo that stayed crisp after its hold is a
+ *      sticker, which is what the pass was built not to be;
  *   5. the control: the same engine with the pass left out of the frame, the
  *      same still and the same logo, and the dye alone reads nothing. So 1 and
  *      3 are the pass's own doing and can fail.
+ *
+ * kept. The same logo with Logo keep on, which is how the show's set list asks
+ * for it: one press, and it is still there and as crisp after twenty seconds of
+ * show, past where the pass fades a logo it is not told is held.
  *
  * stencil. A made logo, twice as wide as high, of a plain block on the left
  * and a red block at the top right, so that the bottom right is empty and no
@@ -59,11 +63,11 @@
  *      separately: the same shape again;
  *   7. and the Logo Stencil look, laid as the desk lays one, is that card.
  *
- * What neither part holds: how it looks on Metal or on the wall, which is the
+ * What no part holds: how it looks on Metal or on the wall, which is the
  * owner's Mac's to say (docs/plan/needs/37x-12e-mbp.md), and what the sharp
  * pour's first frame costs (37x-12e-n).
  *
- *   npm run showlogo      (a cloud session needs mesa-vulkan-drivers; about two minutes)
+ *   npm run showlogo      (a cloud session needs mesa-vulkan-drivers; about three minutes)
  */
 import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
@@ -78,7 +82,7 @@ import { DEFAULT_SETTINGS } from '../src/types';
 import { bytesToB64 } from '../src/engine/messages';
 
 const root = process.cwd();
-const PARTS = ['pour', 'stencil'];
+const PARTS = ['pour', 'kept', 'stencil'];
 const part = (process.argv.find((a) => a.startsWith('--part=')) ?? '').slice(7);
 if (part && !PARTS.includes(part)) { console.error(`showlogo: --part is one of ${PARTS.join(', ')}`); process.exit(2); }
 const wanted = (p) => !part || part === p;
@@ -171,13 +175,14 @@ function readPng(file) {
  * side by side were tried, and the first pour then waited 130 s behind the
  * other's builds, where alone the whole part takes about fifty.
  */
-function run(name, plate, stages, capSecs = 200) {
+function run(name, plate, stages, opening = classic, capSecs = 200) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), plate], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: helperQuery('&steps=60') }, stdio: ['pipe', 'pipe', 'pipe'] });
     const at = () => performance.now(), t0 = at();
     const send = (o) => { if (child.stdin.writable) child.stdin.write(`${JSON.stringify(o)}\n`); };
     child.stdin.on('error', () => {});
     const shot = {}, faults = [];
+    let held = 0;
     let buf = '', k = -1, left = 0, more = 0, asked = 0;
     const file = () => join(shots, `${name}-${stages[k].name}.png`);
     const draw = () => send({ draw: asked++ % 2 });
@@ -200,7 +205,7 @@ function run(name, plate, stages, capSecs = 200) {
         try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
         if (m.type === 'fault' || m.error || m.gpuError) { faults.push(String(m.message ?? m.error ?? m.gpuError).slice(0, 300)); if (m.grab === undefined && m.drawn === undefined) { end(); return; } }
         if (m.type === 'ready') stage();
-        else if (m.drawn !== undefined) { if (--left > 0) draw(); else send({ grab: file() }); }
+        else if (m.drawn !== undefined) { if (m.drew === false) held++; if (--left > 0) draw(); else send({ grab: file() }); }
         else if (m.grab !== undefined) {
           const im = readPng(file()), s = stages[k];
           if (s.until && more-- > 0 && !s.until(im)) { left = 10; draw(); continue; }
@@ -213,11 +218,11 @@ function run(name, plate, stages, capSecs = 200) {
       clearTimeout(timer);
       const secs = (at() - t0) / 1000;
       line(code === 0 && faults.length === 0 && stages.every((s) => shot[s.name]),
-        `${name}: the helper drew its ${stages.length} pictures in ${secs.toFixed(0)} s and ended clean (${Object.keys(shot).length} read, exit ${code}${faults.length ? `, ${faults.join('; ')}` : ''})`);
+        `${name}: the helper drew its ${stages.length} pictures in ${secs.toFixed(0)} s and ended clean (${Object.keys(shot).length} read, ${held} frames not drawn, exit ${code}${faults.length ? `, ${faults.join('; ')}` : ''})`);
       done(shot);
     });
     send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
-    send({ type: 'open', width: SIZE, height: SIZE, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: classic, desk });
+    send({ type: 'open', width: SIZE, height: SIZE, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: opening, desk });
   });
 }
 
@@ -231,7 +236,7 @@ function made(w, h, at, bottomFirst = false) {
 
 // ─── pour ──────────────────────────────────────────────────────
 
-if (wanted('pour')) {
+if (wanted('pour') || wanted('kept')) {
   const P = 1024, EDGE = 64, BLOCK = 128, STRIPE = 8;
   const CORNERS = [[20, 90, 220, 255], [20, 160, 60, 255], [240, 200, 20, 255], [150, 40, 200, 255]];
   const art = (x, y) => {
@@ -258,7 +263,7 @@ if (wanted('pour')) {
    */
   const STILL = 0.56 * 1.5, LOGO = 0.54 * 1.5;
   const read = (im, box) => {
-    if (!im) return { stripes: NaN, off: NaN, inks: NaN, corners: 'no picture' };
+    if (!im) return { stripes: NaN, off: NaN, inks: NaN, marks: NaN, corners: 'no picture' };
     const at = (x, y) => im.px(Math.floor((0.5 + (x / P - 0.5) * box) * im.w), Math.floor((0.5 + (y / P - 0.5) * box) * im.h));
     let sum = 0, n = 0;
     for (let y = 230; y < 500; y += 20) for (let x = 200; x < 820; x += 2 * STRIPE) {
@@ -270,41 +275,72 @@ if (wanted('pour')) {
     // The worst channel of the worst corner, in levels off the colour that was sent.
     const off = Math.max(...seen.map((c, i) => Math.max(...c.map((v, j) => Math.abs(v - CORNERS[i][j])))));
     // How many pixels of the whole frame are one of the four blocks' colours, wherever they have gone.
-    let inks = 0;
-    for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) { const c = im.px(x, y); if (CORNERS.some((k) => c.every((v, j) => Math.abs(v - k[j]) < AS_SENT))) inks++; }
-    return { stripes: sum / n, off, inks, corners: seen.map((c) => c.join('/')).join(' ') };
+    // `marks` leaves the yellow one out: Classic's own dish is yellow in places, and it has none of the other three.
+    let inks = 0, marks = 0;
+    for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+      const c = im.px(x, y), k = CORNERS.findIndex((q) => c.every((v, j) => Math.abs(v - q[j]) < AS_SENT));
+      if (k >= 0) inks++;
+      if (k >= 0 && k !== 2) marks++;
+    }
+    return { stripes: sum / n, off, inks, marks, corners: seen.map((c) => c.join('/')).join(' ') };
   };
   // Whether the pass is in the picture yet, for the wait on its pipelines.
   const landed = (box) => (im) => read(im, box).stripes < -60;
-  const reveal = command({ op: 'logoReveal', beats: 1 });
-  // The watermark is a layer of its own and would lie over the pour: off.
-  const bare = { name: 'bare', send: [settings({ markMix: 0 })], frames: 4 };
-  const shot = await run('pour', await bundle('plate'), [
-    bare,
-    { name: 'still', send: [still], frames: 8, until: landed(STILL) },
-    { name: 'newlook', send: [command({ op: 'applyPreset', presetId: 'classic' })], frames: 6 },
-    { name: 'turned', send: [still], frames: 8 },
-    { name: 'drained', send: [command({ op: 'drain' })], frames: 56 },
-    { name: 'again', send: [still], frames: 6 },
-    { name: 'cleared', send: [command({ op: 'clear' })], frames: 4 },
-    { name: 'logo', send: [mark, reveal], frames: 8 },
-    { name: 'held', send: [], frames: 20 },
-    { name: 'letgo', send: [], frames: 60 },
-  ]);
-  const say = (r) => `stripes ${r.stripes.toFixed(1)}, corners ${r.off} levels off at most (${r.corners})`;
-  const crisp = (r) => r.stripes < CRISP && r.off < AS_SENT;
-  const r = {};
-  for (const [k, box] of [['bare', STILL], ['still', STILL], ['newlook', STILL], ['turned', STILL], ['cleared', STILL], ['logo', LOGO], ['held', LOGO], ['letgo', LOGO], ['again', STILL], ['drained', STILL]]) r[k] = read(shot[k], box);
-  line(Math.abs(r.bare.stripes) < GONE, `before any pour there are no stripes to find: ${r.bare.stripes.toFixed(1)} (bar under ${GONE})`);
-  line(crisp(r.still), `a still lands crisp and the right way up: ${say(r.still)} (bars under ${CRISP}, under ${AS_SENT})`);
-  line(crisp(r.turned), `and again on a dish laid afresh at another angle: ${say(r.turned)}`);
-  line(crisp(r.again), `and again on a plate that has just been drained: ${say(r.again)}`);
-  for (const [k, what] of [['newlook', 'a look laid over a crisp still'], ['cleared', 'Clear on a crisp still'], ['drained', 'the drain on a crisp still']]) {
-    line(Math.abs(r[k].stripes) < GONE && r[k].off > AS_SENT, `${what} takes all of it away: ${say(r[k])} (bars under ${GONE}, over ${AS_SENT})`);
+  const crisp = (x) => x.stripes < CRISP && x.off < AS_SENT;
+
+  if (wanted('kept')) {
+    /*
+     * Logo keep, which is how the show's set list asks for it: one press and the
+     * logo stays between songs until the next Go. The pass fades a logo out from
+     * 17.7 s and has dropped it at 26, and only the hold stops that clock, so a
+     * hold that never reached the pass is a logo gone in the middle of the
+     * interval, and twenty frames cannot see it. This draws twenty seconds of
+     * show at twenty frames a second, which is as far as the pass lets one frame
+     * carry its clock, on a coarse grid because nothing here is read from the dye.
+     */
+    const kept = await run('kept', await bundle('plate'), [
+      { name: 'pressed', send: [settings({ markMix: 0 }), mark, command({ op: 'logoReveal' })], frames: 8, until: landed(LOGO) },
+      { name: 'later', send: [{ stepped: 20 }], frames: 400 },
+    ], { ...classic, simResolution: 64, logoRevealKeep: true });
+    const was = read(kept.pressed, LOGO), is = read(kept.later, LOGO);
+    line(crisp(was) && crisp(is) && Math.abs(is.stripes - was.stripes) < 10, `with Logo keep on it is still there and as crisp twenty seconds of show later: stripes ${was.stripes.toFixed(1)} then ${is.stripes.toFixed(1)} (bar within 10), corners ${is.off} off`);
+  }
+
+  if (wanted('pour')) {
+    const reveal = command({ op: 'logoReveal', beats: 1 });
+    // The watermark is a layer of its own and would lie over the pour: off.
+    const bare = { name: 'bare', send: [settings({ markMix: 0 })], frames: 4 };
+    const shot = await run('pour', await bundle('plate'), [
+      bare,
+      { name: 'still', send: [still], frames: 8, until: landed(STILL) },
+      { name: 'newlook', send: [command({ op: 'applyPreset', presetId: 'classic' })], frames: 6 },
+      { name: 'turned', send: [still], frames: 8 },
+      { name: 'drained', send: [command({ op: 'drain' })], frames: 56 },
+      { name: 'again', send: [still], frames: 6 },
+      { name: 'cleared', send: [command({ op: 'clear' })], frames: 4 },
+      { name: 'logo', send: [mark, reveal], frames: 8 },
+      { name: 'held', send: [], frames: 20 },
+      { name: 'letgo', send: [], frames: 60 },
+    ]);
+    const say = (r) => `stripes ${r.stripes.toFixed(1)}, corners ${r.off} levels off at most (${r.corners})`;
+    const r = {};
+    for (const [k, box] of [['bare', STILL], ['still', STILL], ['newlook', STILL], ['turned', STILL], ['cleared', STILL], ['logo', LOGO], ['held', LOGO], ['letgo', LOGO], ['again', STILL], ['drained', STILL]]) r[k] = read(shot[k], box);
+    line(Math.abs(r.bare.stripes) < GONE, `before any pour there are no stripes to find: ${r.bare.stripes.toFixed(1)} (bar under ${GONE})`);
+    line(crisp(r.still), `a still lands crisp and the right way up: ${say(r.still)} (bars under ${CRISP}, under ${AS_SENT})`);
+    line(crisp(r.turned), `and again on a dish laid afresh at another angle: ${say(r.turned)}`);
+    line(crisp(r.again), `and again on a plate that has just been drained: ${say(r.again)}`);
+    /*
+     * Gone is gone from the whole frame, not from where it was poured. A look
+     * turns the dish as it lays (src/engine/lay.ts), and a picture left on it
+     * turns with it: read only at the places it was poured to, the whole crisp
+     * picture a quarter turn round read as no stripes and passed.
+     */
+    for (const [k, what] of [['newlook', 'a look laid over a crisp still'], ['cleared', 'Clear on a crisp still'], ['drained', 'the drain on a crisp still']]) {
+      line(Math.abs(r[k].stripes) < GONE && r[k].off > AS_SENT && r[k].marks < 100, `${what} takes all of it away: ${say(r[k])}, and ${r[k].marks} pixels anywhere of its blue, green and purple where a crisp one has ${r.turned.marks} (bars under ${GONE}, over ${AS_SENT}, under 100)`);
   }
   line(crisp(r.logo), `a logo lands crisp and the right way up: ${say(r.logo)} (bars under ${CRISP}, under ${AS_SENT})`);
   line(crisp(r.held) && Math.abs(r.held.stripes - r.logo.stripes) < 10, `twenty frames into its hold it has not moved: stripes ${r.logo.stripes.toFixed(1)} then ${r.held.stripes.toFixed(1)} (bar within 10), corners ${r.held.off} off`);
-  line(Math.abs(r.letgo.stripes) < Math.abs(r.held.stripes) / 2 && r.letgo.inks > r.held.inks / 2, `let go, it is carried off by the flow and not rubbed out: stripes ${r.letgo.stripes.toFixed(1)} (bar under half of ${Math.abs(r.held.stripes).toFixed(1)}), and ${r.letgo.inks} pixels of its corners' four colours where ${r.held.inks} were (bar over half)`);
+  line(Math.abs(r.letgo.stripes) < Math.abs(r.held.stripes) / 2 && r.letgo.off > AS_SENT && r.letgo.inks > r.held.inks / 2, `let go, it is carried off by the flow and not rubbed out: stripes ${r.letgo.stripes.toFixed(1)} (bar under half of ${Math.abs(r.held.stripes).toFixed(1)}), a corner ${r.letgo.off} levels off what was there (bar over ${AS_SENT}), and ${r.letgo.inks} pixels of its corners' four colours where ${r.held.inks} were (bar over half)`);
 
   const dye = await run('dyeonly', await bundle('dyeonly', [passOut]), [
     bare,
@@ -318,18 +354,21 @@ if (wanted('pour')) {
   const poured = (a, b) => { let n = 0; for (let y = 96; y < SIZE - 96; y += 8) for (let x = 96; x < SIZE - 96; x += 8) { const p = a.px(x, y), q = b.px(x, y); n += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); } return n / (24 * 24 * 3); };
   const moved = dye.still && dye.bare ? poured(dye.still, dye.bare) : NaN;
   line(moved > 15, `and the pour did reach that plate as dye: ${moved.toFixed(1)} levels from the bare one where it lies (bar over 15)`);
+  }
 }
 
 // ─── stencil ───────────────────────────────────────────────────
 
 if (wanted('stencil')) {
   const W = 1024, H = 512, SIZE_DIAL = 0.72;
-  const logo = (ground, plain) => made(W, H, (x, y) => {
+  const logo = (ground, plain, mirrored = false) => made(W, H, (px, y) => {
+    const x = mirrored ? W - 1 - px : px;
     if (x >= 64 && x < 384 && y >= 64 && y < 448) return plain;
     if (x >= 512 && x < 960 && y >= 64 && y < 224) return RED;
     return ground;
   });
-  const clear = picture('mark', logo(NONE, WHITE)), onWhite = picture('mark', logo(WHITE, BLACK));
+  // The one on a white ground is the other way round, so that a logo which never replaced the one before it is not read as having arrived.
+  const clear = picture('mark', logo(NONE, WHITE)), onWhite = picture('mark', logo(WHITE, BLACK, true));
   /*
    * Where a place of the logo is on a square plate, as the shader lays it
    * (GEL_LOGO_WGSL, src/gpu/wgsl/cutGels.ts): as wide as 0.92 of the frame
@@ -348,9 +387,9 @@ if (wanted('stencil')) {
   const around = (x0, x1, y0, y1) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => [x0 + (x1 - x0) * i / 2, y0 + (y1 - y0) * j / 2]));
   const PLAIN = around(120, 330, 120, 390), ACCENT = around(570, 900, 110, 180);
   const CARD = [...around(570, 900, 300, 440), ...around(435, 465, 120, 390), ...around(100, 900, -260, -60), ...around(100, 900, 570, 770)];
-  const read = (im) => {
+  const read = (im, mirrored = false) => {
     if (!im) return { lit: NaN, dark: NaN, plain: [NaN, NaN, NaN], accent: [NaN, NaN, NaN] };
-    const at = ([x, y]) => im.px(...place(im, x, y));
+    const at = ([x, y]) => im.px(...place(im, mirrored ? W - x : x, y));
     const mean = (ps) => ps.map(at).reduce((a, c) => a.map((v, i) => v + c[i] / ps.length), [0, 0, 0]);
     return { lit: Math.min(...[...PLAIN, ...ACCENT].map((p) => level(at(p)))), dark: Math.max(...CARD.map((p) => level(at(p)))), plain: mean(PLAIN), accent: mean(ACCENT) };
   };
@@ -366,7 +405,7 @@ if (wanted('stencil')) {
     for (let x = x0; x <= x1; x++) { const v = level(im.px(x, y)) / full; if (v > 0.1 && v < 0.9) n++; }
     return n;
   };
-  // The star's middle and its arm to the right; the corner of the frame is card whatever it is cut to.
+  // The corner of the frame is card whatever the card is cut to.
   const cardUp = (im) => level(im.px(12, 12)) < 40;
   const gels = (more = {}) => settings({ cutGels: 1, cutKind: 'logo', cutSpeed: 0.25, cutSize: SIZE_DIAL, cutSpread: 1, cutLiquid: 1, cutLift: 0.02, camera: 0, ...more });
   const look = PRESETS.find((p) => p.id === 'logo-stencil');
@@ -375,8 +414,8 @@ if (wanted('stencil')) {
     { name: 'nologo', send: [gels()], frames: 4, until: cardUp },
     { name: 'cut', send: [clear], frames: 4 },
     { name: 'glass', send: [command({ op: 'clear' })], frames: 4 },
-    { name: 'onwhite', send: [onWhite], frames: 4 },
     { name: 'lifted', send: [settings({ cutLift: 0.8 })], frames: 4 },
+    { name: 'onwhite', send: [onWhite, gels()], frames: 4 },
     { name: 'camera', send: [clear, gels({ camera: 0.5 })], frames: 6, until: cardUp },
     { name: 'off', send: [settings({ cutGels: 0, cutKind: 'card', camera: 0 })], frames: 4 },
     { name: 'look', send: [command({ op: 'applyPreset', presetId: 'logo-stencil' }), settings({ ...look?.settings, simResolution: GRID })], frames: 8 },
@@ -388,21 +427,23 @@ if (wanted('stencil')) {
    */
   const DARK = 40, LIT = 60;
   const r = {};
-  for (const s of ['bare', 'nologo', 'cut', 'glass', 'onwhite', 'lifted', 'camera', 'off', 'look']) r[s] = read(shot[s]);
+  for (const s of ['bare', 'nologo', 'cut', 'glass', 'onwhite', 'lifted', 'camera', 'off', 'look']) r[s] = read(shot[s], s === 'onwhite');
   const say = (x) => `darkest through the logo ${x.lit.toFixed(0)}, brightest on the card ${x.dark.toFixed(0)}`;
   const isLogo = (x) => x.lit > LIT && x.dark < DARK;
   const bars = `(bars over ${LIT}, under ${DARK})`;
   const rgb = (c) => c.map((v) => v.toFixed(0)).join('/');
   line(r.bare.dark > LIT && r.off.dark > LIT, `with the gels off there is no card: ${r.bare.dark.toFixed(0)} before, ${r.off.dark.toFixed(0)} after, where the card would be (bar over ${LIT})`);
-  const star = shot.nologo ? { middle: level(shot.nologo.px(SIZE / 2, SIZE / 2)), block: level(shot.nologo.px(...place(shot.nologo, 120, 120))), corner: level(shot.nologo.px(12, 12)) } : { middle: NaN, block: NaN, corner: NaN };
-  line(star.middle > LIT && star.block < DARK && star.corner < DARK, `with no logo loaded the card is cut to a star: the middle ${star.middle}, a corner ${star.corner}, a place the logo would open ${star.block} ${bars}`);
+  const star = shot.nologo ? { middle: level(shot.nologo.px(SIZE / 2, SIZE / 2)), block: level(shot.nologo.px(...place(shot.nologo, 120, 120))), corner: level(shot.nologo.px(12, 12)), right: level(shot.nologo.px(Math.round(SIZE * 0.72), SIZE / 2)), left: level(shot.nologo.px(Math.round(SIZE * 0.28), SIZE / 2)) } : { middle: NaN, block: NaN, corner: NaN, right: NaN, left: NaN };
+  line(star.middle > LIT && star.block < DARK && star.corner < DARK && star.right > LIT && star.left < DARK, `with no logo loaded the card is cut to a star: the middle ${star.middle}, its arm to the right ${star.right} and no arm to the left ${star.left}, a corner ${star.corner}, a place the logo would open ${star.block} ${bars}`);
   line(isLogo(r.cut), `with one loaded the card is cut to it, the right way up: ${say(r.cut)} ${bars}`);
   const white = Math.min(...r.glass.plain), tint = r.glass.accent[0] - Math.max(r.glass.accent[1], r.glass.accent[2]);
   line(isLogo(r.glass) && white > 230 && tint > 80, `on bare glass a plain part of it is clear and a red part is a red gel: ${rgb(r.glass.plain)} and ${rgb(r.glass.accent)} (bars over 230, red over the others by 80)`);
   line(isLogo(r.onwhite), `a logo sent on a white ground is cut to the same shape: ${say(r.onwhite)} ${bars}`);
-  const sharp = edge(shot.onwhite), soft = edge(shot.lifted);
+  const sharp = edge(shot.glass), soft = edge(shot.lifted);
   line(sharp <= 2 && soft >= 5, `its edge is a step, and with Lift at 0.8 a ramp: ${sharp} pixels then ${soft} (bars 2 at most, 5 at least)`);
-  line(isLogo(r.camera), `and with the camera on, whose gels are laid by another path: ${say(r.camera)} ${bars}`);
+  // The camera's own lens softens the card's edge, which is how this knows that the camera was on.
+  const lens = edge(shot.camera);
+  line(isLogo(r.camera) && lens >= 4, `and with the camera on, whose gels are laid by another path: ${say(r.camera)} ${bars}, its edge ${lens} pixels through the lens (bar 4 at least)`);
   line(look?.settings.cutKind === 'logo' && isLogo(r.look), `the Logo Stencil look is that card: ${say(r.look)} ${bars}`);
 }
 

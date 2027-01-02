@@ -12219,6 +12219,21 @@
       ]
     },
     {
+      "name": "A kept logo stays sharp until the next look",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=kept",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: Logo Reveal with Logo keep on, which is how the",
+        "show's set list asks for it, in the Mac app's own plate helper. The sharp picture",
+        "fades itself out from 17.7 s and is gone at 26, and only the hold stops that clock:",
+        "a hold that never reached it would lose the logo in the middle of an interval. Drawn",
+        "twenty seconds of show on, it reads the stripes it was poured with (-206 levels, then",
+        "-209). On a Mac shard, since Linux runners have no Vulkan; about 70 seconds on a cloud",
+        "session's software driver."
+      ]
+    },
+    {
       "name": "The black card is cut to the logo that is loaded",
       "shard": "fifth",
       "run": "npm run showlogo -- --part=stencil",
