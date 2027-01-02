@@ -73,8 +73,8 @@ const ANALOG_OPTICS: Readonly<Record<string, AnalogOpticsOverlay>> = {
       meniscus: 0.65,
       edgeRelief: 0.2,
     },
+    // Its kick bursts a thin film (presetsBeat.ts `burst`, PLAN 47z-7b) where it squeezed the whole plate: the palm and the air under it are its places still.
     cords: [
-      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
       { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
       { source: 'bands', feature: 'note', setting: 'projectorFocus', depth: 0.12 },
     ],
@@ -86,9 +86,9 @@ export function layAnalogOptics(looks: Preset[]): void {
   for (const look of looks) {
     const spec = ANALOG_OPTICS[look.id];
     if (!spec) continue;
-    // Keep any non-plate-patch helper cords (area cords, stir/slide/shake cords) while replacing the 2-3 fast plate patches cleanly.
+    // Keep any non-plate-patch helper cords (area cords, stir/slide/shake cords, the kick's burst on a foam's films) while replacing the 2-3 fast plate patches cleanly.
     const keep = (look.settings.sceneMappings ?? []).filter(
-      (m) => m.setting === 'turbulenceScale' || m.setting === 'glassSmear' || m.setting === 'faraday' || m.setting.startsWith('area'),
+      (m) => m.setting === 'turbulenceScale' || m.setting === 'glassSmear' || m.setting === 'faraday' || m.setting === 'filmPop' || m.setting.startsWith('area'),
     );
     look.settings = {
       ...look.settings,
