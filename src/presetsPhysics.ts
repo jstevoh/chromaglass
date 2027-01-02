@@ -167,7 +167,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
   {
     id: 'living-silk',
     name: 'Living Silk',
-    description: 'A living liquid crystal between crossed polarizers: violet and gold silk with dark brushes running through it, two to each defect. The rods drive their own currents, buckle, tear and heal, and stir the dye as they go.',
+    description: 'A living liquid crystal between crossed polarizers: strong color that follows the depth of the liquid, with dark brushes running through it, two to each defect. The rods drive their own currents, buckle, tear and heal, and stir the dye as they go.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.019,

@@ -48,10 +48,21 @@ shipped look only Living Silk asks for it, on the front plate only.
   toward blue, which would shift the colors slightly. Shortcut, stated.
 - **34a-22-nematics-c** (S, open): the texture is about a hundred times larger than a real active
   film's, so that a room can see it. Scale, not law: the lengths are `src/lib/nematic.ts`'s.
-- **34a-22-nematics-d** (S, open): the "after" film of Living Silk on the MacBook Pro, beside the
-  "before" taken at e017c48 (34a-22j).
+- **34a-22-nematics-d** (S, open): the "after" film of Living Silk on the MacBook Pro (native app, seed
+  5, SDR) shows a few faint straight creases in pale areas. The lab's own picture at a level depth has
+  none, so the suspect is the depth, read by straight-line steps between the plate's cells and then
+  multiplied into `R`; not proved. Measure it on a pressed plate before smoothing that read.
+- **34a-22-nematics-e** (S, open): the same film's picture takes 5.9 ms of graphics time a frame against
+  4.6 before (one run of each; 103 frames a second against 125). Within the budget; find which of the
+  flow's sweeps, the lens's sixteen reads and its eight bands takes it.
+- **34a-22-nematics-f** (S, open): after about 15 s the dye's folds are so fine that many brushes are
+  hard to follow. Wants the owner's eye: a lower Active Nematic or less dye in Living Silk would open it.
+- **34a-22-nematics-g** (S, open): two films of one build at seed 5 start at different turns of the plate
+  and show different pictures, so a before and after can be compared in character only.
 
 ## Notes
+- **34a-22j**: Living Silk's "after" is filmed (10 s and 30 s) beside its "before". Brightness 0.25 to 0.24,
+  saturation 0.59 to 0.68, liquid speed 2.6% to 4.4% of the frame a second, flicker the same.
 - **34a-rev-15**: the nematic plate now makes its bind groups once; `npm run lensnematics -- --only=7`
   counts them (0 after the first steps). The review's second question, whether the slit film needs
   2048 by 2048 and two reads a sample, is not this pass and is still open: it wants a reading on the
