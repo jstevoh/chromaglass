@@ -34,6 +34,8 @@
  *      fault put back (`stale`) is not.
  *   8. The look itself: at Oobleck Drop's own shake the lab's dish stands
  *      waves the lens shows, and at the shake it had before it was flat.
+ *      Water, which shows the lens a surface that moves everywhere: the look
+ *      itself is cornstarch since 34a-22d, and `npm run cornstarch` has that.
  *
  *   9. Five lenses by hand (scripts/lensbyhand.mjs): schlieren, mica,
  *      pearls, odd viscosity and opal, each on plates laid for it
