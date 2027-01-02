@@ -36,7 +36,13 @@ small dark specks and threads in its clear areas, where the haze has gathered (9
 **What else it moved, on Metal.** The same as before or better: maze 4/4 (grid 0.0076, bar 0.01),
 spikes 7/7, domes 4/4, ferrohold 5/5, ferrolook 10/10, ferrofront 12/12, ferrokick 2/2, ferroblack
 7/7, ferrofilter 21/21, thickwalls 6/6, bondmaze 5/5, ferrohands 4/4, ferrodroplook 7/7, magnetgain
-5/5. Red on the same lines as `main`: ferropour 15/16, ferropress 6/7, ferrodye 3/5, standing 4/5.
+5/5. With the limits of `02-9aa-ferro-bars.md`: ferropour 16/16, ferrodye 5/5,
+standing 5/5.
+
+**A hole in `ferropress`.** Its line 3 sizes each pool by its half-full circle. With the fix, the
+control pool (carried by area, which should come back wrong) has no ring past half full at all, and its
+size read NaN, which failed the line. Such a pool now has size 0. No limit moved: the real pool reads 7.05
+rings against 6.99, worst ring 0.041, and one left with no half-full ring would fail.
 
 **Three guards moved, each set while the haze was there.** The owner chose all three, 2027-01-02.
 With them, on Metal: ferrorest 6/6, ferrodrag 3/3, ferrodrop 15/15.
@@ -51,9 +57,6 @@ With them, on Metal: ferrorest 6/6, ferrodrag 3/3, ferrodrop 15/15.
 
 ## Found
 
-- **9aa-13** (M): thin ferrofluid, 2% to 20%, stayed in the gaps between the magnet's fingers and was
-  drawn black, because the well that keeps the two liquids apart spread a thin film where it should
-  gather it. Shipped with this entry.
 - **9aa-14** (S, open): `ferrodrop` takes its drop's radius in whole cells (6.5; read between cells it
   is about 7.2), so its height reads 5% to 6% low before anything is wrong. A larger drop, or a finer
   plate, would tell the law from the grid.
@@ -63,9 +66,10 @@ With them, on Metal: ferrorest 6/6, ferrodrag 3/3, ferrodrop 15/15.
 
 ## Notes
 
-- **9aa-11**: item 5 of `docs/plan/needs/9aa-11-ferro-reds-left.md` (fingers, line 3) is done.
-- **38j**: the last item of `docs/plan/needs/38j-ferro-checks.md` is done, so that file is removed.
-- Tried and left: a sharper limiter in the carry, squaring the share where it is drawn, a constant
+- **9aa-13**: it was a film the solver left behind, not the fingers' own edges (the question
+  `02-9aa-ferro-bars.md` left open). Shipped with this entry.
+  Tried and left: a sharper limiter in the carry, squaring the share where it is drawn, a constant
   or doubled mobility with the old well, and the obstacle well on both sides (it put a grain in the
   black). The obstacle well without `EDGE_WELL` and the repulsion matched to its 8.9% higher tension
   passed `ferrodrop` (1.282) and failed the maze's grid (0.0105), ferrohold and the standing domes.
+- **38j**: the last item of `docs/plan/needs/38j-ferro-checks.md` is done, so that file is removed.
