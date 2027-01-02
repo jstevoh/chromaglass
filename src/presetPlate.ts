@@ -156,7 +156,6 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'moire-waves':        [16, 20, 17, 18, 7, 2],  // jewel teal, magenta, amber, ultramarine, cyan, hot pink
   'moire-ripple':       [3, 9, 7, 18, 16, 20],   // vivid red water base contrasted with abundant cobalt, icy blue, ultramarine, teal and magenta blobs
   'moire-groove':       [17, 2, 16, 18, 21, 0],  // high-contrast amber, hot pink, teal, ultramarine, coral, gold
-  'lace-mandala':       [18, 20, 16, 17, 2, 7],  // jewel-toned orchid-lace mandala over ultramarine, magenta, teal, amber, hot pink and cyan
   'gel-tiles':          [2, 16, 17, 18, 6, 20],  // rich multi-hue liquid under the turning gel tiles
   'slit-gate':          [20, 7, 17, 18, 2, 16],  // electric psychedelic star-gate streaks
   'slit-tunnel':        [18, 2, 17, 16, 7, 20],  // fast neon liquid streaks rushing down the tunnel

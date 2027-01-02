@@ -223,7 +223,7 @@ export const SPARK_FIELD: Preset = {
   description: 'Thousands of gold sparks in black water with a faint violet light far behind them: each flashes as the flow turns it, and the whole field rushes out and back when the kick presses the glass.',
   settings: {
     ...DRIFTING_LIGHT.settings,
-    lumia: 0.42,
+    lumia: 0.4,
     glitter: 1,
     sideLight: 0.95,
     sideLightHue: 38,
@@ -245,9 +245,11 @@ export const SPARK_FIELD: Preset = {
     platePressure: 0.4,
     hueJourney: 0,
     sceneMappings: [
-      { source: 'bands', feature: 'tonalMid', setting: 'vorticityConfinement', depth: 0.42 },
-      { source: 'bands', feature: 'note', setting: 'lumia', depth: 0.28 },
-      { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.28, attack: 0.04, release: 0.35 },
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3, attack: 0.03, release: 0.22 },
+      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.28, attack: 0.03, release: 0.22 },
+      { source: 'bands', feature: 'tonalMid', setting: 'vorticityConfinement', depth: 0.32 },
+      { source: 'bands', feature: 'note', setting: 'lumia', depth: 0.24 },
+      { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.25, attack: 0.04, release: 0.32 },
     ],
   },
 };

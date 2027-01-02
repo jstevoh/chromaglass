@@ -319,9 +319,9 @@ for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRES
   into empty yellow water with pale lines.
 */
 PRESET_AREAS['lace-mandala'] = [
-  { x: 0.79, y: 0.52, r: 0.10, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.62 },
-  { x: 0.5, y: 0.5, r: 0.12, liquid: 'glycerine', dye: 0, dyes: [0, 5], band: 'bass', fill: 0.45 },
-  { x: 0.62, y: 0.78, r: 0.08, liquid: 'oil', dye: 2, dyes: [2, 4], band: 'treble', fill: 0.62 },
+  { x: 0.79, y: 0.52, r: 0.10, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.28 },
+  { x: 0.5, y: 0.5, r: 0.12, liquid: 'glycerine', dye: 0, dyes: [0], band: 'bass', fill: 0.2 },
+  { x: 0.62, y: 0.78, r: 0.08, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
 ];
 
 /**

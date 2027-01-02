@@ -202,7 +202,7 @@ export const EDGE_LIGHT: Preset = {
     oilTension: 0.95,
     filmHold: 0.85,
     surfactantFlow: 0,
-    bubbles: 0.92,
+    bubbles: 0.4,
     satellites: 0,
     beads: 0.45,
     beadDrops: 0.58,
