@@ -250,7 +250,9 @@ async function run(n, plugins, tag) {
       const sv = lab.solver(), s = lab.look('classic').settings;
       for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });
       lab.addDye(lay.water); lab.addOilDye(lay.oil); lab.flush();
-      const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
+      // The domed dish the bars were measured on (Plate Shape 0.5), not Lava Pop's own: the owner flattened that one on
+      // 2026-12-26 (0.05), and with no thin rim to squeeze in, the old step this control puts back leaves fewer stairs.
+      const over = { thinGap: 1, advection: s.advection, plateCurve: 0.5, depthDrag: s.depthDrag, platePressure: s.platePressure,
         oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, diff: s.diffusionRate };
       if (!(over.oilTension > 0 && over.oilBodies > 0)) throw new Error('edgesteps: Classic holds no oil in tension');
       const oil = async () => {

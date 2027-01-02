@@ -16,7 +16,7 @@
  *
  *  1. Every other look is as it was. All three dials are 0 by default and the
  *     side lamp's own colour full (`sideLightGel` 1), and Windblown is the only
- *     look that sets any of them.
+ *     look that sets any of them, but for Stardust Collapse's side gel (0.90).
  *  2. Rooted things stay put. Forty seconds of the hardest wind and flutter:
  *     the furthest any stem leans is a small part of the plate, and when the
  *     wind drops it comes back to where it grows.
@@ -113,10 +113,11 @@ const dice = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul
 
 // 1: today's looks.
 {
-  const dials = { wind: 0, windFlutter: 0, brushwork: 0, sideLightGel: 1 };
+  // Stardust Collapse has worn a gel of its own since its blue side light was tuned (0.90, presetsRetune.ts); it still sets no wind and no brush.
+  const dials = { wind: 0, windFlutter: 0, brushwork: 0, sideLightGel: 1 }, GELS = { 'stardust-collapse': 0.90 };
   const off = Object.entries(dials).filter(([k, v]) => DEFAULT_SETTINGS[k] !== v).map(([k]) => k);
-  const users = PRESETS.filter(p => Object.entries(dials).some(([k, v]) => (p.settings[k] ?? v) !== v)).map(p => p.id);
-  check('Every look but Windblown is as it was', !off.length && users.join() === 'windblown',
+  const users = PRESETS.filter(p => Object.entries(dials).some(([k, v]) => (p.settings[k] ?? v) !== (k === 'sideLightGel' ? GELS[p.id] ?? v : v))).map(p => p.id);
+  check('Every look but Windblown is as it was, and Stardust Collapse wears its one gel', !off.length && users.join() === 'windblown',
     `defaults that are not off: ${off.join() || 'none'}; looks that set a wind, brush or side gel dial: ${users.join() || 'none'} of ${PRESETS.length}`);
 }
 

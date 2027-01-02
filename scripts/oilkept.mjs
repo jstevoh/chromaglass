@@ -146,6 +146,15 @@ const PRESSED = 0.6;
 const SPREAD = 0.2;
 const REST = 0.03;
 /*
+  Plate Shape, named here and not taken from the look. The three asks are how
+  the glass keeps, moves and gives back its oil, and SPREAD was measured on
+  the domed dish of the default (0.5). On 2026-12-26 the owner flattened Lava
+  Pop's own dish (0.05, presetsCrowd.ts): a press on a flat dish drives less
+  oil out of the middle (+19.9% against +60.5% at 0.2), so ask 3 went red
+  with nothing wrong in the glass or the oil.
+*/
+const DOMED = 0.5;
+/*
   The dish's own rest gap, cell by cell. Until PR 1872 every look rested
   flat at REST, and this file read the gap against that one number. PR 1872
   (PLAN 42a-1) curved every dish a little: the default Plate Shape is 0.5,
@@ -185,7 +194,7 @@ globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST
 globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const app = await import(pathToFileURL(out).href);
-const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 'classic').settings, beatSqueeze: 1 };
+const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 'classic').settings, beatSqueeze: 1, plateCurve: DOMED };
 const dome = { cover: REST, base: app.DISH_REST_GAP, floor: app.DISH_GAP_RANGE[0], top: app.DISH_GAP_RANGE[1], curve: settings.plateCurve };
 // A dish read with no curve would fall back to flat on both sides (the check's rest and the solver's) and pass on a dish the app does not ship.
 if (!Number.isFinite(dome.curve)) throw new Error(`oilkept: the settings carry no Plate Shape (${settings.plateCurve})`);
