@@ -240,6 +240,54 @@
       "expect": [
         "The phone's page that listens for a TV"
       ]
+    },
+    {
+      "id": "fx-passes-built-on-a-frame",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/gpu/post.ts",
+      "find": "      ...WebGPULivingMatterPass.prepare(device, PICTURE_FORMAT, open.living),\n      ...WebGPUOpticsPass.prepare(device, PICTURE_FORMAT, open.optics),\n      ...WebGPUPourMapPass.prepare(device, PICTURE_FORMAT),\n",
+      "replace": "",
+      "fault": "Living Matter, the optics and the poured picture are on no prepare list, so the first frame that wants one compiles its nine, six or three shaders there: the picture stops at a look change or as a logo comes up (fifteen pipelines built on a frame on the Mac, 2027-01-01, before the pour merged).",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "fx-opening-display-onto-the-canvas",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/gpu/plate.ts",
+      "find": "open.gels || open.slit || open.living || open.optics;\n    const targetFormat",
+      "replace": "open.gels || open.slit;\n    const targetFormat",
+      "fault": "A look that opens on Living Matter or the optics has its chain's passes waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "oil-wall-on-no-list",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/gpu/fluid.ts",
+      "find": "      ['oilMeniscus', [R32], open.oilMeniscus], // 47b-7\n",
+      "replace": "",
+      "fault": "The oil's wall across the gap (the Meniscus dial, ten looks) is on no prepare list, so the first step that runs it compiles it there.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "bead-rings-on-first-frame",
+      "plan": "19ak-30e",
+      "fixed": "#2733",
+      "file": "src/engine/frame/present.ts",
+      "find": "    if (beadsOn) beadsRef.current.drops = currentSettings.beadDrops ?? 0;\n",
+      "replace": "",
+      "fault": "A frame drawn before the first step packs the bead mask as rings, because only the step tells the bead field it is drops: Classic's opening compiles the rings' mask on that frame (one pipeline built on a frame).",
+      "expect": [
+        "The opening waits for fewer pipelines"
+      ]
     }
   ]
 }

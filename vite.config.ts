@@ -229,6 +229,7 @@ function assistantSettings(): Plugin {
             export { VALID_CUT_KINDS } from './src/lib/cutGels.ts';
             export { VALID_SLIT_SHAPES } from './src/lib/slitScan.ts';
             export { ROCK_STYLES } from './src/lib/rockStyles.ts';
+            export { DROP_MOVE_IDS } from './src/lib/dropMoves.ts';
             export { POUR_STYLES, AREA_BANDS, MAX_LOOK_DYES, MAX_LOOK_LIQUIDS, MAX_LOOK_AREAS, PALETTE_SIZE } from './src/lib/lookBuild.ts';
             export { AREA_TARGETS, CORD_MASTERS, HAND_VOLUME_MAX } from './src/lib/areaCords.ts';
             export { PACE_MOMENTS } from './src/lib/scenePacing.ts';
