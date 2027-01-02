@@ -210,7 +210,7 @@ physicsLens: solver-driven liquid physics lens settings (`PHYSICS_LENS_TYPES`, `
 opticFX: real-physics 3D optics, chromatic photon caustics, dipole subsurface scattering, and optical bench spatial falloff settings (`FALLOFF_MODES`, `FALLOFF_MODE_HINTS`, `OpticsFxSettings`, `OPTICS_FX_DEFAULTS`, `opticsFxOn`, `falloffModeOf`; PLAN 34a-20).
 livingMatter: real-physics GPU Living Matter settings (`LivingMatterSettings`, `LIVING_MATTER_DEFAULTS`, `livingMatterOn`) for 65,536 Lagrangian RK2 particle tracers, 32,768 Physarum chemotaxis agents, and 32,768 DLA crystal walkers (PLAN 34a-21).
 logoLibrary: persisted Saved Logo Library (`SavedLogo`, `BUILTIN_LOGOS`, `subscribeLogoLibrary`, `getActiveLogoId`, `setActiveLogoId`, `tagLibraryFile`, `getLibraryFileId`, `listSavedLogos`, `cleanLogoName`, `saveLogoDataUrl`, `deleteSavedLogo`, `savedLogoToFile`).
-pourMapBridge: zero-React runtime state bridge for the pixel-accurate HD Pour Map pass (`PourMapMode`, `PourMapSeed`, `PourMapState`, `seedPourImage`, `seedPourLogo`, `setPourLogoHolding`, `retirePourMap`, `clearPourMap`, `pourMapActive`, `readPourMapState`).
+pourMapBridge: zero-React runtime state bridge for the pixel-accurate HD Pour Map pass (`PourMapMode`, `PourMapSeed`, `PourMapState`, `POUR_BOX_MAX_W`, `POUR_BOX_MAX_H`, `fitBox`, `seedPourImage`, `seedPourLogo`, `setPourLogoHolding`, `retirePourMap`, `clearPourMap`, `pourMapActive`, `readPourMapState`; `fitBox` and the max-box constants are shared with `videoFlow.ts` `pourPictureCpu`, PLAN 37x-12e-l).
 
 ## Checks
 

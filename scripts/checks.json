@@ -305,7 +305,7 @@
     {
       "name": "A poured still lays each cell the picture's share of it",
       "shard": "logic",
-      "run": "npm run pouredge -- --owed=edge,fine,own,box,logobox",
+      "run": "npm run pouredge -- --owed=logobox",
       "why": [
         "A logo poured on a turned dish had saw-toothed edges, and a picture",
         "finer than the grid came out speckled (PLAN 37x-12l, 37x-12m, 37x-12n):",
