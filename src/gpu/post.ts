@@ -193,10 +193,14 @@ export class WebGPUPostChain {
       ...VideoSignal.prepare(device, PICTURE_FORMAT, open.videoSignal),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics),
       ...prepareGels(device, cache, PICTURE_FORMAT, open.gels),
       ...SlitCamera.prepare(device, PICTURE_FORMAT, open.slit),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
+      // Living Matter and the optics, which the chain makes on the first frame a look wants them (see their `prepare`).
+      ...WebGPULivingMatterPass.prepare(device, PICTURE_FORMAT, open.living),
+      ...WebGPUOpticsPass.prepare(device, PICTURE_FORMAT, open.optics),
+      ...WebGPUPourMapPass.prepare(device, PICTURE_FORMAT),
     ];
   }
 

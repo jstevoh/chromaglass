@@ -10,7 +10,7 @@
  *   - 32,768 Physarum polycephalum chemotaxis agents + ping-pong PDE trail (`256×256 rgba16float`)
  *   - 32,768 Witten–Sander DLA crystal walkers + ping-pong crystal lattice (`256×256 rgba16float`)
  */
-import { Disposer, PipelineCache, layoutFromWgsl } from './kit';
+import { Disposer, PipelineCache, type Prep, type RenderRecipe, layoutFromWgsl } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { PlateFluidFields } from './cartridgePass';
 import {
@@ -49,6 +49,34 @@ export interface LivingMatterFrameInput {
 
 const UNIFORM_FLOATS = 20;
 
+/**
+ * The pass's compute kernels by the name the cache keeps them under, and the
+ * composite's recipe: one list and one recipe, read by `prepare` (ahead) and
+ * by the constructor (on the frame), so the two can never name or describe a
+ * pipeline differently and build it twice.
+ */
+const LIVING_KERNELS: readonly (readonly [string, string])[] = [
+  ['livingInit', LIVING_INIT_WGSL],
+  ['livingClearBuf', LIVING_CLEAR_BUF_WGSL],
+  ['livingTracerStep', LIVING_TRACER_STEP_WGSL],
+  ['livingTracerResolve', LIVING_TRACER_RESOLVE_WGSL],
+  ['livingPhysarumStep', LIVING_PHYSARUM_STEP_WGSL],
+  ['livingPhysarumDiffuse', LIVING_PHYSARUM_DIFFUSE_WGSL],
+  ['livingDlaWalk', LIVING_DLA_WALK_WGSL],
+  ['livingDlaEvolve', LIVING_DLA_EVOLVE_WGSL],
+];
+
+function compRecipe(device: GPUDevice, pictureFormat: GPUTextureFormat): RenderRecipe {
+  return (mod) => ({
+    layout: device.createPipelineLayout({
+      bindGroupLayouts: [layoutFromWgsl(device, LIVING_COMPOSITE_WGSL, 'livingComp', GPUShaderStage.FRAGMENT)],
+    }),
+    vertex: { module: mod(LIVING_COMPOSITE_WGSL), entryPoint: 'vs', constants: { FLIP_Y: -1 } },
+    fragment: { module: mod(LIVING_COMPOSITE_WGSL), entryPoint: 'fs', targets: [{ format: pictureFormat }] },
+    primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
+  });
+}
+
 export class WebGPULivingMatterPass {
   private readonly disposer = new Disposer();
   private readonly ubo: GPUBuffer;
@@ -83,24 +111,41 @@ export class WebGPULivingMatterPass {
   private readonly dlaEvolvePipe: GPUComputePipeline | null;
   private readonly compPipe: GPURenderPipeline | null;
 
+  /**
+   * Every pipeline the pass draws with, built before it is first needed
+   * (`WebGPUPostChain.prepare`, `gpu/prepare.ts`): waited for when the look
+   * the show opens on has Living Matter up (`now`), and behind the show
+   * otherwise, long before a look change or a hand brings it up.
+   *
+   * Until this the pass built all nine in its constructor, which the chain
+   * calls on the first frame that wants it. `npm run startup` on the Mac
+   * (full run of 2027-01-01, main 96d156c6) counted them: "17 in the ledger
+   * (1 in the opening)", nine of them livingMatter/* and six opticsFX/*,
+   * against 1 on 2026-12-29, before the pass was in a look. A pipeline
+   * built on a frame is a frame that waits for the compile, which on the
+   * wall is the picture standing still at the moment a look comes in.
+   */
+  static prepare(device: GPUDevice, picture: GPUTextureFormat, now: boolean): Prep[] {
+    const cache = PipelineCache.for(device, 'livingMatter');
+    return [
+      ...LIVING_KERNELS.map(([name, code]) => cache.computePrep(name, code, !now)),
+      cache.renderPrep(`livingComp ${picture}`, compRecipe(device, picture), !now),
+    ];
+  }
+
   constructor(private readonly device: GPUDevice, pictureFormat: GPUTextureFormat) {
     const cache = PipelineCache.for(device, 'livingMatter');
-    this.initPipe = cache.computePipeline('livingInit', LIVING_INIT_WGSL);
-    this.clearPipe = cache.computePipeline('livingClearBuf', LIVING_CLEAR_BUF_WGSL);
-    this.tracerStepPipe = cache.computePipeline('livingTracerStep', LIVING_TRACER_STEP_WGSL);
-    this.tracerResolvePipe = cache.computePipeline('livingTracerResolve', LIVING_TRACER_RESOLVE_WGSL);
-    this.physarumStepPipe = cache.computePipeline('livingPhysarumStep', LIVING_PHYSARUM_STEP_WGSL);
-    this.physarumDiffPipe = cache.computePipeline('livingPhysarumDiffuse', LIVING_PHYSARUM_DIFFUSE_WGSL);
-    this.dlaWalkPipe = cache.computePipeline('livingDlaWalk', LIVING_DLA_WALK_WGSL);
-    this.dlaEvolvePipe = cache.computePipeline('livingDlaEvolve', LIVING_DLA_EVOLVE_WGSL);
-    this.compPipe = cache.renderPipeline(`livingComp ${pictureFormat}`, (mod) => ({
-      layout: device.createPipelineLayout({
-        bindGroupLayouts: [layoutFromWgsl(device, LIVING_COMPOSITE_WGSL, 'livingComp', GPUShaderStage.FRAGMENT)],
-      }),
-      vertex: { module: mod(LIVING_COMPOSITE_WGSL), entryPoint: 'vs', constants: { FLIP_Y: -1 } },
-      fragment: { module: mod(LIVING_COMPOSITE_WGSL), entryPoint: 'fs', targets: [{ format: pictureFormat }] },
-      primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
-    }));
+    // By name from the one list `prepare` builds from, so what was built ahead is what is found here.
+    const kernel = (name: string) => cache.computePipeline(name, LIVING_KERNELS.find(([n]) => n === name)![1]);
+    this.initPipe = kernel('livingInit');
+    this.clearPipe = kernel('livingClearBuf');
+    this.tracerStepPipe = kernel('livingTracerStep');
+    this.tracerResolvePipe = kernel('livingTracerResolve');
+    this.physarumStepPipe = kernel('livingPhysarumStep');
+    this.physarumDiffPipe = kernel('livingPhysarumDiffuse');
+    this.dlaWalkPipe = kernel('livingDlaWalk');
+    this.dlaEvolvePipe = kernel('livingDlaEvolve');
+    this.compPipe = cache.renderPipeline(`livingComp ${pictureFormat}`, compRecipe(device, pictureFormat));
 
     this.ubo = this.disposer.track(device.createBuffer({
       label: 'livingMatter uniforms',
