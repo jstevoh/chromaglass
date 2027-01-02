@@ -58,6 +58,7 @@ import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { oilFilms } from './oilFilms';
 import { glassSpring, PressLifts, KickRelease, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
+import { Bare } from './bareGlass';
 import { stream, type Rng } from '../lib/rng';
 import { drawOpening, smallestArea, splat, type Opening } from './openingPicture';
 import { showNow } from '../lib/showClock';
@@ -473,6 +474,7 @@ export class FluidSimulation {
     the species field at the CPU's grid, about 600 KB.
   */
   readonly speciesPoll = new SpeciesPoller();
+  bare = new Bare();
   /** How much faster or slower the music wants this plate than its look (see `lib/tempoPace.ts`); set by the frame. */
   tempoMul = 1;
   /** A paced scene's activity (`lib/scenePacing.ts`): under 1 a rest, over it a swell; set by the frame. */
@@ -1011,11 +1013,11 @@ export class FluidSimulation {
   clearChemistry() { this.wait.drop(); this.seeds.clearPlain(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {
     this.owed.clear();
+    this.bare.release();
     this.painter = null;
     this.seed = this.seedOil = null;
     this.liquid.clear();
     this.speciesPoll.clear();
-    this.gpu?.clear();
     this.clearChemistry();
     zeroSimArrays([this.density, this.densityR, this.densityG, this.densityB, this.s, this.sR, this.sG, this.sB,
       this.temp, this.vx, this.vy, this.vx0, this.vy0, this.cvx, this.cvy, this.cpr, this.cdv, this.rbDensity, this.rbVx, this.rbVy]);
@@ -1027,7 +1029,6 @@ export class FluidSimulation {
     // the cleared one for up to a second, at the old look's Fingering.
     this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.airDents.forget(); this.bassPresses.forget(); this.lastLift = null;
     if (this.sheetLaid) { this.sheetGap?.fill(0); this.sheetLaid = false; }
-    this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
     this.dyeMovePending = false;
     this.seedMean = null;
