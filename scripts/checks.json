@@ -331,6 +331,18 @@
       ]
     },
     {
+      "name": "Clear leaves bare glass until the next pour",
+      "shard": "logic",
+      "run": "npm run clearoil -- --owed=off,stale,bare",
+      "why": [
+        "With the Beads dial up a new carpet of oil beads was on the glass half a",
+        "second after Clear, and the app itself poured a dose of dye on the empty",
+        "dish within five (PLAN 37x-12p), so a client's logo never landed on clean",
+        "glass. Runs the app's own clear, bead step and housekeeping for ten",
+        "seconds after the press. Owed until it is built."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
