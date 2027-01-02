@@ -379,8 +379,8 @@
       "plan": "19ak-30e",
       "fixed": "#2733",
       "file": "src/gpu/plate.ts",
-      "find": "open.gels || open.slit || open.living || open.optics;\n    const targetFormat",
-      "replace": "open.gels || open.slit;\n    const targetFormat",
+      "find": "open.gels || open.slit || open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
+      "replace": "open.gels || open.slit || open.physicsLens >= 0;\n    const targetFormat",
       "fault": "A look that opens on Living Matter or the optics has its chain's passes waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
       "expect": [
         "The effects a look turns on are built before they are drawn"
@@ -420,6 +420,78 @@
       "fault": "At a grid move the solver being let go is asked for a new read of its dye and flow a few lines before it is disposed of, so both readback buffers are destroyed with their maps waiting: the call that Dawn's Node binding, unrepaired, ends the Mac app's plate helper on (exit 11).",
       "expect": [
         "The engine lets go of no buffer while its map waits"
+      ]
+    },
+    {
+      "id": "lens-on-no-prepare-list",
+      "plan": "19ak-30h",
+      "fixed": "19ak-30h",
+      "file": "src/gpu/post.ts",
+      "find": "      ...WebGPUCartridgePass.prepare(device, PICTURE_FORMAT, open.physicsLens < 0 ? -1 : builtInLensKind(open.physicsLens)),\n",
+      "replace": "",
+      "fault": "The built-in lenses are on no prepare list, so a look change onto a lens in the middle of a show compiles it then: the plate runs bare until the compile comes back, and the lens cuts in some frames late.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-opening-display-onto-the-canvas",
+      "plan": "19ak-30h",
+      "fixed": "19ak-30h",
+      "file": "src/gpu/plate.ts",
+      "find": "open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
+      "replace": "open.living || open.optics;\n    const targetFormat",
+      "fault": "A look that opens on a Physics Lens has its lens waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-opening-finish-behind",
+      "plan": "19ak-30h",
+      "fixed": "19ak-30h",
+      "file": "src/gpu/post.ts",
+      "find": "open.living || open.optics || open.physicsLens >= 0),",
+      "replace": "open.living || open.optics),",
+      "fault": "A look that opens on a Physics Lens waits for its lens but leaves the chain's finish onto the canvas behind the show, so the first frame builds the finish.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-list-builds-another-lens",
+      "plan": "19ak-30h",
+      "fixed": "19ak-30h",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open)",
+      "replace": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, BUILT_IN_LENSES[0].wgsl, picture), kind !== open)",
+      "fault": "The prepare list builds the first lens's shader under every lens's name. The cache knows a render pipeline by name alone, so each lens is found at once and drawn as Rheoscopic Mica: every lens look shows the same lens.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-first-one-kept",
+      "plan": "19ak-30h",
+      "fixed": "19ak-30h",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "        this.pipeline = pipe;\n        reportCartridgeCompile(",
+      "replace": "        this.pipeline ??= pipe;\n        reportCartridgeCompile(",
+      "fault": "The pass keeps the first built-in lens it was handed and says \"compiled\" for each one picked after it: a look change from one lens to another goes on drawing the first.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-refused-once-is-dark",
+      "plan": "19ak-30h",
+      "fixed": "19ak-30h",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      if (!this.disposed && revision === this.compilingRevision) void this.compile(wgslBody, revision, id);",
+      "replace": "      reportCartridgeCompile(revision, id, false, 'The lens did not compile.');",
+      "fault": "A built-in lens the driver refused once (out of memory, a compiler that fell over) while the cache built it is never asked for again: the cache remembers the failure for the page, and the plate plays the rest of the show without that lens.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
       ]
     }
   ]

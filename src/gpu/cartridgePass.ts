@@ -11,9 +11,10 @@
  * Allocated lazily ONLY when a Cartridge is loaded and disposed immediately on unload:
  * default ChromaGlass frames pay zero passes, zero VRAM, and zero allocations.
  */
-import { Disposer, type PassTiming } from './kit';
+import { Disposer, PipelineCache, type PassTiming, type Prep, type RenderRecipe } from './kit';
 import { viewOf } from './groupCache';
 import { CARTRIDGE_UNIFORM_FLOATS, wrapCartridgeWgsl } from './wgsl/cartridge';
+import { BUILTIN_PHYSICS_CARTRIDGES, type BuiltInPhysicsCartridge } from './wgsl/physicsCartridges';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS, reportCartridgeCompile } from '../lib/cartridgeBridge';
 
 /** Layer-0 fluid textures & live auxiliary solver fields exposed read-only by `WebGPUPlate.leadFields`. */
@@ -98,6 +99,86 @@ function buildNoisePixels(): Uint8Array {
   return px;
 }
 
+/*
+  The built-in lenses as they are drawn today, by `physicsLensType`. One
+  list, read by the painter for the source it hands over each frame
+  (engine/frame/draw.ts) and by `prepare` for what it builds ahead, so the
+  two cannot name different shaders: a lens given another source here is
+  built ahead from it with no other line changed.
+*/
+export const BUILT_IN_LENSES: readonly BuiltInPhysicsCartridge[] = BUILTIN_PHYSICS_CARTRIDGES;
+
+/** A look's `physicsLensType` as an index into `BUILT_IN_LENSES`: rounded and held inside the list, 0 for no number at all. */
+export function builtInLensKind(type: number | undefined): number {
+  return Math.max(0, Math.min(BUILT_IN_LENSES.length - 1, Math.round(Number(type) || 0)));
+}
+
+const LENS_SCOPE = 'cartridge';
+
+/*
+  The cache knows a render pipeline by its name alone (kit.ts), so a name
+  here stands for exactly one source: a built-in lens is known by its own
+  text, and only the texts in the list above have a name. A person's own
+  cartridge has none, and keeps the path it had.
+*/
+const LENS_ID_BY_SOURCE: ReadonlyMap<string, string> = new Map(BUILT_IN_LENSES.map((lens) => [lens.wgsl, lens.id]));
+const lensName = (id: string, picture: GPUTextureFormat) => `lens ${id} ${picture}`;
+
+interface CartridgeLayouts { bind: GPUBindGroupLayout; pipeline: GPUPipelineLayout }
+const LAYOUTS = new WeakMap<GPUDevice, CartridgeLayouts>();
+
+/*
+  What every cartridge binds, once per device: the pass's bind groups and
+  every pipeline, built ahead or on a pick, are made against this one
+  layout, so a binding added to it is added in one place.
+*/
+function cartridgeLayouts(device: GPUDevice): CartridgeLayouts {
+  let made = LAYOUTS.get(device);
+  if (!made) {
+    const bind = device.createBindGroupLayout({
+      label: 'cartridge layout',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+      ],
+    });
+    made = { bind, pipeline: device.createPipelineLayout({ label: 'cartridge pipeline layout', bindGroupLayouts: [bind] }) };
+    LAYOUTS.set(device, made);
+  }
+  return made;
+}
+
+/*
+  How a cartridge's pipeline is made from its body, in one place: `prepare`
+  builds the built-in lenses from it ahead of the show, a lens picked finds
+  them by it, and a person's own cartridge is compiled through it too, with
+  a module it has validated first. Three copies of this descriptor would be
+  three chances for a pipeline built ahead to differ from the one drawn.
+*/
+function cartridgeRecipe(device: GPUDevice, wgslBody: string, picture: GPUTextureFormat): RenderRecipe {
+  return (mod) => {
+    const module = mod(wrapCartridgeWgsl(wgslBody));
+    return {
+      layout: cartridgeLayouts(device).pipeline,
+      vertex: { module, entryPoint: 'vs', constants: { FLIP_Y: -1 } },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: picture }] },
+      primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
+    };
+  };
+}
+
 export class WebGPUCartridgePass {
   private readonly disposer = new Disposer();
   private readonly ubo: GPUBuffer;
@@ -105,7 +186,6 @@ export class WebGPUCartridgePass {
   private readonly samp: GPUSampler;
   private readonly repeatSamp: GPUSampler;
   private readonly bindGroupLayout: GPUBindGroupLayout;
-  private readonly pipelineLayout: GPUPipelineLayout;
   private readonly noiseTex: GPUTexture;
   private readonly audioTex: GPUTexture;
   private readonly blankTex: GPUTexture;
@@ -148,6 +228,26 @@ export class WebGPUCartridgePass {
   private cachedMix: GPUTexture | null = null;
   private cachedNematic: GPUTexture | null = null;
 
+  /**
+   * Every built-in lens, built before it is first drawn
+   * (`WebGPUPostChain.prepare`, `gpu/prepare.ts`): the one the show's first
+   * look opens on (`open`, its index here, or -1 for a look with no lens up)
+   * is waited for, and the rest are built behind the show.
+   *
+   * Until PLAN 19ak-30h none of them was built before it was picked. The
+   * pass compiled a lens on the frame that first asked for it, off the
+   * thread, and drew nothing of it until the compile came back: a look
+   * change onto a lens in the middle of a show ran the plate bare for as
+   * many frames as that took, then the lens cut in. PLAN 19ak-30e gave the
+   * chain's other three passes a `prepare`; this is the fourth, and
+   * `npm run fxprep` holds all four. A person's own cartridge is not on
+   * this list, its text being unknown until it is loaded.
+   */
+  static prepare(device: GPUDevice, picture: GPUTextureFormat, open: number): Prep[] {
+    const cache = PipelineCache.for(device, LENS_SCOPE);
+    return BUILT_IN_LENSES.map((lens, kind) => cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open));
+  }
+
   constructor(private readonly device: GPUDevice, private readonly pictureFormat: GPUTextureFormat) {
     void device.lost.then(() => { this.deviceLost = true; });
     this.ubo = this.disposer.track(device.createBuffer({
@@ -162,29 +262,7 @@ export class WebGPUCartridgePass {
       magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat',
     });
 
-    this.bindGroupLayout = device.createBindGroupLayout({
-      label: 'cartridge layout',
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-        { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
-        { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-      ],
-    });
-    this.pipelineLayout = device.createPipelineLayout({
-      label: 'cartridge pipeline layout',
-      bindGroupLayouts: [this.bindGroupLayout],
-    });
+    this.bindGroupLayout = cartridgeLayouts(device).bind;
 
     this.noiseTex = this.disposer.track(device.createTexture({
       label: 'cartridge noise',
@@ -257,9 +335,10 @@ export class WebGPUCartridgePass {
 
   /** Compile a Cartridge WGSL shader safely inside a validation error scope so bad user code never breaks the device. */
   async compile(wgslBody: string, revision: number, id: string): Promise<{ ok: boolean; error: string }> {
-    const src = wrapCartridgeWgsl(wgslBody);
     this.device.pushErrorScope('validation');
-    const mod = this.device.createShaderModule({ label: `cartridge:${id}`, code: src });
+    // The one recipe, handed a module of this pass's own making: unknown text is compiled here, inside the scope, where its errors can be read.
+    let mod!: GPUShaderModule;
+    const desc = cartridgeRecipe(this.device, wgslBody, this.pictureFormat)((code) => (mod = this.device.createShaderModule({ label: `cartridge:${id}`, code })));
     const info = await mod.getCompilationInfo();
     const errs = info.messages.filter((m) => m.type === 'error');
     if (errs.length > 0) {
@@ -270,13 +349,7 @@ export class WebGPUCartridgePass {
     }
     let pipe: GPURenderPipeline | null = null;
     try {
-      pipe = await this.device.createRenderPipelineAsync({
-        label: `cartridge:${id}`,
-        layout: this.pipelineLayout,
-        vertex: { module: mod, entryPoint: 'vs', constants: { FLIP_Y: -1 } },
-        fragment: { module: mod, entryPoint: 'fs', targets: [{ format: this.pictureFormat }] },
-        primitive: { topology: 'triangle-list' },
-      });
+      pipe = await this.device.createRenderPipelineAsync({ label: `cartridge:${id}`, ...desc });
     } catch (err) {
       await this.device.popErrorScope().catch(() => null);
       const msg = err instanceof Error ? err.message : String(err);
@@ -300,6 +373,47 @@ export class WebGPUCartridgePass {
       reportCartridgeCompile(revision, id, true, '');
     }
     return { ok: true, error: '' };
+  }
+
+  /*
+    A built-in lens, taken from the cache (PLAN 19ak-30h). Built ahead
+    (`prepare`), it is found and drawn in the frame that picks it. Not built
+    yet (the show still preparing behind itself, or a page that never asked
+    for the list), it is built as it was before: off the frame, and taken
+    when it arrives. Never by the cache's own build on a miss, which compiles
+    on the frame and holds it: a lens that cuts in a moment late is the
+    smaller fault on a wall. The ask is written in the ledger either way
+    (`hasRender`'s second argument), so a harness reading what a look asked
+    for sees the lens beside the rest.
+
+    The rule `compile` keeps is kept here: only the revision asked for last
+    is taken, and the report says "compiled" only then.
+
+    A build the cache could not make goes to `compile`. The cache remembers a
+    failure for as long as the page lives, which is right for a shader with a
+    mistake in it and wrong for a driver that fell over once (19ak-a9d), and
+    it keeps the reason to itself; `compile` asks again on later frames when
+    the fault was the driver's, and reports the shader's own message when it
+    was not.
+  */
+  private builtIn(lensId: string, wgslBody: string, revision: number, id: string): void {
+    const cache = PipelineCache.for(this.device, LENS_SCOPE);
+    const name = lensName(lensId, this.pictureFormat);
+    const recipe = cartridgeRecipe(this.device, wgslBody, this.pictureFormat);
+    const take = (): boolean => {
+      const pipe = cache.hasRender(name, true) ? cache.renderPipeline(name, recipe) : null;
+      if (!pipe) return false;
+      if (!this.disposed && revision === this.compilingRevision) {
+        this.pipeline = pipe;
+        reportCartridgeCompile(revision, id, true, '');
+      }
+      return true;
+    };
+    if (take()) return;
+    void cache.prepareRender(name, recipe).then((ok) => {
+      if (ok && take()) return;
+      if (!this.disposed && revision === this.compilingRevision) void this.compile(wgslBody, revision, id);
+    });
   }
 
   private ensurePrevTexture(w: number, h: number): GPUTexture {
@@ -390,7 +504,9 @@ export class WebGPUCartridgePass {
       if (frame.revision !== this.compilingRevision) this.triesLeft = COMPILE_RETRIES;
       this.tryAgain = false;
       this.compilingRevision = frame.revision;
-      void this.compile(frame.wgsl, frame.revision, frame.id);
+      const lensId = LENS_ID_BY_SOURCE.get(frame.wgsl);
+      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);
+      else this.builtIn(lensId, frame.wgsl, frame.revision, frame.id);
     }
     if (!this.pipeline) return cur;
 
