@@ -27,11 +27,12 @@ dish all of oil. So `oilkept` has a sixth line, one beat pressed and let up, at 
 | oil kept, worst read | within 0.001% | within 0.001% | within 0.001% |
 | lines 1, 3, 4, 5 | ok | ok | ok |
 
-Also in the cloud: `npm run wgsl` builds every pipeline. `npm run pinch` and a shortened `npm run rimhold`
-(its second cut from 540 steps to 20) against main are in the pull request. `npm run foamage` did not finish
-there, so it is not read: its plate inside the rim never passed 1.002, which moves the bound by 0.2% at
-most. The Mac run that reads it, with the whole of `rimhold`, is in
-`docs/plan/needs/53-21m-foamage-step-share.md`.
+Also in the cloud: `npm run wgsl` builds every pipeline and `npm run pinch` is 6/6 (oil 17940.2 to 17940.2).
+`npm run rimhold` is too slow there, so its lenses were run for 30 steps, and its pour for 52, against main:
+the lens at the rim keeps 0.999965 of its oil under the light glass and 0.822895 under the standard one on
+both, and the pour pushes oil out at 4.284 of what the volume carries against main's 4.281. `npm run foamage`
+did not finish there and is not read: its plate inside the rim never passed 1.002, which moves the bound by
+0.2% at most. The Mac run that reads both in full is in `docs/plan/needs/53-21m-foamage-step-share.md`.
 
 ## Found
 
