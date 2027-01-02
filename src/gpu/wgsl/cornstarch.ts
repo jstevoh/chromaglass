@@ -103,8 +103,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    The flow across each cell's right and lower line, m^2/s: the shake's own
-    (xy) and with the plate's flow carrying the layer along (zw).
+    What crosses each cell's right and lower line: the shake's own flow, m^2/s
+    (xy), and the speed of the plate's flow there, m/s (zw).
   */
   cornFlux: /* wgsl */ `${HEAD}
 @group(0) @binding(1) var<storage, read> h: array<f32>;
@@ -143,8 +143,8 @@ fn across(slopeN: f32, slopeT: f32, pullN: f32, pullT: f32, here: f32, there: f3
     let gt = -w * slopeT + pullT;
     let m = easeAt(length(vec2f(gn, gt)) * depth);
     // The liquid that moves is the side it comes from.
-    let from = max(select(there, here, gn > 0.0) - C.more.x, 0.0);
-    q += gn * from * depth * depth * m;
+    let source = max(select(there, here, gn > 0.0) - C.more.x, 0.0);
+    q += gn * source * depth * depth * m;
     soft += depth * depth * depth * m;
   }
   return vec2f(q / (3.0 * C.drive.z), soft) / ${CORN_PHASES}.0;
@@ -171,29 +171,40 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_inde
   let down = across((d - c) * q, (e - at(x - 1, y) + ed - at(x - 1, y + 1)) * 0.25 * q,
     (kd - kc) * s, (ke - kAt(x - 1, y) + ked - kAt(x - 1, y + 1)) * 0.25 * s, c, d);
   let u = vec2f(plateFlow(f32(x) + 1.0, f32(y) + 0.5).x, plateFlow(f32(x) + 0.5, f32(y) + 1.0).y);
-  let ride = vec2f(u.x * select(e, c, u.x > 0.0), u.y * select(d, c, u.y > 0.0));
-  let own = vec2f(right.x, down.x);
-  flux[wrap(x, y, n)] = vec4f(own, own + ride);
+  flux[wrap(x, y, n)] = vec4f(right.x, down.x, u);
   atomicMax(&stiff, bitcast<u32>(max(right.y, down.y)));
   workgroupBarrier();
   if (t == 0u) { atomicMax(&ledger[0], atomicLoad(&stiff)); }
 }`,
 
-  /* What the substep asks each cell to rise by, metres, as the FFT's complex line. */
+  /*
+    What the substep asks each cell to rise by, metres, as the FFT's complex
+    line: what the shake's flow brings less what it takes, and the height the
+    plate's flow carries in from upstream. The height is carried and the liquid
+    is not, because where the plate's flow spreads or gathers it is the glass
+    going down or coming up, and cornPress has already said what that does.
+  */
   cornAsk: /* wgsl */ `${HEAD}
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> z: array<vec2f>;
+@group(0) @binding(3) var<storage, read> h: array<f32>;
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = nOf();
   let x = i32(id.x);
   let y = i32(id.y);
   let i = wrap(x, y, n);
-  let f = flux[i].zw;
-  z[i] = vec2f(-(f.x - flux[wrap(x - 1, y, n)].z + f.y - flux[wrap(x, y - 1, n)].w) * C.grid.z * f32(n) / C.grid.y, 0.0);
+  let out = flux[i];
+  let west = flux[wrap(x - 1, y, n)];
+  let north = flux[wrap(x, y - 1, n)];
+  let c = h[i];
+  let shaken = out.x - west.x + out.y - north.y;
+  let carried = max(west.z, 0.0) * (c - h[wrap(x - 1, y, n)]) + min(out.z, 0.0) * (h[wrap(x + 1, y, n)] - c)
+    + max(north.w, 0.0) * (c - h[wrap(x, y - 1, n)]) + min(out.w, 0.0) * (h[wrap(x, y + 1, n)] - c);
+  z[i] = vec2f(-(shaken + carried) * C.grid.z * f32(n) / C.grid.y, 0.0);
 }`,
 
-  /* Each ripple of it eased by the stiffest line's surface tension over the step. */
+  /* Each ripple of it eased by what the stiffest line's surface tension and weight would do to it over the step. */
   cornSettle: /* wgsl */ `${HEAD}
 @group(0) @binding(1) var<storage, read_write> z: array<vec2f>;
 @group(0) @binding(2) var<storage, read_write> ledger: array<atomic<u32>, 4>;
@@ -205,7 +216,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let k = vec2f(select(f, f - vec2i(n), f >= vec2i(half))) * 6.28318531 / C.grid.y;
   let k2 = dot(k, k);
   let stiff = bitcast<f32>(atomicLoad(&ledger[0]));
-  z[wrap(f.x, f.y, n)] /= 1.0 + C.grid.z * C.layer.w * C.layer.z * stiff / (3.0 * C.drive.z) * k2 * k2;
+  // Its weight levels a ripple too, and over a whole step would throw a wide one past level and back: both are answered for.
+  let pull = C.layer.z * k2 * k2 + C.layer.x * C.layer.y * k2;
+  z[wrap(f.x, f.y, n)] /= 1.0 + C.grid.z * C.layer.w * stiff / (3.0 * C.drive.z) * pull;
 }`,
 
   /*

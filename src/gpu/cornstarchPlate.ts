@@ -112,7 +112,7 @@ export class CornstarchPlate {
     this.passes = [
       at('cornCurve', [this.depth, this.bend, this.ledger]),
       this.fluxPass(this.still),
-      at('cornAsk', [this.flux, z]),
+      at('cornAsk', [this.flux, z, this.depth]),
       line(0, -1), line(1, -1),
       at('cornSettle', [z, this.ledger]),
       line(0, 1), line(1, 1),
