@@ -131,7 +131,8 @@ async function unanswered(page, fn, ms, pageWithin) {
     sleep(pageWithin).then(() => false),
   ]);
   const asked = String(fn).replace(/\s+/g, ' ').slice(0, 160);
-  return new Error(`engineSide: the engine's worker took a question and did not answer it in ${ms} ms; ${alive ? 'the page still answers' : 'the page does not answer either'}. The question: ${asked}`);
+  // Marked, since the question's own text may hold a word a gone worker's error does (`destroyed`), and this is not that.
+  return Object.assign(new Error(`engineSide: the engine's worker took a question and did not answer it in ${ms} ms; ${alive ? 'the page still answers' : 'the page does not answer either'}. The question: ${asked}`), { unanswered: true });
 }
 
 function makeSide(page, worker, { answerWithin = 0, pageWithin = 5000 } = {}) {
@@ -178,7 +179,7 @@ function makeSide(page, worker, { answerWithin = 0, pageWithin = 5000 } = {}) {
     throw await unanswered(page, fn, ms, pageWithin);
   };
   const attempt = async (fn, arg, ms) => {
-    try { return await ask(fn, arg, ms); } catch (e) { if (GONE.test(String(e?.message ?? e))) return undefined; throw e; }
+    try { return await ask(fn, arg, ms); } catch (e) { if (!e?.unanswered && GONE.test(String(e?.message ?? e))) return undefined; throw e; }
   };
   const waitFor = async (fn, arg, { timeout = 30_000, polling = 250 } = {}) => {
     const every = typeof polling === 'number' ? polling : 250;

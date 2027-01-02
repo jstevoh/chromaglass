@@ -71,8 +71,9 @@ let hung;
   const ms = Date.now() - t0;
   check('2. a wait on a worker that never answers ends at its timeout', !!hung.error && ms >= 300 && ms <= 300 + SLACK, hung.waiting ? 'still waiting after 3000 ms of a 300 ms timeout' : `ended after ${ms} ms of a 300 ms timeout`);
   const stayedFalse = await within(engineSide(stand(async () => false), true).waitFor(() => false, null, { timeout: 200, polling: 20 }), 3000);
-  check('3. its error says the worker took the question and did not answer', /did not answer/.test(hung.error ?? '') && /frames > 20/.test(hung.error ?? '') && !/did not answer/.test(stayedFalse.error ?? 'x') && /timed out/.test(stayedFalse.error ?? ''),
-    `${hung.error ?? 'no error'} || a condition that stayed false: ${stayedFalse.error ?? 'no error'}`);
+  const gone = await within(engineSide(stand(never), true).waitFor(() => window.chromaglassDebug().webgpu?.lost === 'destroyed', null, { timeout: 200, polling: 20 }), 3000);
+  check('3. its error says the worker took the question and did not answer', /did not answer/.test(hung.error ?? '') && /frames > 20/.test(hung.error ?? '') && !/did not answer/.test(stayedFalse.error ?? 'x') && /timed out/.test(stayedFalse.error ?? '') && /did not answer/.test(gone.error ?? ''),
+    `${hung.error ?? 'no error'} || a condition that stayed false: ${stayedFalse.error ?? 'no error'} || a question that says 'destroyed': ${/did not answer/.test(gone.error ?? '') ? 'named too' : gone.error}`);
 }
 { // 4
   const ask = (pageAnswers) => within(engineSide(stand(never, pageAnswers), true, { answerWithin: 200, pageWithin: 100 }).evaluate(() => window.chromaglassResetFailures()), 3000);
