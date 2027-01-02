@@ -88,7 +88,7 @@ export const MASH_KEYS: Record<MashGroup, readonly Key[]> = {
     magnetX magnetY magnetHeight magnetStrength magnetWalk ferroLabyrinth mazeDetail
     vorticityConfinement oilTension oilBodies filmHold oilThickness oilWeight surfactantFlow soapBreakdown alcoholBurst
     clearFilm clearFilmDye clearFilmArms clearFilmPulse clearFilmStars
-    solutalBuoyancy doubleDiffusion phIndicator bzReaction liesegang waterGlass
+    solutalBuoyancy doubleDiffusion phIndicator bzReaction clockGlow liesegang waterGlass
     rainDrip viscosity holdApart evaporationRate gooeyEffect postBlurRadius sharpness granulation grainScale
     diffusionRate buoyancy advection damping heatDecay dryTime heat dyeBudget lacing
     bubbles bubbleMelt bubbleFizz bubbleDrift bubbleRaft bubbleWobble bubbleGlow filmStick filmPop microDroplets

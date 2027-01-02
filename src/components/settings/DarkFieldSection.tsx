@@ -75,6 +75,10 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Edge Lamps" value={settings.edgeLamp ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ edgeLamp: v })}
           settingKey="edgeLamp"
         />
+        {/* The chemical clock by luminol light alone (PLAN 62-5): crossfaded to activator wave fronts on black. */}
+        <Slider label="Clock Glow" value={settings.clockGlow ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ clockGlow: v })}
+          settingKey="clockGlow"
+        />
         {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
             mirroring the ring light and borders bending the dark-field ring;
             its Plateau radius while it is on. */}

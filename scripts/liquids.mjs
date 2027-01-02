@@ -181,9 +181,30 @@ const check = (name, ok, detail = '') => {
     ph.step(p.vx, p.vy, DISP, DT);
   };
   for (let s = 0; s < 60; s++) stepOnce();
-  const t0 = performance.now();
+  /*
+    The time is this process's own time on the processor, not the clock on the
+    wall (PLAN 19ak-20c). The clock also counts the time the machine gives to
+    someone else: with eight busy loops beside it on four cores the same step
+    read 3.28, 4.12 and 5.08 ms at 192² by the clock and 2.00 to 2.08 by the
+    processor, and 2.02 to 2.04 by either on a quiet machine. So another program
+    taking turns on the same cores no longer reads as a slow step.
+
+    It does not cover a machine whose own speed changes. On a second shared
+    cloud machine, with nothing else running on it, the step read 2.86 to 5.80 by
+    the processor too, over the limit in most runs. Two fixed loops that touch
+    none of this code slowed and recovered with it: over 70 readings the small
+    one went from 14 to 28 microseconds and followed the step at a correlation
+    of 0.91. So a red here on a shared machine is worth one look at that
+    machine's speed before the code's.
+
+    The limit stays where it was, and it is still the mean of every step: the
+    middle step alone is as steady, but it read 2.07 with 3 ms of real work added
+    to one step in three, which the mean reads as 6.04.
+  */
+  const t0 = process.cpuUsage();
   for (let s = 0; s < STEPS; s++) stepOnce();
-  const per = (performance.now() - t0) / STEPS;
+  const spent = process.cpuUsage(t0);
+  const per = (spent.user + spent.system) / 1000 / STEPS;
   // Every channel must still be on the plate when the clock stops, or the warm-up
   // would have let the skips above make the step cheap by emptying it.
   const held = (a) => a.reduce((s, v) => s + Math.abs(v), 0);
