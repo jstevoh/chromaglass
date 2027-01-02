@@ -103,6 +103,9 @@
  *   - `layerSmooth`, `layerRestrict`, `layerProlong`: the multigrid's sweep
  *     of one colour, its residual taken down a grid and its correction brought
  *     back up. These take their grid's size from `A.a.x`, not `S.n`.
+ *   - `layerSplat` (`r32float`): adds a pour's own volume as a rounded cap
+ *     `A.a.w * max(0, 1 - d²)` over radius `A.a.z` at `A.a.xy` (PLAN 47g-17),
+ *     uncapped so a heavy stream on a shallow pool stands as tall as it is.
  *   - `layerH` (`r32float`): one sub-step of the layer's thickness H.
  *   - `layerMove`: one sub-step of a carried field (bound at 7) through the
  *     same faces. `A.a.w` 0 moves the dye with the volume (amount ∝ c·h: what
@@ -335,6 +338,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // since a wet face whose tension fell to 0 still levels by gravity (PLAN 47g-12).
   let open = c.x + cx.x + c.y + cy.y > 0.0 || c.z + cx.z + c.w + cy.w > 0.0;
   textureStore(dst, p, select(s0, s0 + vec4f(e.x, e.y, 0.0, 0.0), open));
+}`,
+
+  layerSplat: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let here = max(textureLoad(src, p, 0).r, 0.0);
+  let d = length(uvOf(id) - A.a.xy) / max(A.a.z, 1e-6);
+  let add = select(0.0, (1.0 - d * d) * A.a.w, d < 1.0);
+  let out = max(here + add, 0.0);
+  textureStore(dst, p, vec4f(select(here, out, finite1(out)), 0.0, 0.0, 0.0));
 }`,
 
   layerH: `${HEAD}${LAYER_FACE}

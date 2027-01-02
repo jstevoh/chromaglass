@@ -4147,7 +4147,7 @@
     {
       "name": "A pour on a shallow pool adds its own liquid and stands on it",
       "shard": "lab17",
-      "run": "npm run pourheap -- --owed=volume,heap",
+      "run": "npm run pourheap",
       "minutes": 0.8,
       "timeout": 8,
       "why": [
