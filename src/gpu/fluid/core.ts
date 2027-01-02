@@ -126,6 +126,8 @@ export class FluidCore {
   onePass = true;
   /** Each level's first sweep reads a zero guess in place of an `mgZero` dispatch (H2c-3); false zeroes first, for `npm run foldzero` only. */
   foldZero = true;
+  /** Treat every 8x8 tile as holding air and turn off `airDonor`'s empty-film return; read each step for `npm run airoffair` only. */
+  airAllTiles = false;
   /** How the projection solves: multigrid V-cycles (the show), or the sweeps alone (kept for A/B checks). */
   pressureSolver: 'multigrid' | 'sweeps' = 'multigrid';
   protected readonly cur: PingPong;

@@ -145,6 +145,7 @@ export class FluidAirCarry extends FluidAlcohol {
     if (!give || !carryDye || !carryLiq || !solved) return false;
     const subs = this.airSubsteps(disp, handSubs);
     const air = this.airPair();
+    this.ensureAirTiles(pass, air);
     const chem = this.chemLive ? this.ensureChem() : null;
     const w = Math.ceil(this.N / 8);
     for (let k = 0; k < subs; k++) {
