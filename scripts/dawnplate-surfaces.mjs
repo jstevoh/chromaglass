@@ -25,7 +25,7 @@
  * the helper could not already have found by number while they were global.
  *
  * This file is the one place that chooses between the two, so a check with
- * no Mac can hold the choice to known answers (`scripts/surfaceportstest.mjs`):
+ * no Mac can hold the choice to known answers (`npm run surfaceports`):
  *
  *  - no service named: by number, as before, through `importIOSurface`;
  *  - a service named: by port, through `importIOSurfaceByPort`, and never by

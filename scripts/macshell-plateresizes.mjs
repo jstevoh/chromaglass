@@ -24,6 +24,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bare } from './macshell-plate.mjs';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 
 /** A hand that moves three boxes for each the helper gets through, then lets go: twelve
  *  boxes, the helper reading one line after every third, and the rest after each answer
@@ -117,7 +118,8 @@ export const resizesCore = ({ check, probeSays, root }) => {
   // is asked before the set is made (making it is what lets the last one go) and told before
   // the line is sent. So: in the app's source, each function that sends a `resize` has the
   // question, the set and the word in that order, and nothing else sends one.
-  const src = bare(readFileSync(join(root, 'mac/Sources/ChromaGlassNative/DawnPlate.swift'), 'utf8')).replace(/\s+/g, '');
+  // The class whole, every `DawnPlate*.swift` (dawnPlateSource.mjs): "nothing else sends one" is said of the plate, not of one file.
+  const src = bare(dawnPlateSource(root)).replace(/\s+/g, '');
   const parts = src.split(/(?=privatefunc|(?<!private)func)/);
   const senders = parts.filter((p) => p.includes('send(["resize":'));
   const inOrder = (p) => {
@@ -130,5 +132,5 @@ export const resizesCore = ({ check, probeSays, root }) => {
   const next = 'ifturn.answered(){DispatchQueue.main.asyncAfter(deadline:.now()+ResizeTurn.rest){[weakself]inifletself,self.under!=nil,self.turn.rested(){self.fitToPlace(again:self.rescues.stillOwed)}}}';
   check('in the app the answer to a resize, failed or not, starts the rest, and its end fits the plate to the latest box',
     src.split(next).length === 2 && src.split('turn.answered()').length === 2 && src.split('turn.rested()').length === 2,
-    src.includes(next) ? 'once, in the answer' : 'NOT FOUND in DawnPlate.swift');
+    src.includes(next) ? 'once, in the answer' : 'NOT FOUND in the plate\'s Swift');
 };

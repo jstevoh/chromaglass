@@ -62,6 +62,7 @@ import {
 import { engineExamples } from './enginewire-examples.ts';
 import { filmBoxChecks } from './enginewire-films.mjs';
 import { pictureChecks } from './enginewire-pictures.mjs';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
 import { SCENE_LATTICE } from '../src/lib/sceneSense.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
@@ -570,7 +571,7 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     const shut = opening.indexOf('if (app) { app.close();'), mount = opening.indexOf('app = await plate.openApp(');
     return { ok: shut >= 0 && mount > shut && !/throw[^;]*second open/.test(opening) && /app\.close\(\)/.test(closing) && !/process\.exit/.test(closing), shut, mount };
   };
-  const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
+  const swift = dawnPlateSource();
   const caseOf = (name) => { const a = swift.indexOf(`case "${name}":`); return a < 0 ? '' : swift.slice(a, swift.indexOf('\n        case ', a + 1) > 0 ? swift.indexOf('\n        case ', a + 1) : swift.indexOf('default:', a)); };
   const so = caseOf('open'), sc = caseOf('close');
   /*
@@ -776,7 +777,7 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   check('9b: the page\'s lines are the app\'s words (record on with its sound, record off, still)',
     on.type === 'record' && on.on === true && on.sound === false && on2.sound === true && stop.on === false && !('sound' in stop)
       && JSON.parse(STILL_LINE).type === 'still' && fileName('/a/b/take one.mov') === 'take one.mov');
-  const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
+  const swift = dawnPlateSource();
   const rec = readFileSync('mac/Sources/ChromaGlassNative/SurfaceRecorder.swift', 'utf8');
   check('9b: the app\'s switch takes record and still, and the take keeps the page\'s "Sound in the video"',
     /case "record":/.test(swift) && /case "still":/.test(swift) && /withSound: m\["sound"\] as\? Bool \?\? true/.test(swift)
@@ -1002,7 +1003,8 @@ await pictureChecks(check);
   const read = (p) => readFileSync(p, 'utf8');
   const uncommented = (t) => t.replace(/\/\/[^\n]*/g, '');
   const show = read('mac/Sources/ChromaGlassNative/ShowWindow.swift');
-  const plate = read('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  // The plate's class whole, its extensions too (dawnPlateSource.mjs, 13-native-6b-22d).
+  const plate = dawnPlateSource();
   const app = read('mac/Sources/ChromaGlassNative/AppDelegate.swift');
   const bridge = read('mac/Sources/ChromaGlassShellCore/Bridge.swift');
   const pkg = read('mac/Package.swift');
