@@ -153,6 +153,18 @@ const READ = {
     const o = { thinGap: 1, shearThickening: 0.8, faradayHz: 24, faraday: 1.2 }, at = [[-0.03, 0.01]];
     await lab.step(1, o);
     const see = { kind: 3, settings: { shearThickening: 0.8, faradayHz: 24, faraday: 1.2 } }, S = 128;
+    // Where the hole's place is in the picture is asked of a spot of dye laid there first.
+    const pts = [];
+    for (let y = 2; y < S; y += 4) for (let x = 2; x < S; x += 4) pts.push([x, y]);
+    const change = (from, to) => {
+      const a = E.at(from, pts), b = E.at(to, pts), d = a.map((p, i) => Math.abs(p[0] - b[i][0]) + Math.abs(p[1] - b[i][1]) + Math.abs(p[2] - b[i][2]));
+      const sum = d.reduce((p, q) => p + q, 0), where = [0, 1].map((k) => d.reduce((p, q, i) => p + q * (pts[i][k] + 0.5) / S, 0) / sum);
+      d.sort((p, q) => q - p);
+      return { where, most: d[0], mid: d[d.length >> 1] };
+    };
+    await E.draw(S, { ...see, as: 'bare' });
+    lab.dyeDisc(0.5 + at[0][0] / K.dish, 0.5 + at[0][1] / K.dish, 0.04, [0.1, 0.3, 0.9], 0.8);
+    lab.flush();
     const mark = (await E.draw(S, { ...see, as: 'level' })).error ?? null;
     C.kick(0.5 + at[0][0] / K.dish, 0.5 + at[0][1] / K.dish, 0.001);
     await lab.step(1, o);
@@ -160,17 +172,12 @@ const READ = {
     await lab.step(30, o);
     const later = (await C.at(at, true))[0], shape = await C.shape(true);
     await E.draw(S, { ...see, as: 'hole' });
-    // How much each place of the picture changed: near the hole, and far from it.
-    const pts = [];
-    for (let y = 2; y < S; y += 4) for (let x = 2; x < S; x += 4) pts.push([x, y]);
-    const a = E.at('level.lens', pts), b = E.at('hole.lens', pts), d = a.map((p, i) => Math.abs(p[0] - b[i][0]) + Math.abs(p[1] - b[i][1]) + Math.abs(p[2] - b[i][2]));
-    const most = Math.max(...d), at0 = pts[d.indexOf(most)].map((v) => (v + 0.5) / S);
-    d.sort((p, q) => q - p);
+    const spot = change('bare.plate', 'level.plate'), hole = change('level.lens', 'hole.lens');
     C.bowl(0.7, 0.5, 0.06, 0.004); lab.flush(0.004);
     const beside = (await C.at([[0.2 * K.dish, 0]], true))[0];
     await lab.step(1, o);
     const press = (await C.at([[0.2 * K.dish, 0]], true))[0], held = C.held();
-    return { mark, hit, later, shape, most, where: at0, mid: d[d.length >> 1], beside, press, held, depth: K.depth * 1e3 };
+    return { mark, hit, later, shape, spot, hole, beside, press, held, depth: K.depth * 1e3 };
   }),
 
   move: (page) => page.evaluate(async () => {
@@ -250,7 +257,7 @@ const JUDGE = {
     return [
       [r.mark === null && r.hit < 1.5, 'a kick opens a hole where it lands', `${n(r.hit)} mm left of ${n(r.depth)}`],
       [r.later < 1.5 && r.shape.bad === 0, 'it is open half a second later', `${n(r.later)} mm, the dish ${n(r.shape.mean, 4)} on the whole`],
-      [r.most > 0.1 && r.mid < 0.2 * r.most && Math.hypot(r.where[0] - 0.35, r.where[1] - 0.55) < 0.06, 'the lens draws it, and there alone', `the picture changes most, by ${n(r.most)}, at ${r.where.map((v) => n(v)).join(', ')} (0.35, 0.55), ${n(r.mid)} over half of it`],
+      [r.hole.most > 0.1 && r.hole.mid < 0.1 * r.hole.most && Math.hypot(r.hole.where[0] - r.spot.where[0], r.hole.where[1] - r.spot.where[1]) < 0.06, 'the lens draws it, and there alone', `the picture changes by ${n(r.hole.most)} about ${r.hole.where.map((v) => n(v)).join(', ')} (a spot of dye there is at ${r.spot.where.map((v) => n(v)).join(', ')}), and by ${n(r.hole.mid)} over half of it`],
       [r.press < r.beside - 0.5, 'a press dents it', `${n(r.beside)} to ${n(r.press)} mm under it`],
       [r.held.corn && !r.held.water, 'the water is not in the dish as well', JSON.stringify(r.held)],
     ];
