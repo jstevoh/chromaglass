@@ -32,6 +32,7 @@ import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadO
 import { oscQueryRespond } from './oscquery.js';
 import { startDawBridge } from './dawBridge.js';
 import { artnetConfig, artnetInPort, artnetInUniverse, createLightsOut, decodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
+import { releaseOnSignals } from './lightsRelease.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
@@ -1412,6 +1413,8 @@ wss.on('connection', (socket, req) => {
     if (role === 'display') {
       displayStates.delete(socket);
       addons.gone(socket);
+      // No plate, no light: the last colours a closed display sent were resent to the rig for good (review 2026-12-27, B4).
+      if (![...wss.clients].some(c => c !== socket && roles.get(c) === 'display')) plate = { layers: [], master: 0 };
       for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
       // The phones are told too. Nothing else says it: their own link is to this server and stays up, so the last thing the show
       // said would stand on the phone as if it were still being said (the Ready list kept its green lines with the laptop's lid shut).
@@ -1800,6 +1803,9 @@ await Promise.all([tlsReady, dawBridge.ready]);
 // `bonjour.js`). CHROMAGLASS_BONJOUR=0 keeps it quiet.
 let bonjour = null;
 let oscQueryBonjour = null;
+/** Send the rig its dark frame and stop, for a quit (`lightsRelease.js`); `done` when it has left. Electron ends by its own quit, so only a plain Node process takes the signals. */
+export const stopLights = (done) => lightsOut.stop(done);
+if (!process.versions.electron) releaseOnSignals(stopLights);
 /** Say goodbye on the network, for the Mac app's quit. */
 export const stopBonjour = () => {
   bonjour?.stop(); bonjour = null;

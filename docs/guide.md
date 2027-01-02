@@ -395,6 +395,19 @@ things somebody matches by hand.
 Art-Net / sACN out and Art-Net in are **Pro**, like OSC: below Pro the server sends no
 packets and ignores a desk's.
 
+A lighting node holds the last frame it heard, so the show says when it stops. Turning
+Stage Lights off, quitting the show server or the Mac app, changing the node's address
+or protocol, and taking a universe out of the rig each send that node one last **dark
+frame**: every level and colour at zero, a moving head left pointing where it was, and
+anything patched as **Hold** (a hazer, the house lights) left holding. On sACN the three
+Stream Terminated packets follow, so a console can take the universe back at once. When
+the display closes, the rig fades to black instead of keeping its last colours.
+
+sACN has no universe 0, so a rig counted from 0 (as the templates are) goes out one
+higher as a whole: universes 0 and 1 reach sACN 1 and 2. A rig that starts at 1 goes out
+as written. The rule reads the rig as it stands, so taking the last group off universe 0
+moves the others down by one: patch a rig either from 0 or from 1 and keep to it.
+
 The browser cannot open a UDP socket, so the show server does the sending. Configure
 **Stage Lights** live in **Settings → Stage → Wall** (no restart needed) to switch
 between **Art-Net** (with Art-Net 4 **ArtSync** to prevent multi-universe and pixel-bar
