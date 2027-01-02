@@ -179,8 +179,11 @@ async function scene(labels) {
 }
 
 const CLOCKS = [0, 1, 2];
-// The colour the camera's bubbles' rainbow added before PLAN 38h-6, measured on this plate at abab5ec.
-const CAM_RAINBOW = 12.5;
+// The colour the camera's bubbles' rainbow added before PLAN 38h-6: 12.5 on this plate at abab5ec, when the closeup's
+// bubble was drawn about 60% see-through. It has been solid since 98ec642e, so film and rainbow both show more: the
+// film's own colour went 2.70 to 4.57, and the old rainbow put back reads 13.7 on the bubble before and 22.5 on the
+// bubble now, 1.64 times as much. 12.5 is carried over by that factor; the quarter it is held to is unchanged.
+const CAM_RAINBOW = 20.5;
 const ALL = ['bare0', 'bare1', 'film0', 'filmHalf', 'film1', 'bare0Later', 'film0Later', 'film1Later',
   ...CLOCKS.flatMap((k) => ['None', 'Flat', '0', '1'].flatMap((s) => [`plate${s}${k}`, `closeup${s}${k}`])),
   'closeupNoneT', 'closeupFlatT', 'closeup0T', 'closeup1T'];
@@ -326,7 +329,8 @@ const bubbleStats = (v, withFilm = false, clocks = CLOCKS, rainbowRule = true, l
     So the camera is read on its film's own footprint: every pixel the film
     changes at all (the lab renders the same plate to the bit, the "only the
     film" line above), and the band. On it the film adds 2.3 of colour,
-    3.5 levels a pixel, and yellow over blue -1.6. Held to:
+    3.5 levels a pixel, and yellow over blue -1.6 (on the see-through
+    bubble; on the solid one since 98ec642e, 4.6 and 6.9). Held to:
     - Film Physics 0 draws the camera's bubbles as 1 does, by 1 level (the
       rainbow at 0 put back moves them by tens);
     - the film is still drawn, over half of what it draws (a film taken out
@@ -340,7 +344,7 @@ const bubbleStats = (v, withFilm = false, clocks = CLOCKS, rainbowRule = true, l
   */
   const c = bubbleStats('closeup', true, CLOCKS, true, 0);
   check('the closeup\'s bubbles, lit from beneath like the projector\'s, keep only the light through the film, at every Film Physics',
-    c.n > 2000 && c.fp <= 1 && c.film > 1.7 && c.add1 < 0.25 * CAM_RAINBOW,
+    c.n > 2000 && c.fp <= 1 && c.film > 3.4 && c.add1 < 0.25 * CAM_RAINBOW,
     `Film Physics 0 against 1: ${c.fp} levels at most; the film moves its pixels ${c.film.toFixed(2)} a pixel, colour it adds ${c.add1.toFixed(1)} against the old rainbow's ${CAM_RAINBOW}, over ${c.n} bubble pixels`);
   /*
     A lower bound as well as a sign. The projector's complement measured

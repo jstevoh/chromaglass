@@ -37,6 +37,7 @@ export interface KickPlate {
 export function layKick(p: KickPlate, x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu: number, curve: number, roll = 0): void {
   x = Math.round(x);
   y = Math.round(y);
+  p.gpu?.puff?.(x + 0.5, y + 0.5, amount);
   if (radii.length === 1 && p.gpu && p.thinGap) {
     /*
       The rhythm sheet, solved (lib/sheet.ts, PLAN 27f-4): a fingertip on

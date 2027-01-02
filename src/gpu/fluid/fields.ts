@@ -1019,7 +1019,7 @@ export class FluidFields extends FluidCore {
       /** The solver's field width, metres (PLAN 58-2): what the plate's own sums of metres a cell take (58-2b). */
       dishMetres: this.dishMetres,
       /** The shaken dish's standing wave (PLAN 48f), or null with no shaker. */
-      faraday: this.faradayPlate?.field ?? null,
+      faraday: this.shaken?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
       /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
@@ -1062,6 +1062,8 @@ export class FluidFields extends FluidCore {
     this.nematicPlate = null;
     this.polymerPlate?.dispose();
     this.polymerPlate = null;
+    this.cornPlate?.dispose();
+    this.cornPlate = null;
     this.slosh = null;
     this.disposer.dispose();
     this.groups.clear();

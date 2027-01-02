@@ -17,7 +17,6 @@ import { openAccountSheet } from '../lib/tierGates';
  * `src/lib/tierGates.ts`, so no cross-domain export changes shape.
  */
 export type TierLockFeatureId =
-  | 'moire'
   | 'full-record'
   | 'full-render'
   | 'custom-logo'
@@ -40,12 +39,6 @@ export interface TierLockSpec {
 }
 
 export const TIER_LOCK_SPECS: Record<TierLockFeatureId, TierLockSpec> = {
-  moire: {
-    badge: 'Pro · Pack',
-    title: 'Moiré pack',
-    unlocks: 'Included in ChromaGlass Pro, or a $15 add-on for Home.',
-    summary: 'Ten printed sheets for the stage and seven moiré looks where the liquid bends the fringes.',
-  },
   'full-record': {
     badge: 'Home · Pro',
     title: 'Full-length unmarked Record',
@@ -189,7 +182,6 @@ export function TierLockBanner({
   badge,
   actionLabel,
   onAction,
-  secondaryAction,
   touch = false,
   className = '',
   dataAttrs,
@@ -200,7 +192,6 @@ export function TierLockBanner({
   badge?: string;
   actionLabel?: string;
   onAction?: () => void;
-  secondaryAction?: ReactNode;
   touch?: boolean;
   className?: string;
   dataAttrs?: Record<string, string | undefined>;
@@ -228,7 +219,6 @@ export function TierLockBanner({
         >
           {actionLabel ?? 'See unlock options →'}
         </button>
-        {secondaryAction}
       </div>
     </div>
   );

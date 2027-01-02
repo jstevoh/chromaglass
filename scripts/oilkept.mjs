@@ -146,6 +146,23 @@ const PRESSED = 0.6;
 const SPREAD = 0.2;
 const REST = 0.03;
 /*
+  Plate Shape, named here and not taken from the look. The three asks are how
+  the glass keeps, moves and gives back its oil, and SPREAD was measured on
+  the domed dish of the default (0.5). Since 2026-12-26 Lava Pop's own dish is
+  all but flat (0.05, presetsCrowd.ts) and its oil a thinner lamp oil. The
+  thinner oil runs on past the rim into the beads, so the area on the plate
+  grows less (+63.6% to +29.0% on the domed dish), and the flat dish takes the
+  rest (+23.1% at 0.2, +19.9% at 0.05): ask 3 was red by a tenth of a percent
+  with nothing wrong in the glass or the oil.
+
+  ASK 2 IS RED ON THIS DISH, AND THAT IS A FAULT IN THE APP (PLAN 19ak-113):
+  the oil at the rim packs to 1.12 of full, with the old thick oil 1.11, where
+  it packed to 1.01 until 0fe81d9f (the held press, 1.06 once 590a7706 had
+  mended its worst) and 2d5bae8a (the capillary step, 1.11). Lava Pop's flat
+  dish hid it. Most looks wear the domed one, so the dish stays 0.5 here.
+*/
+const DOMED = 0.5;
+/*
   The dish's own rest gap, cell by cell. Until PR 1872 every look rested
   flat at REST, and this file read the gap against that one number. PR 1872
   (PLAN 42a-1) curved every dish a little: the default Plate Shape is 0.5,
@@ -185,7 +202,7 @@ globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST
 globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const app = await import(pathToFileURL(out).href);
-const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 'classic').settings, beatSqueeze: 1 };
+const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 'classic').settings, beatSqueeze: 1, plateCurve: DOMED };
 const dome = { cover: REST, base: app.DISH_REST_GAP, floor: app.DISH_GAP_RANGE[0], top: app.DISH_GAP_RANGE[1], curve: settings.plateCurve };
 // A dish read with no curve would fall back to flat on both sides (the check's rest and the solver's) and pass on a dish the app does not ship.
 if (!Number.isFinite(dome.curve)) throw new Error(`oilkept: the settings carry no Plate Shape (${settings.plateCurve})`);

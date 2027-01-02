@@ -378,22 +378,22 @@ export class FluidPasses extends FluidAirDonor {
     const species = this.species && this.speciesLive && this.readsSpecies ? this.species.read : null;
     const lnClear = thin ? Math.log(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / WATER_NU) : 0;
     // The shaken dish's wave too, stepped just before (stepBeside), so its strain lights and streams the cells (48c-6, 48c-7, 48c-8).
-    this.glowPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.ride(), this.squeeze.read, travel, p.glowShear ?? GLOW_SHEAR, p.glowRecharge ?? GLOW_RECHARGE, this.faradayPlate?.field ?? null, p.faradayHz ?? 0, species, lnClear, thin);
+    this.glowPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.ride(), this.squeeze.read, travel, p.glowShear ?? GLOW_SHEAR, p.glowRecharge ?? GLOW_RECHARGE, this.shaken?.field ?? null, p.faradayHz ?? 0, species, lnClear, thin);
   }
 
   /**
-   * The dish on a shaker (PLAN 48f, gpu/faraday.ts): made the first time
+   * The dish on a shaker (PLAN 48f; cornstarch: cover.ts): made the first time
    * Shaker is up, stepped on the show's own seconds at the Shake the patch
    * bay folded (a cord carries the music there). Turned off, it goes, and
    * the next time the water is still.
    */
   protected stepFaradayPlate(enc: GPUCommandEncoder, p: GpuStepParams): void {
-    if (!((p.faradayHz ?? 0) > 0)) {
+    if (!((p.faradayHz ?? 0) > 0) || (p.shearThickening ?? 0) > 0) {
       if (this.faradayPlate) { this.faradayPlate.dispose(); this.faradayPlate = null; }
       return;
     }
     if (!this.faradayPlate) this.faradayPlate = new FaradayPlate(this.device, this.dishMetres);
-    // The pattern rides the plate's own flow: the uv a unit of velocity moves the dye this step (lib/detailFlow.ts stepDisplacement).
+    // The pattern rides the plate's flow: uv a unit of velocity a step (lib/detailFlow.ts).
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
     this.faradayPlate.step(enc, p.magnetSeconds ?? 1 / 60, p.faraday ?? 0, p.faradayHz ?? 0, p.faradayRock ?? 0, this.ride(), travel, p.faraday2 ?? 0, p.faradayHz2 ?? 0, !!this.pipeline('addFaraday', VEL), !!p.walkers);
   }

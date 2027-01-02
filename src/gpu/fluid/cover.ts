@@ -24,6 +24,8 @@ import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '..
 import { NematicPlate } from '../nematicPlate';
 import { type PolymerCarry, PolymerPlate } from '../polymerPlate';
 import { type FaradayCarry, FaradayPlate } from '../faraday';
+import { type CornCarry, CornstarchPlate } from '../cornstarchPlate';
+import { CORN_BOWL, CORN_PUFF_FULL, CORN_PUFF_RADIUS, cornOn } from '../../lib/cornstarch';
 import { activeNematicStrength } from '../../lib/nematic';
 
 /**
@@ -174,7 +176,7 @@ export class FluidCover extends FluidReads {
    * that is 42a-9b.
    */
   handOver(at = 0): FieldCarry | null {
-    const carry = this.handOverFaraday(this.handOverPolymer(super.handOver(at), at), at);
+    const carry = this.handOverCorn(this.handOverFaraday(this.handOverPolymer(super.handOver(at), at), at), at);
     if (!carry || at > 0 || this.lastCurve === null) return carry;
     const [w, h] = this.squeeze.size;
     const t = this.device.createTexture({
@@ -219,9 +221,20 @@ export class FluidCover extends FluidReads {
     return { ...carry, faraday, destroy: () => { destroy(); faraday.destroy(); } } as FieldCarry;
   }
 
+  /** And the cornstarch's holes (PLAN 34a-22d): its own grid and its own metres, so a copy. */
+  private handOverCorn(carry: FieldCarry | null, at: number): FieldCarry | null {
+    if (!carry || at > 0 || !this.cornPlate) return carry;
+    const enc = this.device.createCommandEncoder({ label: 'hand over cornstarch' });
+    const corn = this.cornPlate.keep(enc);
+    this.submit(enc);
+    if (!corn) return carry;
+    const destroy = carry.destroy;
+    return { ...carry, corn, destroy: () => { destroy(); corn.h.destroy(); } } as FieldCarry;
+  }
+
   /** Lay the carried gap first, so the mix's bead oil (mixBeadLay, in super) is laid back over the gap it was folded from. */
   takeOver(c: SolverCarry): boolean {
-    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry; faraday?: FaradayCarry };
+    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry; faraday?: FaradayCarry; corn?: CornCarry };
     if (carry.polymer && carry.device === this.device && !this.disposed) {
       this.polymerPlate ??= new PolymerPlate(this.device, this.dishMetres);
       const enc = this.device.createCommandEncoder({ label: 'take over polymer' });
@@ -232,6 +245,12 @@ export class FluidCover extends FluidReads {
       this.faradayPlate ??= new FaradayPlate(this.device, this.dishMetres);
       const enc = this.device.createCommandEncoder({ label: 'take over faraday' });
       this.faradayPlate.take(enc, carry.faraday);
+      this.submit(enc);
+    }
+    if (carry.corn && carry.device === this.device && !this.disposed) {
+      this.cornPlate ??= new CornstarchPlate(this.device, this.dishMetres);
+      const enc = this.device.createCommandEncoder({ label: 'take over cornstarch' });
+      this.cornPlate.take(enc, carry.corn);
       this.submit(enc);
     }
     const g = carry.gap;
@@ -493,6 +512,7 @@ export class FluidCover extends FluidReads {
     this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
     super.stepBeside(enc, p);
     this.stepPolymer(enc, p);
+    this.stepCorn(enc, p);
     /*
       The active liquid crystal (PLAN 34a-22-nematics): while Active Nematic is
       up, or the lens that looks at it is on (besidePlate.ts, nematicSeen).
@@ -542,6 +562,36 @@ export class FluidCover extends FluidReads {
         this.vel.swap();
       }
     }
+  }
+
+  /**
+   * The shaken dish with cornstarch in it (PLAN 34a-22d, gpu/cornstarchPlate.ts),
+   * in the water's place: `stepFaradayPlate` has let the water go on the same
+   * two settings. The plate's own flow carries the layer (`pressBowl` and `puff`
+   * push on it); what it gives back is the surface and the speed it moves at.
+   */
+  private stepCorn(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    if (!cornOn(p.shearThickening, p.faradayHz)) {
+      if (this.cornPlate) {
+        for (const key of this.groups.keys()) if (key.startsWith('addFaraday:') && key.endsWith(`:${this.cornPlate.meanFlow.id}`)) this.groups.delete(key);
+        this.cornPlate.dispose(); this.cornPlate = null;
+      }
+      return;
+    }
+    if (!this.cornPlate) this.cornPlate = new CornstarchPlate(this.device, this.dishMetres);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    this.cornPlate.step(enc, p.magnetSeconds ?? 1 / 60, p.faraday ?? 0, p.faradayHz ?? 0, p.shearThickening ?? 0, this.ride(), travel);
+  }
+
+  /** A hand's press, a bass hand's and a drop's crater are the glass's bowls; a shaken dish of cornstarch has no glass, so they push on the layer itself, by the share they would have closed the glass. */
+  override pressBowl(x: number, y: number, radius: number, amount: number): void {
+    super.pressBowl(x, y, radius, amount);
+    this.cornPlate?.poke(x / this.L, y / this.L, (CORN_BOWL * radius) / this.L, (3 * amount) / REST_GAP);
+  }
+
+  /** The kick, which opens a hole in cornstarch as Merkt's puff of air does (sim/kickLay.ts). */
+  puff(x: number, y: number, amount: number): void {
+    this.cornPlate?.poke(x / this.L, y / this.L, CORN_PUFF_RADIUS / this.dishMetres, amount / CORN_PUFF_FULL);
   }
 
   /** The elastic liquid's stress (PLAN 34a-22-polymer, gpu/polymerPlate.ts): made the first step its lens shows, dropped the step it does not. */

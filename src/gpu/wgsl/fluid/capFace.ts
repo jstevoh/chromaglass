@@ -780,6 +780,14 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
 @group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(9) var dstK: texture_storage_2d<r32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
+// The blurred oil at a point, in cells (a cell's middle at its half), read bilinearly.
+fn softAt(q: vec2f, n: f32) -> f32 {
+  let c0 = vec2i(floor(q - 0.5));
+  let f = q - 0.5 - floor(q - 0.5);
+  let a = cs(c0, n) + (cs(c0 + vec2i(1, 0), n) - cs(c0, n)) * f.x;
+  let b = cs(c0 + vec2i(0, 1), n) + (cs(c0 + vec2i(1, 1), n) - cs(c0 + vec2i(0, 1), n)) * f.x;
+  return a + (b - a) * f.y;
+}
 // The oil at a point, in cells (a cell's middle at its half), read bilinearly.
 fn oilAt(q: vec2f, n: f32) -> f32 {
   let c0 = vec2i(floor(q - 0.5));
@@ -792,23 +800,33 @@ fn oilAt(q: vec2f, n: f32) -> f32 {
 // oil faces this edge across less than FILM_REACH cells of water, less the draw of a drained film (above capCurve).
 // The walk opens a cell inside the oil, so the edge's own half contour is measured too and h runs from contour to
 // contour: read from the cell instead, h would jump by up to a cell from one edge cell to the next, a stair again.
+// It measures h on raw \`mix\` (\`oilAt\`), the unblurred interface, because blurring curved drops with \`soft\` shifted
+// h outward by ~0.13 cells into \`filmStickWell\` and skipped across narrow slits into a third drop (returning full
+// attraction, so \`foamcrowd\`'s sticky arm merged 7 -> 5). It also checks \`soft\` (\`softAt\`) across that walked
+// water film (PLAN 53-16m): \`grad\`, \`d\`, \`curvMid\` and \`capFlux\` all read \`soft\`, so once \`soft\` has already
+// bridged the film (\`minS >= 0.5\`) the tension solver sees one body with a concave neck, and pushing back against
+// raw \`mix\`'s sub-blur slit fought that neck, trapping the water or breaking it into beads.
 ${FILM_STICK_WGSL}fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
   let start = m + into * 1.0;
   var was = oilAt(start, n);
   var near = 0.0;
   var out = was < 0.5;
+  var minS = select(1.0, softAt(start, n), out);
   let stick = filmStickOf();
   let reach = select(${FILM_REACH * 2 + 4}, ${STICK_REACH * 2 + 4}, stick > 0.0);
   for (var i = 1; i <= reach; i++) {
-    let c = oilAt(start - into * 0.5 * f32(i), n);
+    let q = start - into * 0.5 * f32(i);
+    let c = oilAt(q, n);
     let at = 0.5 * (f32(i) - 1.0 + (was - 0.5) / select(was - c, 1e-6, abs(was - c) < 1e-6));
-    if (!out) { if (c < 0.5) { out = true; near = at; } }
+    if (!out) { if (c < 0.5) { out = true; near = at; minS = min(minS, softAt(q, n)); } }
     else if (c > 0.5) {
+      if (minS >= 0.5) { return 0.0; }
       let h = max(at - near, 0.0);
       let rep = exp(-h / ${FILM_DECAY.toFixed(2)}) * smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2).toFixed(1)}, h);
       let draw = exp(-h / ${(FILM_DECAY + 1).toFixed(2)}) * smoothstep(${(FILM_REACH + 1).toFixed(1)}, ${(FILM_REACH - 1).toFixed(1)}, h);
       return A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF - A.a.x * stick * filmStickWell(h) * drainF - A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
     }
+    if (out) { minS = min(minS, softAt(q, n)); }
     was = c;
   }
   return 0.0;

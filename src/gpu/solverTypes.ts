@@ -496,6 +496,8 @@ export interface PlateSolver {
    * 192² grid it came up through the bilinear upsample as facets.
    */
   pressBowl?(x: number, y: number, radius: number, amount: number): void;
+  /** A kick on a dish of cornstarch: a puff of air at (x, y), logical cells, as hard as the kick presses a glass (lib/cornstarch.ts). Nothing with no cornstarch in the dish. */
+  puff?(x: number, y: number, amount: number): void;
   /**
    * A lift's spokes opening the glass on a thin gap, at the solver's own cells
    * (PLAN 18a-15; lib/squish.ts `squishDisc`'s lift, `spokeLift` in

@@ -409,14 +409,14 @@ try {
       && h.moves > 10000 && h.flips < 0.01 * h.moves && h.worst < 0.2,
     `no value not finite, every stored share in 0..1, fastest cell ${f(h.vmax, 2)} (bar 8; the Newtonian pool's after thirty steps is ${f(hardest.vmax, 2)}), the pool's fall ${f(Math.abs(h.first))} at step 1 and ${f(Math.abs(h.last))} at step 40; over the last twenty steps ${h.flips} of ${h.moves} changes in a cell's stored share reverse the one before by over 0.01 (${f(100 * h.flips / h.moves, 3)}%, bar 1%), the largest reversal ${f(h.worst)} (bar 0.2), and ${h.turns} of ${h.of} changes in the pool's speed reverse, by ${f(h.swing * 100, 2)}% of it (bar 5%)`);
 
-  // 7
+  // 7. Windblown (presetsPaint.ts, that look's own file) has thinned under its brush since 21q; every other look is as it was.
   const presets = readdirSync(new URL('../src/', import.meta.url)).filter((n) => /^presets.*\.ts$/.test(n));
   const setters = presets.filter((n) => /shearThinning/.test(readFileSync(new URL(`../src/${n}`, import.meta.url), 'utf8')));
   const off = (readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8').match(/^\s*shearThinning: (\S+?),/m) ?? [])[1];
-  check('the carry\'s passes are counted: the kernel\'s own at dial 0, more as the liquid thins, and no look sets the dial',
+  check('the carry\'s passes are counted: the kernel\'s own at dial 0, more as the liquid thins, and no look but Windblown sets the dial',
     same.every((x) => x.n >= 1) && pairs.every((x) => x.n) && h.nmax > hardest.n && h.nmax <= 12
-      && presets.length >= 5 && setters.length === 0 && off === '0',
-    `passes at dial 0: ${same.map((x) => `${x.n} at drip ${x.drip}`).join(', ')} (without the thinning step: ${control.runs.map((x) => x.n).join(', ')}); at half and full dial under drip 0.5: ${hard05.n} and ${hard1.n}; at full dial under drip 2: up to ${h.nmax} (more than dial 0's ${hardest.n}, bar 12); ${presets.length} preset files read, ${setters.length} set shearThinning; the default in src/types.ts is ${off}`);
+      && presets.length >= 5 && setters.join() === 'presetsPaint.ts' && off === '0',
+    `passes at dial 0: ${same.map((x) => `${x.n} at drip ${x.drip}`).join(', ')} (without the thinning step: ${control.runs.map((x) => x.n).join(', ')}); at half and full dial under drip 0.5: ${hard05.n} and ${hard1.n}; at full dial under drip 2: up to ${h.nmax} (more than dial 0's ${hardest.n}, bar 12); ${presets.length} preset files read, ${setters.join() || 'none'} set shearThinning; the default in src/types.ts is ${off}`);
 
   check('no GPU pass failed validation (a kernel that never ran would read as a Newtonian plate)', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
 } catch (e) {
