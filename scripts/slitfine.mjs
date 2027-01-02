@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The slit-scan tunnel's near wall keeps a fine stripe a stripe (PLAN 50i-5;
+ * The slit-scan tunnel's near wall keeps a fine stripe a stripe (PLAN 50l-4;
  * src/gpu/wgsl/slitScan.ts; `npm run slitfine`).
  *
  * What was reported: close to the camera the tunnel's wall was drawn in

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Three shader faults of the first week of 2027, each held by a measure and
- * each with its fault written back as the control (PLAN 50i-5;
+ * each with its fault written back as the control (PLAN 50l-4;
  * `npm run shaderfaults`, or one with `-- --part=slip|rim|lenses`).
  *
  * The week's shader work landed without a check of its own: nothing under
@@ -126,16 +126,20 @@ function faulty(key) {
 }
 
 /** The shader text and the numbers the parts need, from the tree, through the same bundler the lab uses. */
+// Each file by its whole path in one quoted string: that is how `npm run quick` and the mutation run
+// trace what a check reads (scripts/checks.mjs `trace`), and a file named any other way is a file
+// whose change would not select this check.
+const READS = [
+  ['src/gpu/wgsl/marbling.ts', 'STICK_SLIP_STEP'],
+  ['src/gpu/wgsl/fluid/shared.ts', 'HEAD'],
+  ['src/lib/marbling.ts', 'STICK_SLIP_CRIT_BASE, STICK_SLIP_CRIT_SPAN, STICK_SLIP_PIN_GAIN, STICK_SLIP_SNAP_GAIN'],
+  ['src/gpu/wgsl/physicsCartridges.ts', 'BUILTIN_PHYSICS_CARTRIDGES'],
+  ['src/gpu/wgsl/cartridge.ts', 'wrapCartridgeWgsl'],
+];
 let seq = 0;
 async function sources(plugins = []) {
   const root = process.cwd(), out = join(root, 'node_modules', '.cache', `shaderfaults-${process.pid}-${++seq}.mjs`);
-  const contents = [
-    "export { STICK_SLIP_STEP } from './src/gpu/wgsl/marbling';",
-    "export { HEAD } from './src/gpu/wgsl/fluid/shared';",
-    "export { STICK_SLIP_CRIT_BASE, STICK_SLIP_CRIT_SPAN, STICK_SLIP_PIN_GAIN, STICK_SLIP_SNAP_GAIN } from './src/lib/marbling';",
-    "export { BUILTIN_PHYSICS_CARTRIDGES } from './src/gpu/wgsl/physicsCartridges';",
-    "export { wrapCartridgeWgsl } from './src/gpu/wgsl/cartridge';",
-  ].join('\n');
+  const contents = READS.map(([file, names]) => `export { ${names} } from './${file}';`).join('\n');
   await build({ stdin: { contents, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning', absWorkingDir: root, plugins });
   try { return await import(pathToFileURL(out).href); } finally { rmSync(out, { force: true }); }
 }

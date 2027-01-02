@@ -260,7 +260,7 @@
       "file": "src/gpu/wgsl/plate/phaseChem.ts",
       "find": "viewAt(rim0 + vec2f(e, 0.0)).oil - viewAt(rim0 - vec2f(e, 0.0)).oil,\n                       viewAt(rim0 + vec2f(0.0, e)).oil - viewAt(rim0 - vec2f(0.0, e)).oil",
       "replace": "viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,\n                       viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil",
-      "fault": "Zoomed in on an oil pool, its bright rim breaks into a string of beads with dark gaps: the rim's slope is read at the pixel's own place while its height is read where the lens moved it.",
+      "fault": "Zoomed in on an oil pool, its dark rim breaks into a string of beads with gaps between them: the rim's slope is read at the pixel's own place while its height is read where the lens moved it.",
       "expect": [
         "An oil pool's rim is lit all the way round, on the pool's own edge"
       ]

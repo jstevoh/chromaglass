@@ -8653,7 +8653,7 @@
       "run": "npm run shaderfaults -- --part=slip",
       "timeout": 5,
       "why": [
-        "PLAN 50i-5 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in STICK_SLIP_STEP",
+        "PLAN 50l-4 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in STICK_SLIP_STEP",
         "(src/gpu/wgsl/marbling.ts): a hand's speed was its push over a displacement with a floor of",
         "1e-9, and the drag ratio had no ceiling, so a paused plate, a hand's thin edge or a runaway",
         "flow made an infinity and the step wrote a number that is not one into the flow. The real",
@@ -8668,11 +8668,12 @@
       "run": "npm run shaderfaults -- --part=rim",
       "timeout": 5,
       "why": [
-        "PLAN 50i-5 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in the plate's oil rim",
+        "PLAN 50l-4 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in the plate's oil rim",
         "(src/gpu/wgsl/plate/phaseChem.ts): the rim's slope was read at the pixel's place and its",
-        "height at the place the lens had moved it to, so under Zoom the bright rim broke into beads.",
-        "One round pool drawn by the real plate at Zoom 3, read along 180 rays: the faintest ray's",
-        "rim is 0.90 of the pool's body against a bar of 0.7; with the old read, the control, 0.38.",
+        "height at the place the lens had moved it to, so under Zoom the dark rim broke into beads.",
+        "One round pool drawn by the real plate at Zoom 3, read along 180 rays: the ray where the",
+        "rim is faintest keeps 0.90 of the darkening of the ray where it is darkest, against a bar",
+        "of 0.7; with the old read, the control, 0.38.",
         "On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in seconds."
       ]
     },
@@ -8682,7 +8683,7 @@
       "run": "npm run shaderfaults -- --part=lenses",
       "timeout": 5,
       "why": [
-        "PLAN 50i-5 (scripts/shaderfaults.mjs): PRs 2715 and 2717 rewrote the lens shaders",
+        "PLAN 50l-4 (scripts/shaderfaults.mjs): PRs 2715 and 2717 rewrote the lens shaders",
         "(src/gpu/wgsl/physicsCartridges.ts, fractalTunnelCartridge.ts), and nothing compiled them off",
         "a Mac: a lens that does not compile leaves its look drawing the plain plate. Each of the",
         "eleven wrapped as cartridgePass wraps it and made a render pipeline; one with a keyword",
@@ -8694,7 +8695,7 @@
       "shard": "logic",
       "run": "npm run lookfaults -- --part=sidelight",
       "why": [
-        "PLAN 50i-5 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look turned Side Light up",
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look turned Side Light up",
         "and set no hue, so the lamp was the default's amber over a warm palette and the stars went",
         "orange. The lamp's light through its gel, by the app's own colour code, is 22 times bluer",
         "than red and no dye of the look's palette is between orange and yellow; the default lamp",
@@ -8706,12 +8707,12 @@
       "shard": "logic",
       "run": "npm run lookfaults -- --part=lattice",
       "why": [
-        "PLAN 50i-5 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look's magnet stood 8.5",
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look's magnet stood 8.5",
         "times over SPIKE_ONSET (src/gpu/wgsl/spikes.ts), so the whole pool was spikes at their full",
         "height and the plate flared white. At rest the field on the axis is now 1.007 of the onset",
         "and the spikes 0.0002 of their way up, against a bar of FLAT; the old strength and height,",
         "the control, stand fully. What a full kick does (1.94 of the onset) is printed and not",
-        "judged: docs/plan/needs/50i-5b-lattice-kick-film.md."
+        "judged: docs/plan/needs/50l-4b-lattice-kick-film.md."
       ]
     },
     {
@@ -8719,7 +8720,7 @@
       "shard": "logic",
       "run": "npm run lookfaults -- --part=lens",
       "why": [
-        "PLAN 50i-5 (scripts/lookfaults.mjs), the fault PR 2717 fixed: a lens is named in four lists",
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: a lens is named in four lists",
         "(PHYSICS_LENS_TYPES, its ids and hints in src/lib/physicsLens.ts, the shaders in",
         "src/gpu/wgsl/physicsCartridges.ts) and a look picks one by its place, so a lens missing from",
         "one list draws another's shader with no word said. The four lists are eleven long and agree,",
@@ -8734,7 +8735,7 @@
       "minutes": 3,
       "timeout": 10,
       "why": [
-        "PLAN 50i-5 (scripts/slitfine.mjs), the fault PR 2717 fixed in the slit-scan film",
+        "PLAN 50l-4 (scripts/slitfine.mjs), the fault PR 2717 fixed in the slit-scan film",
         "(src/gpu/wgsl/slitScan.ts): the film was 1024 places round and read in straight lines, so",
         "the tunnel's near wall was drawn in facets. A film's copy of a fan of stripes lands on one",
         "harmonic of the fan: 341 stripes keep their second under 0.015 of the stripe (0.002; 0.062",

@@ -1,6 +1,6 @@
 /**
  * Three look faults of the first week of 2027, each held by a measure and
- * each with its fault written back as the control (PLAN 50i-5;
+ * each with its fault written back as the control (PLAN 50l-4;
  * `npm run lookfaults`, or one with `-- --part=sidelight|lattice|lens`).
  *
  * The week's preset work was judged by eye on one Mac and landed with no
@@ -39,7 +39,7 @@
  * travel to the strength, which is about twice the onset, the spikes fully
  * standing for the length of the cord's release. Whether that is the flare
  * coming back on loud kicks needs eyes on a film
- * (docs/plan/needs/50i-5b-lattice-kick-film.md).
+ * (docs/plan/needs/50l-4b-lattice-kick-film.md).
  *
  * lens. What was reported: the Fractal Tunnel look's lens is the eleventh,
  * and a lens lives in four lists kept by hand (its name, its id and its hint
