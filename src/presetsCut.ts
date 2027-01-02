@@ -127,10 +127,10 @@ export const CUT_LOOKS: readonly {
         steady song's had none). The drums are on the lamp, the gel and the shutter instead.
       */
       plateRock: 0, beatSqueeze: 0, renderStyle: 'show', lampGround: 0, dishVignette: 0,
-      globalSpeed: 0.040, surge: 0.65, advection: 0.85, vorticityConfinement: 0.75,
-      turbulenceScale: 0.55, buoyancy: 0.45, rotationSpeed: 0.45, audioImpact: 0.65,
-      gooeyEffect: 0.12, postBlurRadius: 0, crispEdges: 0.75, dyeBudget: 0.82, saturationBoost: 1.65,
-      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 0.76, slitReach: 1, slitAt: 0.52, slitSweep: 0.82, slitTurn: 0.16,
+      globalSpeed: 0.068, surge: 0.86, advection: 0.94, vorticityConfinement: 0.88,
+      turbulenceScale: 0.78, turbulenceDetail: 4, buoyancy: 0.65, rotationSpeed: 0.65, hueJourney: 5, audioImpact: 0.68,
+      gooeyEffect: 0.10, postBlurRadius: 0, crispEdges: 0.75, dyeBudget: 0.88, saturationBoost: 1.78,
+      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 0.92, slitReach: 1, slitAt: 0.52, slitSweep: 0.96, slitTurn: 0.24,
       sceneMappings: slit(0.22),
     },
   },
@@ -141,9 +141,9 @@ export const CUT_LOOKS: readonly {
     from: 'neon-coral-reef',
     settings: {
       // No dish edge: its slits run the width of the frame, so their ends never film black cracks at the rim.
-      dishVignette: 0, postBlurRadius: 0, gooeyEffect: 0.08, crispEdges: 0.85, saturationBoost: 1.65,
-      globalSpeed: 0.045, advection: 0.82, vorticityConfinement: 0.65, turbulenceScale: 0.42,
-      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 0.78, slitReach: 1, slitAt: 0.48, slitSweep: 0.85, slitTurn: 0.14,
+      dishVignette: 0, postBlurRadius: 0, gooeyEffect: 0.08, crispEdges: 0.85, saturationBoost: 1.78, dyeBudget: 0.88,
+      globalSpeed: 0.072, surge: 0.88, advection: 0.94, vorticityConfinement: 0.88, turbulenceScale: 0.82, turbulenceDetail: 4, buoyancy: 0.62, hueJourney: 5,
+      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 0.94, slitReach: 1, slitAt: 0.48, slitSweep: 0.96, slitTurn: 0.22,
       sceneMappings: slit(0.24),
     },
   },
