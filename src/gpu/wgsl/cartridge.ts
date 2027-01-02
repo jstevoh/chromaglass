@@ -17,7 +17,12 @@
  */
 
 /** Number of f32 scalars in `CartridgeUniforms` (384 bytes, 16-byte aligned). */
-export const CARTRIDGE_UNIFORM_FLOATS = 96;
+/*
+  96 floats until 2027-01 (PLAN 34a-20): the last eight are the plate's own
+  view (its turn and its shot), laid after the 64 parameters so every offset
+  an effect already reads stays where it was.
+*/
+export const CARTRIDGE_UNIFORM_FLOATS = 104;
 
 /** Shared vertex shader and `@group(0)` bindings prepended to Cartridge WGSL snippets. */
 export const CARTRIDGE_PREAMBLE_WGSL = /* wgsl */ `
@@ -47,6 +52,9 @@ struct CartridgeUniforms {
   col1: vec4f,
   col2: vec4f,
   p: array<vec4f, 16>,
+  // The plate's view as its display maps a pixel (uvToFluid, wgsl/plate/lighting.ts): cos and sin of the turn, the shot's zoom; then the shot's centre.
+  plateView: vec4f,
+  plateCentre: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> U: CartridgeUniforms;
@@ -63,6 +71,8 @@ struct CartridgeUniforms {
 @group(0) @binding(11) var surfaceHeightTex: texture_2d<f32>;
 @group(0) @binding(12) var mixTex: texture_2d<f32>;
 @group(0) @binding(13) var nematicQTex: texture_2d<f32>;
+// The plate's real surface, layer 0 then layer 1 (wgsl/plateSurface.ts packs it; wgsl/lensSurface.ts reads it). 16 bytes of zeros when the plate wrote none.
+@group(0) @binding(14) var<storage, read> plateSurface: array<u32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,
