@@ -6,7 +6,7 @@
  * Allocates nothing until an image/logo is poured, and disposes itself cleanly
  * once cleared or fully dissolved into the physical fluid dye.
  */
-import { Disposer, PipelineCache } from './kit';
+import { Disposer, PipelineCache, type PassTiming } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { copyPicture } from './pixels';
 import { logoPicture } from '../lib/logoMelt';
@@ -197,6 +197,7 @@ export class WebGPUPourMapPass {
     fields: PlateFluidFields | null,
     state: Readonly<PourMapState>,
     frame: PourMapFrameInput,
+    timing?: PassTiming,
   ): number {
     if (!state.active || !state.seed || !fields) return cur;
 
@@ -275,8 +276,9 @@ export class WebGPUPourMapPass {
 
     const wg = Math.ceil(POUR_MAP_GRID / 8);
 
+    // The map's compute pass and its composite each ask `timing` for a place in the stage's profiler (kit.ts `PassTiming`): a 512×512 advection every frame a picture is poured, which the governor could not see.
     if (this.needsInit && this.initPipe) {
-      const cpass = encoder.beginComputePass({ label: 'pourMap init' });
+      const cpass = encoder.beginComputePass({ label: 'pourMap init', timestampWrites: timing?.('pourMap init') });
       cpass.setPipeline(this.initPipe);
       cpass.setBindGroup(0, groupOf(this.device, this.initPipe, [this.ubo, this.refTex[this.ping]]));
       cpass.dispatchWorkgroups(wg, wg);
@@ -284,7 +286,7 @@ export class WebGPUPourMapPass {
       this.needsInit = false;
     } else if (this.advectPipe && disp > 1e-6) {
       const next = 1 - this.ping;
-      const cpass = encoder.beginComputePass({ label: 'pourMap advect' });
+      const cpass = encoder.beginComputePass({ label: 'pourMap advect', timestampWrites: timing?.('pourMap advect') });
       cpass.setPipeline(this.advectPipe);
       cpass.setBindGroup(0, groupOf(this.device, this.advectPipe, [
         this.ubo, this.samp, fields.vel, this.refTex[this.ping], this.refTex[next],
@@ -298,6 +300,7 @@ export class WebGPUPourMapPass {
     const out = 1 - cur;
     const rpass = encoder.beginRenderPass({
       label: 'pourMap composite',
+      timestampWrites: timing?.('pourMap composite'),
       colorAttachments: [{
         view: viewOf(targets[out]),
         loadOp: 'clear',

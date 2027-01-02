@@ -303,6 +303,34 @@
       ]
     },
     {
+      "name": "A poured still lays each cell the picture's share of it",
+      "shard": "logic",
+      "run": "npm run pouredge -- --owed=edge,fine,own,box,logobox",
+      "why": [
+        "A logo poured on a turned dish had saw-toothed edges, and a picture",
+        "finer than the grid came out speckled (PLAN 37x-12l, 37x-12m, 37x-12n):",
+        "`pourPictureCpu` gives each cell the one pixel under a point of it. This",
+        "pours made pictures through the app's own function with no GPU and holds",
+        "each cell against the share of the picture its square covers, worked out",
+        "from the geometry. Owed until the pour reads a cell's whole square.",
+        "Two more lines (PLAN 37x-12e-l) hold the dye's box to the box the sharp",
+        "picture is drawn in, for a still and for a revealed logo: today they",
+        "part for any picture not shaped 1.63 to 1, so a square logo's dye shows",
+        "smeared beside its sharp copy."
+      ]
+    },
+    {
+      "name": "Clear and Drain take the oil beads with the liquid",
+      "shard": "logic",
+      "run": "npm run clearbeads -- --owed=clear,drain,wired",
+      "why": [
+        "Clear emptied Acid Trip's dish and left its old oil beads on bare glass",
+        "(PLAN 37x-12o): the stage that answers Drain and Clear was never handed",
+        "the bead field. This drives the app's own stage and bead field with no",
+        "GPU and holds that no bead outlasts the press. Owed until it is built."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -1832,6 +1860,24 @@
       ]
     },
     {
+      "name": "The new effects' passes are in the GPU total",
+      "shard": "lab2",
+      "run": "npm run posttimed",
+      "minutes": 3,
+      "timeout": 15,
+      "why": [
+        "The 2027-01-02 review of the week's merges, item A9 (scripts/posttimed.mjs). The lens, Living Matter,",
+        "the optics, the pour map and the nematic field began 24 passes that never asked a profiler for a",
+        "place, so the frame cost the Auto quality governor steers on was short by them. It watches every",
+        "pass the real app begins on four page loads: each of those passes writes its times into its",
+        "profiler's set at places of its own, none of their families is begun untimed, and the fullest frame",
+        "fits the profiler and is resolved on its own encoder. One more line reads the five files: every",
+        "pass they begin asks for a place under its own label, whatever look is drawn. The lens's run is",
+        "judged on a Mac only: software WebGPU drops its GPU when the lens is turned on. Lab2 beside",
+        "glowtimed, which needs the same page on software WebGPU."
+      ]
+    },
+    {
       "name": "The liquids",
       "shard": "logic",
       "run": "npm run liquids",
@@ -2713,6 +2759,22 @@
       ]
     },
     {
+      "name": "A fade laid on the ride reaches everything that reads the ride",
+      "shard": "logic",
+      "run": "npm run fadeoverlay",
+      "why": [
+        "PLAN 53-13-4e (scripts/fadeoverlay.mjs; lib/ride.ts `read`, `shown`, `toldReact`, `news`;",
+        "lib/tvLooks.ts `tvEmberStep`; server/tv-remote.js `tvDarkMeant`): since a Go's fade and a",
+        "row's fade were laid on the ride and not set in React (53-13-4b, 4c), what read React",
+        "mid-fade read the look the fade left. The real ride with an as-it-was control beside each",
+        "line: a fader taken mid-fade starts from the faded value, a save mid-fade keeps what",
+        "stood, a fade begins from the desk's slot, React's own echo of a row fade does not drop",
+        "the overlay, a stopped row's level is let go, the last tick lays the finished look before",
+        "the ring is cleared, every overlay change is told to `news` (the cast's ear), and the",
+        "TV's ember stays off under a Blackout the relay named. Node only, under two seconds."
+      ]
+    },
+    {
       "name": "The pad, a TV, NDI Out and the Live Show get their pictures from a worker's engine",
       "shard": "logic",
       "run": "npm run framecopies",
@@ -2930,7 +2992,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=cmy,haze,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange,tour",
+      "run": "npm run reviewfaults -- --owed=cmy,haze,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -6569,6 +6631,45 @@
       ]
     },
     {
+      "name": "The developer pages use the site's colours, name no price and no AI, and every address on them arrives",
+      "shard": "logic",
+      "run": "npm run devsite -- --node",
+      "why": [
+        "PLAN 34a-9t (the owner, 2027-01-02: the developer site was ugly and did not follow",
+        "the site's design). public/developers.html and public/cartridges.html are static and",
+        "copy public/pro.html's style, and a copy drifts. Plain Node, under a second: every",
+        "token in pro.html's :root has the same value in both (tried first on a copy with one",
+        "colour changed); neither names a price or offers a store, a payout, a pass or a tier",
+        "of ours, and the developer page names no AI (both lists tried first on the old",
+        "page's lines, two of them wrapped over a line end); every address is relative, since",
+        "a leading slash or the site's own host leaves Latest for Stable, and every file and",
+        "#place it names exists (the reader tried first on eight wrong addresses); the ids",
+        "the Studio's script looks up are on its page; /developers is rewritten ahead of the",
+        "catch-all rows; the cartridge printed on the developer page passes the format's own",
+        "check, and is refused with its version line taken out."
+      ]
+    },
+    {
+      "name": "The developer pages on a phone and a desktop, and the printed example running in the Studio",
+      "shard": "browser2",
+      "run": "npm run devsite",
+      "why": [
+        "PLAN 34a-9t. public/ served with the site's headers and rewrites, and again under",
+        "/latest/, the font hosts refused. At 1280, 390 and 360 px each page is laid out at",
+        "that width and nothing passes the right edge, drawers shut or open; the tokens the",
+        "body ends up with are pro.html's (a later rule wins over the first :root the Node",
+        "part reads); at 390 px all that is pressed is at least 44 px each way with the",
+        "drawers open (tried first with the buttons made 30 px); on a phone the stage stays on",
+        "screen while the controls scroll (tried first with the rule that holds it taken",
+        "out); every picture loads; the example printed on the developer page goes in through",
+        "the Studio's Open door and its stage is read back as violet rings, where the same",
+        "cartridge painting black reads black and painting flat violet reads as a fill; each",
+        "page's link to the other arrives at the root, under /latest/ and from /developers;",
+        "and the Studio shows no Push to Lamp, by id or by a button's words (34a-9s-2). No",
+        "build: it serves public/. Under half a minute, Chromium only."
+      ]
+    },
+    {
       "name": "The Live Show panel",
       "shard": "browser2",
       "run": "npm run liveshow",
@@ -6719,6 +6820,20 @@
         "linked, the phones counted by the relay, Link another while they are;",
         "on a static host, the code of the page's own address. No GPU; dist/ is",
         "the phone step's build."
+      ]
+    },
+    {
+      "name": "A Go's fade reaches a network display as a fade",
+      "shard": "browser2",
+      "run": "node scripts/castfades.mjs",
+      "why": [
+        "PLAN 53-13-4e (scripts/castfades.mjs, app/useCastFeed.ts, app/useWallLook.ts `ridePlate`):",
+        "the cast feed sent a state when React's settings changed or a fader rode, and a fade laid",
+        "on the ride (53-13-4b) is neither, so a four-second Go reached a cast window, a mirror or",
+        "a network display as one step at its end (1 state, 0 in between; 56 in between once the",
+        "feed hears the ride's news). The built app on the show server with a network display",
+        "joined: the states the display is sent during a Go, how many lie in between, the largest",
+        "single step and the furthest step back. No GPU; dist/ is the phone step's build."
       ]
     },
     {
@@ -8699,7 +8814,7 @@
     {
       "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
       "shard": "fifth",
-      "run": "npm run dropmoves -- --owed=wiring",
+      "run": "npm run dropmoves",
       "timeout": 20,
       "why": [
         "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
@@ -8710,7 +8825,7 @@
         "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
         "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
         "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
-        "frame, the picker, the preset) are owed until 57-70's build. On a Mac shard, since Linux runners",
+        "frame, the picker, the preset) are wired as of 57-70. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
         "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
       ]
@@ -8743,6 +8858,22 @@
         "second are under 2 after 150 steps (0.50) with the dye smooth; the old solve, built as the",
         "control, is still at 84. On a Mac shard, since Linux runners have no Vulkan; a cloud",
         "session runs it on Mesa's software Vulkan in about 2 minutes."
+      ]
+    },
+    {
+      "name": "Night Sea under a held breath stirs, and is calm when the breath stops",
+      "shard": "fifth",
+      "run": "npm run nightair",
+      "timeout": 20,
+      "why": [
+        "PLAN 57-31g (scripts/nightair.mjs): filmed with a held note's draught at depth 0.45, Night",
+        "Sea was a slow swirl for four seconds and then flickering stripes that stayed when the note",
+        "ended. Its water, driven that fast, fed the lagging solve that `fastflow` holds for whirls",
+        "left alone (62-2f); a driven flow took three seconds to take off, which the whirls do not",
+        "cover. At the look's own numbers, four seconds of that breath: the stir holds 18.7 cells a",
+        "second and is 1.6 a second after it stops; the old solve, built as the control, goes from",
+        "32 to 67 under the air and is 88 after, combed. On a Mac shard, since Linux runners have no",
+        "Vulkan; a cloud session runs it on Mesa's software Vulkan in about 7 minutes alone, and past 10 beside three other checks (the limit is 20 for that reason)."
       ]
     },
     {

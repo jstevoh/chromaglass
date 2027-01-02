@@ -31,6 +31,22 @@ export interface FrameRider {
   submitted?(): void;
 }
 
+/**
+ * Timestamp places in the stage's profiler: the most passes one frame can time.
+ *
+ * The profiler's usual 32 held the drawing while it was a dozen passes (the
+ * splats, the plate, the camera, the finish, a projector's sources and the
+ * output). The chain's new effects time up to twenty-one more in one frame:
+ * eleven for Living Matter with its three populations on, seven for the optics,
+ * one for the lens and two for a poured picture. A look with all of them on
+ * would have run past 32, and a pass that finds the profiler full is begun
+ * untimed (`GpuProfiler.pass` hands back undefined), which is the fault this
+ * was raised to cure: GPU time the governor cannot see. 64 leaves the fullest
+ * frame measured so far (`npm run posttimed`, 17 of 64) room to grow; it costs
+ * a 128-entry query set and 1 KB buffers, made once.
+ */
+const STAGE_PASS_SLOTS = 64;
+
 export class WebGPUStage {
   readonly context: GPUCanvasContext;
   readonly format: GPUTextureFormat;
@@ -100,7 +116,7 @@ export class WebGPUStage {
   private constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, context: GPUCanvasContext) {
     this.context = context;
     this.pipelines = PipelineCache.for(gpu.device, 'stage');
-    this.profiler = new GpuProfiler(gpu.device, this.disposer, gpu.timestamps);
+    this.profiler = new GpuProfiler(gpu.device, this.disposer, gpu.timestamps, STAGE_PASS_SLOTS);
     const probe = probeScreen();
     let screen = chooseScreenRange(probe);
     if (screen.hdr && !this.extendedHolds(screen)) {

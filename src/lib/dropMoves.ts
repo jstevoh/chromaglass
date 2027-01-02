@@ -146,6 +146,14 @@ export const FLOOD_ML_S = 6.5;
  * second.
  */
 export const STIR_DIAL = 0.14;
+/**
+ * The fastest Stir's applied dial rises or falls, dial units a second:
+ * `STIR_DIAL` over a beat at 120 beats a minute. A normal drop at amount 1
+ * already ramps `st.hold` at that pace, so it adds no lag there, while a move
+ * change, a look fade landing on or leaving Stir, and switching away mid-drop
+ * ramp over a beat instead of jumping in one frame.
+ */
+export const STIR_DIAL_S = 0.28;
 
 /** How big the move is for the drop heard at `lastDrop`: that drop's own strength, 0.3 at the faintest. A drop the list no longer holds counts as a full one. */
 export function dropStrength(events: readonly SongEvent[] | null | undefined, lastDrop: number | null): number {
@@ -177,6 +185,8 @@ export interface DropMoveState {
   hold: number;
   /** Flood's liquid on the dish now, mL over the look's own. */
   floodMl: number;
+  /** Stir's applied dial now, over the look's own. */
+  stir: number;
   /** The last frame's clock, to see a new song start it again. */
   time: number;
   /** What the frame adds this frame: written in place, never a new object. */
@@ -195,7 +205,29 @@ export interface DropMoveOut {
 }
 
 export function dropMoveNew(): DropMoveState {
-  return { at: null, peak: 1, released: true, hold: 0, floodMl: 0, time: 0, out: { level: 0, liquidMl: 0, turbulenceScale: 0, hand: 0 } };
+  return { at: null, peak: 1, released: true, hold: 0, floodMl: 0, stir: 0, time: 0, out: { level: 0, liquidMl: 0, turbulenceScale: 0, hand: 0 } };
+}
+
+/**
+ * Clear a plate's active flood and stir after Clear, Drain or a fresh lay.
+ * Keeps `at` and `time` so a plate wiped mid-passage waits for the next drop
+ * rather than re-pouring straight onto clean glass; a restarted song (`time <
+ * st.time`) still clears `at` inside `dropLevel`.
+ */
+export function dropMoveReset(st: DropMoveState): void {
+  st.released = true;
+  st.hold = 0;
+  st.floodMl = 0;
+  st.stir = 0;
+  st.out.level = 0;
+  st.out.liquidMl = 0;
+  st.out.turbulenceScale = 0;
+  st.out.hand = 0;
+}
+
+/** Copy a plate's drop move state and its reused output record for Undo snapshots. */
+export function dropMoveClone(st: DropMoveState): DropMoveState {
+  return { ...st, out: { ...st.out } };
 }
 
 export interface DropMoveInput {
@@ -261,11 +293,16 @@ export function dropMoveStep(st: DropMoveState, i: DropMoveInput): DropMoveOut {
   st.floodMl += Math.max(-most, Math.min(most, wantMl - st.floodMl));
   if (st.floodMl < 1e-9) st.floodMl = 0;
 
+  const wantStir = i.move === 'stir' ? STIR_DIAL * drive : 0;
+  const mostStir = STIR_DIAL_S * dt;
+  st.stir += Math.max(-mostStir, Math.min(mostStir, wantStir - st.stir));
+  if (st.stir < 1e-9) st.stir = 0;
+
   const out = st.out;
   out.level = level;
   out.liquidMl = st.floodMl;
   // The glass's weight comes off in step with the liquid: all of it by the time the pool holds what that weight could.
   out.hand = st.floodMl > 0 ? -Math.min(1, st.floodMl / FLOOD_ML) * weightPressure(i.coverWeight) / HAND_PA : 0;
-  out.turbulenceScale = i.move === 'stir' ? STIR_DIAL * drive : 0;
+  out.turbulenceScale = st.stir;
   return out;
 }

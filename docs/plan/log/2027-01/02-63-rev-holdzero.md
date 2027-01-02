@@ -19,6 +19,8 @@ What the line reads on main (77 is 0.3 of 255), with the show up and at a blacko
 
 `npm run reviewfaults` printed `17 passed, 10 failed` before and prints `21 passed, 11 failed`
 now; with the owed list in `scripts/checks.json` it prints `21 passed, 0 failed, 11 owed`.
+Since the random pick's fix (63-rev-tour) merged and took its own word out, the same two runs
+print `22 passed, 10 failed` and `22 passed, 0 failed, 10 owed`.
 
 Four controls hold on main and have to go on holding: the three hazers are still there, one
 held fixture of two channels, at channel 119 in both rigs; a held channel raised to a half
@@ -47,3 +49,4 @@ gave `69/70`.
 - **63-rev-haze**: its pull request covers the importer and the built-in shelf only; the four places above were out of its reach by design (another file, and the engine was another thread's).
 - **63-rev-holdzero**: two things the line does not read. The rig editor's own `group.hold ?? 0.3` is in a component, out of plain node's reach; every group the editor shows has been through the cleaner, so it is not reached today, and the brief asks for it to follow. And the page's rig cleaner drops `holdValues`, so a rig file that gives a held group its own bytes loses them on the page (on main today; not this item).
 - **63-6**: built-in hazers starting at 0 is the coordinator's pick of 2027-01-02, the owner's to change back; `holdzero` and `haze` are the two lines that would change with it.
+- **63-rev-tour**: two things its review left open, neither reached by a show today (both callers pick from the shipped looks, 70 liquids). The memory steps from 26 to 53 between a pool of 53 liquids and one of 54 (soonest return 27 picks against 54), and a pool just over 53 leaves one or two looks to pick from, so its order is nearly fixed. And the window is the newest entries of the show's shared memory whether or not they are in the pool being picked from: two pickers on different pools taking turns (70 looks and 12 of them) let the small pool come back to a look after 4 of its own picks, not 7.
