@@ -17,6 +17,7 @@ Start with the [full guide](guide.md): every feature, control and setup, and how
 - Presets and sound: [presets-plan.md](presets-plan.md), [sound-patches.md](sound-patches.md), [liquid-format.md](liquid-format.md), [tool-by-liquid.md](tool-by-liquid.md)
 - For people who build things for ChromaGlass: what they make is theirs, and what they may charge for ([../kit/MAKERS.md](../kit/MAKERS.md); the plan is [plan/61-builders.md](plan/61-builders.md))
 - Building a gadget that listens to the show or plays it (a lamp, a strip, a box of knobs): [link.md](link.md), every message, number and limit; not built yet
+- Writing a cartridge: [cartridge-reference.md](cartridge-reference.md), what a cartridge reads today (its numbers, textures, helpers and file); the format is young and may change
 - Writing a script that plays along with the show (an add-on), and what stops one that misbehaves: [addons.md](addons.md); not open yet
 - The public repository the kit and the assistant's server are packed into (`npm run kitpack`): [kit-repo.md](kit-repo.md); not built yet
 - Playing the show from Resolume, TouchDesigner or a desk: [osc.md](osc.md), every OSC address with starter maps

@@ -54,6 +54,17 @@ export const mover = (id, name, setting, at, range = [0, 1]) => swirl({
 export const scripted = (id, name, script) => swirl({ name, description: 'One script.', dials: [], script, made: made(id) });
 /** Its first throw of the dice, on the plate's own dial. */
 export const DICE = "let thrown = 0; function tick() { if (!thrown) { thrown = 2 + 18 * Math.random(); send({ type: 'dial', dials: { spinRpm: thrown } }); } }";
+/** Goes on asking for one dial, and between whiles moves another and reads a third, each with an id as a maker's would have. */
+export const ASKS = [
+  'let last = -1e9, n = 0;',
+  'function tick(feed) {',
+  '  if (feed.t - last < 300) return;',
+  '  last = feed.t; n++;',
+  "  if (n % 3 === 0) send({ type: 'dial', dials: { spinRpm: 8 }, id: n });",
+  "  else if (n % 3 === 1) send({ type: 'dial', dials: { oilTension: n % 2 ? 0.4 : 0.6 }, id: n });",
+  "  else send({ type: 'read', dials: ['advection'], id: n });",
+  '}',
+];
 export const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
 /** Never in a sentence for a performer: what a program says to a programmer. */

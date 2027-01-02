@@ -1,0 +1,109 @@
+{
+  "five-four": {
+    "steady": {
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 28 kicks pressed full (57 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 57, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 4, 0 at half beat 8, in 28 bars; 0 before"
+    },
+    "drift": {
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 28 kicks pressed full (57 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 57, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 4, 0 at half beat 8, in 28 bars; 0 before"
+    }
+  },
+  "seven-eight": {
+    "steady": {
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 32 kicks pressed full (65 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 65, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 4, 0 at half beat 12, in 32 bars; 0 before"
+    },
+    "drift": {
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 32 kicks pressed full (65 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 65, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 4, 0 at half beat 12, in 32 bars; 0 before"
+    }
+  },
+  "samba": {
+    "steady": {
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 46 %, wrong 47 %",
+      "lands": "17 of 17 on it, 17 of its 24 kicks pressed full (47 kicks)",
+      "says": "0 %, and also \"Counting the one, the weight on two\", \"Counting the one, the weight on four\"",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 1, 0 at half beat 3, in 23 bars; 0 before"
+    },
+    "drift": {
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 24 kicks pressed full (47 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 47, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 1, 0 at half beat 3, in 23 bars; 0 before"
+    }
+  },
+  "dembow": {
+    "steady": {
+      "lands": "32 of 34 on it, 32 of its 32 kicks pressed full (129 kicks)",
+      "halves": "32 of 34",
+      "says": "98 %, and also \"Counting the one, the weight on four\""
+    }
+  },
+  "drum-and-bass": {
+    "steady": {
+      "metre": "100 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 25 kicks pressed full (51 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 51, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 2, 0 at half beat 6, in 25 bars; 0 before"
+    },
+    "drift": {
+      "metre": "100 %, 0 % with the one placed",
+      "one": "right 0 %, wrong 0 %",
+      "lands": "0 of 0 on it, 0 of its 25 kicks pressed full (51 kicks)",
+      "halves": "0 of 0",
+      "fill": "0 of 51, 0 pressed full",
+      "says": "0 %",
+      "hand": "0 of 0 hits on it",
+      "bars": "0 at half beat 2, 0 at half beat 6, in 25 bars; 0 before"
+    }
+  },
+  "slow-six-eight": {
+    "steady": {
+      "beat": "32 % of 274 estimates",
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 30 %, wrong 0 %",
+      "says": "0 %, and also \"Counting the one, in three, the weight on the \"and\" of three\""
+    },
+    "drift": {
+      "beat": "32 % of 274 estimates",
+      "metre": "0 %, 0 % with the one placed",
+      "one": "right 30 %, wrong 0 %",
+      "says": "0 %, and also \"Counting the one, in three, the weight on the \"and\" of three\""
+    }
+  }
+}

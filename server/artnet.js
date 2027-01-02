@@ -22,8 +22,9 @@
 import {
   ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig,
 } from './lightsEngine.js';
+import { releaseFrames, sendThenDone } from './lightsRelease.js';
 import {
-  SACN_PORT, encodeSacnDmx, sacnMulticastAddress, sacnUniverse,
+  SACN_PORT, encodeSacnDmx, sacnMulticastAddress, sacnShift, sacnUniverse,
 } from './sacn.js';
 
 export const ARTNET_PORT = 6454;
@@ -132,8 +133,13 @@ export function encodeArtPollReply({
     out[186 + i] = Math.max(0, Math.min(32767, Math.round(Number(list[i]) || 0))) & 0x0f; // SwIn
   }
   out[200] = 0x01;                      // Style: StController
-  for (let i = 0; i < 4; i++) out[212 + i] = octets[i]; // BindIp
-  out[216] = 1;                         // BindIndex
+  // Bytes 201..206 are the MAC address (left zero: we do not report one).
+  // Art-Net 4 puts BindIp at 207..210 and BindIndex at 211, before Status2
+  // (212) and GoodOutputB (213..216); the old offsets landed BindIp in Status2
+  // and GoodOutputB, leaving BindIp zero on the wire. Status2 stays 0 because
+  // none of its capability bits are claimed here.
+  for (let i = 0; i < 4; i++) out[207 + i] = octets[i]; // BindIp
+  out[211] = 1;                         // BindIndex
   return out;
 }
 
@@ -372,6 +378,8 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
   let locateTimer = null;
   let socket = null;
   let tick = null;
+  /** What the rig was last sent and where, or null when nothing is lit by us: what a release lets go of. */
+  let lit = null;
   const seqByUniverse = new Map();
   const engine = createLightsEngine();
   let lastTickMs = 0;
@@ -380,9 +388,13 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     if (error) return `off (${error})`;
     if (!cfg.on) return 'off';
     if (cfg.protocol === 'sacn') {
-      const u = sacnUniverse(cfg.universe);
-      const dest = cfg.sacnMulticast ? sacnMulticastAddress(u) : cfg.host;
-      return `sACN ${dest}:${cfg.port} universe ${u}`;
+      // The universes as they go on the wire, which for a rig counted from 0 is one up from
+      // what its groups say (`sacnShift`): the number to set on the node is this one.
+      const named = rigUniverses();
+      const shift = sacnShift(named);
+      const wire = named.map((n) => sacnUniverse(n, shift));
+      const dest = cfg.sacnMulticast ? sacnMulticastAddress(wire[0]) : cfg.host;
+      return `sACN ${dest}:${cfg.port} universe${wire.length > 1 ? 's' : ''} ${wire.join(', ')}`;
     }
     return `${cfg.host}:${cfg.port} universe ${cfg.universe}`;
   };
@@ -420,15 +432,15 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     locateGroupId = null;
   };
 
-  const closeSocket = () => {
-    if (tick) { clearInterval(tick); tick = null; }
-    lastTickMs = 0;
-    if (socket) { const s = socket; socket = null; try { s.close(); } catch { /* already */ } }
-  };
-
   const activeRig = () => (cfg.rig
     ? normalizeRig({ ...cfg.rig, ceiling: cfg.ceiling, energy: cfg.energy, flashLimit: cfg.flashLimit, fadeMs: cfg.fadeMs })
     : rigFromArtnetConfig(cfg));
+
+  /** The universes the patch names, in order, before any sACN renumbering. */
+  const rigUniverses = () => {
+    const named = cfg.rig ? [...new Set(cfg.rig.fixtures.map((g) => g.universe))].sort((a, b) => a - b) : [];
+    return named.length ? named : [cfg.universe];
+  };
 
   const nextSeq = (u) => {
     const s = ((seqByUniverse.get(u) ?? 0) % 255) + 1;
@@ -436,16 +448,80 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     return s;
   };
 
+  /**
+   * The packets that let go of what `lit` describes (`lightsRelease.js` says why
+   * a dark frame and what is in it), for `only` those universes or all of them.
+   * sACN: the dark frame once as data, then three times with Stream_Terminated.
+   * Art-Net has no such packet, so the dark frame is the whole goodbye, latched
+   * by an ArtSync where the frames before it were.
+   */
+  const releasePackets = (was, only = null) => {
+    const packets = [];
+    for (const [universe, frame] of releaseFrames(was.rig, was.frames)) {
+      if (only && !only.has(universe)) continue;
+      if (was.protocol === 'sacn') {
+        const u = sacnUniverse(universe, was.shift);
+        const dest = was.sacnMulticast ? sacnMulticastAddress(u) : was.host;
+        packets.push([encodeSacnDmx({ universe: u, sequence: nextSeq(u), data: frame }), was.port, dest]);
+        for (let i = 0; i < 3; i++) {
+          packets.push([encodeSacnDmx({ universe: u, sequence: nextSeq(u), data: frame, terminated: true }), was.port, dest]);
+        }
+      } else {
+        packets.push([encodeArtDmx(universe, nextSeq(universe), frame), was.port, was.host]);
+      }
+    }
+    if (was.protocol !== 'sacn' && was.synced && packets.length) packets.push([encodeArtSync(), was.port, was.host]);
+    return packets;
+  };
+
+  /**
+   * Stop the tick and close the socket. `dark` sends the release first, on the
+   * socket being closed, and closes it only when the last packet has gone
+   * (`sendThenDone`). Without `dark` (a socket that failed, or one reopened at a
+   * new rate) nothing is sent; a reopen keeps `lit`, so the next frame still
+   * knows what the rig was left showing.
+   */
+  const closeSocket = ({ dark = false, forget = true, done = null } = {}) => {
+    if (tick) { clearInterval(tick); tick = null; }
+    lastTickMs = 0;
+    const s = socket;
+    socket = null;
+    const was = lit;
+    if (dark || forget) lit = null;
+    const shut = () => { if (s) { try { s.close(); } catch { /* already */ } } done?.(); };
+    if (s && dark && was) sendThenDone(s, releasePackets(was), shut); else shut();
+  };
+
   const sendFrame = () => {
-    if (!socket || !proLinks()) return;
+    if (!socket) return;
+    // Pro gone mid-show (a licence that ran out, a sign-out): the sender stops, and a
+    // sender that stops says so, or the room keeps the last colour with nothing driving it.
+    if (!proLinks()) {
+      if (lit) { const was = lit; lit = null; sendThenDone(socket, releasePackets(was), null); }
+      return;
+    }
     const now = Date.now();
     const dt = lastTickMs > 0 ? Math.max(0.001, Math.min(0.25, (now - lastTickMs) / 1000)) : 1 / cfg.rate;
     lastTickMs = now;
     const p = getPlate?.() ?? { layers: [], master: 0 };
-    const frames = engine.step(activeRig(), { ...p, locating, locateGroupId }, dt);
+    const rig = activeRig();
+    const frames = engine.step(rig, { ...p, locating, locateGroupId }, dt);
+    const shift = cfg.protocol === 'sacn' ? sacnShift(frames.keys()) : 0;
+    const synced = cfg.protocol !== 'sacn' && cfg.artSync && frames.size > 0 && Boolean(cfg.rig || frames.size > 1);
+    // What was lit a frame ago and is not being sent to any more is let go of here, whatever
+    // changed it: a new host, port or protocol (everything that was lit), or a rig edit that
+    // took a universe away (that universe). A frame on the same universe needs nothing, the
+    // 512 channels of the new one overwrite the old.
+    if (lit) {
+      const moved = lit.protocol !== cfg.protocol || lit.host !== cfg.host || lit.port !== cfg.port
+        || lit.sacnMulticast !== cfg.sacnMulticast || lit.shift !== shift;
+      const dropped = moved ? null : new Set([...lit.frames.keys()].filter((u) => !frames.has(u)));
+      if (moved || dropped.size > 0) sendThenDone(socket, releasePackets(lit, dropped), null);
+    }
+    lit = { protocol: cfg.protocol, host: cfg.host, port: cfg.port, sacnMulticast: cfg.sacnMulticast, shift, synced, rig, frames };
     if (cfg.protocol === 'sacn') {
       for (const [universe, frame] of frames) {
-        const u = sacnUniverse(universe);
+        const u = sacnUniverse(universe, shift);
         const packet = encodeSacnDmx({ universe: u, sequence: nextSeq(u), data: frame });
         const dest = cfg.sacnMulticast ? sacnMulticastAddress(u) : cfg.host;
         socket.send(packet, cfg.port, dest, () => { /* a rig that is not there is not an error */ });
@@ -457,13 +533,13 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
       socket.send(packet, cfg.port, cfg.host, () => { /* a rig that is not there is not an error */ });
     }
     // Emit ArtSync after multi-fixture / multi-universe frames so LED pixel bars latch simultaneously without tearing (PLAN 63-5).
-    if (cfg.artSync && frames.size > 0 && (cfg.rig || frames.size > 1)) {
+    if (synced) {
       socket.send(encodeArtSync(), cfg.port, cfg.host, () => { /* ignore */ });
     }
   };
 
   const openSocket = () => {
-    closeSocket();
+    closeSocket({ forget: false });
     error = null;
     const s = createUdp();
     socket = s;
@@ -478,9 +554,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     s.on('message', (buf, rinfo) => {
       if (socket !== s || cfg.protocol !== 'artnet' || !proLinks()) return;
       if (!decodeArtPoll(buf)) return;
-      const universes = cfg.rig
-        ? [...new Set(cfg.rig.fixtures.map((g) => g.universe))]
-        : [cfg.universe];
+      const universes = rigUniverses();
       const reply = encodeArtPollReply({
         ip: s.address?.()?.address || '127.0.0.1',
         port: cfg.port,
@@ -535,6 +609,11 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
       next.rig = null;
     } else if (patch.rig && typeof patch.rig === 'object' && Array.isArray(patch.rig.fixtures)) {
       next.rig = normalizeRig(patch.rig);
+      // The rig's name is the editor's, not the engine's, and it comes back in the echo every
+      // client takes as the rig now in force: dropped here, the title was gone from the
+      // Stage panel and from the saved rig the moment the server answered.
+      const name = typeof patch.rig.name === 'string' ? patch.rig.name.trim().slice(0, 80) : '';
+      if (name) next.rig.name = name;
     }
     if (typeof patch.on === 'boolean') {
       next.on = patch.on;
@@ -544,7 +623,7 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     if (!cfg.on) {
       error = null;
       clearLocate();
-      closeSocket();
+      closeSocket({ dark: true });
     } else if (!prevOn || !socket || cfg.rate !== prevRate) {
       openSocket();
     }
@@ -576,7 +655,8 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
 
   const beat = () => { engine.beat(); };
 
-  const stop = () => { clearLocate(); closeSocket(); engine.reset(); };
+  /** Let go of the rig and close. `done` is called when the dark frame has left (or at once, with nothing lit). */
+  const stop = (done = null) => { clearLocate(); closeSocket({ dark: true, done }); engine.reset(); };
 
   return {
     configure,

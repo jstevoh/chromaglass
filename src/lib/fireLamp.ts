@@ -18,12 +18,12 @@
  *   - **Puffing.** A flame is not steady: hot gas rolls up its sides in rings
  *     and it swells and pinches as each goes by, at 1.5 / sqrt(D) times a
  *     second for a base D metres wide (Cetegen and Ahmed 1993; it holds from a
- *     candle to a tank fire). Half a metre is 2.1 a second, a third of one 2.6,
- *     a fifth 3.3. All well under the ten a second where a flicker is worst to
+ *     candle to a tank fire). Two metres is 1.06 a second, 1.3 of them 1.3, 0.85
+ *     of one 1.6. All far under the ten a second where a flicker is worst to
  *     look at, and each fire at its own rate, so they never beat together.
- *   - **Wander.** The room's air pushes it about with no rhythm at all: noise
- *     that forgets itself in 0.7 s, on the brightness, on the lean and on the
- *     puffing's own rate.
+ *   - **Wander.** The air it draws pushes it about with no rhythm at all: noise
+ *     that forgets itself in 1.4 s, about one puff of the hearth, on the
+ *     brightness, on the lean and on the puffing's own rate.
  *   - **Height.** A flame's height goes as its power to the 2/5 (Heskestad),
  *     so a fire fed ten times over is two and a half times as tall. A taller
  *     flame lights a wider patch.
@@ -46,7 +46,18 @@
  * near the middle, a chorus above it and a breakdown below, whatever the
  * record. The hearth takes a little of the bass itself, the second fire the
  * voice and the third the treble, each over half a second or so. A fire grows
- * in 1.6 s and dies back in 3.2: it catches faster than it burns down.
+ * in 2.4 s and dies back in 4.8: it catches faster than it burns down.
+ *
+ * ## Why these are big fires
+ *
+ * The first ones were a hearth's, half a metre and less, puffing 2.1 to 3.3
+ * times a second, with coals that lit in a tenth of a second and were gone in
+ * half a one. Seen on film in the dark the look was "very fast" (the owner,
+ * 2027-01-02). A fire is slowed by making it bigger and by nothing else, since
+ * its puffing goes as 1 / sqrt(D): four times the base is half the rate. So
+ * the same law now runs for a bonfire seen from further off, as large in the
+ * picture as the hearth was, and its coals are logs: a thing twice as thick
+ * takes four times as long to warm or to cool.
  *
  * With nothing playing the fire does not go out. It burns low, as one left
  * alone does, with its own small flicker.
@@ -55,9 +66,13 @@
  *
  * A drum is a puff of air on the embers (lib/areaBreath.ts blows it, and the
  * liquid slides away from it). Air on charcoal feeds it: the coal under the
- * puff brightens in a tenth of a second and is back in a second or so. The
+ * puff brightens in a quarter of a second and has cooled in two or three. The
  * same air presses the flames near it down and leans them away. So a beat is
  * light at one place, somewhere else each time, while the fires dip a little.
+ * A coal still glowing is left to cool where it is. With both of them alight a
+ * puff falls on ash and wakes nothing, so a busy drummer gets a coal every
+ * second or two and not one a beat, and no light is ever snatched from one
+ * place to the next.
  *
  * Everything is one plain object walked in place, with its own dice, so a
  * render of a song is the same twice. Nothing is made per frame.
@@ -81,13 +96,15 @@ const WIEN = [14388 / 0.61, 14388 / 0.55, 14388 / 0.465] as const;
 /** How low the fire burns with nothing playing, as a share of its range. */
 export const RESTING_BURN = 0.3;
 /** Seconds the song's force is smoothed over, and a fire's rise and fall. */
-const FORCE_S = 2, RISE_S = 1.6, FALL_S = 3.2, PART_UP_S = 0.5, PART_DOWN_S = 1.1;
+const FORCE_S = 2, RISE_S = 2.4, FALL_S = 4.8, PART_UP_S = 0.9, PART_DOWN_S = 1.8;
 /** The longest the song's usual is averaged over, and the least. */
 const USUAL_S = 40, USUAL_MIN_S = 0.5;
 /** The room's air on a flame forgets itself in this long. */
-const WANDER_S = 0.7;
+const WANDER_S = 1.4;
 /** A coal's rise under a puff, and its fall after. */
-const COAL_UP_S = 0.1, COAL_DOWN_S = 0.45;
+const COAL_UP_S = 0.22, COAL_DOWN_S = 0.9;
+/** A coal still glowing harder than this is not taken to another place. */
+const COAL_SPENT = 0.12;
 /** A puff's own fall on the flames near it, and how quickly they answer. */
 const GUST_S = 0.22, BENT_S = 0.08;
 /** A puff this far (short sides of the frame) from the last is another place, and wakes the other coal. */
@@ -95,9 +112,9 @@ const NEW_PLACE = 0.08;
 
 /** Each flame: its base in metres, its height over the glass (short sides of the frame), and its slow walk: middle, travel (shares of the frame) and rates (rad/s). */
 const FLAMES = [
-  { base: 0.51, reach: 0.34, x: -0.06, y: -0.04, wx: 0.22, wy: 0.16, rx: 0.043, ry: 0.057, ph: 0.6 },
-  { base: 0.33, reach: 0.21, x: 0.20, y: 0.12, wx: 0.17, wy: 0.17, rx: -0.061, ry: 0.049, ph: 2.9 },
-  { base: 0.21, reach: 0.17, x: -0.24, y: 0.14, wx: 0.13, wy: 0.20, rx: 0.071, ry: -0.053, ph: 4.4 },
+  { base: 2.0, reach: 0.34, x: -0.06, y: -0.04, wx: 0.22, wy: 0.16, rx: 0.043, ry: 0.057, ph: 0.6 },
+  { base: 1.3, reach: 0.21, x: 0.20, y: 0.12, wx: 0.17, wy: 0.17, rx: -0.061, ry: 0.049, ph: 2.9 },
+  { base: 0.85, reach: 0.17, x: -0.24, y: 0.14, wx: 0.13, wy: 0.20, rx: 0.071, ry: -0.053, ph: 4.4 },
 ] as const;
 /** A flame's puffs a second (Cetegen and Ahmed 1993). */
 export const puffRate = (metres: number): number => 1.5 / Math.sqrt(metres);
@@ -123,6 +140,8 @@ export interface FireLamp {
   /** The puff blowing on the flames: how hard, how far they are pressed, from where and which way (the frame's). */
   gust: number; bent: number; gx: number; gy: number; gdx: number; gdy: number;
   coal: Float32Array; coalAsk: Float32Array; next: number;
+  /** Whether the puff blowing now has a coal under it. */
+  feeds: boolean;
   dice: number;
   view: FireView;
 }
@@ -133,7 +152,7 @@ export function fireLamp(): FireLamp {
     t: 0, force: 0, usual: 0, stray: 0, heard: 0, burn: RESTING_BURN,
     parts: new Float32Array(FIRE_FLAMES), slow: new Float32Array(FIRE_FLAMES), wander: new Float32Array(FIRE_FLAMES), puff: new Float32Array(FIRE_FLAMES),
     gust: 0, bent: 0, gx: 0.5, gy: 0.5, gdx: 1, gdy: 0,
-    coal: new Float32Array(FIRE_COALS), coalAsk: new Float32Array(FIRE_COALS), next: 0,
+    coal: new Float32Array(FIRE_COALS), coalAsk: new Float32Array(FIRE_COALS), next: 0, feeds: false,
     dice: 1, view: { cx: 0.5, cy: 0.5, zoom: 1, turn: 0, w: 16, h: 9 },
   };
   layFire(f);
@@ -143,7 +162,7 @@ export function fireLamp(): FireLamp {
 /** The fire as it is made: burning low, its dice at their start. What a render of a song begins from. */
 export function layFire(f: FireLamp): void {
   f.t = f.force = f.usual = f.stray = f.heard = f.gust = f.bent = f.next = 0;
-  f.burn = RESTING_BURN; f.dice = 48271;
+  f.burn = RESTING_BURN; f.dice = 48271; f.feeds = false;
   f.parts.fill(0); f.wander.fill(0); f.coal.fill(0); f.coalAsk.fill(0); f.at.fill(0); f.light.fill(0);
   for (let i = 0; i < FIRE_FLAMES; i++) { f.slow[i] = askOf(i, f.burn, 0); f.puff[i] = i * 2.1; }
   stepFire(f, 0, null, 1, 1);
@@ -256,17 +275,21 @@ export function windOnFire(f: FireLamp, x: number, y: number, dx: number, dy: nu
   plateToFrame(v, x, y, place);
   const u = place[0], w = place[1];
   if (hypot((u - f.gx) * v.w, (w - f.gy) * v.h) / short > NEW_PLACE || f.gust < 0.02) {
-    f.next = (f.next + 1) % FIRE_COALS;
-    const o = (FIRE_FLAMES + f.next) * 4;
-    f.at[o] = u; f.at[o + 1] = w; f.at[o + 2] = 0.11;
-    f.coal[f.next] = 0; f.coalAsk[f.next] = 0;
+    const next = (f.next + 1) % FIRE_COALS;
+    f.feeds = f.coal[next] < COAL_SPENT;
+    if (f.feeds) {
+      const o = (FIRE_FLAMES + next) * 4;
+      f.next = next;
+      f.at[o] = u; f.at[o + 1] = w; f.at[o + 2] = 0.11;
+      f.coal[next] = 0; f.coalAsk[next] = 0;
+    }
   }
   const c = Math.cos(-v.turn), s = Math.sin(-v.turn);
   f.gx = u; f.gy = w; f.gdx = c * dx + s * dy; f.gdy = -s * dx + c * dy;
   // The air's speed is what feeds a coal, and the drag is its square.
   const air = Math.min(1.5, Math.sqrt(share));
   f.gust = Math.max(f.gust, air);
-  f.coalAsk[f.next] = Math.max(f.coalAsk[f.next], 0.30 + 0.5 * Math.min(1, air));
+  if (f.feeds) f.coalAsk[f.next] = Math.max(f.coalAsk[f.next], 0.30 + 0.5 * Math.min(1, air));
 }
 
 let resting: FireLamp | null = null;

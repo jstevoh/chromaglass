@@ -346,6 +346,26 @@ console.log('\nFixtures with repeated pixels');
   check('the same bar written flat reads as four cells of r g b', !!flat && flat.stride === 12 && flat.cells === 4 && same(flat.slots, ['r', 'g', 'b']), flat ? `stride ${flat.stride}, cells ${flat.cells}, slots ${flat.slots.join(' ')}` : 'no group');
   const one = attempt(() => parseGdtfXml(gdtf('<Geometry Name="Base"><Beam Name="Pixel"/></Geometry>', rgb('Pixel'))).modes[0].group).value;
   check('a GDTF fixture with no repeated geometry is still three channels', !!one && one.stride === 3 && same(one.slots, ['r', 'g', 'b']), one ? `stride ${one.stride}, slots ${one.slots.join(' ')}` : 'no group');
+
+  // How a reference's `Break`s are read (the GDTF specification's Geometry Type Reference and
+  // DMXAddress). The first draft of the fix passed the lines above and still put these on the
+  // wrong channels or lost them, three of them files main had read. Each is compared channel
+  // by channel, with the importer's fold of like pixels undone.
+  const overwrite = (x) => x.replaceAll('<DMXChannel ', '<DMXChannel DMXBreak="Overwrite" ');
+  const broken = (lists) => lists.map((breaks, i) => `<GeometryReference Name="P${i}" Geometry="Pixel">${breaks.map(([n, o]) => `<Break DMXBreak="${n}" DMXOffset="${o}"/>`).join('')}</GeometryReference>`).join('');
+  const reads = (lists, channels, pixel = '<Beam Name="Pixel"/>') => {
+    const r = attempt(() => parseGdtfXml(gdtf(`${pixel}<Geometry Name="Base">${broken(lists)}</Geometry>`, channels)).modes[0].group);
+    if (r.error) return r.error;
+    return (r.value.slots.length === r.value.stride ? r.value.slots : Array.from({ length: r.value.cells ?? 1 }, () => r.value.slots).flat()).join(' ');
+  };
+  const pixels = (n) => Array(n).fill('r g b').join(' ');
+  const line = (name, got, want) => check(name, got === want, got.length > 80 ? `${got.split(' ').length} channels, ${got.slice(0, 30)}…` : got);
+  const dimmerAndColour = channel(1, 'Dimmer', 'Pixel') + overwrite(rgb('Pixel'));
+  line("an Overwrite channel takes the reference's last Break, a break 1 channel its first", reads([0, 1, 2, 3].map((i) => [[1, 1 + i], [1, 5 + 3 * i]]), dimmerAndColour), `d d d d ${pixels(4)}`);
+  line('Overwrite channels whose last Break is on break 2 are left out with it', reads([0, 1, 2, 3].map((i) => [[1, 1 + i], [2, 1 + 3 * i]]), dimmerAndColour), 'd d d d');
+  line('a DMXOffset written Universe.Address is read as one (1.10 is address 10)', reads(['1.1', '1.4', '1.7', '1.10'].map((o) => [[1, o]]), rgb('Pixel')), pixels(4));
+  line('a reference with no Break sits at offset 1', reads([[]], channel(4, 'Dimmer', 'Base') + rgb('Pixel')), 'r g b d');
+  line('170 pixels of 30 parts each are not too many', reads(Array.from({ length: 170 }, (_, i) => [[1, 1 + 3 * i]]), rgb('Pixel'), `<Geometry Name="Pixel">${'<Geometry Name="x"/>'.repeat(30)}</Geometry>`), pixels(170));
 }
 
 // ── order, past512 ───────────────────────────────────────────────────────

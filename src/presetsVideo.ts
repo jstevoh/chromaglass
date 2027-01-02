@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
+import { stirForDials } from './lib/stir';
 
 /**
  * The video looks (PLAN 59-19): house looks with a camera on the wall
@@ -183,9 +184,12 @@ export function layVideoLooks(looks: Preset[]): void {
   for (const v of VIDEO_LOOKS) {
     const from = looks.find(p => p.id === v.from);
     if (!from) continue;
+    const settings = { ...from.settings, ...v.settings };
+    const kept = (from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(m.role === 'stone' && v.settings.bubbles === 0) && !(!m.role && v.without?.includes(m.setting)));
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(m.role === 'stone' && v.settings.bubbles === 0) && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
+      // The house look's stir cord, at the depth this look's own Turbulence and Sound Drive call for (lib/stir.ts `stirForDials`).
+      settings: { ...settings, sceneMappings: [...stirForDials(kept, settings), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }

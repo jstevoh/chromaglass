@@ -189,9 +189,14 @@ function normalizeBounds(raw, fallback) {
 export function normalizeFixtureGroup(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null;
   const role = ROLE_SET.has(raw.role) ? raw.role : 'wash';
+  const orderKey = typeof raw.order === 'string' ? raw.order.toLowerCase() : '';
   const rawSlots = Array.isArray(raw.slots)
     ? raw.slots
-    : (typeof raw.order === 'string' && LEGACY_ORDERS[raw.order.toLowerCase()]) || LEGACY_ORDERS.rgbw;
+    // Own properties only: inherited names such as `constructor`, `toString`,
+    // `hasOwnProperty` and `__proto__` exist on every plain object, so reading
+    // `LEGACY_ORDERS[orderKey]` directly returned a function (throwing on
+    // `.map`) or `Object.prototype` (no `.length`, dropping the group).
+    : (Object.hasOwn(LEGACY_ORDERS, orderKey) ? LEGACY_ORDERS[orderKey] : LEGACY_ORDERS.rgbw);
   if (!rawSlots.length) return null;
   const fixedMap = raw.fixed && typeof raw.fixed === 'object' ? raw.fixed : null;
   const defaultFixed = byte(raw.fixedValue ?? 0);
@@ -349,9 +354,14 @@ function colourChannels(rIn, gIn, bIn, slotKinds, vivid = false) {
 
   const peak = Math.max(r0, g0, b0);
   // Subtractive CMY for discharge / LED moving heads (Robe, Martin, Vari-Lite, Clay Paky).
-  const c = peak > 0 ? byte(255 - (r0 / peak) * 255) : 0;
-  const m = peak > 0 ? byte(255 - (g0 / peak) * 255) : 0;
-  const y = peak > 0 ? byte(255 - (b0 / peak) * 255) : 0;
+  // With a dimmer channel the flags carry hue only and `d` the level. With none the flags
+  // are the only thing between the lamp and the room, so they carry the level too, plain
+  // `255 - channel`: hue-only flags there sent black as 0, 0, 0, which is open white, and a
+  // blackout lit the head at full (review 2026-12-27, B3).
+  const flags = slotKinds.has('d') ? peak : 255;
+  const c = flags > 0 ? byte(255 - (r0 / flags) * 255) : 0;
+  const m = flags > 0 ? byte(255 - (g0 / flags) * 255) : 0;
+  const y = flags > 0 ? byte(255 - (b0 / flags) * 255) : 0;
 
   const w = Math.min(r0, g0, b0);
   let r = hasW ? r0 - w : r0;
@@ -755,8 +765,11 @@ export function synthesizeFrames(rawRig, state = {}, dt = 0, prevMemory = null) 
     if (group.role === 'accent') {
       // Read the envelope matching this group's trigger (`beat`, `kick`, `snare`, or `any`).
       const triggerEnv = mem.accentEnvs?.[group.trigger] ?? mem.accentEnv;
+      // The master scales an accent like every other role (review 2026-12-27, B2). It did not:
+      // `blackout` is only true once the fade has reached 0, so through a 1.5 s blackout fade
+      // every kick still fired the blinders at full while the wash beside them dimmed.
       const env = isLocating ? 0.5 : (blackout ? 0 : triggerEnv);
-      const gain = isLocating ? 0.5 : env * groupCap;
+      const gain = isLocating ? 0.5 : env * master * groupCap;
       for (let f = 0; f < group.count; f++) {
         const base = group.start - 1 + f * group.stride;
         const [r, g, b] = isLocating ? [255, 255, 255] : (zoneColorFor(zones, group, f, 0, group.count) ?? rgbs[f % rgbs.length]);

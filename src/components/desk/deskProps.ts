@@ -1,8 +1,9 @@
 import type { VideoShelfProps } from '../VideoShelf';
 import type { ReactNode, Ref } from 'react';
 import type { MixTakes } from '../../lib/mixFade';
-import type { LiquidType, VisualizerSettings } from '../../types';
+import type { GoOn, LiquidType, VisualizerSettings } from '../../types';
 import type { DeskLayout } from '../../lib/deskLayout';
+import type { RollKind } from '../../lib/mashup';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import type { DeskDots } from './DeskHeader';
 import type { SongScoreProps } from '../SongScore';
@@ -145,6 +146,11 @@ export interface DeskProps {
   onCue: (id: string) => void;
   onCueNow: (id: string) => void;
   onGo: () => void;
+  /** When a Go lands (PLAN 10-go): the room's Go On setting, and its setter. */
+  goOn: GoOn;
+  onGoOn: (m: GoOn) => void;
+  /** Go on the next bar whatever the setting says: the phone's long press on Go. */
+  onGoBar: () => void;
   /** Undo the last look fade from the Cues panel (PLAN 49a / H3-07). */
   onBack?: () => void;
   canBack?: boolean;
@@ -179,7 +185,8 @@ export interface DeskProps {
   onRideKeys: (keys: (keyof VisualizerSettings)[]) => void;
   recipeKeys: (keyof VisualizerSettings)[];
   onRecipeKeys: (keys: (keyof VisualizerSettings)[]) => void;
-  onRandomise: () => void;
+  /** Randomise; with a kind, a mash-up with another look or the colours alone (lib/mashup.ts). */
+  onRandomise: (kind?: RollKind) => void;
   /** Show an Undo toast when a panel is closed with × (PLAN 49a / H5-04). */
   onPanelClosed?: (panelTitle: string, restore: () => void) => void;
   hasFilm: boolean;

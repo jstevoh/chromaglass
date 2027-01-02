@@ -1853,6 +1853,14 @@
   "learnable": true,
   "help": "How many beats a revealed logo is held still to be read before rods drawn through it on the next kick tear it into streaks."
  },
+ "lookShuffleEvery": {
+  "label": "Shuffle Every (s)",
+  "min": 10,
+  "max": 600,
+  "section": "audio-input",
+  "learnable": true,
+  "help": "How long a shuffled look stays. On a Drop, the look changes on the first drop heard after this long."
+ },
  "lumia": {
   "label": "Lumia",
   "min": 0,

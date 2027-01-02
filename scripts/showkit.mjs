@@ -85,6 +85,12 @@ const NOT_STORES = new Set([
   // File format tag inside `.chromaglass-rig.json` (src/lib/lightsRig.ts, 63-3);
   // never a localStorage store (the machine's venue rig store is `chromaglass.lightsOut`).
   'chromaglass-rig',
+  // What a cartridge file says it is, in its `schema` line (src/lib/cartridgeFile.ts,
+  // 34a-10b), as an add-on file does above; the shelf's store is `chromaglass-cartridges`.
+  'chromaglass-cartridge',
+  // The built-in Fractal Tunnel cartridge's own id in its maker block
+  // (src/lib/cartridgeTunnel.ts); a name inside a manifest, never a key in the browser.
+  'chromaglass.fractal-tunnel',
 ]);
 const files = [];
 (function walk(dir) {
@@ -138,6 +144,7 @@ const OTHERS = {
   'chromaglass-song-shows': '[{"id":"s1","song":{"title":"Dark Star"},"actions":[]}]',
   'chromaglass-action-sets': '[{"id":"a1","name":"Kick blooms","actions":[]}]',
   'chromaglass-follow-songs': '0',
+  'chromaglass-favorites': '["classic","user-x"]',
   'chromaglass-custom-liquids': '[{"id":"custom-honey","name":"Honey"}]',
   'chromaglass-tool-amounts': '{"dropper":0.4}',
   'chromaglass-music-settings': '{"drive":0.7}',

@@ -41,9 +41,22 @@ if (!root) {
 // The app is gone when this ends. Asked for before anything slow, so a parent that
 // dies while the server is still starting is noticed too.
 let server = null;
+// The stage lights are let go of first (`server/lightsRelease.js`): `process.exit` would
+// close the lights' socket with the room still lit, and a lighting node holds the last
+// frame it heard for good. The server calls back when its dark frame has left, within a
+// tick on a working network; the timer is for one that never answers, well inside the two
+// seconds the app waits before it stops asking nicely.
+let leaving = false;
 const leave = () => {
+  if (leaving) return;
+  leaving = true;
   try { server?.stopBonjour?.(); } catch { /* going anyway */ }
-  process.exit(0);
+  const out = () => process.exit(0);
+  try {
+    if (!server?.stopLights) { out(); return; }
+    setTimeout(out, 500);
+    server.stopLights(out);
+  } catch { out(); }
 };
 process.stdin.on('end', leave);
 process.stdin.on('close', leave);

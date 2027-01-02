@@ -16,6 +16,7 @@ import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { ReadyPanel } from '../ReadyPanel';
 import { AddonsPanel } from '../AddonsPanel';
+import { CartridgesPanel } from '../CartridgesPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
 import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
@@ -23,6 +24,8 @@ import { TOOL_AMOUNT } from '../../lib/toolAmount';
 import { readSetting } from '../../lib/readout';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { FADE_CHOICES } from '../../lib/lookFade';
+import { GoOnPicker, GoStatus, useGoLabel } from '../GoOnMusic';
+import { useGoWaiting } from '../../lib/goWait';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
@@ -38,6 +41,7 @@ import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { Bottle, LiveBottle } from '../ui/Playful';
 import { LookChip } from '../ui/LookChip';
+import { PartRolls } from './PartRolls';
 import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
 import { at } from '../../lib/basePath';
@@ -218,6 +222,8 @@ function ControlGrid({ keys, p, prefix, seven }: { keys: (keyof VisualizerSettin
 
 const scroller = 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden cg-scroll';
 const FADE_OPTIONS = FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`] as const);
+/** Go's words, on their own so the wait redraws these and not the cue panel (GoOnMusic.tsx). */
+function GoLabel({ next }: { next: { name: string } | null | undefined }) { return <>{useGoLabel(next)}</>; }
 
 // ── Cues ─────────────────────────────────────────────────────────────
 
@@ -233,6 +239,8 @@ function readSavedOpen(inSideColumn: boolean): boolean {
 }
 
 const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
+  // Back and Go stay live while a look waits for the music, whatever else would grey them (lib/goWait.ts).
+  const goWaiting = useGoWaiting();
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
@@ -268,6 +276,20 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
     ?? (p.cuedLook ? { id: p.cuedLook.id, name: p.cuedLook.name } : null);
   return (
     <div className="-mx-2.5 -mb-2 flex min-h-0 flex-1 flex-col" data-testid="cue-list">
+      {/*
+        All but Back and Go, in a box that scrolls when the panel is too short
+        for it. Docked in the deck this panel has 189px, and its fixed rows
+        (the set's name and buttons 66, Fade, Go on and Go 121) left the looks
+        8px, the list's own bottom padding, once Go on came in (PLAN 10-go):
+        none of a set's 48 looks could be reached there. It had been 38px
+        before that, half a chip, so a shorter row would only have put the
+        half chip back, and the next row in the footer would have taken it
+        again. Now the looks keep the height of a chip with its name whatever
+        the footer holds, the rest moves up under a scroll, and Go stays
+        where the hand expects it. In a panel with the room nothing here
+        overflows and it is laid out as it was.
+      */}
+      <div className={`${scroller} flex flex-col`} data-testid="cue-body">
       <div className="relative flex shrink-0 flex-col gap-1 px-2.5 pb-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           {renaming ? (
@@ -350,7 +372,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
           </div>
         )}
       </div>
-      <div className={`${scroller} px-2 pb-2`}>
+      <div className={`${scroller} min-h-[104px] px-2 pb-2`}>
         {/*
           The set as round chips (PLAN 34b-6, the owner 2026-11-27: the rows
           took a ton of room). Each chip is a picture of its look, in the
@@ -496,7 +518,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
         as a visible control beside Go so returning from an accidental fade or
         look change never depends on remembering ⌫ during a set.
       */}
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border px-2.5 py-1.5" data-testid="cue-go">
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border px-2.5 pt-1.5">
         <div className="flex items-center gap-2">
           <span className="shrink-0 text-[12px] text-muted">Fade</span>
           <Segmented
@@ -508,13 +530,19 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             testId="fade-segmented"
           />
         </div>
+        {/* When the Go lands (PLAN 10-go): Now is the Go it always was. */}
+        <GoOnPicker value={p.goOn} onChange={p.onGoOn} height={28} testId="go-on-segmented" />
+        <GoStatus testId="go-status" />
+      </div>
+      </div>
+      <div className="shrink-0 px-2.5 py-1.5" data-testid="cue-go">
         <div className="flex items-center gap-1.5">
           {p.onBack && (
             <Button
               height={36}
               kbd="⌫"
               onClick={p.onBack}
-              disabled={!p.canBack}
+              disabled={!p.canBack && !goWaiting}
               midiKey="action:revert"
               testId="back-button"
               title="Back to the previous look"
@@ -526,11 +554,11 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             <Button
               variant="primary" full height={36} kbd="Space"
               onClick={p.onGo}
-              disabled={!next}
+              disabled={!next && !goWaiting}
               midiKey="action:go"
               testId="go-button"
             >
-              <span className="min-w-0 truncate">{next ? `Go to ${next.name}` : 'Nothing cued'}</span>
+              <span className="min-w-0 truncate"><GoLabel next={next} /></span>
             </Button>
           </div>
         </div>
@@ -805,6 +833,7 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
           Randomise
         </Button>
       </div>
+      <PartRolls onRoll={p.onRandomise} />
     </div>
   );
 }, (a, b) => recipeEqual(a.p, b.p));
@@ -1383,7 +1412,15 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
     case 'phone': return <PhoneBody p={p} />;
     case 'live': return <LiveShowPanel />;
     case 'ready': return <ReadyPanel />;
-    case 'addons': return <AddonsPanel />;
+    // Cartridges share the Add-ons panel for now: both are what other makers bring, and a panel of their own needs its line in the layout check (34a-10h).
+    case 'addons': return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-dim">Cartridges</div>
+        <CartridgesPanel />
+        <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-dim">Add-ons</div>
+        <AddonsPanel />
+      </div>
+    );
     case 'score': return p.score ? <SongScore {...p.score} onOpenSound={p.onSound} /> : null;
     case 'songs': return p.screens.songs;
     case 'sequences': return p.screens.sequences;

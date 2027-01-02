@@ -4,7 +4,10 @@ import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { PlateSnapshot } from '../components/LiquidVisualizer';
 import type { ShowToastOptions } from './useToast';
 import type { ArmedLook } from './shared';
+import type { RollPlan } from './useLucky';
+import type { RollKind } from '../lib/mashup';
 import type { RemoteState } from '../lib/remoteProtocol';
+import { callOffGo } from '../lib/goWait';
 
 export const PLATE_UNDO_MS = 8000;
 
@@ -40,9 +43,12 @@ interface PlateUndoDeps {
   setIsAutomated: Dispatch<SetStateAction<boolean>>;
   setClearTrigger: Dispatch<SetStateAction<number>>;
   setDrainTrigger: Dispatch<SetStateAction<number>>;
-  triggerLucky: () => void;
+  /** useLucky's roll: what the press is about to do, for the Undo to wrap. */
+  roll: (kind?: RollKind) => RollPlan;
   rawNewLook: () => void;
   goLookNow: (id: string, seconds?: number) => void;
+  /** useLookFades' stop: a look still fading in would write itself over what is restored. */
+  cutFade: (back: VisualizerSettings) => void;
   showToast: (opts: ShowToastOptions) => number;
 }
 
@@ -72,6 +78,10 @@ export function usePlateUndo(d: PlateUndoDeps) {
     snapRef.current = null;
     setUndoNotice(null);
 
+    // The look from before the reset comes back: a Go pressed since and still
+    // waiting for the bar would land on top of it (lib/goWait.ts).
+    callOffGo();
+    d.cutFade(snap.settings);
     d.setSettings(snap.settings);
     d.setPinnedPresetId(snap.pinnedPresetId);
     d.setDocId(snap.docId);
@@ -130,8 +140,13 @@ export function usePlateUndo(d: PlateUndoDeps) {
     runWithUndo('Plate drained', undefined, () => d.setDrainTrigger(v => v + 1));
   }, [d, runWithUndo]);
 
-  const luckyPlate = useCallback(() => {
-    runWithUndo('Look randomised', undefined, () => d.triggerLucky());
+  // Randomise, and its two part rolls (PLAN 10-mash). A button hands its click
+  // event here, so only the two words mean a part roll and anything else is
+  // the whole one. A roll with nothing to run (a locked palette) only says so:
+  // an Undo toast over no change would offer to restore what never moved.
+  const luckyPlate = useCallback((kind?: unknown) => {
+    const plan = d.roll(kind === 'mash' || kind === 'colours' ? kind : undefined);
+    return plan.run ? runWithUndo(plan.title, plan.meta, plan.run) : void d.showToast({ title: plan.title, meta: plan.meta });
   }, [d, runWithUndo]);
 
   const newPlate = useCallback(() => {

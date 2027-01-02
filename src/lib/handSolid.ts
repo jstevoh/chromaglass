@@ -86,3 +86,61 @@ export function layFinger(out: Float32Array, L: number, x: number, y: number, r:
   }
   return cells;
 }
+
+/**
+ * A thin solid (a needle, PLAN 62-1h) of radius `r` drawn straight from
+ * `(x0, y0)` to `(x1, y1)` in unrounded plate cells, each cell's middle at
+ * `+0.5`, into `out` (L × L × 4). Border cells are left alone, as `layFinger`
+ * leaves them.
+ *
+ * Unlike `layFinger`, which drops one disc at the step's end carrying the whole
+ * step's move (dots thrown several widths apart for a fast needle), every cell
+ * the body passed over is carried for the chord of this piece inside the disc
+ * of radius `r` about the cell's middle: the distance the solid spent over it,
+ * along the piece's direction. The fill χ uses the same Brinkman edge ramp at
+ * the segment's closest approach to the cell's middle. `out` stores
+ * `(max(prevZ, χ) * (prevU + chord·u), max(prevZ, χ))` so `hsPrep` (which reads
+ * `xy / z` as the move and `clamp(z, 0, 1)` as χ) accumulates consecutive
+ * pieces of one step without doubling or overwriting an earlier piece's move.
+ * Returns how many cells it touched.
+ */
+export function layFingerAlong(
+  out: Float32Array, L: number,
+  x0: number, y0: number, x1: number, y1: number,
+  r: number, edge = handEdge(L),
+): number {
+  const dx = x1 - x0, dy = y1 - y0, len = hypot(dx, dy);
+  if (!(len > 1e-9) || !(r > 0) || !(edge > 0)) return 0;
+  const ux = dx / len, uy = dy / len, r2 = r * r;
+  const bx0 = Math.max(1, Math.floor(Math.min(x0, x1) - r - 0.5));
+  const bx1 = Math.min(L - 2, Math.ceil(Math.max(x0, x1) + r - 0.5));
+  const by0 = Math.max(1, Math.floor(Math.min(y0, y1) - r - 0.5));
+  const by1 = Math.min(L - 2, Math.ceil(Math.max(y0, y1) + r - 0.5));
+  let cells = 0;
+  for (let ny = by0; ny <= by1; ny++) {
+    const py = ny + 0.5 - y0;
+    for (let nx = bx0; nx <= bx1; nx++) {
+      const px = nx + 0.5 - x0;
+      const t = px * ux + py * uy;
+      const d = Math.abs(py * ux - px * uy);
+      if (d >= r) continue;
+      const half = Math.sqrt(r2 - d * d);
+      const chord = Math.min(len, t + half) - Math.max(0, t - half);
+      if (!(chord > 0)) continue;
+      const tc = Math.max(0, Math.min(len, t));
+      const chi = Math.max(0, Math.min(1, (r - hypot(px - tc * ux, py - tc * uy)) / edge));
+      if (chi <= 0) continue;
+      const k = (nx + ny * L) * 4;
+      const prevZ = out[k + 2];
+      const inv = prevZ > 0 ? 1 / prevZ : 0;
+      const z = Math.max(prevZ, chi);
+      const cx = out[k] * inv + chord * ux;
+      const cy = out[k + 1] * inv + chord * uy;
+      out[k] = z * cx;
+      out[k + 1] = z * cy;
+      out[k + 2] = z;
+      cells++;
+    }
+  }
+  return cells;
+}

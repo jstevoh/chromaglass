@@ -90,6 +90,8 @@ export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
   { key: 'chromaglass-setlist', what: 'the set' },
   { key: 'chromaglass-sets', what: 'saved sets' },
   { key: 'chromaglass-sequences', what: 'sequences' },
+  // The starred looks (14z-7, lib/favorites.ts): what Shuffle moves through is part of the show.
+  { key: 'chromaglass-favorites', what: 'starred looks' },
   { key: 'chromaglass-song-shows', what: 'song shows' },
   { key: 'chromaglass-action-sets', what: 'action sets' },
   { key: 'chromaglass-follow-songs', what: 'Follow songs' },
@@ -163,7 +165,9 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
+  'chromaglass-maker': 'who made things on this device, never carried in a backup another person might open',
   'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
+  'chromaglass-cartridges': 'which cartridge this machine has on and where its dials stand; a show backup carries looks, and a cartridge\'s dials are not yet part of a look (34a-10e)',
   'chromaglass:tv-ear-calib:v1': 'the phone TV Ear room calibration, measured per room and microphone',
   'chromaglass:tv-night:v1': 'the TV receiver\'s late-night warm gel level, per living room',
 };

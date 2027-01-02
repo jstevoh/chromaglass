@@ -26,8 +26,7 @@ import { SoundPanel } from './components/SoundPanel';
 import { SaveLookSheet } from './components/desk/SaveLookSheet';
 import { AddToSetSheet } from './components/desk/AddToSetSheet';
 import { MadeExportHost } from './components/MadeFields';
-import { applyMadeToMany } from './lib/madeExport';
-import { targetLook, LaterWrites, RIG_KEYS, lookOf } from './lib/lookFade';
+import { targetLook, LaterWrites, RIG_KEYS, lookOf, lookGoingTo } from './lib/lookFade';
 import { SettingRide } from './lib/ride';
 import { Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -1311,12 +1310,15 @@ export default function App() {
   const liveLookName = useMemo(
     () => allPresets.find(p => p.id === activePresetId)?.name ?? null,
     [allPresets, activePresetId]);
+  // The phone's look, by where a fade is going (lib/lookFade's lookGoingTo).
+  const phoneLookId = lookGoingTo(activePresetId, pinnedPresetId, fading);
+  const phoneLookName = allPresets.find(p => p.id === phoneLookId)?.name ?? null;
 
   const liveItemIdRef = useRef<string | null>(null);
   liveItemIdRef.current = liveItemId;
 
   const {
-    fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
@@ -1389,23 +1391,20 @@ export default function App() {
     sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
-  const { triggerLucky } = useLucky({
+  const { roll } = useLucky({
     settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
-    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
+    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront, paletteLock,
   });
   const { undoNotice, clearPlate, drainPlate, luckyPlate, newPlate, randomLookPlate, restorePlateUndo, showPanelClosedUndo } = usePlateUndo({
     visualizerRef, settingsRef, pinnedPresetId, docId, docDirty, cued, liveItemId,
     isAutomated, previousLook, setSettings, setPinnedPresetId, setDocId, setDocDirty,
-    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, triggerLucky,
-    rawNewLook: newLook, goLookNow, showToast,
+    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, roll, rawNewLook: newLook, goLookNow, cutFade, showToast,
   });
 
-  const {
-    songChange,
-  } = useSongChangeFades({
+  const { songChange } = useSongChangeFades({
     ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
     followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
-    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset, wallRef, goLookNow,
   });
 
   const {
@@ -1598,9 +1597,7 @@ export default function App() {
     setDocDirty(true);
   };
 
-  const {
-    glidesRef, glideSetting,
-  } = useGlides({
+  const { glidesRef, glideSetting } = useGlides({
     handOnLevels, settingsRef, setSettings, laterWrites,
   });
 
@@ -1678,9 +1675,7 @@ export default function App() {
     runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,
   });
 
-  const {
-    songRuntime, songRuntimeRef, scoreProps,
-  } = useSongScore({
+  const { songRuntime, songRuntimeRef, scoreProps } = useSongScore({
     wallRef, goLookNow, runActionRef, setSettings, glideSetting, songShows, followSongs, designing,
     renderHold, musicIntel, isActive, currentSong, songShowsRef, setSongShows, activePresetId,
     pinnedPresetId, userPresets, tempoLabel,
@@ -1733,7 +1728,7 @@ export default function App() {
     blackout, toggleBlackout, newLook: newPlate, saveLook, docId, docName, replaceLook, setSeedCount,
     setClearTrigger, setDrainTrigger, clearPlate, drainPlate, isActive, setIsActive, isAutomated, setIsAutomated, settings,
     updateSettings, recordingAny, recordChoice, toggleRecording, perfLive, togglePerformance,
-    setShowRecordPanel, triggerLucky: luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
+    setShowRecordPanel, luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
     setShowHelp, openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity,
     setShowSongs, startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef,
     setActiveTool, designing, cuesRef, cueAny, setShowTrackPanel,
@@ -1867,7 +1862,7 @@ export default function App() {
       onRun={songRuntime.start}
       onStop={songRuntime.stop}
       onOpenSequences={() => { setShowSongs(false); setShowSequencer(true); }}
-      exportShows={(draft) => { const used = savedLooksUsed(songShows); return showsFile(applyMadeToMany(songShows, draft), userPresets.presets.filter(p => used.has(p.id))); }}
+      exportShows={(list = songShows) => { const used = savedLooksUsed(list); return showsFile(list, userPresets.presets.filter(p => used.has(p.id))); }}
       onImportLooks={(looks) => looks.forEach(userPresets.upsert)}
       embed={embed}
       onClose={() => setShowSongs(false)}
@@ -2290,10 +2285,10 @@ export default function App() {
       {phoneScreenUp === 'play' && (
         <PanelGuard name="Play">
         <PhonePlay
-          lookName={activePresetName ?? (fading > 0 ? allPresets.find(p => p.id === pinnedPresetId)?.name ?? null : null) ?? pinnedLookName ?? 'Untitled'}
+          lookName={phoneLookName ?? pinnedLookName ?? 'Untitled'}
           edited={!activePresetName && fading <= 0 && !!pinnedLookName}
           looks={phoneLooks}
-          activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
+          activeLookId={phoneLookId}
           lookSlot={phoneLookSlot}
           onLook={dh.handlers.onPhoneLook}
           onShuffle={dh.handlers.onRandomise}
@@ -2323,13 +2318,12 @@ export default function App() {
           <PanelGuard name="The phone controls">
           <PhoneStage
             deskTabs={dh.phoneDeskTabs}
-            // Mid-fade the settings are between two looks and match neither,
-            // so the look is named by where it is going: the name a thumb
-            // just picked, not "Custom" for the two seconds of the crossfade.
-            lookName={activePresetName ?? (fading > 0 ? allPresets.find(p => p.id === pinnedPresetId)?.name ?? null : null)}
-            lookSwatch={swatchOf((activePresetId ?? (fading > 0 ? pinnedPresetId : null)) ?? undefined)}
+            // Mid-fade the look is named by where it is going: the name a
+            // thumb just picked, not the old one for the crossfade's length.
+            lookName={phoneLookName}
+            lookSwatch={swatchOf(phoneLookId ?? undefined)}
             looks={phoneLooks}
-            activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
+            activeLookId={phoneLookId}
             lookSlot={phoneLookSlot}
             // A look from the phone crossfades in, as Go does on the desk: a
             // thumb in front of a room should never cut the plate to clean glass.
