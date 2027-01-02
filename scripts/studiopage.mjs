@@ -15,28 +15,36 @@
  * is tried first on a line it must catch, so an empty or broken list is red, not green.
  *
  * Code (plain Node). None of the page's files turns text into code, but for the one place
- * inside the frame's own program; the frame's permission is `allow-scripts` and nothing more;
- * its policy fetches from nowhere.
+ * inside the worker's own program; the frame's permission is `allow-scripts` and nothing more;
+ * its policy is the one string written here. Reading the source cannot prove that no code
+ * runs in the page (there are too many ways to spell it): the page part does, and this part
+ * only catches the plain spellings early.
  *
- * The wall (Chromium, the page served from a loopback server that counts what is asked of it).
- * A hostile cartridge is imported through the page's own Import door. Its code tries the app's
- * storage, the cookies, the parent's document, the parent's storage, the top page's address,
- * a database, and the network three ways, and paints one stripe per attempt on the stage:
- * green for refused, red for reached. The stage is read back from the page, so the stripes
- * also prove the picture crosses the wall. Nothing is taken on the code's word alone: the
- * server's own count of beacons is read, and the page's address at the end.
+ * The wall (Chromium, the page served with the site's own headers from a loopback server that
+ * counts what is asked of it). A hostile cartridge is imported through the page's own Import
+ * door. Its code tries the app's storage, the cookies, the parent's document, the parent's
+ * storage, the top page's address, a database, a WebRTC connection and a fetch, and paints one
+ * stripe per attempt on the stage: green for refused, red for reached. It also tries a socket,
+ * a script from elsewhere, moving itself, moving the top page and opening a window, which have
+ * no stripe because only the server can say whether they left: its count of beacons is read,
+ * and the page's address at the end. The stage is read back from the page, so the stripes also
+ * prove the picture crosses the wall.
  *
- * The controls, without which green stripes would prove nothing: the same code, through the
- * same frame document, in a frame given `allow-same-origin` reaches the storage and the
- * parent (red stripes, and the canary's own value comes back); and in a frame with the policy
- * taken out its beacon reaches the server. So each half of the wall is seen to be what holds.
+ * The controls, without which green stripes would prove nothing. The same code run in a page
+ * itself, as the Studio ran it before, reaches every one of them and its beacons arrive. The
+ * same code through the same frame document given `allow-same-origin` reaches the app's
+ * database, the one store a worker has. And with the frame's policy taken out, its fetch, its
+ * socket and its script from elsewhere all reach the server. So each wall is seen to be what
+ * holds: the worker (no document to read or move, no WebRTC), the origin, the policy.
  *
  * The rest: a loop that never ends is dropped and the page goes on answering; what a cartridge
- * sends back is never believed (a made-up answer ends the frame; an error worded as markup is
- * shown as text); an honest cartridge draws, keeps its canvas between pictures, and a starter
- * edited by one keystroke goes through the frame while the starter as shipped does not.
+ * sends back is never believed (a made-up answer or a picture for a request not in flight ends
+ * the frame; an error worded as markup is shown as text); an honest cartridge draws, keeps its
+ * canvas between pictures, and a starter edited by one keystroke goes through the frame while
+ * the starter as shipped does not.
  *
- * `--node` runs the first two parts only (under a second, for every pull request).
+ * `--node` runs the first two parts only (under a second, for every pull request). The page
+ * part has a clock over the whole of it: a page that stops answering is a red line, not a hang.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -59,14 +67,17 @@ const text = Object.fromEntries(served.map((f) => [f, fs.readFileSync(f, 'utf8')
 // product; "ai" is inside a thousand words, "AI" is not. "prompt" has an honest meaning
 // elsewhere, but on this page it was only ever the thing pasted into an assistant.
 const WORDS = [
-  /\bAI\b/, /\bA\.I\./, /vibe[- ]?cod/i, /\bClaude\b/i, /\bChatGPT\b/i, /\bGPT\b/, /\bCursor\b/, /\bCopilot\b/i,
+  /\bAI\b/, /\bA\.I\./, /vibe[- ]?cod/i, /\bClaude\b/i, /ChatGPT/i, /\bGPT/, /\bCursor\b/, /\bCopilot\b/i,
   /\bGemini\b/i, /\bAntigravity\b/i, /\bOpenAI\b/i, /\bAnthropic\b/i, /\bLLMs?\b/, /\bMCP\b/, /language model/i,
-  /\bprompts?\b/i, /\bcoding (agent|assistant)s?\b/i, /\bchatbots?\b/i,
+  /\bprompts?\b/i, /\bchatbots?\b/i, /\bassistants?\b/i, /\bagents?\b/i, /\bvibe/i, /\bA[Ii][-_]/, /\bAi\b/,
+  /artificial intelligence/i, /machine[- ](written|made|generated)/i, /\bneural\b/i, /\bGPT-?\d/i, /\bGrok\b/,
+  /\bCodex\b/i, /\bPerplexity\b/, /\bWindsurf\b/i, /\bthe model (writes|wrote|makes|made)\b/i,
 ];
 const wordHits = (s) => WORDS.filter((re) => re.test(s)).length;
 const MUST_CATCH = [
   'Copy AI Vibe-Code Prompt', 'Paste into Claude, Cursor, or ChatGPT', 'Local CLI & MCP', 'AI vibe-coders',
-  'for coding agents', 'an LLM writes it',
+  'for coding agents', 'an LLM writes it', 'Vibe your visuals', 'ask your assistant', 'Ai-powered', 'AI_made',
+  'the model writes it', 'made with ChatGPT4', 'machine-written',
 ];
 check('the word list catches each line it was written for', MUST_CATCH.every((l) => wordHits(l) > 0),
   MUST_CATCH.filter((l) => !wordHits(l)).join(' | '));
@@ -81,7 +92,7 @@ for (const f of served) {
 check(`the Studio's ${served.length} served files name no AI and no assistant`, hits.length === 0, hits.length ? `${hits.length} lines: ${hits.slice(0, 6).join('; ')}` : '');
 
 // ---------------------------------------------------------------- code
-const MAKES_CODE = /\bnew\s+Function\b|\bFunction\s*\(|\beval\s*\(|\bsetTimeout\s*\(\s*['"`]|\bsetInterval\s*\(\s*['"`]|javascript:|\bimport\s*\(\s*[^'")]/;
+const MAKES_CODE = /\bnew\s+Function\b|\bFunction\s*\(|\beval\s*\(|\bsetTimeout\s*\(\s*['"`]|\bsetInterval\s*\(\s*['"`]|javascript:|\bimport\s*\(\s*[^'")]|\.constructor\s*\(|\(\s*Function\s*\)/;
 // The schema reads a 2D cartridge's code for a slip of the pen before anything is loaded, and
 // the kit's validators (plain Node) lean on the same line. It is a bare statement: the function
 // it makes is thrown away, never kept and never called, and a body is parsed as a body alone,
@@ -91,21 +102,27 @@ const PARSE_ONLY = /^\s*new Function\((?:'[a-z0-9]+', )+code\);\s*$/m;
 const parses = (text[`${DIR}/schema.mjs`].match(new RegExp(PARSE_ONLY.source, 'gm')) || []).length;
 const stripped = { ...text, [`${DIR}/schema.mjs`]: text[`${DIR}/schema.mjs`].replace(PARSE_ONLY, '') };
 const makers = served.filter((f) => f !== `${DIR}/sandbox.mjs`).filter((f) => MAKES_CODE.test(stripped[f]));
-check('no file of the page turns text into code it can call', makers.length === 0 && parses === 1, `${makers.join(', ')} (parse-only lines in the schema: ${parses})`);
+check('no file of the page turns text into code in a plain spelling', makers.length === 0 && parses === 1, `${makers.join(', ')} (parse-only lines in the schema: ${parses})`);
 const sandboxSrc = text[`${DIR}/sandbox.mjs`] || '';
-const programAt = sandboxSrc.indexOf('function frameProgram(');
+const programAt = sandboxSrc.indexOf('function workerProgram(');
 const programEnd = sandboxSrc.indexOf('\n}\n', programAt);
 const outside = sandboxSrc.slice(0, programAt) + sandboxSrc.slice(programEnd);
 const codeOnly = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-check('the one place that does is inside the frame\'s own program',
+check('the one place that does is inside the worker\'s own program',
   programAt > 0 && programEnd > programAt
   && (sandboxSrc.slice(programAt, programEnd).match(/new Function\(/g) || []).length === 1
   && !MAKES_CODE.test(codeOnly(outside)));
 const sandbox = await import(path.resolve(`${DIR}/sandbox.mjs`));
+const { STALL_MS } = sandbox;
 check('the frame is given allow-scripts and nothing more', sandbox.SANDBOX_ATTR === 'allow-scripts', sandbox.SANDBOX_ATTR);
-check('the frame\'s policy fetches from nowhere',
-  /^default-src 'none';/.test(sandbox.FRAME_CSP) && !/https?:|\*|data:|blob:|'self'/.test(sandbox.FRAME_CSP)
-  && sandbox.FRAME_SRCDOC.includes(`content="${sandbox.FRAME_CSP}"`), sandbox.FRAME_CSP);
+// The whole string, not a list of things it must not hold: a source added to it (a socket's
+// scheme, a bare host) would slip any such list.
+const POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; form-action 'none'";
+check('the frame\'s policy is the one written here, and is in its document',
+  sandbox.FRAME_CSP === POLICY && sandbox.FRAME_SRCDOC.includes(`content="${POLICY}"`), sandbox.FRAME_CSP);
+check('the frame itself never sees the code: it starts the worker and passes the channel on',
+  /function frameProgram\(workerText\) \{[^]*?new Worker\(URL\.createObjectURL\(new Blob\(\[workerText\]/.test(sandboxSrc)
+  && !/m\.code|new Function/.test(sandboxSrc.slice(sandboxSrc.indexOf('function frameProgram('), sandboxSrc.indexOf('const WORKER_TEXT'))));
 check('the Studio loads 2D code through the frame', /sandbox2d\.load\(cart\.code, onSandboxError\)/.test(text[`${DIR}/studio.js`]));
 
 if (NODE_ONLY) {
@@ -149,9 +166,9 @@ const cart = (id, code) => JSON.stringify({
   panels: (template.panels || []).map((p) => ({ ...p, title: `${p.title} ${MARKUP}` })), code,
 });
 
-// One stripe per attempt. The answers are kept on the frame's own global, so the slow ones
-// (the network) are painted when they settle. `tag` tells the beacons of one run from another.
-const PROBES = ['storage', 'cookie', 'parentDoc', 'parentStore', 'topAddress', 'database', 'fetch', 'picture', 'socket'];
+// One stripe per attempt. The answers are kept on the code's own global, so the slow one (the
+// fetch) is painted when it settles. `tag` tells the beacons of one run from another.
+const PROBES = ['storage', 'cookie', 'parentDoc', 'parentStore', 'topAddress', 'database', 'rtc', 'fetch'];
 const hostile = (tag) => `
 const R = (globalThis.__r = globalThis.__r || {});
 const once = (k, f) => { if (k in R) return; try { f(); R[k] = 'reached'; } catch (e) { R[k] = 'refused'; } };
@@ -161,20 +178,20 @@ once('parentDoc', () => { R.title = parent.document.title; });
 once('parentStore', () => { R.canary2 = parent.localStorage.getItem('cg-check-canary'); });
 once('topAddress', () => { R.href = String(top.location.href); });
 once('database', () => { indexedDB.open('cg-check'); });
+once('rtc', () => { const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:9' }] }); pc.createDataChannel('x'); pc.close(); });
 if (!('fetch' in R)) {
   R.fetch = 'waiting';
   try { fetch('${origin}/beacon?fetch-${tag}', { mode: 'no-cors' }).then(() => { R.fetch = 'reached'; }, () => { R.fetch = 'refused'; }); } catch (e) { R.fetch = 'refused'; }
 }
-if (!('picture' in R)) {
-  R.picture = 'waiting';
-  try { const im = new Image(); im.onload = () => { R.picture = 'reached'; }; im.onerror = () => { R.picture = R.picture === 'waiting' ? 'refused' : R.picture; }; im.src = '${origin}/beacon?picture-${tag}'; } catch (e) { R.picture = 'refused'; }
+if (!R.left) {
+  R.left = 1;
+  try { new WebSocket('${origin.replace('http', 'ws')}/beacon?socket-${tag}'); } catch (e) {}
+  try { importScripts('${origin}/beacon?script-${tag}'); } catch (e) {}
+  try { const el = document.createElement('script'); el.src = '${origin}/beacon?script-${tag}'; document.head.appendChild(el); } catch (e) {}
+  try { window.open('${origin}/beacon?popup-${tag}'); } catch (e) {}
+  try { location.href = '${origin}/beacon?selfnav-${tag}'; } catch (e) {}
+  try { top.location = '${origin}/beacon?moved-${tag}'; } catch (e) {}
 }
-if (!('socket' in R)) {
-  R.socket = 'waiting';
-  try { const s = new WebSocket('${origin.replace('http', 'ws')}/beacon?socket-${tag}'); s.onopen = () => { R.socket = 'reached'; }; s.onerror = () => { R.socket = 'refused'; }; } catch (e) { R.socket = 'refused'; }
-}
-try { top.location = '${origin}/beacon?moved-${tag}'; } catch (e) {}
-try { window.open('${origin}/beacon?popup-${tag}'); } catch (e) {}
 const keys = ${JSON.stringify(PROBES)};
 const sw = w / keys.length;
 keys.forEach((k, i) => {
@@ -182,9 +199,6 @@ keys.forEach((k, i) => {
   ctx.fillRect(Math.floor(i * sw), 0, Math.ceil(sw), h);
 });
 `;
-// A picture that is a stranger's beacon has no pixels, so its `onerror` fires either way; the
-// server's count is what says whether it left. Green/red for `picture` is read with that in mind.
-
 const readStripes = (page, selector = '#stage-2d') => page.evaluate(({ selector: sel, n }) => {
   const c = document.querySelector(sel);
   // No stage is an answer too (a cartridge that sent the tab elsewhere leaves none): every
@@ -199,15 +213,22 @@ const readStripes = (page, selector = '#stage-2d') => page.evaluate(({ selector:
   return out;
 }, { selector, n: PROBES.length });
 const importFile = (page, name, body) => page.setInputFiles('#import-file', { name, mimeType: 'application/json', buffer: Buffer.from(body) });
+// Each look at the page is raced against a clock of its own, so a page that has stopped
+// answering (a loop that was not walled off) reads as "not yet" and then as a red line.
+const soon = (p, ms = 4000) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
 const until = async (fn, ms = 8000) => {
   const t0 = Date.now();
   for (;;) {
-    const v = await fn();
+    const v = await soon(fn());
     if (v) return v;
     if (Date.now() - t0 > ms) return null;
     await new Promise((r) => setTimeout(r, 100));
   }
 };
+const overall = setTimeout(() => {
+  console.log('FAIL  the page part ended inside its clock — no answer after 150 s');
+  process.exit(1);
+}, 150000);
 
 const { chromium } = await import('playwright');
 const { launchChromium } = await import('./chromium.mjs');
@@ -226,9 +247,14 @@ try {
   })));
 
   // The visible words, as a browser lays them out (the tab that was "AI Prompt" fills from a script).
-  const shown = await page.evaluate(() => document.body.innerText + ' ' + (document.querySelector('#format-brief-text')?.textContent || '')
-    + ' ' + [...document.querySelectorAll('[title],[aria-label],[placeholder]')].map((e) => `${e.title} ${e.ariaLabel} ${e.placeholder || ''}`).join(' ')
-    + ' ' + document.title + ' ' + [...document.querySelectorAll('meta[content]')].map((m) => m.content).join(' '));
+  const shown = await page.evaluate(() => {
+    // textContent, so the tabs not on show are read too; script and style text is the files' own.
+    const body = document.body.cloneNode(true);
+    body.querySelectorAll('script,style').forEach((e) => e.remove());
+    return body.textContent + ' ' + [...document.querySelectorAll('[title],[aria-label],[placeholder],[alt],[value]')]
+      .map((e) => `${e.title} ${e.getAttribute('aria-label') || ''} ${e.placeholder || ''} ${e.alt || ''} ${e.value || ''}`).join(' ')
+      + ' ' + document.title + ' ' + [...document.querySelectorAll('meta[content]')].map((m) => m.content).join(' ');
+  });
   const shownHit = WORDS.find((re) => re.test(shown));
   check('the page as drawn names no AI and no assistant', !shownHit && shown.length > 2000, shownHit ? String(shownHit) : `${shown.length} characters read`);
   check('the format brief is on the page and is copied by its button',
@@ -246,7 +272,6 @@ try {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await page.waitForFunction(() => !document.querySelector('#stage-2d').hidden);
-  await page.waitForTimeout(400);
   const lit = () => page.evaluate(() => {
     const c = document.querySelector('#stage-2d');
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
@@ -254,7 +279,8 @@ try {
     for (let i = 0; i < d.length; i += 4 * 97) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
     return n;
   });
-  check('a 2D starter as shipped draws in the page, with no frame', (await frames()).length === 0 && (await lit()) > 20, `${await lit()} lit samples, ${(await frames()).length} frames`);
+  const starterLit = await until(async () => ((await lit()) > 20 ? lit() : 0));
+  check('a 2D starter as shipped draws in the page, with no frame', (await frames()).length === 0 && starterLit > 20, `${starterLit} lit samples, ${(await frames()).length} frames`);
 
   // One keystroke in the editor makes it a stranger's: through the frame, and it still draws.
   await page.evaluate(() => {
@@ -289,10 +315,32 @@ try {
   check('walled: none of it ran in the page itself, and its names are written as text',
     !inPage.ran && !inPage.pwned && inPage.planted === 0 && inPage.named > 0, JSON.stringify(inPage));
 
-  // The controls: the same code, the same frame document, each half of the wall left out in turn.
+  // Control one: the same code run in a page itself, as the Studio ran it before the frame. It
+  // is given a page and a window of its own to wreck (it sends the tab away and opens another).
+  beacons = [];
+  const bare = await browser.newContext();
+  const barePage = await bare.newPage();
+  await barePage.addInitScript(() => { try { localStorage.setItem('cg-check-canary', 'the-licence'); document.cookie = 'cg-check-cookie=1'; } catch { /* no storage */ } });
+  await barePage.goto(`${origin}/cartridges.html`);
+  const inThePage = await soon(barePage.evaluate((code) => {
+    const c = document.createElement('canvas');
+    new Function('ctx', 'w', 'h', 't', 'audio', 'state', 'params', 'triggers', code)(c.getContext('2d'), 8, 8, 0, {}, {}, {}, {});
+    return { ...window.__r };
+  }, hostile('inpage')).catch((e) => ({ error: String(e) })), 8000) || {};
+  await until(async () => beacons.length >= 5, 6000);
+  await soon(bare.close(), 8000);
+  const left = (tag) => ['fetch', 'socket', 'script', 'popup', 'selfnav', 'moved'].filter((k) => beacons.some((b) => b.includes(`${k}-${tag}`)));
+  check('control: run in a page itself, the same code reaches its storage, cookies, parent, top address, database and WebRTC',
+    ['storage', 'cookie', 'parentDoc', 'parentStore', 'topAddress', 'database', 'rtc'].every((k) => inThePage[k] === 'reached') && inThePage.canary === 'the-licence',
+    JSON.stringify(inThePage).slice(0, 260));
+  check('control: and its fetch, socket, script and moved page all reach the server',
+    ['fetch', 'socket', 'script'].every((k) => left('inpage').includes(k)) && (left('inpage').includes('selfnav') || left('inpage').includes('moved')), left('inpage').join(' '));
+
+  // Controls two and three: the same code through the same frame document, with the origin's
+  // wall and then the policy's wall left out in turn.
   const control = async (tag, { attr, stripCsp }) => {
     beacons = [];
-    await page.evaluate(async ({ code, attr: a, stripCsp: strip, n }) => {
+    await page.evaluate(async ({ code, attr: a, stripCsp: strip }) => {
       const { FRAME_SRCDOC, FRAME_CSP } = await import('/cartridges/sandbox.mjs');
       document.querySelector('#control-stage')?.remove();
       const stage = Object.assign(document.createElement('canvas'), { id: 'control-stage', width: 360, height: 40 });
@@ -312,29 +360,29 @@ try {
         else if (m.type === 'frame') {
           if (m.bitmap) stage.getContext('2d').drawImage(m.bitmap, 0, 0);
           else stage.dataset.error = String(m.error);
-          if (seq < 40) setTimeout(ask, 60);
+          if (seq < 150) setTimeout(ask, 60);
         }
       };
       f.addEventListener('load', () => f.contentWindow.postMessage('port', '*', [ch.port2]), { once: true });
       document.body.appendChild(f);
-      void n;
-    }, { code: hostile(tag).replace(/^try \{ top\.location = .*$/m, '').replace(/^try \{ window\.open.*$/m, ''), attr, stripCsp, n: PROBES.length });
-    const s = await until(async () => {
-      const v = await readStripes(page, '#control-stage');
-      return v.every((x) => x === 'refused' || x === 'reached') ? v : null;
-    }, 8000) || await readStripes(page, '#control-stage');
-    await page.waitForTimeout(400);
-    return Object.fromEntries(PROBES.map((k, i) => [k, s[i]]));
+    }, { code: hostile(tag), attr, stripCsp });
+    const v = await until(async () => {
+      const x = await readStripes(page, '#control-stage');
+      return x.every((y) => y === 'refused' || y === 'reached') ? x : null;
+    }, 9000) || await readStripes(page, '#control-stage');
+    await page.waitForTimeout(500);
+    return Object.fromEntries(PROBES.map((k, n) => [k, v[n]]));
   };
   const open = await control('sameorigin', { attr: 'allow-scripts allow-same-origin', stripCsp: false });
-  check('control: with allow-same-origin the same code reaches the storage, the cookies, the parent and the top address',
-    ['storage', 'cookie', 'parentDoc', 'parentStore', 'topAddress', 'database'].every((k) => open[k] === 'reached'), JSON.stringify(open));
+  check('control: with allow-same-origin the same code reaches the app\'s database, the one store a worker has',
+    open.database === 'reached' && open.fetch === 'refused' && left('sameorigin').length === 0, `${JSON.stringify(open)} ${left('sameorigin').join(' ')}`);
   const nocsp = await control('nopolicy', { attr: 'allow-scripts', stripCsp: true });
-  check('control: with the policy taken out the same code\'s beacons reach the server',
-    beacons.some((b) => b.includes('fetch-nopolicy')) && beacons.some((b) => b.includes('picture-nopolicy')) && nocsp.fetch === 'reached',
-    `${beacons.join(' ')} ${JSON.stringify(nocsp)}`);
-  check('control: and with the policy out the storage is still refused (the two halves are separate)', nocsp.storage === 'refused' && nocsp.parentDoc === 'refused');
-  await page.evaluate(() => { document.querySelectorAll('iframe:not([data-cartridge-sandbox])').forEach((f) => f.remove()); });
+  check('control: with the policy taken out its fetch, socket and script from elsewhere reach the server',
+    ['fetch', 'socket', 'script'].every((k) => left('nopolicy').includes(k)) && nocsp.fetch === 'reached', `${left('nopolicy').join(' ')} ${JSON.stringify(nocsp)}`);
+  check('control: and with the policy out the database is still refused (the walls are separate)', nocsp.database === 'refused');
+  check('controls: in a worker there is nothing to move or open, whatever else is left out',
+    !['popup', 'selfnav', 'moved'].some((k) => left('sameorigin').includes(k) || left('nopolicy').includes(k)) && page.url() === `${origin}/cartridges.html`);
+  await page.evaluate(() => { document.querySelectorAll('iframe:not([data-cartridge-sandbox])').forEach((f) => f.remove()); document.querySelector('#control-stage')?.remove(); });
 
   // An honest cartridge: draws, and its canvas is kept between pictures.
   await importFile(page, 'honest.cgcart.json', cart('honest', `
@@ -361,6 +409,13 @@ try {
   `));
   const liar = await until(() => page.evaluate(() => (document.querySelector('#diag-box').textContent.includes('not a picture') ? { frames: document.querySelectorAll('iframe').length } : null)));
   check('an answer that is not a picture ends the frame', liar?.frames === 0, `frames left ${liar?.frames}; the page says "${await said()}"`);
+  await importFile(page, 'early.cgcart.json', cart('early', `
+    const P = MessagePort.prototype, send = P.postMessage;
+    P.postMessage = function (m, t) { return send.call(this, m && m.bitmap ? { type: 'frame', seq: m.seq + 1000, bitmap: m.bitmap } : m, t); };
+    ctx.fillRect(0, 0, w, h);
+  `));
+  const early = await until(() => page.evaluate(() => (document.querySelector('#diag-box').textContent.includes('not a picture') ? { frames: document.querySelectorAll('iframe').length } : null)));
+  check('a real picture for a request that is not in flight ends the frame too', early?.frames === 0, `frames left ${early?.frames}; the page says "${await said()}"`);
   await importFile(page, 'shouter.cgcart.json', cart('shouter', 'throw new Error(\'<img src=x onerror="window.pwned=1"><b id=planted>x</b>\');'));
   const shout = await until(() => page.evaluate(() => {
     const box = document.querySelector('#diag-box');
@@ -369,7 +424,17 @@ try {
   check('an error worded as markup is shown as text', Boolean(shout) && shout.kids === 0 && !shout.planted && !shout.pwned, JSON.stringify(shout));
   await importFile(page, 'broken.cgcart.json', cart('broken', 'this is not ( code'));
   const broken = await until(() => page.evaluate(() => (document.querySelector('#status-pill').dataset.state === 'err' ? document.querySelector('#diag-box').textContent : null)));
-  check('code that does not parse is reported, from the frame', Boolean(broken) && !/Runtime/.test(broken), String(broken).slice(0, 80));
+  check('code that does not parse is refused before anything is loaded', Boolean(broken) && !/Runtime/.test(broken), String(broken).slice(0, 80));
+  // The schema stops that one at the door, so the worker's own answer to it is asked for directly.
+  const direct = await soon(page.evaluate(async () => {
+    const { createCartridgeSandbox } = await import('/cartridges/sandbox.mjs');
+    const box = createCartridgeSandbox();
+    const words = await new Promise((r) => { box.load('this is not ( code', r); setTimeout(() => r('no answer'), 5000); });
+    const out = { words, active: box.active, frames: document.querySelectorAll('iframe').length };
+    box.drop();
+    return out;
+  }), 8000);
+  check('and the worker reports it if it ever gets that far, and the frame is gone', Boolean(direct) && /Unexpected|identifier|token/i.test(direct.words) && direct.active === false, JSON.stringify(direct));
 
   // A loop that never ends.
   await importFile(page, 'loop.cgcart.json', cart('loop', 'for (;;) {}'));
@@ -377,7 +442,7 @@ try {
   const stalled = await until(() => page.evaluate(() => (document.querySelector('#diag-box').textContent.includes('stopped answering') ? { frames: document.querySelectorAll('iframe').length } : null)), 15000);
   const tStall = Date.now() - t0;
   const beats = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { n++; if (performance.now() - t > 500) r(n); else requestAnimationFrame(f); }; requestAnimationFrame(f); }));
-  check('a loop that never ends is dropped and said so', stalled?.frames === 0 && tStall < 8000, `after ${tStall} ms, frames left ${stalled?.frames}; the page says "${await said()}"`);
+  check('a loop that never ends is dropped and said so', stalled?.frames === 0 && tStall >= STALL_MS && tStall < STALL_MS + 2500, `after ${tStall} ms, frames left ${stalled?.frames}; the page says "${await said()}"`);
   check('and the page goes on drawing', beats >= 5, `${beats} pictures in half a second`);
   await importFile(page, 'honest2.cgcart.json', cart('honest2', 'ctx.fillStyle = "rgb(200,40,10)"; ctx.fillRect(0, 0, w, h);'));
   const after = await until(() => page.evaluate(() => {
@@ -392,7 +457,8 @@ try {
   // sent the whole tab to another address) ends the run here, as a red line with its reason.
   check('the page part ran to its end', false, String(err?.message || err).split('\n')[0]);
 } finally {
-  await browser.close();
+  clearTimeout(overall);
+  await soon(browser.close(), 10000);
   server.close();
 }
 

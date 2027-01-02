@@ -20,15 +20,30 @@ whole tab to another address, and the counting server was reached four ways (a f
 the moved tab, a new window); the same code in a same-origin frame reads the storage, the
 cookies and the parent's document.
 
-Now any 2D code that is not a starter exactly as shipped runs in a hidden frame made by
-`public/cartridges/sandbox.mjs`: `sandbox="allow-scripts"` alone (an origin of its own, so no
-storage, cookies, parent or top address), a document made from `srcdoc` whose policy is
-`default-src 'none'` (so nothing is fetched), a private message channel, and the picture handed
-back as a bitmap that the page draws. What comes back is never believed: anything that is not
-the bitmap it asked for ends the frame. A frame that stops answering for 3 s is dropped. After:
-all nine attempts refused, 0 requests at the server, the tab still the Studio, 37 of 37 lines.
-Two controls keep that honest: with `allow-same-origin` the same code reaches all six of the
-page's things, and with the policy taken out its beacons arrive.
+Now any 2D code that is not a starter exactly as shipped runs behind two walls made by
+`public/cartridges/sandbox.mjs`. The first is a hidden frame: `sandbox="allow-scripts"` alone
+(an origin of its own, so no storage, cookies, parent or top address) and a document made from
+`srcdoc` whose policy is `default-src 'none'` with one opening, a worker from a blob (so nothing
+is fetched). The second is a worker that the frame starts from this file's own text: the
+cartridge's code runs only there, draws on an OffscreenCanvas kept between pictures, and hands
+each picture back as a bitmap over a private message channel for the page to draw. What comes
+back is never believed: anything that is not the bitmap asked for ends the frame. A worker that
+stops answering for 3 s is dropped with its frame.
+
+The first cut ran the code in the frame's own document. The one review pass of the check found
+two ways out of that: the frame can send itself to another address (a policy in a document says
+nothing about where that document goes next, so the request left), and a frame has WebRTC, which
+sends packets no policy line governs. A worker has no document, window or address to move and no
+WebRTC, and it inherits the frame's origin and policy. It also spins in a thread of its own, so a
+loop that never ends cannot stall the page in any browser. The cost: a cartridge's 2D code has no
+`document`; a second canvas is `new OffscreenCanvas(w, h)`, and the Format Brief now says so.
+
+After: the hostile cartridge's eight reads are all refused (storage, cookies, the parent's
+document and storage, the top address, a database, WebRTC, a fetch), its socket, script, moves
+and new window never arrive, 0 requests at the server, the tab still the Studio, 42 of 42 lines.
+Three controls keep that honest: the same code run in a page reaches all of it and its beacons
+arrive; through the frame with `allow-same-origin` it reaches the app's database; with the policy
+taken out its fetch, socket and script arrive. Chromium only: Safari and Firefox were not run.
 
 ## Found
 - **34a-9s** (S, open): the Studio's wording and the frame for loaded 2D code, as above.
@@ -37,11 +52,11 @@ page's things, and with the policy taken out its beacons arrive.
   the repository answers that path, and from the https site a browser refuses the request as
   mixed content, so on chromaglass.art the button can only show its "could not reach" line.
   Read in the code, not run. Build the handler with the Lamp, or take the button out until then.
-- **34a-9s-3** (S, idea): run the cartridge in a worker inside the frame, drawing on an
-  OffscreenCanvas. A loop that never ends stops the page's pictures in any browser that gives a
-  sandboxed frame no process of its own; Chromium gives it one (measured: 31 pictures in half a
-  second while the frame spun), Safari and Firefox were not measured, and there the page would
-  stall as it did before this change. A worker can be ended from outside in every browser.
+- **34a-9s-3** (S, open): a 2D cartridge that leaned on `document` (a second canvas made with
+  `createElement`) or on the page's own typefaces no longer has them: its code runs in a worker,
+  where `ctx.font` falls back to a system face. The starters as shipped still run in the page and
+  keep theirs; an edited copy of the one starter that writes words draws them in the fallback.
+  Hand the worker the page's font files if a maker asks.
 - **34a-9s-4** (S, open): the site's Report-Only policy cannot be enforced as it stands with
   this page on it. Tried once by serving it enforced: the Studio's first load never reached
   "Valid" (not traced further). A frame made from `srcdoc` inherits its parent's policy, so

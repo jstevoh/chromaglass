@@ -783,7 +783,7 @@ void main() {
   },
 ];
 
-// The starters' own 2D renderers, called in the page. Any other 2D code runs in sandbox.mjs's frame.
+// The starters' own 2D renderers, called in the page. Any other 2D code runs in sandbox.mjs's worker.
 export const BUILTIN_2D = {
   'turrell-aperture': (ctx, w, h, t, audio, _state, params, triggers) => {
     const aperture = params.aperture ?? 0.54;
@@ -878,7 +878,7 @@ void main() {
 export const FORMAT_BRIEF = `A ChromaGlass v2.3 Visual Cartridge (.cgcart.json) runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
 The format:
 1. A cartridge is a single JSON object matching schema "chromaglass-cartridge", version 2.
-2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)), "wgsl" (native WebGPU fragment shader using ChromaGlass's @group(0) fluid bindings), OR "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers). (ISF .fs shaders can also be dropped directly into Cartridge Studio.)
+2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)), "wgsl" (native WebGPU fragment shader using ChromaGlass's @group(0) fluid bindings), OR "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers; it runs in a worker, so there is no document or window: a second canvas to draw on is new OffscreenCanvas(w, h)). (ISF .fs shaders can also be dropped directly into Cartridge Studio.)
 3. Built-in GLSL uniforms: uRes (vec2), uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
 4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame; iChannel0), uAudioTex (256x2 RGBA: y=0.25 live FFT, y=0.75 waveform; iChannel1), uNoiseTex (256x256 tileable RGBA noise; iChannel2), uPlateTex (live underlying ChromaGlass fluid plate; iChannel3), uFluidVel (Layer-0 Hele-Shaw velocity xy, speed z, heat w), uFluidField (surface normals xy, meniscus z, optical height w), and uFluidDye (packed liquid pigment RGBA).
 5. Declare "capabilities": { "gpuTier": "base" | "desktop" | "pro", "feedback": bool, "audioTex": bool, "noiseTex": bool, "postFx": bool, "fluid": bool }.

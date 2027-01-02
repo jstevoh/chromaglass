@@ -7,42 +7,56 @@
 // change the page a person is looking at, and call the network as the person. A cartridge is a
 // file people are meant to pass to each other, so the code in it is a stranger's.
 //
-// Why a frame and not a filter on the text: no reading of JavaScript's text can say what it will
+// Why a room and not a filter on the text: no reading of JavaScript's text can say what it will
 // do (`this.constructor.constructor(...)` is one of a hundred ways round any list of forbidden
-// words). What can be held is where the code runs. The frame below is made with
-// `sandbox="allow-scripts"` and nothing else, which gives its document an origin of its own that
-// is nobody's: the browser refuses it the app's storage, cookies and databases, refuses it the
-// parent's document, and refuses it pop-ups, dialogs, downloads and moving the page. Its own
-// content policy then refuses it the network (no fetch, no picture, no socket, no worker, no
-// frame of its own). What is left to the code is arithmetic and a canvas, which is all a 2D
-// cartridge is.
+// words). What can be held is where the code runs. There are two walls, one inside the other.
+//
+// The outer wall is a frame made with `sandbox="allow-scripts"` and nothing else, which gives
+// its document an origin of its own that is nobody's: the browser refuses it the app's storage,
+// cookies and databases, and refuses it the parent's document. Its own content policy refuses
+// it fetching anything.
+//
+// The inner wall is a worker that the frame starts, and the cartridge's code runs only there.
+// The first version of this file ran the code in the frame's own document, and the review of
+// the check found two ways out that no policy closes: a document can send *itself* to another
+// address (a frame's policy does not govern where the frame goes, so the address is fetched,
+// with whatever the code put in it), and a document can open a WebRTC connection, which speaks
+// to a server of the code's choosing outside everything a content policy names. Both are things
+// only a document can do. A worker has no document, no window, no address to move, and no
+// WebRTC; it inherits the frame's origin (nobody's) and the frame's policy (nothing fetched).
+// What is left to the code is arithmetic and a canvas, which is all a 2D cartridge is. The cost
+// is that a cartridge's code can no longer ask for `document`; a second canvas to draw on is
+// `new OffscreenCanvas(w, h)`.
 //
 // Why `srcdoc` and not a file beside this one: a file could be opened by its own address, and
 // then it would be a page of the app's origin running whatever it was sent. A `srcdoc` document
 // exists only inside the frame that was made for it.
 //
-// How a picture gets out: the page sends the frame the numbers for one picture (size, time, the
-// sound's levels, the dials) down a private MessageChannel, the code draws on a canvas inside
-// the frame, and the frame sends back a copy of that canvas as an ImageBitmap, which the page
-// draws on the stage. The canvas in the frame is kept between pictures, as the stage's own was,
-// so a cartridge that leaves trails still leaves them. One request is in flight at a time, so a
-// slow cartridge draws fewer pictures and never queues them.
+// How a picture gets out: the page hands the frame one end of a private MessageChannel, and the
+// frame hands it straight on to the worker and does nothing more. The page sends the numbers
+// for one picture (size, time, the sound's levels, the dials), the code draws on a canvas the
+// worker keeps, and the worker sends back a copy of it as an ImageBitmap, which the page draws
+// on the stage. The canvas is kept between pictures, as the stage's own was, so a cartridge
+// that leaves trails still leaves them. One request is in flight at a time, so a slow cartridge
+// draws fewer pictures and never queues them.
 //
-// What comes back is a stranger's too. The code can rewrite the frame's own globals, so the page
-// believes nothing it is sent: a picture must be an ImageBitmap and answer the request in
+// What comes back is a stranger's too. The code can rewrite the worker's own globals, so the
+// page believes nothing it is sent: a picture must be an ImageBitmap and answer the request in
 // flight, words are cut to a length and only ever set as text, and anything else ends the frame.
 //
-// A loop that never ends: browsers that give a sandboxed frame a process of its own (Chromium
-// does) keep the page alive, and after STALL_MS with no answer the page drops the frame and
-// says so. A browser that runs the frame in the page's own process hangs as it did before this
-// file; that is the one thing a frame cannot mend, and `npm run studiopage` measures it in
-// Chromium only.
+// A loop that never ends spins in the worker's own thread, so neither the frame nor the page
+// waits on it in any browser. After STALL_MS with no answer the page drops the frame, which
+// ends the worker with it, and says so.
 
 /** The only permission the frame is given. Adding `allow-same-origin` here undoes the whole file. */
 export const SANDBOX_ATTR = 'allow-scripts';
 
-/** The frame's own content policy: inline script and `new Function`, and nothing fetched from anywhere. */
-export const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; form-action 'none'";
+/**
+ * The frame's own content policy, which its worker inherits: the frame's one inline script, the
+ * worker made from a blob of this file's own text, `new Function` inside it, and nothing fetched
+ * from anywhere. The check compares this string whole, so a source added to it is a red line.
+ */
+export const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; form-action 'none'";
 
 /** How long a request may go unanswered, while the page itself is drawing, before the frame is dropped. */
 export const STALL_MS = 3000;
@@ -52,9 +66,10 @@ const ARG_NAMES = ['ctx', 'w', 'h', 't', 'audio', 'state', 'params', 'triggers']
 
 const MAX_WORDS = 400;
 
-// This function is never called here. Its text is the frame's whole program: it is written as a
-// function so an editor reads it as code, and placed in the frame's document by `toString`.
-function frameProgram(argNames, maxWords) {
+// Neither of these two functions is ever called here. Their text is the program of the worker
+// and of the frame: each is written as a function so an editor reads it as code, and placed by
+// `toString`. The worker's is the only place in the Studio where text becomes code that runs.
+function workerProgram(argNames, maxWords) {
   let port = null;
   let fn = null;
   let canvas = null;
@@ -77,9 +92,7 @@ function frameProgram(argNames, maxWords) {
     try {
       if (!fn) throw new Error('no code loaded');
       if (!canvas || canvas.width !== m.w || canvas.height !== m.h) {
-        canvas = document.createElement('canvas');
-        canvas.width = m.w;
-        canvas.height = m.h;
+        canvas = new OffscreenCanvas(m.w, m.h);
         ctx = canvas.getContext('2d');
       }
       fn(ctx, m.w, m.h, m.t, m.audio, m.state, m.params, m.triggers);
@@ -90,17 +103,32 @@ function frameProgram(argNames, maxWords) {
     }
   };
   addEventListener('message', (e) => {
-    if (port || e.source !== parent || !e.ports || !e.ports[0]) return;
+    if (port || !e.ports || !e.ports[0]) return;
     port = e.ports[0];
     port.onmessage = onMessage;
     port.postMessage({ type: 'ready' });
   });
 }
 
+// The frame never sees the cartridge's code: it starts the worker from the text it was made
+// with, passes on the page's end of the channel, and is done.
+function frameProgram(workerText) {
+  let worker = null;
+  addEventListener('message', (e) => {
+    if (worker || e.source !== parent || !e.ports || !e.ports[0]) return;
+    worker = new Worker(URL.createObjectURL(new Blob([workerText], { type: 'text/javascript' })));
+    worker.postMessage('port', [e.ports[0]]);
+  });
+}
+
+const WORKER_TEXT = `(${workerProgram.toString()})(${JSON.stringify(ARG_NAMES)}, ${MAX_WORDS});`;
+
 /** The frame's document, whole. Exported so the check reads the policy the browser is given. */
 export const FRAME_SRCDOC = `<!doctype html><meta charset="utf-8">`
   + `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`
-  + `<script>(${frameProgram.toString()})(${JSON.stringify(ARG_NAMES)}, ${MAX_WORDS});</script>`;
+  // The worker's text rides inside the frame's script as a string; `<` is written as an escape
+  // so no run of its characters can end the script element early.
+  + `<script>(${frameProgram.toString()})(${JSON.stringify(WORKER_TEXT).replace(/</g, '\\u003c')});</script>`;
 
 /**
  * One sandbox for the Studio's 2D stage.
