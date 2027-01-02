@@ -82,6 +82,10 @@ function dish() {
     beadsRef: { current: beads },
     macroCamRef: { current: { resets: 0, reset() { this.resets++; } } },
     activeLayerRef: { current: 0 },
+    // The stage also resets each layer's At the Drop state on a Clear (57-70 joined after
+    // this check was written, and the stage then threw on the missing ref before any line
+    // was read). An empty list is what the app holds before a drop has moved anything.
+    dropMoveRef: { current: [] },
     drainTriggerRef: { current: 0 }, lastDrainTrigger: { current: 0 },
     clearTriggerRef: { current: 0 }, lastClearTrigger: { current: 0 },
   };
