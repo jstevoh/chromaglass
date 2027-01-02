@@ -2272,7 +2272,7 @@
     {
       "name": "The public kit, packed, stands alone and holds nothing of ours",
       "shard": "logic",
-      "run": "npm run kitpackcheck -- --owed=tree,words,alone,runs,ship",
+      "run": "npm run kitpackcheck",
       "why": [
         "PLAN 61d-1 (scripts/kitpackcheck.mjs, docs/kit-repo.md), written before the pack script is: the public",
         "repository made from kit/ and mcp/, packed into a folder far from here and asked everything there. The right",

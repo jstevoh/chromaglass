@@ -291,6 +291,7 @@
     "addonpanel": "npm run build && node scripts/addonpanel.mjs",
     "handglide": "npm run build && node scripts/handglide.mjs",
     "makermemory": "npm run build && node scripts/makermemory.mjs",
+    "kitpack": "node scripts/kitpack.mjs",
     "kitpackcheck": "node scripts/kitpackcheck.mjs",
     "addontry": "node scripts/addontry.mjs",
     "devicelink": "node --experimental-strip-types scripts/devicelink.mjs",
