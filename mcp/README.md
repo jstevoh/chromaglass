@@ -12,7 +12,7 @@ package `chromaglass-mcp` (PLAN 44l), and the show admits it only with a Home or
 
 ## Start here
 
-- `chromaglass-mcp.js`: the whole server. No dependencies: newline-delimited JSON-RPC
+- `chromaglass-mcp.js`: the whole server (reads its version from `mcp/package.json`). No dependencies: newline-delimited JSON-RPC
   (initialize, tools/list, tools/call, ping), Node's own WebSocket (the repo's `ws` on
   Node 20). Finds the show on `127.0.0.1` (`CHROMAGLASS_PORT`, default 3000), takes the
   key from `/remote-info.json`, says hello as `assistant`. Its tools, and the mode each

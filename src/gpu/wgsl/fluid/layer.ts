@@ -137,6 +137,17 @@ import { WATER_SIGMA } from '../../../lib/alcohol';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
+/**
+ * Fixed depth step for `dropLayer` and every face flux (`2^-20` of a pool's
+ * depth; PLAN 47g-20). IEEE-754 f32 represents every integer up to 2^24
+ * exactly, so every multiple of `1 / LAYER_H_STEPS` in `[0, 16]` pools adds
+ * and subtracts with zero rounding error regardless of how different the two
+ * cells on a face are. At a 1 mm pool one step is 0.95 nm (104,858 steps in
+ * 0.1 mm, 2,097 in a 0.002 mm film, 41,943 in finelayer's 0.04 film).
+ */
+export const LAYER_H_STEPS = 1048576;
+const LAYER_H_STEPS_WGSL = `${LAYER_H_STEPS}.0`;
+const LAYER_H_STEP_WGSL = `(1.0 / ${LAYER_H_STEPS}.0)`;
 /*
   The film's share on a face over a finite layer, under FILM_FACE_SHARE
   because here the film has a second mover. Its pull heaps the water where the
@@ -157,8 +168,16 @@ const LAYER_FILM_SHARE = 0.15;
 const LAYER_OPEN = `
 @group(0) @binding(2) var hT: texture_2d<f32>;${FILM_FACE}
 @group(0) @binding(5) var driveT: texture_2d<f32>;
+// Round a depth to 2^-20 of the pool (exact in f32 up to 16 pools; PLAN 47g-20).
+// Above 16, f32 spacing is already at least 2^-19, so leaving v unchanged is exact and avoids overflow.
+fn quantH(raw: f32) -> f32 {
+  let v = max(raw, 0.0);
+  if (!finite1(v)) { return 0.0; }
+  if (v >= 16.0) { return v; }
+  return round(v * ${LAYER_H_STEPS_WGSL}) * ${LAYER_H_STEP_WGSL};
+}
 fn hAt(q: vec2i, n: i32) -> f32 {
-  return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
+  return quantH(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r);
 }
 // Soap's and ethanol's pull at a cell, N/m (tensionDrive): 0 where neither is on.
 fn driveAt(q: vec2i, n: i32) -> f32 {
@@ -196,7 +215,16 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
     (3/2 of its mean, g / H a cell), so a ripple in H cannot throw the film
     further than it moves the water (PLAN 59-20f, npm run filmgrid).
   */
-  let t = clamp(pull * hf + g * dP, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
+  let tRaw = clamp(pull * hf + g * dP, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
+  // Quantise the face's volume flux once, identically for both cells sharing this face,
+  // and bound it by floored step counts so four rounded outflows can never exceed the cell (PLAN 47g-20).
+  var t = 0.0;
+  if (finite1(tRaw)) {
+    let hi = select(${LAYER_FACE_LIMIT} * ha, floor(${LAYER_FACE_LIMIT} * ha * ${LAYER_H_STEPS_WGSL}) * ${LAYER_H_STEP_WGSL}, ha <= 64.0);
+    let lo = -select(${LAYER_FACE_LIMIT} * hb, floor(${LAYER_FACE_LIMIT} * hb * ${LAYER_H_STEPS_WGSL}) * ${LAYER_H_STEP_WGSL}, hb <= 64.0);
+    let tQ = select(tRaw, round(tRaw * ${LAYER_H_STEPS_WGSL}) * ${LAYER_H_STEP_WGSL}, abs(tRaw) < 16.0);
+    t = clamp(tQ, lo, hi);
+  }
   let v = clamp(2.0 * pull + 1.5 * g / max(hf, 1e-6) * dP, -0.22, 0.22);
   return vec3f(t, v, select(hb, ha, t >= 0.0));
 }`;
@@ -343,14 +371,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   layerSplat: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+fn quantH(raw: f32) -> f32 {
+  let v = max(raw, 0.0);
+  if (!finite1(v)) { return 0.0; }
+  if (v >= 16.0) { return v; }
+  return round(v * ${LAYER_H_STEPS_WGSL}) * ${LAYER_H_STEP_WGSL};
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let here = max(textureLoad(src, p, 0).r, 0.0);
+  let here = quantH(textureLoad(src, p, 0).r);
   let d = length(uvOf(id) - A.a.xy) / max(A.a.z, 1e-6);
   let add = select(0.0, (1.0 - d * d) * A.a.w, d < 1.0);
-  let out = max(here + add, 0.0);
-  textureStore(dst, p, vec4f(select(here, out, finite1(out)), 0.0, 0.0, 0.0));
+  let raw = here + add;
+  let out = select(here, quantH(raw), finite1(raw));
+  textureStore(dst, p, vec4f(out, 0.0, 0.0, 0.0));
 }`,
 
   layerH: `${HEAD}${LAYER_FACE}
@@ -359,9 +394,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
   let x = vec2i(1, 0); let y = vec2i(0, 1);
-  let div = layerFace(p, x, n).x - layerFace(p - x, x, n).x + layerFace(p, y, n).x - layerFace(p - y, y, n).x;
-  let out = max(hAt(p, n) - div, 0.0);
-  textureStore(dst, p, vec4f(select(hAt(p, n), out, finite1(out)), 0.0, 0.0, 0.0));
+  let fE = layerFace(p, x, n).x;
+  let fW = layerFace(p - x, x, n).x;
+  let fN = layerFace(p, y, n).x;
+  let fS = layerFace(p - y, y, n).x;
+  let here = hAt(p, n);
+  // Subtract outgoing flows first so intermediate sums stay within [0, 16]
+  // (exact multiples of 2^-20 in f32) whenever here and the result do (PLAN 47g-20).
+  let stay = here - max(fE, 0.0) - max(-fW, 0.0) - max(fN, 0.0) - max(-fS, 0.0);
+  let raw = stay + max(-fE, 0.0) + max(fW, 0.0) + max(-fN, 0.0) + max(fS, 0.0);
+  let out = select(here, quantH(raw), finite1(raw));
+  textureStore(dst, p, vec4f(out, 0.0, 0.0, 0.0));
 }`,
 
   layerMove: `${HEAD}${LAYER_FACE}

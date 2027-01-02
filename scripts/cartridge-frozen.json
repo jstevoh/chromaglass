@@ -1,0 +1,115 @@
+{
+  "about": [
+    "What a cartridge reads, as it stood on 2027-01-02 (docs/cartridge-reference.md, PLAN 34a-32).",
+    "Read by `npm run cartridgenames`, which holds the app's own lines to it. Changed by hand and only by adding:",
+    "a new entry goes at the end of its list, `level` goes up by one, and nothing here is removed or reworded.",
+    "uniforms are [name, type, byte offset]; bindings are [group, binding, name, type, address space]; helpers are",
+    "[name, arguments, answer]; names are every name the opening lines declare, which a cartridge cannot reuse."
+  ],
+  "level": 1,
+  "fence": "cg_",
+  "uniforms": [
+    ["res", "vec2f", 0],
+    ["time", "f32", 8],
+    ["frame", "f32", 12],
+    ["bpm", "f32", 16],
+    ["beatPos", "f32", 20],
+    ["barPhase", "f32", 24],
+    ["onset", "f32", 28],
+    ["energy", "f32", 32],
+    ["bass", "f32", 36],
+    ["mid", "f32", 40],
+    ["treble", "f32", 44],
+    ["level", "f32", 48],
+    ["hit", "f32", 52],
+    ["gain", "f32", 56],
+    ["speed", "f32", 60],
+    ["lamp", "f32", 64],
+    ["night", "f32", 68],
+    ["mixAmount", "f32", 72],
+    ["flags", "f32", 76],
+    ["col0", "vec4f", 80],
+    ["col1", "vec4f", 96],
+    ["col2", "vec4f", 112],
+    ["p", "array<vec4f,16>", 128]
+  ],
+  "bindings": [
+    [0, 0, "U", "CartridgeUniforms", "<uniform>"],
+    [0, 1, "samp", "sampler", ""],
+    [0, 2, "repeatSamp", "sampler", ""],
+    [0, 3, "plateTex", "texture_2d<f32>", ""],
+    [0, 4, "fluidVel", "texture_2d<f32>", ""],
+    [0, 5, "fluidDye", "texture_2d<f32>", ""],
+    [0, 6, "fluidField", "texture_2d<f32>", ""],
+    [0, 7, "prevFrame", "texture_2d<f32>", ""],
+    [0, 8, "audioTex", "texture_2d<f32>", ""],
+    [0, 9, "noiseTex", "texture_2d<f32>", ""],
+    [0, 10, "faradayEta", "array<f32>", "<storage,read>"],
+    [0, 11, "surfaceHeightTex", "texture_2d<f32>", ""],
+    [0, 12, "mixTex", "texture_2d<f32>", ""],
+    [0, 13, "nematicQTex", "texture_2d<f32>", ""]
+  ],
+  "helpers": [
+    ["param", "idx:u32", "f32"],
+    ["fluidUv", "uv:vec2f", "vec2f"],
+    ["fluidPx", "", "f32"],
+    ["screenAdvect", "uv:vec2f,vel:vec2f,k:f32", "vec2f"],
+    ["safe1", "v:f32", "f32"],
+    ["safe2", "v:vec2f", "vec2f"],
+    ["safe3", "v:vec3f", "vec3f"],
+    ["safe4", "v:vec4f", "vec4f"],
+    ["sampleFaradayEta", "uv:vec2f", "f32"],
+    ["sampleSurfaceH", "uv:vec2f", "f32"],
+    ["sampleOilPhase", "uv:vec2f", "f32"],
+    ["sampleNematicQ", "uv:vec2f", "vec4f"]
+  ],
+  "names": ["FLIP_Y", "CartridgeUniforms", "VsOut", "vs", "U", "samp", "repeatSamp", "plateTex", "fluidVel", "fluidDye", "fluidField", "prevFrame", "audioTex", "noiseTex", "faradayEta", "surfaceHeightTex", "mixTex", "nematicQTex", "param", "fluidUv", "fluidPx", "screenAdvect", "safe1", "safe2", "safe3", "safe4", "sampleFaradayEta", "sampleSurfaceH", "sampleOilPhase", "sampleNematicQ"],
+  "format": {
+    "schema": "chromaglass-cartridge",
+    "version": 2,
+    "renderers": [
+      "2d",
+      "shader",
+      "wgsl",
+      "milk"
+    ],
+    "controlTypes": [
+      "knob",
+      "slider",
+      "tilt",
+      "xy",
+      "toggle",
+      "button",
+      "choice",
+      "color",
+      "palette"
+    ],
+    "modSources": [
+      "none",
+      "bass",
+      "mid",
+      "treble",
+      "beat",
+      "energy",
+      "onset"
+    ],
+    "gpuTiers": [
+      "base",
+      "desktop",
+      "pro"
+    ],
+    "atLeast": {
+      "MAX_PANELS": 12,
+      "MAX_CONTROLS": 64,
+      "MAX_MODULES": 12,
+      "MAX_LOOKS": 32,
+      "MAX_PRESETS": 32,
+      "MAX_CODE_BYTES": 200000
+    }
+  },
+  "kept": {
+    "level-1-fragment.wgsl": "9334a9349c23f826ea1b3f7da3d523298c9db23b56f61afc76098424fdd824fa",
+    "level-1-function.wgsl": "c03e1d5b74d88a04a16cb4194d0b5b753443e626cd8bfdeb62681752a6885136",
+    "level-1.cartridge.json": "1cc98b0edee5dab1633abd9d2885b76dc832674e4557160eb10c0d02c7f5a714"
+  }
+}

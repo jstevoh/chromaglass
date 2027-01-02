@@ -31,6 +31,7 @@ import { createInterface } from 'node:readline';
 import { ROOM_KEYS } from '../server/assistant.js';
 import { EDIT_TOOLS, EDIT_TOOL_NAMES, editCall } from './editTools.js';
 
+const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const SETTINGS_INFO = JSON.parse(readFileSync(new URL('./assistant-settings.json', import.meta.url), 'utf8'));
 
 const PORT = Number(process.env.CHROMAGLASS_PORT ?? 3000);
@@ -604,7 +605,7 @@ async function onRequest(m, write = writeOut) {
       reply({
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'chromaglass', version: '0.1.0' },
+        serverInfo: { name: 'chromaglass', version: VERSION },
         instructions: GUIDE,
       });
       return;

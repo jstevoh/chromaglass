@@ -36,6 +36,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { resizesCore } from './macshell-plateresizes.mjs';
+import { dawnPlateFiles, dawnPlateSource } from './dawnPlateSource.mjs';
 
 const BUILD = '1.3.2900 (2900)';
 const LATER = '1.3.2901 (2901)';
@@ -399,7 +400,7 @@ export function fallbackCore({ check, probeSays, root }) {
   // ── the app acts on it (AppKit: read from the source; the Mac's reading is the needs file) ──
   const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
   const app = tight('mac/Sources/ChromaGlassNative/AppDelegate.swift');
-  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const plate = dawnPlateSource(root).replace(/\s+/g, '');
   const under = bare(readFileSync(join(root, 'mac/Sources/ChromaGlassNative/PlateUnderPage.swift'), 'utf8'));
   const show = tight('mac/Sources/ChromaGlassNative/ShowWindow.swift');
   const wired = app.includes('PlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}')
@@ -616,12 +617,12 @@ export function surfacesCore({ check, probeSays, root }) {
   const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
   check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
 
-  const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
   const count = (text, part) => text.split(part).length - 1;
   const kept = bare('let a = "cg://x" // named.answered()\n/* b /* c */ named.ended() */ let d = 1 // e');
   check('this check reads the app\'s code with every comment left out and its strings kept, so a sentence about a line cannot stand in for the line',
     kept === 'leta="cg://x"letd=1', `a line with a string, a trailing comment and a nested block comment read as ${kept}`);
-  const plate = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  // The plate's class whole, every `DawnPlate*.swift` (dawnPlateSource.mjs, 13-native-6b-22d).
+  const plate = bare(dawnPlateSource(root));
 
   // Both of the page's opens are named: the one sent under the page once its box is known,
   // and the one sent in its own window as it comes, or a close there would count nothing.
@@ -650,14 +651,15 @@ export function surfacesCore({ check, probeSays, root }) {
   // The wait ends in one place, and only on the core's word (13-native-6b-27d): the `ready`
   // is counted first, whatever the guard then says, and the guard asks whether any open is
   // still owed, the one kept back for its box included. Every `DawnPlate*.swift` is read for
-  // a second place that sets it: the class is one, its files several (13-native-6b-22c). And
-  // each way an open is kept back or let go is counted, so a new one is a red line here
-  // until this check is taught what it owes the wait.
-  const plateFiles = readdirSync(join(root, 'mac/Sources/ChromaGlassNative')).filter((f) => /^DawnPlate.*\.swift$/.test(f)).sort();
-  const everyPlate = plateFiles.map((f) => code(`mac/Sources/ChromaGlassNative/${f}`)).join('');
+  // a second place that sets it: the class is one, its files several (13-native-6b-22c), and
+  // `plate` is all of them, as every pin here reads it (13-native-6b-22d; the files are
+  // named in the line so that a red one says where it looked). And each way an open is
+  // kept back or let go is counted, so a new one is a red line here until this check is
+  // taught what it owes the wait.
+  const plateFiles = dawnPlateFiles(root);
   const waitEnds = plate.includes(passBy + 'iftype=="ready",!engineReady{engineReady=true');
-  const setsReady = count(everyPlate, 'engineReady=true');
-  const keeps = [count(everyPlate, 'heldOpen=m'), count(everyPlate, 'heldOpen=nil'), count(everyPlate, 'heldOpen=')];
+  const setsReady = count(plate, 'engineReady=true');
+  const keeps = [count(plate, 'heldOpen=m'), count(plate, 'heldOpen=nil'), count(plate, 'heldOpen=')];
   // And the `ready` passed by goes no further (13-native-6b-27g): not to the page, which was
   // told `ready` once for each open, nor to the launch's readings, which stamped the first
   // one as the plate being ready. The one telling of the page's lines stands after it.
@@ -669,7 +671,7 @@ export function surfacesCore({ check, probeSays, root }) {
   const liftsOnAny = plate.includes('elseifm.keys.contains("resized"){frames.async{[weakself]inself?.resizing=false}');
   check('the app lifts its "a resize is on its way" mark at any `resized` answer, a failed one\'s `null` too', liftsOnAny, `asked by the key ${liftsOnAny}`);
   check('the app ends its wait only at a `ready` that leaves no open owed, sent or kept back, and nowhere else',
-    waitEnds && setsReady === 1 && plateFiles.includes('DawnPlate.swift') && same(keeps, [1, 2, 3]),
+    waitEnds && setsReady === 1 && same(keeps, [1, 2, 3]),
     `the guard reads the core's answer after the count ${waitEnds}; the wait is ended in ${setsReady} place (1) across ${plateFiles.join(', ')}; an open is kept back, let go, either ${keeps.join(', ')} times (1, 2, 3)`);
 
   // Since PLAN 13-native-1h-2 the plate has a second size to be, the stage (a projector's

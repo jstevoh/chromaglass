@@ -15,6 +15,8 @@ export const SACN_UNIVERSE_MIN = 1;
 export const SACN_UNIVERSE_MAX = 63999;
 export const SACN_DEFAULT_PRIORITY = 100;
 export const SACN_HEADER_SIZE = 126;
+/** The Stream_Terminated bit of the framing layer's options byte. */
+export const SACN_STREAM_TERMINATED = 0x40;
 
 /** Standard ANSI E1.17 ACN Packet Identifier ("ASC-E1.17\0\0\0", 12 bytes). */
 const ACN_PID = Buffer.from([
@@ -29,11 +31,29 @@ const DEFAULT_CID = randomBytes(16);
  * Clamp/map a universe number onto valid sACN range `1..63999`.
  * Art-Net uses 0-based universes (`0..32767`) whereas sACN starts at 1, so
  * universe `0` maps cleanly to sACN universe `1`.
+ *
+ * `shift` is `sacnShift()` of every universe the rig sends, and is what keeps a
+ * rig's universes apart (the review of the week of 2026-12-27, finding B7).
+ * Without it a rig patched on universes 0 and 1 (every template and the rig
+ * editor count from 0, as Art-Net does) sent both frames to sACN universe 1,
+ * thirty of each a second, and the fixtures there flickered between two looks
+ * while the second universe's stayed dark.
  */
-export function sacnUniverse(u) {
+export function sacnUniverse(u, shift = 0) {
   const n = typeof u === 'number' ? u : Number(u);
-  if (!Number.isFinite(n) || n <= 0) return SACN_UNIVERSE_MIN;
-  return Math.max(SACN_UNIVERSE_MIN, Math.min(SACN_UNIVERSE_MAX, Math.round(n)));
+  if (!Number.isFinite(n)) return SACN_UNIVERSE_MIN;
+  return Math.max(SACN_UNIVERSE_MIN, Math.min(SACN_UNIVERSE_MAX, Math.round(n) + (shift ? 1 : 0)));
+}
+
+/**
+ * Whether a rig's universes are counted from zero, so that all of them move up
+ * by one on the way to sACN (0 and 1 become 1 and 2). A rig that never names
+ * universe 0 is taken to be numbered the sACN way already and goes out as
+ * written: a person who typed 3 for the node's universe 3 still reaches it.
+ */
+export function sacnShift(universes) {
+  for (const u of universes) if (Number(u) < SACN_UNIVERSE_MIN) return 1;
+  return 0;
 }
 
 /** Standard ANSI E1.31 IPv4 multicast destination for a 1-based sACN universe (`239.255.hi.lo`). */
@@ -56,6 +76,7 @@ export function encodeSacnDmx({
   sourceName = 'ChromaGlass',
   priority = SACN_DEFAULT_PRIORITY,
   startCode = 0,
+  terminated = false,
 } = {}) {
   const u = sacnUniverse(universe);
   const slotCount = Math.max(0, Math.min(512, data?.length ?? 0));
@@ -80,7 +101,10 @@ export function encodeSacnDmx({
   out.writeUInt8(prio, 108);                                 // Priority (0..200)
   out.writeUInt16BE(0x0000, 109);                            // Synchronization Address (0 = none)
   out.writeUInt8(sequence & 0xff, 111);                      // Sequence Number
-  out.writeUInt8(0x00, 112);                                 // Options
+  // Options. Bit 6 is Stream_Terminated (E1.31 6.2.6): a source that stops sends three
+  // packets with it set, and a receiver drops the source at once instead of holding its
+  // last look for the 2.5 s it waits on a source that only went quiet.
+  out.writeUInt8(terminated ? SACN_STREAM_TERMINATED : 0x00, 112);
   out.writeUInt16BE(u, 113);                                 // Universe (1..63999)
 
   // ── DMP Layer (11 bytes + slotCount, offset 115..125+slotCount) ────
@@ -112,6 +136,7 @@ export function decodeSacnDmx(buf) {
   return {
     universe: buf.readUInt16BE(113),
     sequence: buf.readUInt8(111),
+    terminated: (buf.readUInt8(112) & SACN_STREAM_TERMINATED) !== 0,
     priority: buf.readUInt8(108),
     sourceName,
     startCode: buf.readUInt8(125),
