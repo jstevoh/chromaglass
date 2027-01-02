@@ -491,6 +491,14 @@ export class WebGPUPlate {
    * it before `draw`, and the surface is then written under Classic light too, for the lens alone (`leadFields.surface`).
    */
   lensSurface = false;
+  /**
+   * Skip only the display pass on this frame (PLAN 34a-rev-6): pack, derive,
+   * surface, caustics and the other pre-display passes still run so the plate
+   * that returns when the covering lens leaves is current. Set by the painter
+   * only when Fractal Tunnel covers the whole picture and nothing reads or
+   * remembers the plate.
+   */
+  skipDisplay = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
   private readonly bubbleCaustic: BubbleCausticHold = emptyBubbleCaustic();
   private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
@@ -1143,9 +1151,22 @@ export class WebGPUPlate {
     // Timed on the stage's profiler (PLAN 38h-16bs) before asking for 'plate' so query indices stay in encode order.
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
       this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'), timing);
-    const plateTs = timestamps ?? timing?.('plate');
 
     // ── Display ─────────────────────────────────────────────────────
+
+    // Fractal Tunnel alone covers the whole plate without reading it (the other
+    // ten built-in lenses all read the plate; draw.ts sets skipDisplay). All
+    // pre-display passes above still ran so the plate that returns is current.
+    // Release the kept picture and ask for no profiler slot here: a kept frame
+    // stays dead weight under the tunnel, and a query index reserved for a pass
+    // that never begins keeps its old time and is summed by Auto quality.
+    if (this.skipDisplay) {
+      this.keptMissStreak = 0;
+      this.releaseKept();
+      this.keepAux(size, false);
+      return;
+    }
+    const plateTs = timestamps ?? timing?.('plate');
 
     /*
       The second target holds what the camera pass reads: the normal, the
