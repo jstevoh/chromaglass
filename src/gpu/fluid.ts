@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeAlphaScale, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_WAY, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_WAY, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, SIM_DISP, SIM_LAMP_COOL, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -64,6 +64,7 @@ import { disperseBuilds, HEAT_BUILDS, thinBuilds, thinHeld, thinOptional } from 
 import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { list0, list1, list2, list3, list4, list5, list6, list7, list8, dsts3, nums4, visc4, ZERO } from './fluid/lists';
 import { HalfStep, oilDoubleOn, type HalfBuffers } from './fluid/halfStep';
+import { stepMixSpeciesFilm, type MixSpeciesFilmHost } from './fluid/mixSpeciesFilm';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
@@ -115,9 +116,6 @@ export class WebGPUFluid extends FluidAirCarry {
       args = this.halves.divergenceArgs(this.airPush, this.argScratch[1], this.airCover, this.airCoverPrev, this.hsPrimed, this.divArg8);
     }
     super.hsRun(pass, name, args, resources, count);
-  }
-  protected override askCarry(enc: GPUCommandEncoder, seconds: number | undefined): void {
-    super.askCarry(enc, this.halves?.lastDoubled && seconds !== undefined ? seconds * 0.5 : seconds);
   }
 
   /**
@@ -454,7 +452,7 @@ export class WebGPUFluid extends FluidAirCarry {
     const f = this.simF, i = this.simI;
     const fin = (x: number | undefined, fallback = 0): number => (typeof x === 'number' && Number.isFinite(x) ? x : fallback);
     const thin = this.thinGapOn(p);
-    f[0] = this.N; f[1] = this.L; f[2] = fin(p.dt, 1 / 60); f[3] = fin(p.time, 0); f[4] = fin(disp, 0); f[5] = fin(p.visc, 1);
+    f[0] = this.N; f[1] = this.L; f[2] = fin(p.dt, 1 / 60); f[3] = fin(p.time, 0); f[SIM_DISP] = fin(disp, 0); f[5] = fin(p.visc, 1);
     f[6] = fin(p.turbScale, 0); f[9] = thin ? 1 : 0;
     // Hold Apart (PLAN 18d-6, constants.ts): the stress's coefficient and cap for the step; 0 at the dial's 0.
     const holdSeconds = fin(p.magnetSeconds, 1 / 60) / Math.max(fin(disp, 0), 1e-7);
@@ -491,7 +489,7 @@ export class WebGPUFluid extends FluidAirCarry {
     // The oil's weight and heat swelling (PLAN 27f-9c, OIL_RHO), for mixForce and sealSource; the lamp's glass cooling (27f-9e).
     const oilRho = this.oilRhoEffective(p.oilWeight);
     f[52] = oilRho; f[53] = OIL_EXPAND;
-    f[54] = lampCoolOf(this.coverGap * GAP_METRES, p.magnetSeconds);
+    f[SIM_LAMP_COOL] = lampCoolOf(this.coverGap * GAP_METRES, p.magnetSeconds);
     f[55] = this.oilBodyLnEffective(1e-6, p.oilThickness, p.oilWeight);
     /*
       Phase Edge's double-well stiffness (phaseWellOf, PLAN QA-33b-3), slot 57.
@@ -659,13 +657,35 @@ export class WebGPUFluid extends FluidAirCarry {
     if (thin && mom[0] > 0) this.carryMomentum(this.stage('momentum'), p, mom);
 
     // Pre-compute flags shared across the doubled loop (PLAN 38h-16cy-6d).
+    // The maze's own flow (mazeForce), from last step's chemical potential.
     const mazeFlow = this.mazeReady && !!this.phaseMuT && (p.magnetSeconds ?? 0) > 0;
+    /*
+      What the mix does to the flow (see mixForce): surface tension round the
+      oil, Marangoni flow away from soap, buoyancy from the dye's weight and
+      the heat. Here, before the projection, for the same two reasons as the
+      magnet: the projection keeps the part of each that is real flow, and
+      the step's flow is built from what is added before it (the velocity
+      carried from step to step is capped small in \`decayVel\`; what moves
+      the plate is what each step adds and the lasting current).
+      In real seconds: each strength is plate widths a second.
+    */
     const oil = Math.max(0, Math.min(1, p.oilTension ?? 0));
     const soap = soapStrength(p.surfactantFlow, this.soapPoured);
+    /*
+      Dye weighs something whether or not a look says how much, so standing
+      the plate up (Gravity) pours it downhill on any look; Dye Weight, where
+      a look sets it, says how much. Flat on the projector gravity is
+      straight through the glass and this is zero either way.
+    */
     const upright = Math.max(0, Math.min(1, p.plateUpright ?? 0));
     const buoy = Math.max(Math.max(0, Math.min(2, p.solutalBuoyancy ?? 0)), upright > 0.001 ? 0.5 : 0);
     if (buoy > 0.001) this.ensureMix();
     const mix = this.mix;
+    /*
+      Oil Bodies (see bodyPartition): only where there is oil for the colour
+      to keep to, which takes the oil's own surface tension, since the oil is
+      poured into the mix only while that is on.
+    */
     const bodies = Math.max(0, Math.min(1, p.oilBodies ?? 0));
     this.bodiesWanted = bodies > 0.001 && oil > 0.001;
     const bodiesOn = this.bodiesWanted && !!mix && this.mixLive;
@@ -674,14 +694,17 @@ export class WebGPUFluid extends FluidAirCarry {
     if (bodiesOn) this.oilDyeStale = false;
     else if (this.oilDye) this.oilDyeStale = true;
     const perSecond = (p.magnetSeconds ?? 1 / 60) / Math.max(disp, 1e-7);
+    // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
+    // A sealed plate stood on edge is a bottle (fluid/bottle.ts): its pull at the faces as the open gap's, as much as a step carries.
     const bottle = sealed && bottleAt(upright);
     const whole = oil * oilTensionOf(this.oilSigma, thin, this.dishMetres) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
     const pull = bottle ? Math.min(whole, bottleMost(p.magnetSeconds) / Math.max(disp * N * this.capPair(p), 1e-20)) : whole;
+    // The cap; negative on the open thin gap and in a bottle, a wide body's pull laid at the faces unclipped (capFace).
     const cells = (thin && (!sealed || bottle) ? -1 : 1) * (sealed && !bottle ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
     const faces = cells < 0 && pull > 0;
     const doubled = oilDoubleOn(thin, this.mixLive, faces, bottle, p.magnetSeconds);
-    this.halves.lastDoubled = doubled;
+    // With alcohol on the plate (PLAN 42n-1, fluid/alcohol.ts) it evaporates first, and the flow runs at full with both pulls in its drive.
     const alc = this.alcoholDial(p, thin);
     const fullSp = soapPlan(alc > 0 ? 1 : soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown, this.dishMetres);
     const diffScale = p.diff > 0 ? p.diff / 0.0002 : 0;
@@ -689,11 +712,17 @@ export class WebGPUFluid extends FluidAirCarry {
     const dispCells = disp * (N - 2);
     const kappaT = p.kappaT ?? 0.0;
     const dispCap = 0.25;
+    // Gated on its own coefficients in passes.ts (disperseDye, PLAN 46k).
     const bodiesDisperse = bodiesOn && !bodiesFresh;
+    /*
+      The poured liquids' species rides the colour's carry when it can (PLAN
+      18d-11a, bodyAdvectPairSub): the same faces in the same substeps, found
+      once for both. Where the colour is carried some other way (the maze's
+      sixths), the species' stage carries it alone, as it always did.
+    */
     const speciesOn = thin && !!this.species && this.speciesLive;
     const rider = speciesOn && this.fuseSpecies ? this.species! : undefined;
     const filmWant = Math.max(0, Math.min(1, Number.isFinite(p.clearFilm) ? p.clearFilm as number : 0));
-    if (filmWant <= 0.001) this.filmLaid = 0;
     let speciesCarried = false;
     let thinAt: GPUBuffer[] | undefined;
 
@@ -712,11 +741,23 @@ export class WebGPUFluid extends FluidAirCarry {
     for (let half = 0; half < halfCount; half++) {
       if (doubled && half === 1) this.halves.beforeSecond(enc, this as unknown as HalfBuffers);
 
+    /*
+      A thin gap keeps the velocity from before the forces, so it can read
+      what they asked for as a speed to drive the liquid to (hsPrep).
+    */
     if (thin) {
       const pass = this.stage('thin gap keep');
       this.run(pass, 'scaleDye', this.ensureThinGap(), list1(this.vel.read), this.arg8('scale one', 1, 0, 0, 0));
     }
 
+    // 4. Project, 5. advect velocity by itself, 6. project again
+    /*
+      The magnet, as a force on the liquid where the ferrofluid is (H7,
+      phaseForce): before the projection, which keeps the part that carries a
+      drop toward the magnet and the water around it. Real seconds over the
+      flow's own displacement is what makes the pull the same on a slow look
+      as a fast one. Only with a magnet under a plate that has ferrofluid.
+    */
     if (magnetOn) {
       {
         const pass = this.stage('magnet');
@@ -737,6 +778,12 @@ export class WebGPUFluid extends FluidAirCarry {
         this.vel.swap();
       }
     }
+    // Skip phaseCapillary while mazeFlow runs: mazeForce already applies the
+    // ferrofluid's capillary term (`local = W f'(c) - ∇²c`) paired with the
+    // dipolar repulsion (`repel`). Running both double-counted surface tension
+    // (1.86× at 256², 2.30× at 384², 2.73× at 512² because phaseCapillary
+    // scales as N² while mazeForce scales as N) with no matching repulsion,
+    // coarsening the maze into thick blobs (PLAN 9h).
     const phaseCapOn = thin && this.phaseLive && !mazeFlow && sSec > 0;
     if (phaseCapOn) {
       const pass = this.stage('phase capillary');
@@ -758,10 +805,23 @@ export class WebGPUFluid extends FluidAirCarry {
     }
     if (!!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001)) {
       const pass = this.stage('mix force');
+      /*
+        Gravity in the plate: how far it stands up, toward the bottom of the
+        room. The dish is drawn turned (Rotation, and a flick), and gravity
+        does not turn with it: reported, Lava Lamp's wax poured off toward
+        whichever corner the dish had started turned to and the plate was
+        empty in twenty seconds. (Its rock moves the dye already: the dye's
+        weight down the tipped gap, hsBody; the old plate's current.)
+
+        And a lamp at the floor: what sinks there is warmed and rises,
+        and the cold glass above cools it till it sinks (27f-9e).
+      */
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, list1(mix!.read), none);
       const raw = mixForceArgs(sP, pull, sCells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
       const args = this.arg('mix force', raw);
+      // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
+      // the faces' own pull where last step laid it there (38e-2d), one workgroup.
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, list3(smooth, this.squeeze.read, this.capPrevious()), args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
@@ -769,14 +829,38 @@ export class WebGPUFluid extends FluidAirCarry {
       this.run(pass, 'mixForce', this.vel.write, list6(this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read), args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, sP, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
+      // Film Hold's push between two drops (and post-rupture bridge pull once drained), at the cells only where the
+      // oil's pull is too: on the open thin gap and in a bottle (cells < 0) capFaces lays both on the edge itself (filmPush, capFace.ts).
       if (film && !(sCells < 0 && pull > 0)) this.stepMixFilm(pass, mix!.read, smooth, pull, sCells, hold);
     }
+    /*
+      Every body force after 'thin gap keep' (magnet, maze, phase capillary,
+      mix and hsBody, which carries a bottle's weight in Ψ since PLAN 15e-12)
+      keeps hsMid for hsPrep (PLAN 18a-2, 15e-14).
+    */
     const mixOn = !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001);
     const rockOn = thin && hypot(hypot(p.rockX, p.rockY), hypot(p.cometX || 0, p.cometY || 0)) > 1e-5;
     const rockGain = p.rockGain ?? 1;
     const thinBody = thin && (dripOf(p) > 0.01 || p.air > 0.1 || !!breath || rockOn);
     if (thinBody) {
+      /*
+        The oil's lift up the tipped plate (PLAN 27f-5, hsBody): wherever the
+        mix holds oil, which it does only while the look's Oil Tension is on.
+        Its speed, OIL_LIFT in m/s per unit sinθ, turned into the flow's
+        per-step speed as the breath's is, and signed uphill, against the
+        colour's pull: the closed dish's circulation, Ψ relaxed a few sweeps a
+        step with the oil's drag on its faces (hsLiftRelaxOil), the water's
+        colour's weight in it too, κ the lift over that weight per unit.
+      */
       const lifting = rockOn && !!mix && this.mixLive && oil > 0.001;
+      /*
+        With no oil the colour's own weight (Plate Rock's, the comet's,
+        Rain Drip's on a standing plate) goes through the same closed
+        circulation (18a-17, 18a-25; hsBody says why): laid into the
+        open-rim solve, the heavy colour left over the downhill rim
+        (\`npm run draught\`). hsBody adds Rain Drip's pull, down S.up, to
+        the tilt's as one weight (A.b.w 2). With oil it is laid directly.
+      */
       const closing = thin && !(!!mix && this.mixLive && oil > 0.001) && (rockOn || (dripWeightOf(p) > 0 && upright > 0.001));
       const mixTex = lifting ? mix!.read : this.blank('rgba');
       const pass = this.stage('thin body');
@@ -921,6 +1005,15 @@ export class WebGPUFluid extends FluidAirCarry {
       const pass = this.stage('dye disperse');
       this.disperseDye(pass, dm, kappaT, dispCells, dispCap, bodiesDisperse);
     }
+    /*
+      How much of a cell the air takes from the liquid in the amounts' carries
+      on a thin gap (airLiquid in wgsl/fluid.ts, PLAN 15g-8b), and each
+      planned substep's arguments with its index: the bubbles' liquid leaves
+      across the faces as the air arrives, so the carries, not airExclude,
+      empty a bubble on a thin gap.
+    */
+    // Only while there is air, or its hole the step after the last pop (airPush): with none every carry reads a liquid of 1 and airGive does not run.
+    // And only once airGive is built: a carry taking the air reads what it wrote this substep.
     const airRoom = thin && this.air && this.airPush > 0 && this.airGiveReady() ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0;
     this.airCarry = airRoom > 0;
     thinAt = this.airCarry ? this.airArgs(airRoom, sDisp) : undefined;
@@ -1042,6 +1135,13 @@ export class WebGPUFluid extends FluidAirCarry {
       }
       if (thin) {
         const thinAdv = this.arg8('body advect thin', 0, 0, 0, 0, 0, sDisp, 1, REST_GAP);
+        /*
+          The oil's colour is carried as the oil is (PLAN 38w-29): the dye as
+          the water's share and the oil's, each through the faces with its
+          own liquid's limiter (bodyAdvectSharp says why), with a bubble on
+          the plate too, in the air's room (PLAN 38w-32), both in one pass
+          (PLAN 38w-33, wgsl/fluid/split.ts; carryShares).
+        */
         this.sharesFirst = this.arg8('body advect split first', 0, 0, 1, 0, 0, sDisp, 1, REST_GAP);
         speciesCarried = this.carryShares(pass, od, true, thinAdv, rider, thinAt);
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
@@ -1062,51 +1162,29 @@ export class WebGPUFluid extends FluidAirCarry {
     // The lamp's heat, carried with the colour (PLAN 38f, carryHeat).
     if (thin && this.wetDirty) this.shedWetDye(this.stage('wet shed'));
     if (thin && !this.boilLive && this.pipelines.startsBuilt(HEAT_BUILDS)) this.carryHeat(this.stage('carry heat'), sDisp, thinAt);
+    if (doubled) stepMixSpeciesFilm(this as unknown as MixSpeciesFilmHost, sP, mix, sDisp, thin, sealed, oil, sSp, speciesOn, speciesCarried, filmWant, sSec);
+    }
     if (doubled) {
-      if (!!mix && this.mixLive) {
-        const pass = this.stage('mix');
-        if (this.mixLive) this.stepMixStage(pass, sP, mix!, sDisp, thin, sealed, oil, sSp, thin ? OPEN_RIM : 0, this.mixNums);
-      }
-      if (speciesOn) {
-        const pass = this.stage('species');
-        this.speciesDisp = sDisp;
-        this.stepSpecies(pass, !speciesCarried);
-      }
-      this.lastSpeciesCarry = !speciesOn ? null : speciesCarried ? 'pair' : 'alone';
-      if (filmWant > 0.001) {
-        const pass = this.stage('film');
-        const f = this.ensureFilm();
-        const n = f.size[0], arms = this.armsOf(sP);
-        if (this.filmLaid <= 0) {
-          const h = Math.max(FILM_HP, FILM_MAX * filmWant);
-          { const laid = nums4(h, 0, 0, 0); this.fill(pass, f.a, laid, n); this.fill(pass, f.b, laid, n); }
-          this.filmLaid = h / FILM_MAX;
-          if (arms) this.layArms(pass, f, n, h, sP.filmDust ?? 1);
-        } else if (arms) this.filmLaid = filmWant;
-        else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
-          this.run(pass, 'filmSplat', f.write, list1(f.read), this.arg8('film level', 0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0), n);
-          f.swap();
-          this.filmLaid = filmWant;
-        }
-        if (arms) this.feedArms(pass, f, n, Math.max(FILM_HP, FILM_MAX * filmWant), arms, sP);
-        this.carryFilm(pass, f, sDisp * n, n);
-        const span = FILM_RATE * Math.max(0, sSec);
-        const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(span / FILM_DT)));
-        const dust = this.arg8('film dust', Math.max(0, sP.filmDust ?? 1), 0, 0, 0);
-        const step = this.arg8('film step', Math.min(FILM_DT, span / subs), 0, 0, 0);
-        for (let k = 0; k < subs; k++) {
-          this.run(pass, 'filmMu', this.filmP!, list1(f.read), dust, n);
-          this.run(pass, 'filmUpdate', f.write, list2(f.read, this.filmP!), step, n);
-          f.swap();
-        }
+      this.gardenSeconds = this.halves.afterBoth(enc, this as unknown as HalfBuffers);
+      // Put back the whole step's cap, pairs and carry plan before phase, surfaceHeight and askCarry read disp.
+      this.stepCap(p.magnetSeconds);
+      this.choosePairs();
+      if (thin) {
+        this.halves.beginTailPlan();
+        this.planCarry(this.stage('carry plan'), disp);
+        this.halves.endTailPlan();
       }
     }
-    }
-    if (doubled) this.gardenSeconds = this.halves.afterBoth(enc, this as unknown as HalfBuffers);
     // The grid's checkerboard out of the dye, the old plate's alone (dampGrids, PLAN 18a-8b/8c).
     const gridDiff = (8 * dm) / (1 + 8 * dm);
     const gridTop = ((p.gridDamp ?? (thin ? 0 : GRID_DAMP)) - gridDiff) / (1 - gridDiff);
     if (gridTop > 0.002) this.dampGrids(this.stage('dye grid'), gridTop, bodiesOn);
+    /*
+      Marangoni flow (see marangoniFlux): the dye, and the mix itself, carried
+      away from soap along the surface, conservatively. The mix goes second,
+      reading the same soap the dye was moved by. In metres and seconds, in
+      as many substeps as the grid and the step need (soapPlan, PLAN 38c).
+    */
     if (alc > 0) this.evaporateAlcohol(this.stage('evaporate'), breath, p.magnetSeconds);
     if ((((!!mix && this.mixLive) || this.heatLive) && soap > 0.001) || alc > 0) this.surfaceFlow(this.stage('marangoni'), fullSp, soap, alc, thin ? OPEN_RIM : 0);
 
@@ -1336,66 +1414,7 @@ export class WebGPUFluid extends FluidAirCarry {
       }
     }
 
-    /*
-      The mix: oil and water, soap, acidity (docs/physics-plan.md).
-
-      Carried by the flow in flux form, then its own evolution: the oil
-      separates from the water (Cahn–Hilliard), the soap spreads and breaks
-      down, acid and base diffuse and cancel. And then what it does to the
-      flow, for the next step's projection to shape: surface tension round
-      the oil, Marangoni flow away from the soap, buoyancy from the dye's
-      weight and the heat. The buoyancy needs no mix, but it shares the pass,
-      so a plate asking for it gets an empty mix to read.
-    */
-    if (!doubled && !!mix && this.mixLive) {
-      const pass = this.stage('mix');
-      if (this.mixLive) this.stepMixStage(pass, p, mix!, disp, thin, sealed, oil, fullSp, thin ? OPEN_RIM : 0, this.mixNums);
-    }
-
-    if (!doubled && speciesOn) {
-      const pass = this.stage('species');
-      this.speciesDisp = disp;
-      this.stepSpecies(pass, !speciesCarried);
-    }
-    if (!doubled) this.lastSpeciesCarry = !speciesOn ? null : speciesCarried ? 'pair' : 'alone';
-
-    if (!doubled && filmWant > 0.001) {
-      const pass = this.stage('film');
-      const f = this.ensureFilm();
-      const n = f.size[0], arms = this.armsOf(p);
-      /*
-        What is on the plate is what was poured, so `filmLaid` follows the
-        pours, not the control: a first lay at the precursor (a fade starting
-        from 0 asks for less than a film can be) records the precursor, and a
-        change too small to pour this frame is kept for a later one rather
-        than counted as poured. Recording the control instead lost every
-        step under 1e-4 of a long fade (the film stayed thick to the end,
-        then went at once) and ended a fade-in from 0 a precursor thicker
-        than the same setting laid at once.
-      */
-      if (this.filmLaid <= 0) {
-        const h = Math.max(FILM_HP, FILM_MAX * filmWant);
-        { const laid = nums4(h, 0, 0, 0); this.fill(pass, f.a, laid, n); this.fill(pass, f.b, laid, n); }
-        this.filmLaid = h / FILM_MAX;
-        if (arms) this.layArms(pass, f, n, h, p.filmDust ?? 1);
-      } else if (arms) this.filmLaid = filmWant; // the feed lays it at its new thickness
-      else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
-        this.run(pass, 'filmSplat', f.write, list1(f.read), this.arg8('film level', 0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0), n);
-        f.swap();
-        this.filmLaid = filmWant;
-      }
-      if (arms) this.feedArms(pass, f, n, Math.max(FILM_HP, FILM_MAX * filmWant), arms, p); // Film Arms (fluid/filmArms.ts)
-      this.carryFilm(pass, f, disp * n, n);   // in the colour's planned substeps (fluid/filmCarry.ts)
-      const span = FILM_RATE * Math.max(0, p.magnetSeconds ?? 1 / 60);
-      const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(span / FILM_DT)));
-      const dust = this.arg8('film dust', Math.max(0, p.filmDust ?? 1), 0, 0, 0);
-      const step = this.arg8('film step', Math.min(FILM_DT, span / subs), 0, 0, 0);
-      for (let k = 0; k < subs; k++) {
-        this.run(pass, 'filmMu', this.filmP!, list1(f.read), dust, n);
-        this.run(pass, 'filmUpdate', f.write, list2(f.read, this.filmP!), step, n);
-        f.swap();
-      }
-    }
+    if (!doubled) stepMixSpeciesFilm(this as unknown as MixSpeciesFilmHost, p, mix, disp, thin, sealed, oil, fullSp, speciesOn, speciesCarried, filmWant, p.magnetSeconds ?? 1 / 60);
 
     /*
       Oil Bodies: each liquid keeps its own colour (bodyPartition, and why).
@@ -1655,10 +1674,18 @@ export class WebGPUFluid extends FluidAirCarry {
     bodiesOn: boolean,
   ): void {
     this.ensureThinGap();
+    /*
+      The breath is laid as its stress, in pascals (lib/breath.ts), and
+      read as every body force here is, as the speed it drives the
+      reference liquid to at the rest gap: τh₀/2μ_ref in m/s, then in the
+      flow's units, plate widths a step over the step's displacement
+      (real seconds over the plate's width and disp, as hsPrep's hand).
+    */
     const h0 = this.coverGap * GAP_METRES;
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const breathScale = breath ? (h0 / (2 * LIQUID_DENSITY * NU_REF)) * seconds / (this.dishMetres * Math.max(disp, 1e-9)) : 0;
     const breathTex = breath ?? this.blank('rgba');
+    // The oil's own share of the colour, with Oil Bodies (WATER_DYE in wgsl/thinGap.ts).
     const oilDyeTex = lifting && bodiesOn && this.oilDye ? this.oilDye.read : this.blank('rgba');
     const liqOn = this.liquidsLive && hypot(p.rockX, p.rockY) > 1e-5;
     const liqK = liqOn ? LIQUID_FALL * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
