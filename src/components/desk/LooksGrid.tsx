@@ -3,10 +3,8 @@ import { memo, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { groupedShippedLooks, type ShippedLookItem } from '../../lib/lookStills';
 import { STACK_PAIRING_NOTE } from '../../lib/stackedLook';
-import { isPackLocked } from '../../lib/tierGates';
 import { PRESETS } from '../../presets';
 import { STACKED_LOOKS } from '../../presetsStacked';
-import { TierLockBadge, openTierLock } from '../TierLock';
 import { LIT } from '../ui';
 
 const lookNameById = new Map(PRESETS.map(p => [p.id, p.name]));
@@ -78,7 +76,6 @@ export const LooksGrid = memo(function LooksGrid({
 
   const renderCard = (item: ShippedLookItem, showPairing = false) => {
     const active = item.id === activeLookId;
-    const locked = isPackLocked(item.pack);
     const pair = showPairing ? stackPairById.get(item.id) : undefined;
     return (
       // The card and its star share this wrapper: the star is a button of its own over the still's corner, never inside the card's (ui/FavStar.tsx).
@@ -88,8 +85,7 @@ export const LooksGrid = memo(function LooksGrid({
         aria-current={active ? 'true' : undefined}
         data-testid={`looks-grid-${item.id}`}
         onClick={() => {
-          if (locked) openTierLock('moire', { itemName: item.name });
-          else onSelectLook(item.id);
+          onSelectLook(item.id);
           close();
         }}
         title={item.description}
@@ -112,7 +108,6 @@ export const LooksGrid = memo(function LooksGrid({
           <span className="truncate text-[13px] font-medium">
             {item.name}
           </span>
-          {locked && <TierLockBadge label="Pro · Pack" />}
         </div>
         {pair && (
           <div className="mt-1 w-full truncate text-[12px] text-text-2">

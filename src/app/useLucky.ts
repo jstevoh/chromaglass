@@ -7,7 +7,6 @@ import { lookPartsShown } from '../lib/lookParts';
 import { keepWall } from '../lib/projectorBank';
 import { isNatural, isClearLiquid } from '../lib/liquidColour';
 import { stream } from '../lib/rng';
-import { canUseMoirePack } from '../lib/tierGates';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { callOffGo } from '../lib/goWait';
@@ -54,7 +53,7 @@ export function useLucky({
   const rand = () => stream('show.mash').float();
 
   const triggerLucky = () => {
-    const next = luckyLook(settings, shelfColours(), undefined, canUseMoirePack());
+    const next = luckyLook(settings, shelfColours(), undefined, true);
     previousLook.current = { id: pinnedPresetId, settings: settingsRef.current };
     // A look coming in, like a Go's: a take on the gel or the lumia stops,
     // and a Go still waiting for the bar is called off (lib/goWait.ts).

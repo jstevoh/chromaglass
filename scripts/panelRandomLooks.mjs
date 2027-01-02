@@ -3,7 +3,6 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gelsOn } from '../src/lib/cutGels.ts';
 import { openingPool, pickLook, forgetPicks, liquidOf, RECENT } from '../src/lib/lookPick.ts';
-import { isPackLocked, canUseMoirePack } from '../src/lib/tierGates.ts';
 import { luckyLook, LUCKY_SHEETS_CHANCE } from '../src/lib/lucky.ts';
 import { MOIRE_LOOKS } from '../src/presetsMoire.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
@@ -144,12 +143,15 @@ export function randomLooks({ check }) {
     owedGot.map(([k, want, got]) => `${k} missed ${(got * 100).toFixed(1)}% (${(want * 100).toFixed(1)})`).join(', '));
 
   const locked = run({ locked: (pack) => pack === 'moire' });
-  check('a copy without the moiré pack is never handed one of its looks at random',
+  check('a caller that keeps the moiré pack out is never handed one of its looks at random',
     locked.moire === 0, `${locked.moire} pack looks over ${N} locked picks`);
-  // And the lock the app hands it is tierGates' own: open here (no tiers
-  // enforced in a node check), so isPackLocked must leave the pack in play.
-  check('the app\'s lock is isPackLocked, which leaves the pack in where this copy has it',
-    canUseMoirePack() && !isPackLocked('moire') && !isPackLocked(undefined));
+  // And the app keeps no pack out but at the opening look: the moiré pack is on
+  // every plan (the owner, 2027-01-02, PLAN 45a-2), so Surprise me, a new song and
+  // Shuffle hand no lock in, and Randomise always asks for its sheets.
+  const [surprise, shuffled, songs, rolled] = ['shared', 'useShuffle', 'useSongChangeFades', 'useLucky'].map(f => readFileSync(`src/app/${f}.ts`, 'utf8'));
+  check('the app keeps the pack in every random pick but the opening look, on every plan',
+    /pickLook\(PRESETS, rand, \{ currentId \}\)/.test(surprise) && (surprise.match(/locked/g) ?? []).length === 1 && !/locked/.test(shuffled) &&
+    /luckyLook\([^\n]*stream\('show\.newSong'\)\.float, true\)/.test(songs) && /luckyLook\([^\n]*, true\)/.test(rolled));
 
   // The opening look: the same picker, the options shared.ts gives it, over fresh seeds.
   const openings = new Set();
@@ -230,7 +232,7 @@ export function randomLooks({ check }) {
       }
     }
     const share = laid / ROLLS;
-    check('Randomise lays a pair of moiré sheets now and then on a copy with the pack, and never on one without',
+    check('Randomise lays a pair of moiré sheets now and then when asked for them, and never when not',
       LUCKY_SHEETS_CHANCE > 0 && share > 0.04 && share < 0.09 && unowned === 0,
       `${laid} of ${ROLLS} rolls (${(share * 100).toFixed(1)}%) with the pack, ${unowned} without`);
     check('and each pair is one of the pack\'s looks\' whole stages, seen by a white lamp on Lamp Ground',
@@ -242,9 +244,9 @@ export function randomLooks({ check }) {
   const sharedSrc = readFileSync('src/app/shared.ts', 'utf8');
   const fadesSrc = readFileSync('src/app/useSongChangeFades.ts', 'utf8');
   const appSrc = readFileSync('src/App.tsx', 'utf8');
-  check('every random look picker goes through pickLook: the opening look (no pack), Surprise me and a new song (the pack\'s lock)',
+  check('every random look picker goes through pickLook: the opening look (no pack), Surprise me and a new song',
     /pickLook\(openingPool\(PRESETS\), stream\('show\.opening'\)\.float, \{ locked: \(pack\) => !!pack \}\)/.test(sharedSrc) &&
-    /locked: isPackLocked/.test(sharedSrc) && /randomLook\(activePresetId, stream\('show\.newSong'\)\.float\)/.test(fadesSrc) &&
+    /pickLook\(PRESETS, rand, \{ currentId \}\)/.test(sharedSrc) && /randomLook\(activePresetId, stream\('show\.newSong'\)\.float\)/.test(fadesSrc) &&
     /randomLook\(activePresetId, stream\('phone\.look'\)\.float\)/.test(appSrc) &&
     !/\.pick\(pool\)/.test(fadesSrc + appSrc + sharedSrc));
 
