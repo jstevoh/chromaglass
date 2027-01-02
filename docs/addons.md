@@ -131,6 +131,7 @@ refusals in the same words. It needs what `kit/package.json` lists and nothing e
 
 - `--seed` (which made-up song; 7 when left out) and `--seconds` (how much of it; 60).
 - `--dial=amount=12` puts one of its own dials somewhere else than the file does. Say it once for each.
+  A value past the dial's `min` or `max` is held to that end, as a knob in the app is.
   One it does not have is said, by its key, on standard error, and nothing is played.
 - `--json` prints one line of JSON for each message, and nothing else:
   `{"t":450,"say":{"type":"drop","x":0.4,"y":0.3,"id":1},"answer":{"type":"answer","id":1,"ok":true}}`.
