@@ -43,6 +43,8 @@ edge. Whether each moves is the owner's call.
 
 ## Found
 
+- **9aa-11** (M): the magnet's standing film filled cells the carry had left just below empty and so
+  made ferrofluid, 0.5% of a ring pour in its first seconds. Shipped with this entry.
 - **9aa-12** (M, open): the ferrofluid's carry leaves cells two to four hundredths below empty beside
   a moving edge. The sum is exact, so nothing is lost, but every reader of the share has to know it
   (the standing film did not: 9aa-11). The cure is a limit on what a cell may give up in one step.
