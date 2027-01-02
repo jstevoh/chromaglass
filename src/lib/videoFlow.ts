@@ -25,6 +25,8 @@
  * drift apart.
  */
 
+import { fitBox, POUR_BOX_MAX_W, POUR_BOX_MAX_H } from './pourMapBridge';
+
 /** Luma's weights, Rec. 601, as the loop has always used. */
 export const VIDEO_LUMA = [0.299, 0.587, 0.114] as const;
 /** A pixel this dark (0..255) pours no dye: the luma key. */
@@ -213,47 +215,257 @@ export function pourVideoFrame(
   return 'cpu';
 }
 
+const INV255 = 1 / 255;
+/** Byte alpha matching `a < 0.05` (`12 / 255 = 0.0471`, `13 / 255 = 0.0510`). */
+const POUR_MIN_ALPHA_BYTE = 13;
+/** Skip a cell whose mean pour over its square is below this (nearly all clear). */
+const POUR_MIN_CELL = 0.02;
+/** Most subpixels per grid cell retained before sampling a turned square. */
+const POUR_SUB = 4;
+/** Quadrature points per side across a cell's turned unit square (8×8 = 64). */
+const POUR_SAMPLES = 8;
+
+/** Accumulate one source row's `(p, p*r, p*g, p*b)` weighted by horizontal and vertical overlap. */
+function addScaledRow(
+  d: Uint8ClampedArray, rOff: number, w: number, dw: number, sx: number,
+  dst: Float32Array | Float64Array, dstBase: number, wy: number,
+): void {
+  let ix = 0, x0 = 0;
+  for (let px = 0; px < w; px++) {
+    const pi = rOff + (px << 2);
+    const x1 = (px + 1) * sx;
+    const aByte = d[pi + 3];
+    if (aByte >= POUR_MIN_ALPHA_BYTE) {
+      const a = aByte * INV255;
+      const r = d[pi] * INV255, g = d[pi + 1] * INV255, b = d[pi + 2] * INV255;
+      const p = (0.5 + (r * 0.3 + g * 0.59 + b * 0.11) * 1.5) * a;
+      if (x1 <= ix + 1) {
+        const pw = p * (x1 - x0) * wy;
+        const o = dstBase + (ix << 2);
+        dst[o] += pw;
+        dst[o + 1] += pw * r;
+        dst[o + 2] += pw * g;
+        dst[o + 3] += pw * b;
+        if (x1 === ix + 1 && ix + 1 < dw) ix++;
+      } else {
+        let cur = x0;
+        while (cur < x1 && ix < dw) {
+          const next = ix + 1 < x1 ? ix + 1 : x1;
+          const pw = p * (next - cur) * wy;
+          const o = dstBase + (ix << 2);
+          dst[o] += pw;
+          dst[o + 1] += pw * r;
+          dst[o + 2] += pw * g;
+          dst[o + 3] += pw * b;
+          cur = next;
+          if (next === ix + 1) ix++;
+        }
+      }
+    } else {
+      while (ix + 1 <= x1 && ix < dw) ix++;
+    }
+    x0 = x1;
+  }
+}
+
+/** Exact separable box average of `(p, p*r, p*g, p*b)` from `w×h` down to `dw×dh`. */
+function boxDownsamplePour(d: Uint8ClampedArray, w: number, h: number, dw: number, dh: number): Float32Array {
+  const out = new Float32Array(dw * dh * 4);
+  const row = new Float32Array(dw * 4);
+  const rowLen = dw * 4;
+  const sx = dw / w, sy = dh / h;
+  let iy = 0, y0 = 0;
+  for (let py = 0; py < h; py++) {
+    const y1 = (py + 1) * sy;
+    if (y1 <= iy + 1) {
+      addScaledRow(d, py * w * 4, w, dw, sx, out, iy * rowLen, y1 - y0);
+      if (y1 === iy + 1 && iy + 1 < dh) iy++;
+    } else {
+      row.fill(0);
+      addScaledRow(d, py * w * 4, w, dw, sx, row, 0, 1);
+      let cy = y0;
+      while (cy < y1 && iy < dh) {
+        const next = iy + 1 < y1 ? iy + 1 : y1;
+        const wt = next - cy;
+        const oOff = iy * rowLen;
+        for (let i = 0; i < rowLen; i++) out[oOff + i] += row[i] * wt;
+        cy = next;
+        if (next === iy + 1) iy++;
+      }
+    }
+    y0 = y1;
+  }
+  return out;
+}
+
+function emitPourRow(target: VideoFlowTarget, row: Float64Array, gx0: number, gy: number, gw: number): void {
+  for (let dx = 0; dx < gw; dx++) {
+    const o = dx << 2;
+    const A = row[o];
+    if (A < POUR_MIN_CELL) continue;
+    target.addDensity(gx0 + dx, gy, A, row[o + 1] / A, row[o + 2] / A, row[o + 3] / A);
+  }
+}
+
 /**
- * A still picture poured as dye on the CPU (`injectImage`): into the middle of
- * the grid, x 0.19–0.81 and y 0.31–0.69, each cell the pixel at its corner,
- * brighter pixels pouring more, a transparent one nothing. Moved here from
- * FluidSimulation with 14ab-2, as it was, beside the video's loop: the two
- * pictures the CPU pours. `img`'s first row lands on the grid's first, the
- * plate's bottom, so a picture read off a canvas comes turned over
- * (`uprightPicture` for an upload, and `pourText`'s own turn).
+ * A still picture poured as dye on the CPU (`injectImage`), centered on the
+ * grid in the same aspect-preserving box `seedPourImage` draws the sharp pass
+ * over (`fitBox` in `pourMapBridge.ts`, inside 0.62×0.56 of the plate, PLAN
+ * 37x-12e-l), rounded to whole cells so a 158×98 picture on a 256 grid covers
+ * cells 49..206 by 79..176. Moved here from FluidSimulation with 14ab-2 beside
+ * the video's loop: the two pictures the CPU pours. `img`'s first row lands on
+ * the grid's first, the plate's bottom, so a picture read off a canvas comes
+ * turned over (`uprightPicture` for an upload, and `pourText`'s own turn).
  *
- * `angle` is how far the dish has turned (`plateAngle`, radians). The dye
- * lives on the grid and the grid turns with the dish, so a picture laid square
- * on the grid came out on screen tipped by the dish's whole turn: read on the
- * Mac app at about 60 degrees. Each cell is asked where it stands on the
- * screen and takes the picture's pixel from there, by the turn the plate shader draws with (`uvToFluid` in
- * wgsl/plate/layer0.ts, undone) and the one the logo's paint and the pointer
- * already use. At an angle of nought a cell stands where it is and the pour is
- * the one it always was, to the last number. The box's corners reach 0.36 of
- * the dish from its middle, so no turn takes a picture off the grid.
+ * Each cell carries the mean of the pixels' pours over its unit square about
+ * its middle (PLAN 37x-12l, 37x-12m), coloured by their pour-weighted mean as
+ * mixed dye is — not the pour of the mean colour, because the pour is not
+ * linear in brightness. Clear pixels (`alpha < 0.05`) pour and weigh nothing,
+ * and cells whose mean pour falls below 0.02 are skipped.
+ *
+ * At an angle of nought, a one-to-one picture (`w === gw && h === gh`) reads
+ * each cell's own pixel directly without dividing and multiplying back (PLAN
+ * 37x-12n), which intentionally shifts the 2,206 cells of a 158×98 picture
+ * that `floor(((x - gx0) / gw) * w)` used to leave on their left or upper
+ * neighbour; any other size runs exact separable area averaging one row at a
+ * time. When the dish has turned (`plateAngle`, radians; undone by the same
+ * turn `uvToFluid` in wgsl/plate/layer0.ts uses), pictures finer than four
+ * pixels per cell are first exact-area averaged in `(p, p*r, p*g, p*b)` down
+ * to four subpixels per cell so cost stays bounded on large uploads (e.g. a
+ * 12 MP photo), then every cell whose turned unit square overlaps the box
+ * averages 8×8 points across its turned square about its middle.
  */
 export function pourPictureCpu(target: VideoFlowTarget, img: ImageData, S: number, angle = 0): void {
   const w = img.width, h = img.height, d = img.data;
-  const gx0 = Math.round(S * 0.19), gx1 = Math.round(S * 0.81);
-  const gy0 = Math.round(S * 0.31), gy1 = Math.round(S * 0.69);
+  if (!(w > 0 && h > 0)) return;
+  const { boxMin, boxSize } = fitBox(w / h, POUR_BOX_MAX_W, POUR_BOX_MAX_H);
+  const gx0 = Math.round(S * boxMin[0]), gx1 = Math.round(S * (boxMin[0] + boxSize[0]));
+  const gy0 = Math.round(S * boxMin[1]), gy1 = Math.round(S * (boxMin[1] + boxSize[1]));
   const gw = gx1 - gx0, gh = gy1 - gy0;
+  if (gw <= 0 || gh <= 0) return;
+
+  if (angle === 0) {
+    if (w === gw && h === gh) {
+      for (let dy = 0; dy < gh; dy++) {
+        const gy = gy0 + dy;
+        const rOff = dy * w * 4;
+        for (let dx = 0; dx < gw; dx++) {
+          const pi = rOff + (dx << 2);
+          const a = d[pi + 3] / 255;
+          if (a < 0.05) continue;
+          const r = d[pi] / 255, g = d[pi + 1] / 255, b = d[pi + 2] / 255;
+          target.addDensity(gx0 + dx, gy, (0.5 + (r * 0.3 + g * 0.59 + b * 0.11) * 1.5) * a, r, g, b);
+        }
+      }
+      return;
+    }
+    const rowLen = gw * 4;
+    const curRow = new Float64Array(rowLen);
+    const tmpRow = new Float64Array(rowLen);
+    const sx = gw / w, sy = gh / h;
+    let iy = 0, y0 = 0;
+    for (let py = 0; py < h; py++) {
+      const y1 = (py + 1) * sy;
+      if (y1 <= iy + 1) {
+        addScaledRow(d, py * w * 4, w, gw, sx, curRow, 0, y1 - y0);
+        if (y1 === iy + 1 && iy < gh) {
+          emitPourRow(target, curRow, gx0, gy0 + iy, gw);
+          curRow.fill(0);
+          iy++;
+        }
+      } else {
+        tmpRow.fill(0);
+        addScaledRow(d, py * w * 4, w, gw, sx, tmpRow, 0, 1);
+        let cy = y0;
+        while (cy < y1 && iy < gh) {
+          const next = iy + 1 < y1 ? iy + 1 : y1;
+          const wt = next - cy;
+          for (let i = 0; i < rowLen; i++) curRow[i] += tmpRow[i] * wt;
+          cy = next;
+          if (next === iy + 1) {
+            emitPourRow(target, curRow, gx0, gy0 + iy, gw);
+            curRow.fill(0);
+            iy++;
+          }
+        }
+      }
+      y0 = y1;
+    }
+    if (iy < gh) emitPourRow(target, curRow, gx0, gy0 + iy, gw);
+    return;
+  }
+
+  const dw = w > gw * POUR_SUB ? gw * POUR_SUB : w;
+  const dh = h > gh * POUR_SUB ? gh * POUR_SUB : h;
+  const buf = dw < w || dh < h ? boxDownsamplePour(d, w, h, dw, dh) : null;
+  const sx = dw / gw, sy = dh / gh;
   const ca = Math.cos(angle), sa = Math.sin(angle), mid = S / 2 - 0.5;
-  // Every cell the turned box can reach: the square around its half diagonal.
-  const reach = Math.ceil(Math.hypot(gw, gh) / 2) + 1; // hypot: once
+  const he = (Math.abs(ca) + Math.abs(sa)) * 0.5;
+  const nPts = POUR_SAMPLES * POUR_SAMPLES, invPts = 1 / nPts;
+  const ox = new Float64Array(nPts), oy = new Float64Array(nPts);
+  let idx = 0;
+  for (let j = 0; j < POUR_SAMPLES; j++) {
+    const v = (j + 0.5) / POUR_SAMPLES - 0.5;
+    for (let k = 0; k < POUR_SAMPLES; k++) {
+      const u = (k + 0.5) / POUR_SAMPLES - 0.5;
+      ox[idx] = (ca * u - sa * v) * sx;
+      oy[idx] = (sa * u + ca * v) * sy;
+      idx++;
+    }
+  }
+  const margin = 1e-9;
+  const reach = Math.ceil(Math.hypot(gw, gh) / 2) + 2; // hypot: once
   const lo = Math.max(0, Math.floor(mid - reach)), hi = Math.min(S - 1, Math.ceil(mid + reach));
   for (let gy = lo; gy <= hi; gy++) {
+    const fy = gy - mid;
     for (let gx = lo; gx <= hi; gx++) {
-      // Where this cell stands on the screen, in cells.
-      const fx = gx - mid, fy = gy - mid;
-      const x = ca * fx - sa * fy + mid, y = sa * fx + ca * fy + mid;
-      // Half a cell either side, so a cell belongs to the box when its middle does.
-      if (x < gx0 - 0.5 || x >= gx1 - 0.5 || y < gy0 - 0.5 || y >= gy1 - 0.5) continue;
-      const px = Math.max(0, Math.floor(((x - gx0) / gw) * w)), py = Math.max(0, Math.floor(((y - gy0) / gh) * h));
-      const pi = (py * w + px) * 4;
-      const r = d[pi] / 255, g = d[pi + 1] / 255, b = d[pi + 2] / 255, a = d[pi + 3] / 255;
-      if (a < 0.05) continue;
-      const brightness = r * 0.3 + g * 0.59 + b * 0.11;
-      target.addDensity(gx, gy, (0.5 + brightness * 1.5) * a, r, g, b);
+      const fx = gx - mid;
+      const mx = ca * fx - sa * fy + mid + 0.5;
+      const my = sa * fx + ca * fy + mid + 0.5;
+      if (mx + he <= gx0 || mx - he >= gx1 || my + he <= gy0 || my - he >= gy1) continue;
+      const cx = (mx - gx0) * sx, cy = (my - gy0) * sy;
+      const inside = mx - he > gx0 + margin && mx + he < gx1 - margin && my - he > gy0 + margin && my + he < gy1 - margin;
+      let A = 0, R = 0, G = 0, B = 0;
+      if (buf) {
+        if (inside) {
+          for (let s = 0; s < nPts; s++) {
+            const i = (((cy + oy[s]) | 0) * dw + ((cx + ox[s]) | 0)) << 2;
+            A += buf[i]; R += buf[i + 1]; G += buf[i + 2]; B += buf[i + 3];
+          }
+        } else {
+          for (let s = 0; s < nPts; s++) {
+            const vx = cx + ox[s], vy = cy + oy[s];
+            if (vx < 0 || vy < 0 || vx >= dw || vy >= dh) continue;
+            const i = ((vy | 0) * dw + (vx | 0)) << 2;
+            A += buf[i]; R += buf[i + 1]; G += buf[i + 2]; B += buf[i + 3];
+          }
+        }
+      } else if (inside) {
+        for (let s = 0; s < nPts; s++) {
+          const i = (((cy + oy[s]) | 0) * w + ((cx + ox[s]) | 0)) << 2;
+          const aByte = d[i + 3];
+          if (aByte < POUR_MIN_ALPHA_BYTE) continue;
+          const a = aByte * INV255;
+          const r = d[i] * INV255, g = d[i + 1] * INV255, b = d[i + 2] * INV255;
+          const p = (0.5 + (r * 0.3 + g * 0.59 + b * 0.11) * 1.5) * a;
+          A += p; R += p * r; G += p * g; B += p * b;
+        }
+      } else {
+        for (let s = 0; s < nPts; s++) {
+          const vx = cx + ox[s], vy = cy + oy[s];
+          if (vx < 0 || vy < 0 || vx >= w || vy >= h) continue;
+          const i = ((vy | 0) * w + (vx | 0)) << 2;
+          const aByte = d[i + 3];
+          if (aByte < POUR_MIN_ALPHA_BYTE) continue;
+          const a = aByte * INV255;
+          const r = d[i] * INV255, g = d[i + 1] * INV255, b = d[i + 2] * INV255;
+          const p = (0.5 + (r * 0.3 + g * 0.59 + b * 0.11) * 1.5) * a;
+          A += p; R += p * r; G += p * g; B += p * b;
+        }
+      }
+      const amt = A * invPts;
+      if (amt < POUR_MIN_CELL) continue;
+      target.addDensity(gx, gy, amt, R / A, G / A, B / A);
     }
   }
 }
