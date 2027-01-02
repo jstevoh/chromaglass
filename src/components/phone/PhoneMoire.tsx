@@ -55,7 +55,7 @@ export function PhoneMoire({ settings, onSetting }: {
           summary={
             pack.secondsLeft > 0
               ? `Trying the moiré pack: ${pack.secondsLeft} s left.`
-              : 'Included in ChromaGlass Pro, or a $15 add-on for Home.'
+              : 'Included in ChromaGlass Home and Pro.'
           }
           actionLabel={pack.secondsLeft > 0 ? 'See unlock options →' : 'Unlock…'}
           secondaryAction={pack.secondsLeft <= 0 ? (

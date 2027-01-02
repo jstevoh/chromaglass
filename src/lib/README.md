@@ -154,8 +154,8 @@ hostedSignIn: `runHostedSignIn(ask)`, that page's work: to the provider by redir
 macSignInHandoff: both ends of that hand-off (`sendHandoff` in the browser, `startHandoffWatch`/`stopHandoffWatch`/`onHandoff` in the app's window; server half `server/signin-handoff.js`).
 licenseKey: key check.
 macSeat: Mac seats.
-tierGates: tier gates (and `canUseMoirePack`, `hasLicensePack`, `isPackLocked`, the art packs; `getActiveLicenseInfo` returns the key's `packs`).
-checkoutLinks: the store's buy links (`CHECKOUT_MOIRE_URL` for the pack) and whether the store is open (`SALES_OPEN`, false since 2026-12-09: every Buy shows its price with `COMING_SOON` through components/BuyLink.tsx, PLAN 34a-9); tierGates re-exports `SALES_OPEN` and `COMING_SOON`. licenseKey also exports `normalizePacks` and `sameIdKeyWins` (which re-signed key replaces the held one).
+tierGates: tier gates (and `canUseMoirePack`, which Home and Pro both open, and `isPackLocked`, the art packs; `getActiveLicenseInfo` returns the key's `packs`).
+checkoutLinks: the store's buy links and whether the store is open (`SALES_OPEN`, false since 2026-12-09: every Buy shows its price with `COMING_SOON` through components/BuyLink.tsx, PLAN 34a-9); tierGates re-exports `SALES_OPEN` and `COMING_SOON`. licenseKey also exports `normalizePacks` and `sameIdKeyWins` (which re-signed key replaces the held one).
 useSignedIn: accounts on.
 
 **Mac and iPhone bridges.**

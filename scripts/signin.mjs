@@ -654,11 +654,10 @@ try {
       // The Buy buttons on the Home and Pro cards (PLAN 34a-4b): the live store's checkout, in a new tab.
       const buys = [...document.querySelectorAll('[data-cg-landing-buy]')];
       const buyBad = buys.filter(wrongBuy).length;
-      // The moiré pack's card under them (PLAN 45a-2): its own Buy, held to the same rules, and
-      // its four pictures each loaded from a file that exists (a lazy image is asked for here by
+      // The moiré pack's card under them (PLAN 45a-2): no Buy of its own, since Home and Pro
+      // include the pack, and its four pictures each loaded from a file that exists (a lazy image is asked for here by
       // scrolling the card into view, and naturalWidth is 0 for a file that 404s).
       const pack = [...document.querySelectorAll('[data-cg-landing-pack]')];
-      const packBad = pack.filter(wrongBuy).length;
       const card = document.querySelector('[data-cg-landing-moire]');
       // The YouTube channel link in the header (PLAN 34a-8): on the first
       // screen at every size, not pushed off a phone's width by Sign in beside
@@ -671,7 +670,7 @@ try {
         : yt.target !== '_blank' || !/noopener/.test(yt.rel) ? 'not a new tab'
         : y.height < 44 ? `${Math.round(y.height)} px tall`
         : y.left < -0.5 || y.right > W + 0.5 || y.bottom > innerHeight || y.top < 0 ? 'off the first screen' : '';
-      return { over: document.documentElement.scrollWidth > W + 1 || box.scrollWidth > W + 1, h: b.height, outside: b.left < -0.5 || b.right > W + 0.5, buys: buys.length, buyBad, pack: pack.length, packBad, card: !!card, ytBad };
+      return { over: document.documentElement.scrollWidth > W + 1 || box.scrollWidth > W + 1, h: b.height, outside: b.left < -0.5 || b.right > W + 0.5, buys: buys.length, buyBad, pack: pack.length, card: !!card, ytBad };
     }, SALES_OPEN) : null;
     let pics = -1;
     if (f?.card) {
@@ -682,8 +681,8 @@ try {
         return imgs.filter((i) => i.naturalWidth >= 960).length;
       });
     }
-    s.landOk = !!f && !f.over && !f.outside && f.h >= 44 && f.buys === 2 && f.buyBad === 0 && f.pack === 1 && f.packBad === 0 && pics === 4 && !f.ytBad;
-    landFit.push(`${s.name}: ${f ? `Play free ${Math.round(f.h)} px${f.outside ? ', outside the screen' : ''}${f.over ? ', page wider than the screen' : ''}; ${f.buys} Buy buttons, ${f.buyBad} wrong; moiré card ${f.card ? `${f.pack} Buy, ${f.packBad} wrong, ${pics} pictures at 960 px` : 'missing'}; YouTube link ${f.ytBad || 'ok'}` : 'landing page not drawn'}`);
+    s.landOk = !!f && !f.over && !f.outside && f.h >= 44 && f.buys === 2 && f.buyBad === 0 && f.pack === 0 && pics === 4 && !f.ytBad;
+    landFit.push(`${s.name}: ${f ? `Play free ${Math.round(f.h)} px${f.outside ? ', outside the screen' : ''}${f.over ? ', page wider than the screen' : ''}; ${f.buys} Buy buttons, ${f.buyBad} wrong; moiré card ${f.card ? `${f.pack} Buy, ${pics} pictures at 960 px` : 'missing'}; YouTube link ${f.ytBad || 'ok'}` : 'landing page not drawn'}`);
     await c.close();
   }
   check('11b. the landing page fits a laptop and a phone, upright and on its side, the YouTube link on its first screen', sizes.every((s) => s.landOk), landFit.join('; '));

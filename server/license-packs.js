@@ -1,7 +1,9 @@
 // Art packs sold on top of Home (PLAN.md 45a-2): the Worker's side of the moiré pack.
 //
 // The owner chose on 2026-11-07 to sell the moiré pack as an add-on to Home, about $15,
-// and to include it in Pro. A pack is not a tier, so it does not get a key of its own:
+// and to include it in Pro. Home takes it in as well now, before one was sold, so the site
+// no longer links to a checkout for it; this stays so that an order from the store's old
+// product is still filed rather than lost, and so the next pack can use it. A pack is not a tier, so it does not get a key of its own:
 // a buyer would then hold two keys, and every place that holds one (the account sheet,
 // the Mac's seats, the song-ID Worker) would have to learn to hold a set. Instead the
 // buyer's Home key is signed again with the pack's name in its `packs` list, under the

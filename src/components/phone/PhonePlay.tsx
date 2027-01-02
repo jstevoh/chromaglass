@@ -637,7 +637,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                       {/* Lit like every other chosen thing (PLAN 35a): the picture takes a lit ring and its name the lit chip. The picture is the look on the plate (PLAN 34b-6, lib/lookThumbs.ts), round as the desk's and the Looks sheet's chips are; a slide a flick, snapping one at a time (35g). */}
                       <span className="flex w-full justify-center py-1"><span className={`rounded-full ${on ? 'ring-2 ring-lit ring-offset-2 ring-offset-bg' : ''}`}><LookPicture lookId={l.id} swatch={l.swatch} size={60} /></span></span>
                       <span className={`w-full truncate rounded-[6px] px-1.5 text-[12px] ${on ? `${LIT} font-medium` : 'text-text-2'}`}>{l.name}</span>
-                      {locked && <TierLockBadge label="Pro · Pack" className="self-start whitespace-nowrap" />}
+                      {locked && <TierLockBadge label="Home · Pro" className="self-start whitespace-nowrap" />}
                     </button>
                   );
                 })}

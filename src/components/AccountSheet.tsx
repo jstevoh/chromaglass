@@ -3,7 +3,7 @@ import { User } from 'lucide-react';
 import { getCachedEmail } from '../lib/authFlag';
 import CloudSyncCard from './CloudSyncCard';
 import { MacAppCard } from './MacAppCard';
-import { MoirePackBuy } from './MoirePackBuy';
+import { MoirePackNote } from './MoirePackNote';
 import { BuyLink } from './BuyLink';
 import { TIER_LOCK_SPECS, TierLockBadge, clearTierLock, useTierLock } from './TierLock';
 import { isDesktopApp } from '../lib/platform';
@@ -320,7 +320,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                 activeLock.feature === 'song-id' ||
                 activeLock.feature === 'phone-remote' ||
                 activeLock.feature === 'gadgets' ||
-                (activeLock.feature === 'moire' && licenseInfo.valid && licenseInfo.packs.includes('moire')));
+                activeLock.feature === 'moire');
             if (unlockedByHome) return null;
             return (
               <div
@@ -466,7 +466,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                   </BuyLink>
                 </div>
               )}
-              <MoirePackBuy tier={currentTier} email={checkoutEmail} />
+              <MoirePackNote tier={currentTier} />
             </div>
           )}
 

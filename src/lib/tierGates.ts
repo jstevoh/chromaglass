@@ -40,7 +40,7 @@ export const FREE_RECORD_MAX_SECONDS = 15;
 export const FREE_RENDER_MAX_HEIGHT = 720;
 export const FREE_SITE_LOGO_TEXT = 'ChromaGlass';
 
-export { CHECKOUT_HOME_URL, CHECKOUT_PRO_URL, CHECKOUT_UPGRADE_URL, CHECKOUT_MOIRE_URL, SALES_OPEN, COMING_SOON, buildCheckoutUrl } from './checkoutLinks';
+export { CHECKOUT_HOME_URL, CHECKOUT_PRO_URL, CHECKOUT_UPGRADE_URL, SALES_OPEN, COMING_SOON, buildCheckoutUrl } from './checkoutLinks';
 
 export function openAccountSheet(): void {
   if (typeof window !== 'undefined') {
@@ -261,24 +261,14 @@ export function canUseProFeature(): boolean {
 /**
  * Whether this copy may put the moiré pack's sheets on the stage (PLAN 45a).
  * Everything is open where tiers are not enforced (a self-run copy, the
- * checks, development); where they are, Pro includes every art pack
- * (PLAN 23) and Home buys this one as an add-on, which the licence names
- * in its signed `packs` (PLAN 45a-2). Like every site gate, a nudge.
+ * checks, development); where they are, Home and Pro both include it. It was
+ * to be a $15 add-on on top of Home, named in the key's signed `packs`; the
+ * owner folded it into Home before anything was sold (PLAN 45a-2), so the tier
+ * alone answers now. A key that names the pack is a Home key and opens it the
+ * same way. Like every site gate, a nudge.
  */
 export function canUseMoirePack(): boolean {
-  return !isTierGatingEnforced() || canUseProFeature() || (canUseHomeFeature() && hasLicensePack('moire'));
-}
-
-/**
- * Whether the licence held here names an art pack bought on top of Home (PLAN 45a-2).
- * The pack is in the key's signed payload (`packs`), so it verifies offline as the
- * tier does: the account sheet's verified key first, then the Mac's own (the Mac
- * verifies its key in the main process and hands the page what it read). A key signed
- * before packs were sold names none, and reads as no pack, which is what it bought.
- */
-export function hasLicensePack(pack: string): boolean {
-  const lic = getActiveLicenseInfo();
-  return lic.valid && lic.packs.includes(pack);
+  return !isTierGatingEnforced() || canUseHomeFeature();
 }
 
 /** Whether a look of this art pack (a `Preset.pack`) is locked here: the pack is not on this copy. */

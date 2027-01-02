@@ -100,8 +100,9 @@ try {
     },
     testPrivateJwk,
   );
-  // The same Home key signed again with the moiré pack on it (PLAN.md 45a-2): what the
-  // licence Worker files when a Home buyer buys the pack (server/license-packs.js).
+  // The same Home key with the moiré pack named on it (PLAN.md 45a-2), from when the pack was
+  // to be sold on top of Home (server/license-packs.js). Home includes it now, so this key has
+  // to read exactly as the plain one does.
   const homeMoireKey = await signLicenseKey(
     {
       tier: 'home',
@@ -555,7 +556,7 @@ try {
       .count();
     const freeMarkFileCount = await page.locator('#settings-mark #mark-file').count();
     // The moiré pack's note in the Moiré Sheets section (PLAN.md 45a): drawn while the pack
-    // is not on this copy. Read on Free, on Home, and on Home with the pack (14 below).
+    // is not on this copy. Read on Free, on Home, and on a Home key that names the pack (14 below).
     const moireNote = () => page.locator('[data-testid="moire-pack-note"]').count();
     const freeMoireNote = await moireNote();
     check(
@@ -711,38 +712,40 @@ try {
       `remainingTiles=${JSON.stringify(homeRemainingTiles)}`,
     );
 
-    // 14. The moiré pack on Home (PLAN.md 45a-2): a plain Home key leaves the pack locked
-    // and the account sheet offers it; the same key signed again with `packs: ['moire']`
-    // opens it, and the sheet says it is on the licence. Read by the section's own note
-    // and the sheet's own lines, on the same page, so the key is the only thing changed.
+    // 14. The moiré pack on Home (PLAN.md 45a-2): Home and Pro both include it, so a plain Home
+    // key opens the section, the account sheet says it is on the licence, and nothing anywhere
+    // offers it for sale; the older key that names the pack reads the same. Free is still locked
+    // and is told where it comes from, which is what keeps "open on Home" from passing on a
+    // build where the lock is simply gone. Same page throughout, so the key is the only change.
     const homeMoireNote = await moireNote();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     await page.click('[data-cg-account-open]');
     await waitFor(() => page.locator('[data-cg-account]').isVisible().catch(() => false), 10_000);
-    const homeBuyMoire = await page.locator('[data-cg-buy-moire]').getAttribute('href').catch(() => null);
-    const homeMoireSoon = await page.locator('[data-cg-buy-moire]').getAttribute('data-cg-coming-soon').catch(() => null);
-    const homeOwnedBefore = await page.locator('[data-cg-moire-pack="owned"]').count();
+    const sheetMoire = async () => {
+      const text = await page.locator('[data-cg-account]').innerText();
+      return {
+        owned: await page.locator('[data-cg-moire-pack="owned"]').count(),
+        sells: (await page.locator('[data-cg-buy-moire]').count()) + (/moir[^\n]*\$\d/i.test(text) ? 1 : 0),
+      };
+    };
+    const homeSheet = await sheetMoire();
     await page.click('[data-cg-license-deactivate]');
     await waitFor(async () => (await page.locator('[data-cg-license-tier]').getAttribute('data-cg-license-tier')) === 'free', 10_000);
     await page.fill('[data-cg-license-input]', homeMoireKey);
     await page.click('[data-cg-license-activate]');
     await waitFor(async () => (await page.locator('[data-cg-license-tier]').getAttribute('data-cg-license-tier')) === 'home', 10_000);
-    const homeOwnedAfter = await page.locator('[data-cg-moire-pack="owned"]').count();
-    const homeBuyAfter = await page.locator('[data-cg-buy-moire]').count();
+    const packSheet = await sheetMoire();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     await page.click('[data-testid="open-all-settings"]');
     await page.waitForTimeout(500);
     const packMoireNote = await moireNote();
     check(
-      '14. the moiré pack: locked on Free and Home (the section\'s note; the sheet offers it to Home with the account\'s email, and tells Free where it comes from), open on a Home key that names it',
-      freeMoireNote === 1 && freeMoireLine === 1 && homeMoireNote === 1 &&
-        (SALES_OPEN
-          ? typeof homeBuyMoire === 'string' && homeBuyMoire.includes('lemonsqueezy.com/checkout/buy/') && homeBuyMoire.includes('home%40example.com')
-          : shut(homeMoireSoon, homeBuyMoire)) &&
-        homeOwnedBefore === 0 && homeOwnedAfter === 1 && homeBuyAfter === 0 && packMoireNote === 0,
-      `note free/home/pack ${freeMoireNote}/${homeMoireNote}/${packMoireNote}, free line ${freeMoireLine}, buy ${homeBuyMoire}, owned ${homeOwnedBefore}→${homeOwnedAfter}, buy after ${homeBuyAfter}`,
+      '14. the moiré pack: locked on Free, which is told where it comes from; open on Home, whose sheet says so and sells nothing; a key that names the pack reads the same',
+      freeMoireNote === 1 && freeMoireLine === 1 && homeMoireNote === 0 && packMoireNote === 0 &&
+        homeSheet.owned === 1 && homeSheet.sells === 0 && packSheet.owned === 1 && packSheet.sells === 0,
+      `note free/home/pack ${freeMoireNote}/${homeMoireNote}/${packMoireNote}, free line ${freeMoireLine}, owned ${homeSheet.owned}/${packSheet.owned}, offers ${homeSheet.sells}/${packSheet.sells}`,
     );
 
     // Upgrade to Pro key via AccountSheet and verify all tiles unlock

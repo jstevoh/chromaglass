@@ -112,7 +112,7 @@ export const LooksGrid = memo(function LooksGrid({
           <span className="truncate text-[13px] font-medium">
             {item.name}
           </span>
-          {locked && <TierLockBadge label="Pro · Pack" />}
+          {locked && <TierLockBadge label="Home · Pro" />}
         </div>
         {pair && (
           <div className="mt-1 w-full truncate text-[12px] text-text-2">

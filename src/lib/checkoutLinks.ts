@@ -9,7 +9,7 @@
  * Whether anyone can buy yet (the owner, 2026-12-09): "Let's not make Chromaglass for sale
  * yet - lets say coming soon. The prices can stay, but don't let people actually order. Let's
  * make it more of a teaser website." So every place that would open a checkout (the landing
- * page's cards and Moiré Pack, the account sheet, the Mac app's licence door, the Pro upsells,
+ * page's cards, the account sheet, the Mac app's licence door, the Pro upsells,
  * the phone's TV link, the grid nudge) shows its price with "coming soon" and no link while this
  * is false. One switch, not a deleted link per place, because the store reopens: set it true and
  * every Buy comes back as it was, the same checkouts, the same email filled in. The static
@@ -37,11 +37,3 @@ export function buildCheckoutUrl(baseUrl: string, email?: string | null): string
   const sep = baseUrl.includes('?') ? '&' : '?';
   return `${baseUrl}${sep}checkout[email]=${encodeURIComponent(clean)}`;
 }
-
-/*
-  The moiré pack (PLAN.md 45a-2): $15 once, bought on top of Home; Pro includes it. Its order
-  signs the buyer's Home key again with the pack in it (server/license-packs.js), so the
-  checkout needs the email the Home key was filed under, which `buildCheckoutUrl` fills in.
-*/
-export const CHECKOUT_MOIRE_URL =
-  'https://chromaglass.lemonsqueezy.com/checkout/buy/d44108b9-47c1-4ba8-b488-6fcffe36150c';

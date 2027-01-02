@@ -41,9 +41,9 @@ export interface TierLockSpec {
 
 export const TIER_LOCK_SPECS: Record<TierLockFeatureId, TierLockSpec> = {
   moire: {
-    badge: 'Pro · Pack',
+    badge: 'Home · Pro',
     title: 'Moiré pack',
-    unlocks: 'Included in ChromaGlass Pro, or a $15 add-on for Home.',
+    unlocks: 'Included in ChromaGlass Home and Pro.',
     summary: 'Ten printed sheets for the stage and seven moiré looks where the liquid bends the fringes.',
   },
   'full-record': {

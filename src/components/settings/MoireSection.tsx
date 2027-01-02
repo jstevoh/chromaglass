@@ -21,7 +21,7 @@ import type { SectionCtx } from './props';
 export const MoireSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
   const pack = useMoirePreview(onUpdate);
-  const off = !pack.live && 'the moiré pack: try it, or Pro includes it';
+  const off = !pack.live && 'the moiré pack: try it, or Home and Pro include it';
   const sheetPicker = (side: 'moireSheetA' | 'moireSheetB', label: string, title: string, set: (v: string) => void) => (
     <label className="mb-3 flex items-center gap-2 text-[12px] text-white/60">
       <span className="w-28 shrink-0">{label}</span>
@@ -55,7 +55,7 @@ export const MoireSection = ({ c }: { c: SectionCtx }) => {
           summary={
             pack.secondsLeft > 0
               ? `Trying the moiré pack: ${pack.secondsLeft} s left.`
-              : 'Included in ChromaGlass Pro, or a $15 add-on for Home.'
+              : 'Included in ChromaGlass Home and Pro.'
           }
           actionLabel={pack.secondsLeft > 0 ? 'See unlock options →' : 'Unlock…'}
           secondaryAction={pack.secondsLeft <= 0 ? (
