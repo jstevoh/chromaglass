@@ -68,7 +68,7 @@ Changing a piece is a later PR, never the same one.
 | The GPU state the loop and the start share | the effect's fourteen `let`s: `renderer`, `stage`, the passes, the timers, `cancelled` | `gpuState.ts` | moved (50c-6a): one object, `gpu`, made once per effect run; the effect reads `gpu.stage` where it read `stage` |
 | The device's start and the stage's build | from `startWith` and the device's prepare to the one `startWith` call | `start.ts` | moved (50c-6); writes `gpu`, so no getter or setter; `startWith` with it, the `reladderRef` line stays in the effect (it reads `gpu`) |
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
-| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fourteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
+| The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`; 57-70 added `realDt`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The fold before the steps | the frame's sound reading, the faders' ride, the patch bay's fold and `magnetFor` (221 lines) | `frame/fold.ts`, `frame/magnet.ts` | moved (50c-7d): `makeFold(refs)` and `makeMagnetFor(refs)`, made once per effect run; the frame calls `foldFrame(rendering)` and takes its five values back from one reused object, and hands the steps the one `magnetFor` |
 | The frame's clocks and step count | from `const now = showEpochS()` to the steps a second (233 lines): the frame's length, the beat clock's kick verdict, the song's shape, the bar, sound learn's triggers, the music's pace, the phrase and LFOs, the layers' per-frame values, the look's clock, the step count and its sixtieths | `frame/tick.ts` | moved (50c-7d-4): `makeTick(refs)`, made once per effect run; the frame calls `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`, `realDt`, `time`, `simSteps`, `sixtieths` back from one reused object; `frameS = realDt` and `stepsThisFrame = simSteps` stay in the component (two `renderFrame` lets the governor's sample reads), set right after the call |
 | The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer cleared) and the Clear press on the active layer (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
@@ -540,9 +540,17 @@ same engine runs on the page and each message is a call (Safari's worker support
   `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
   once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming
   the liquid over it. Both return at once while Firelight is 0.
+- `frame/dropMove.ts`: what a look does at the drop (PLAN 57-70, the moves in `lib/dropMoves.ts`).
+  `makeDropMove(refs)` (`DropMoveRefs`) holds one `DropMoveState` per plate in `dropMoveRef` and returns
+  `step(count, patch, dt)` (called once per active frame before the step loop; reads each plate's own
+  `dropMove` and `dropAmount` from `platesScratchRef` while falling back to `patch.layer(li)` when a back
+  plate follows the front), `settings(li, base)` (adds `liquidMl` and `turbulenceScale` into a reused scratch
+  copy, returning `base` untouched when both are 0), `wrap(patch)` (a reused `{ layer(li) }` view over
+  `settings`), and `hand(li)` (the cover glass lift scaled by the clamped liquid really added, summed into
+  `fluid.coverHand` for the step and restored).
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
-  effect run; returns the arrow the frame calls with its own fourteen values (the step count
+  effect run; returns the arrow the frame calls with its own fifteen values (the step count
   and length, the clocks, the settings and sound, the patch bay, the magnet's walk, the
   room's and the film's readings). Since 50c-7c it holds the loop and what belongs to no
   part (the ink title, the room's and the film's stirs, the hue journey, Keep Full and a

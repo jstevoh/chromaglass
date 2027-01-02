@@ -27,6 +27,8 @@
 
 import { gelsOn } from '../lib/cutGels';
 import { slitOn } from '../lib/slitScan';
+import { livingMatterOn } from '../lib/livingMatter';
+import { opticsFxOn } from '../lib/opticFX';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
 import { closeupEdge, closeupFine } from './closeupWindow';
@@ -80,6 +82,14 @@ export interface Opening {
   videoLoop: boolean;
   /** Analogue video's passes, which open it the same way (videoSignal.ts, PLAN 59-19b). */
   videoSignal: boolean;
+  /**
+   * Living Matter's tracers, slime and crystals, and the optics' droplets
+   * and caustics (livingMatterPass.ts, opticsPass.ts, PLAN 34a-21 and
+   * 34a-20): each opens the chain and draws with pipelines of its own,
+   * which the look that opens on them waits for.
+   */
+  living: boolean;
+  optics: boolean;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -263,6 +273,16 @@ export interface Opening {
   beadDrops: boolean;
   /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, Plate Rock above zero and oil that pulls. */
   oilLift: boolean;
+  /**
+   * The oil drawn with its wall across the gap (the Meniscus dial, PLAN
+   * 47b-7) from the first frame: oil waiting on the look and the dial up,
+   * the two `oilMeniscus` in fluid/passes.ts asks before it runs its kernel.
+   * The kernel was on no list at all, so each of the ten looks with the dial
+   * up compiled it on the first frame that drew their oil (`npm run startup`
+   * on the Mac, 2027-01-01: `fluid/oilMeniscus:r32float` among the seventeen
+   * built on a frame across the 32 looks).
+   */
+  oilMeniscus: boolean;
 }
 
 /**
@@ -318,6 +338,8 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     slit: slitOn(s),
     videoLoop: on(s.feedback),
     videoSignal: on(s.tape) || on(s.glitch) || on(s.colorizer) || on(s.raster),
+    living: livingMatterOn(s),
+    optics: opticsFxOn(s),
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),
@@ -351,5 +373,6 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     beadRings: on(s.beads) && !on(s.beadDrops),
     beadDrops: on(s.beads) && on(s.beadDrops),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),
+    oilMeniscus: oilWaiting && (s.meniscus ?? 0) > 0.001,
   };
 }

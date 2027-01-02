@@ -792,6 +792,20 @@
       ]
     },
     {
+      "name": "OSC query answers where the OSC door listens",
+      "shard": "logic",
+      "run": "npm run oscdoor",
+      "why": [
+        "PLAN 63-rev-oscdoor (scripts/oscdoor.mjs, server/oscquery.js oscQueryAnswers, the OSCQuery",
+        "block in server/remote-server.js): the description of the OSC addresses is answered for a",
+        "Pro show with OSC In on, to a program on this machine or on the network the socket is open",
+        "to, with no cross-origin header; what the tunnel carried, a foreign Host, a web page at",
+        "another address, a show with OSC off and a free copy are turned away and told nothing of",
+        "the machine. Four real servers; an OSC message sent to each is heard exactly where the",
+        "description was answered. Node only, about three seconds."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "sound2",
       "run": "npm run spinslosh",
@@ -2992,14 +3006,17 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=cmy,haze,bind,matrix,georef,order,past512,oscroot,oscrange,tour",
+      "run": "npm run reviewfaults -- --owed=cmy,haze,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
         "ArtPollReply's bind address five bytes late, matrix and repeated-geometry fixtures patched short, an",
         "order word that throws, fixtures past channel 512 dropped without a word, OSC query answering only under",
         "a prefix and giving every range as 0 to 1, and a small pool of looks bouncing between two. Each is a line",
-        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds."
+        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds.",
+        "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
+        "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
+        "still started at 30%."
       ]
     },
     {
@@ -7028,8 +7045,10 @@
         "time. The TV's own pixels follow each change within 700 ms, sharp from",
         "the first two seconds, H.264 where both ends have it; three TVs and a",
         "fourth refused, free and wrong key refused, a TV never driving the",
-        "show, films with no show, a frozen plate, the phone. No GPU; dist/ is",
-        "the phone step's build. About forty seconds."
+        "show, films with no show, a frozen plate, the phone; the placard and",
+        "night level it takes by postMessage taken from its own origin alone",
+        "(PLAN 63-rev-tvmsg). No GPU; dist/ is the phone step's build. About",
+        "forty seconds."
       ]
     },
     {
@@ -7342,7 +7361,11 @@
         "GPU, so it runs here on software WebGPU rather",
         "than in the Mac's queue, last in browser2 (browser4 since PLAN.md 19ak-40, after shelf's build), after the part's builds of",
         "the site. A new kernel in an opening that turns this red belongs behind",
-        "the show (src/gpu/fluid/behind.ts), not in a higher number."
+        "the show (src/gpu/fluid/behind.ts), not in a higher number. Its second",
+        "line (PLAN 19ak-30e): no pipeline of Classic's opening is built on a",
+        "frame, read from the page's ledger to two seconds past the first step.",
+        "Main read one, the bead rings' mask, packed for a frame drawn before the",
+        "first step told the bead field it was drops (src/engine/frame/present.ts)."
       ]
     },
     {
@@ -8828,7 +8851,7 @@
     {
       "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
       "shard": "fifth",
-      "run": "npm run dropmoves -- --owed=wiring",
+      "run": "npm run dropmoves",
       "timeout": 20,
       "why": [
         "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
@@ -8839,7 +8862,7 @@
         "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
         "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
         "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
-        "frame, the picker, the preset) are owed until 57-70's build. On a Mac shard, since Linux runners",
+        "frame, the picker, the preset) are wired as of 57-70. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
         "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
       ]
@@ -8872,6 +8895,22 @@
         "second are under 2 after 150 steps (0.50) with the dye smooth; the old solve, built as the",
         "control, is still at 84. On a Mac shard, since Linux runners have no Vulkan; a cloud",
         "session runs it on Mesa's software Vulkan in about 2 minutes."
+      ]
+    },
+    {
+      "name": "Night Sea under a held breath stirs, and is calm when the breath stops",
+      "shard": "fifth",
+      "run": "npm run nightair",
+      "timeout": 20,
+      "why": [
+        "PLAN 57-31g (scripts/nightair.mjs): filmed with a held note's draught at depth 0.45, Night",
+        "Sea was a slow swirl for four seconds and then flickering stripes that stayed when the note",
+        "ended. Its water, driven that fast, fed the lagging solve that `fastflow` holds for whirls",
+        "left alone (62-2f); a driven flow took three seconds to take off, which the whirls do not",
+        "cover. At the look's own numbers, four seconds of that breath: the stir holds 18.7 cells a",
+        "second and is 1.6 a second after it stops; the old solve, built as the control, goes from",
+        "32 to 67 under the air and is 88 after, combed. On a Mac shard, since Linux runners have no",
+        "Vulkan; a cloud session runs it on Mesa's software Vulkan in about 7 minutes alone, and past 10 beside three other checks (the limit is 20 for that reason)."
       ]
     },
     {
@@ -9090,6 +9129,22 @@
         "minutes of its own kick at 384²: 60% of the drops left and none wider",
         "than 20% of the dish; the old dish is the control and must fail. Needs",
         "a real GPU: hours on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's drops keep round rims at 512² and 768²",
+      "shard": "plate",
+      "run": "npm run crowdrims -- --owed=fine",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16dq: the owner's films of Lava Pop showed lobed rims that no check saw, since",
+        "every check of the look ran at 384². A minute of its own hand on 512² and on 768²: the",
+        "wave the ninth rim in ten carries, the mean at 10, 30 and 60 s, at most 0.9% of its",
+        "radius on 512² and 1.4% on 768². Each grid's control is the same plate with the facing",
+        "share of the tension's spread taken out, and must miss (512² reads 0.63% whole and",
+        "1.20% without). 768² is owed (--owed=fine): the thin oil's step there is stiffer than",
+        "CAP_STIFF_FULL, so the share goes out and the rims read 2.1%; the pull request that",
+        "keeps them round takes the name out. Needs a real GPU, about a quarter of an hour."
       ]
     },
     {
@@ -9672,6 +9727,28 @@
         "Classic's byte for byte and finished (every shot has the dimmer at a half,",
         "which only the finish applies), and the lens's own picture (9 levels from",
         "Classic) back once it can be. The lab, half a minute."
+      ]
+    },
+    {
+      "name": "The effects a look turns on are built before they are drawn",
+      "shard": "open",
+      "run": "npm run fxprep",
+      "timeout": 8,
+      "why": [
+        "The Mac's startup on 2027-01-01 read seventeen pipelines built on a frame",
+        "across the 32 looks, one three days before (PLAN 19ak-30e). Fifteen were",
+        "Living Matter's nine and the optics' six, compiled in each pass's",
+        "constructor on the first frame a look wanted it; one the oil's wall across",
+        "the gap (`oilMeniscus`), on no prepare list; and the poured picture's",
+        "three, merged the next day, would have stopped the frame a logo comes up.",
+        "All four now say what they draw with in a `prepare` the show builds ahead:",
+        "waited for when the look opens on them, behind the show otherwise. In the",
+        "lab's page, where a software device holds: made after the list is built",
+        "the three passes build nothing on a frame (eighteen with the list's lines",
+        "out), every pipeline",
+        "they ask for is listed, each kind of opening waits for its own and no",
+        "more, and the solver's ask for the oil's wall builds nothing. The lab,",
+        "half a minute."
       ]
     },
     {
@@ -11424,7 +11501,7 @@
     {
       "name": "Off the thin gap a bubble leaves nothing standing under it",
       "shard": "lab53",
-      "run": "npm run bubbleoldplate -- --owed=under,bodies",
+      "run": "npm run bubbleoldplate",
       "minutes": 1,
       "timeout": 10,
       "why": [

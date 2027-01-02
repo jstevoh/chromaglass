@@ -495,6 +495,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`dlaBranching`|Dendrite Branching|0 to 1|0.5|level|
 |`dlaGrowth`|Crystal Growth|0 to 1|0|level|
 |`doubleDiffusion`|Heat Spread|0 to 2|0|level|
+|`dropAmount`|Drop Amount|0 to 2|1|level|
 |`dropHeight`|Drop Height|0 to 2|0|level|
 |`dropLight`|Drop Light|0 to 360|0|degrees|
 |`dryTime`|Dry Time|0 to 120|0|seconds (step 5)|

@@ -6,7 +6,7 @@ import { forgetTvKey, keepTvKey, keptTvKey } from '../lib/tvKey';
 import { tvEmberStep, TV_EMBER_OFF, type TvEmber, type TvLook } from '../lib/tvLooks';
 import { TV_FILMS, tvFilmUrl } from '../lib/tvFilms';
 import { NIGHT_MAX, NIGHT_STEP, nightReadout } from '../lib/nightLamp';
-import { nowPlayingFromSearch, parseTvNowPlaying, type TvNowPlaying } from '../lib/tvNowPlaying';
+import { nowPlayingFromSearch, parseTvNowPlaying, tvMessageIsOurs, type TvNowPlaying } from '../lib/tvNowPlaying';
 import TvNowPlayingOverlay from './TvNowPlayingOverlay';
 import TvRemote from './TvRemote';
 import { at } from '../lib/basePath';
@@ -335,6 +335,8 @@ export default function TvDisplay() {
       });
     };
     const onMessage = (e: MessageEvent) => {
+      // Only this show's own windows set the placard and the night level (PLAN 63-rev-tvmsg, `tvMessageIsOurs`).
+      if (!tvMessageIsOurs(e.origin, window.location.origin)) return;
       if (!e.data || typeof e.data !== 'object') return;
       const d = e.data as Record<string, unknown>;
       if (d.type === 'cg-now-playing') {
