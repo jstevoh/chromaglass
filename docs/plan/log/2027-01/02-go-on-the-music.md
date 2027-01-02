@@ -1,6 +1,8 @@
 # A Go that lands on the music: the bar, a count of bars, or the song's next section
 
-Ships: 10-go (the Go that lands; its T-bar is 10-go-t, below)
+Ships: 10-go
+
+That is the Go that lands. Its T-bar is 10-go-t, below.
 
 Asked by the owner for live shows: a new look should arrive right on the bar or the chorus. Until now Go started its fade on the frame it was pressed, so a change landed wherever the hand happened to fall, and the only way to hit the one was to feel it and press early by the right amount.
 
@@ -22,10 +24,10 @@ Asked by the owner for live shows: a new look should arrive right on the bar or 
 - **10-go-e: set lists and sequences could land on the bar too** (a row's own Go On), once the owner has tried the Go.
 - **10-go-f: Section never gives up while music plays.** With the clock running and no section ever heard (a long steady tune), a Section Go waits until a second Go sends it or Back calls it off; the ring turns and the button says Go now the whole time. Wants the owner's word on whether it should fall back to the next bar after some count.
 - **10-go-g: the app's own look changes do not call a waiting Go off** (a new song's look, a sequence the song starts). Chosen so a Go outlasts them and a new song is the section a Section Go waits for; the waiting look then lands over the song's look. To look at again once the owner has played a show with it.
-- `src/types.ts` is at 98.4 KB of 100 and `src/App.tsx` about 1 KB under its ceiling: the next setting wants types split first.
+- **10-go-h: no room for the next setting.** `src/types.ts` is at 98.4 KB of 100 and `src/App.tsx` about 1 KB under its ceiling: the next setting wants types split first.
 
 ## Notes
 
-- 10-go: its pass lines are held by `goland` except "a T-bar" (10-go-t) and the worker plate for real (10-go-c).
-- 54 (gig instrument), "a mark on the desk when the clock helped": shipped here as the Landed line.
-- 57-95 (looks follow the bar's length): the lander counts the grid's own lines, so a bar of three or five lands on its one without knowing the meter.
+- **10-go**: its pass lines are held by `goland` except "a T-bar" (10-go-t) and the worker plate for real (10-go-c).
+- **10-go**: section 54 (gig instrument) asks for "a mark on the desk when the clock helped"; it shipped here as the Landed line.
+- **57-95** (looks follow the bar's length): the lander counts the grid's own lines, so a bar of three or five lands on its one without knowing the meter.
