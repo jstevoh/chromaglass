@@ -10,6 +10,14 @@ import { BUILTIN_PHYSICS_CARTRIDGES } from '../src/gpu/wgsl/physicsCartridges';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS } from '../src/lib/cartridgeBridge';
 import * as oobleck from '../src/gpu/wgsl/lenses/oobleck';
 import { DISH_METRES } from '../src/lib/turntable';
+import { bands } from '../src/lib/optics';
+import { SCHLIEREN_OPTICS } from '../src/gpu/wgsl/lenses/schlieren';
+import { MICA_OPTICS } from '../src/gpu/wgsl/lenses/mica';
+import { PEARLS_OPTICS } from '../src/gpu/wgsl/lenses/pearls';
+import { ODD_OPTICS } from '../src/gpu/wgsl/lenses/oddViscosity';
+import { OPAL_OPTICS } from '../src/gpu/wgsl/lenses/opal';
+import { LENS_DYE_NAT, LENS_FLOW_UV, LENS_OIL_N, LENS_REST_M } from '../src/gpu/wgsl/lensSurface';
+import { layPlate, type LaidPlate } from './lab-lay';
 import type { VisualizerSettings } from '../src/types';
 
 type Cam = Record<string, unknown>;
@@ -46,6 +54,8 @@ interface LensDraw {
   rotation?: number; zoom?: number; cx?: number; cy?: number;
   /** Whether the plate writes its surface for the lens; as the painter sets it (a rebuilt lens asks, a formula does not) when left out. */
   surface?: boolean;
+  /** The dish has not been touched since this check's last draw: where the plate is also seen the same way, keep its picture and draw the lens alone. */
+  again?: boolean;
   /** Draw at once, without waiting for this lens's shader: the frame the app draws while a newly picked lens still compiles. */
   hurry?: boolean;
   /** With `hurry`: hand the pass the new lens's dials as if its shader were already the one drawn, which is what the pass did before PLAN 34a-22. */
@@ -57,6 +67,10 @@ interface LensDraw {
 let pass: WebGPUCartridgePass | null = null;
 let owner: GPUDevice | null = null;
 let pair: GPUTexture[] = [];
+/** The plate laid by hand in place of the solver's fields, or null. */
+let laid: ReturnType<typeof layPlate> | null = null;
+/** What the plate's picture in hand was drawn with (`again` in a draw). */
+let kept = '';
 const shots = new Map<string, Float32Array>();
 const sides = new Map<string, number>();
 
@@ -96,18 +110,38 @@ const shot = (name: string) => {
 const CLOCK_LENS = { id: 'lab-clock', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(fract(U.time * 0.1), U.bass, U.col0.b, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
 const DIALS_LENS = { id: 'lab-dials', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(param(0u), param(1u), uv.x, 1.0); }', usesFeedback: false, defaultParams: [0.5, 0.5] };
 
+/** A lab made again (`lab.create`) is another device: nothing built on the last one can be used on it. Asked before a plate is laid as well as before a draw, or the first draw after a new lab would throw away the plate just laid for it. */
+const labDevice = () => {
+  const device = lab.solver().device;
+  if (device !== owner) { owner = device; pass = null; pair = []; laid = null; kept = ''; }
+  return device;
+};
+
 const api = {
   /** What the check's own arithmetic needs of the rebuilt lenses: which types are rebuilt, each one's own source, and the Oobleck pool's numbers. */
   lenses() {
     return {
-      rebuilt: REBUILT_LENSES.map((l) => (l ? { id: l.lens.id, body: l.body, feedback: l.lens.usesFeedback, params: [...l.lens.defaultParams] } : null)),
+      rebuilt: REBUILT_LENSES.map((l) => (l ? { id: l.lens.id, body: l.body, feedback: l.lens.usesFeedback, params: [...l.lens.defaultParams], detailOnly: !!l.lens.detailOnly } : null)),
       formulas: BUILTIN_PHYSICS_CARTRIDGES.map((c) => c.id),
       oobleck: {
         poolKs: oobleck.OOBLECK_POOL_KS, scatter: oobleck.OOBLECK_PIGMENT_SCATTER, absorb: oobleck.OOBLECK_PIGMENT_ABSORB,
         airDiffuse: oobleck.OOBLECK_AIR_DIFFUSE, lamp: { ...oobleck.OOBLECK_LAMP }, radiance: oobleck.OOBLECK_LAMP_RADIANCE,
         glossRough: oobleck.OOBLECK_GLOSS_ROUGH, dishM: DISH_METRES,
       },
+      // What the laws of the five lenses that only read the solver are worked with (scripts/lensbyhand.mjs).
+      five: {
+        dishM: DISH_METRES, restM: LENS_REST_M, oilN: LENS_OIL_N, dyeNat: LENS_DYE_NAT, flowUv: LENS_FLOW_UV,
+        schlieren: { ...SCHLIEREN_OPTICS }, mica: { ...MICA_OPTICS }, pearls: { ...PEARLS_OPTICS }, odd: { ...ODD_OPTICS }, opal: { ...OPAL_OPTICS },
+        bands: { nm: [...bands(8).nm], rgb: bands(8).rgb.map((w) => [...w]) },
+      },
     };
+  },
+
+  /** Lay a plate by hand (scripts/lab-lay.ts): every lens drawn after this reads its surface, flow and dye in place of the solver's, until `lay(null)`. The plate's own picture stays the lab's. */
+  lay(plate: LaidPlate | null) {
+    const device = labDevice();
+    laid?.destroy();
+    laid = plate ? layPlate(device, plate) : null;
   },
 
   /**
@@ -119,9 +153,7 @@ const api = {
    * yet) and what the device refused, if anything.
    */
   async draw(size: number, o: LensDraw) {
-    const device = lab.solver().device;
-    // A lab made again (lab.create) is another device: nothing built on the last one can be used on it.
-    if (device !== owner) { owner = device; pass = null; pair = []; }
+    const device = labDevice();
     if (pair.length === 0 || pair[0].width !== size) {
       for (const t of pair) t.destroy();
       pair = [0, 1].map(() => device.createTexture({
@@ -134,13 +166,16 @@ const api = {
     const rebuilt = o.formula || o.dials || o.clock ? null : REBUILT_LENSES[kind];
     const lens = o.clock ? CLOCK_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
     device.pushErrorScope('validation');
-    await lab.render(size, o.settings ?? {}, {
-      keepPlate: true, flip: true, into: { texture: pair[0], format: 'rgba16float' }, lensSurface: o.surface ?? !!rebuilt,
-      rotation: o.rotation ?? 0, zoom: o.zoom ?? 1, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5, macroAmount: 0, bubbles: 0, time: 0,
-    });
+    const view = { rotation: o.rotation ?? 0, zoom: o.zoom ?? 1, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5 }, surface = o.surface ?? !!rebuilt;
+    const key = JSON.stringify([size, o.settings ?? {}, view, surface]);
+    // The plate is by far the slowest part of a draw here. A check that says `again` has not touched the dish since its last draw, so the same plate seen the same way is the picture already in hand (the lens writes the other one of the pair).
+    if (!o.again || key !== kept) {
+      await lab.render(size, o.settings ?? {}, { keepPlate: true, flip: true, into: { texture: pair[0], format: 'rgba16float' }, lensSurface: surface, ...view, macroAmount: 0, bubbles: 0, time: 0 });
+      kept = key;
+    }
     const plate = lab.keptPlate();
     if (!plate) throw new Error('lensLab.draw: the lab kept no plate');
-    const fields = plate.leadFields;
+    const fields: PlateFluidFields = laid ? { ...plate.leadFields, vel: laid.vel, dye: laid.dye, surface: laid.surface } : plate.leadFields;
     const sound = o.sound ?? 0;
     const params = new Float32Array(CARTRIDGE_MAX_PARAMS);
     (o.params ?? lens.defaultParams).forEach((v, i) => { params[i] = v; });
@@ -197,6 +232,27 @@ const api = {
     return pts.map(([x, y]) => { const i = (y * size + x) * 4; return [s[i], s[i + 1], s[i + 2]]; });
   },
 
+  /** A kept picture whole, its three channels as 32-bit floats in base64: for arithmetic that reads the plate between its texels. */
+  plane(name: string) {
+    const s = shot(name), px = new Float32Array(s.length / 4 * 3);
+    for (let i = 0, o = 0; i < s.length; i += 4) { px[o++] = s[i]; px[o++] = s[i + 1]; px[o++] = s[i + 2]; }
+    const b = new Uint8Array(px.buffer);
+    let bin = '';
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return btoa(bin);
+  },
+
+  /** Forget the two pictures kept under a name. */
+  drop(name: string) { for (const k of [`${name}.plate`, `${name}.lens`]) { shots.delete(k); sides.delete(k); } },
+
+  /** The mean brightness, as light (decoded from a Classic picture), over a disc of texels. */
+  disc(name: string, x: number, y: number, r: number) {
+    const s = shot(name), size = sides.get(name)!;
+    let sum = 0, n = 0;
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if ((i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2 < r * r) { const k = (j * size + i) * 4; for (let c = 0; c < 3; c++) sum += Math.max(0, s[k + c]) ** 2.2 / 3; n++; }
+    return sum / n;
+  },
+
   /** How far two kept pictures differ: the largest difference in any channel of any texel, how many texels differ at all, and whether either holds a value that is not a number. */
   diff(a: string, b: string) {
     const p = shot(a), q = shot(b);
@@ -238,6 +294,13 @@ const api = {
     return { x: w ? sx / w : NaN, y: w ? sy / w : NaN, texels: n, ground, top };
   },
 
+  /** The least and the most of each channel over the whole of a kept picture: one colour all over, or not. */
+  range(name: string) {
+    const s = shot(name), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < s.length; i++) { const c = i % 4; if (c < 3) { lo[c] = Math.min(lo[c], s[i]); hi[c] = Math.max(hi[c], s[i]); } }
+    return { lo, hi };
+  },
+
   /** The spread of a kept picture's brightness (the mean of its three channels): mean, least, most and standard deviation. */
   spread(name: string) {
     const s = shot(name);
@@ -276,7 +339,7 @@ const api = {
    * mean square and the height's range in metres. Null when it handed none.
    */
   async surface(cells: [number, number][] = []) {
-    const src = lab.keptPlate()?.leadFields.surface;
+    const src = laid?.surface ?? lab.keptPlate()?.leadFields.surface;
     if (!src) return null;
     const device = lab.solver().device;
     const buf = device.createBuffer({ size: src.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
