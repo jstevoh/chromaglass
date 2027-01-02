@@ -101,6 +101,7 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'frameSway',
   // How loosely the top glass sits (lib/coverLean.ts): set by a hand; the rock it shows already hears the song.
   'rockDepth',
+  // Drop Amount scales a look's move at the drop (lib/dropMoves.ts); the move already hears the song's drops, so it is set by a hand rather than modulated on the beat.
   'dropAmount',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).
   'slosh',

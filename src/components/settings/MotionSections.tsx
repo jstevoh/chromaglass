@@ -619,7 +619,6 @@ export const SpinSection = ({ c }: { c: SectionCtx }) => {
 
 export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
-  const dropMove: DropMoveId = settings.dropMove && settings.dropMove in DROP_MOVES ? settings.dropMove : 'none';
   return (
     <>
 
@@ -797,7 +796,6 @@ export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
 
 export const AutomationSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
-  const dropMove: DropMoveId = settings.dropMove && settings.dropMove in DROP_MOVES ? settings.dropMove : 'none';
   return (
     <>
 

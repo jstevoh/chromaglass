@@ -27,7 +27,7 @@
  * `refs` under the component's own names (89 refs and helpers, and `c01`);
  * what it read from `renderFrame` (the frame's settings, sound, patch bay,
  * the room's and the film's readings, the magnet's walk and the
- * clocks) comes in as the arrow's fourteen arguments, in the order they are
+ * clocks) comes in as the arrow's fifteen arguments, in the order they are
  * listed. (`stepRate` was dropped because it is `1 / simStepS` and every
  * per-second step scales from `simStepS`, PLAN 50c-7c-1.) The loop wrote none
  * of `renderFrame`'s own `let`s and has no
@@ -64,7 +64,7 @@
  * its parts can both read it without importing each other, and is still
  * exported from here.
  *
- * Frame-path cost: one call a frame with fourteen arguments, and five calls a
+ * Frame-path cost: one call a frame with fifteen arguments, and five calls a
  * step, each handed the frame values that part reads (none to seven of
  * them) as positional arguments. No object, nothing allocated. The refs are
  * destructured once when a step or a part is made, once per effect run, so
@@ -255,6 +255,7 @@ export function makeStep(refs: StepRefs) {
           const savedHand = fluid.coverHand;
           if (hand !== 0) fluid.coverHand = Math.max(-1, Math.min(1, savedHand + hand));
           try {
+            // Kept under the name `patch` because scripts/backplate.mjs matches this call textually.
             const patch = stepPatch;
             fluidsRef.current[li].step(li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li), time, noise2D);
           } finally {

@@ -348,6 +348,7 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'frameSway',
   // Rock Depth is how the glass sits, and the rock it shows hears the song already (lib/coverLean.ts).
   'rockDepth',
+  // Drop Amount scales a look's move at the drop (lib/dropMoves.ts); the move already hears the song's drops, so a cord on it would double-drive the drop (sceneMap NOT_A_TARGET).
   'dropAmount',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',

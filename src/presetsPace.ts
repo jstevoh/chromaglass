@@ -166,6 +166,7 @@ export const ROCKING: Readonly<Record<string, Rocking>> = {
   'night-sea':          { rockStyle: 'sway', rockDepth: 0.15 },
   // tide-pool sways too, from its own row (presetsTide.ts).
   'tide-pool':          { rockDepth: 0.7 },
+  // Lava Pop gets Stir at amount 1 (`STIR_DIAL` = 0.14 in lib/dropMoves.ts): held at 0.5 it ran 6.8× faster at 6.4× the cost and 38w-1 filmed its cells tearing into smears within a second, and 0.25 ran at 2.97× the Courant cost; 0.14 runs 1.84× faster at 1.92× the cost (inside the twice-cost bar), with under 3% solid rotation. The film (57-70c) still judges cell crispness.
   'classic':            { rockDepth: 0.8, dropMove: 'stir', dropAmount: 1 },
   'comet':              { rockDepth: 0.7 },
   'cyberpunk':          { rockDepth: 0.7 },
