@@ -15,7 +15,8 @@
  * hours on a software one.
  */
 import { build } from 'esbuild';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bodies, rims } from './crowdbodies.mjs';
@@ -92,6 +93,39 @@ function handOf(settings, press, secs) {
 
 
 const CHECK = !args.length;
+/*
+ * A probe's changes to the solver's own source, for an arm that moves one constant alone (PLAN 38h-16dq): SRCOVER is a
+ * JSON list of [file's ending, text, its replacement], made as the lab's bundle is built, and a text that is not found
+ * stops the run, so an arm can never be the plain solver under another name. Every probe's lab also says the tension
+ * step's stiffness as the step worked it out (S, sixty's S, the S its widths are found for, the widest width in cells).
+ */
+/** The arms of 38h-16dq by name (--src=): each moves one part of what comes in with the tension step's stiffness (capFace.ts, CAP_STIFF_FROM). */
+const CAPF = 'src/gpu/wgsl/fluid/capFace.ts';
+const SRC_ARMS = {
+  // Every edge hears only the edges that face its way at any stiffness; the widths stay the stiff ones.
+  facing: [[CAPF, ' * (1.0 - ramp);', ';']],
+  // The widths stay the mean gap's at any stiffness; the facing still goes out with it.
+  widths: [['src/gpu/fluid/passes.ts', 'S60 * capStiffOf(S60, this.coverGap, p.plateCurve)', 'S60']],
+  // Neither comes in: the step as it is under S 115 on any grid.
+  noramp: [[CAPF, 'export const CAP_STIFF_FROM = 115;', 'export const CAP_STIFF_FROM = 1e7;'], [CAPF, 'export const CAP_STIFF_FULL = 200;', 'export const CAP_STIFF_FULL = 2e7;']],
+  // The stretch brought down 2.3 times, so the old oil at 768² (S about 97) stands where the thin one does (222).
+  rampdown: [[CAPF, 'export const CAP_STIFF_FROM = 115;', 'export const CAP_STIFF_FROM = 50;'], [CAPF, 'export const CAP_STIFF_FULL = 200;', 'export const CAP_STIFF_FULL = 87;']],
+};
+if (flag('src') && !SRC_ARMS[flag('src')]) throw new Error(`crowdlife: --src is one of ${Object.keys(SRC_ARMS).join(', ')}`);
+const SRCOVER = CHECK ? [] : [...JSON.parse(process.env.SRCOVER || '[]'), ...(SRC_ARMS[flag('src')] ?? []),
+  ['src/gpu/fluid/passes.ts', 'const stick = filmStickDepth(p.filmStick);', '(globalThis as any).__capS = [S, S60, wide, spreadOf(wide)]; const stick = filmStickDepth(p.filmStick);']];
+const srcPlugin = { name: 'crowdlife-srcover', setup(b) {
+  const seen = new Set();
+  b.onLoad({ filter: /\.ts$/ }, async (a) => {
+    const mine = SRCOVER.filter(([f]) => a.path.replace(/\\/g, '/').endsWith(f));
+    if (!mine.length) return undefined;
+    let text = readFileSync(a.path, 'utf8');
+    for (const [f, from, to] of mine) { if (!text.includes(from)) throw new Error(`crowdlife: SRCOVER's text is not in ${f}: ${from}`); text = text.split(from).join(to); seen.add(f + from); }
+    return { contents: text, loader: 'ts' };
+  });
+  b.onEnd(() => { for (const [f, from] of SRCOVER) if (!seen.has(f + from)) throw new Error(`crowdlife: SRCOVER names a file the lab does not bundle: ${f}`); });
+} };
+const labOpts = CHECK ? {} : { plugins: [srcPlugin], tag: 'crowdlife-' + createHash('sha1').update(JSON.stringify(SRCOVER)).digest('hex').slice(0, 10) };
 const AT = (flag('at') ?? (CHECK ? '0,180' : '0,5,10,20,30,60')).split(',').map(Number);
 const OUT = flag('out') ?? 'scratch/crowd';
 mkdirSync(OUT, { recursive: true });
@@ -101,7 +135,7 @@ async function runArm(label, over) {
   const { P, lay } = layLook(s);
   const { hand, nu } = handOf(s, s.kickGlass ? 'glass' : 'sheet', Math.max(...AT, 1));
   console.log(`${label}: ${N}², ${lay.mixes.length} drops laid, Plate Shape ${P.plateCurve}, Film Hold ${P.filmHold}, Beat Squeeze ${s.beatSqueeze ?? 0}`);
-  const { page, close } = await openLab();
+  const { page, close } = await openLab(labOpts);
   const read = [];
   try {
     await page.evaluate(async ({ N, P, lay }) => {
@@ -129,6 +163,7 @@ async function runArm(label, over) {
       read.push(oil);
       console.log(`${label} t=${at}s oil ${oil.text} | water ${water.text}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
       // A probe's arm also says how round the drops' rims are (PLAN 38h-16dq).
+      if (!CHECK) console.log(`${label} t=${at}s tension step: ${(await page.evaluate(() => (globalThis.__capS ?? []).map((v) => +v.toPrecision(4)))).join(' / ')} (S / sixty's S / widths' S / widest width, cells)`);
       if (!CHECK) console.log(`${label} t=${at}s ${rims(got.o, got.n, (v) => v >= .5, { least: Number(flag('least')) || 8 }).text}`);
     }
   } finally { await close(); }
