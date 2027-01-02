@@ -27,6 +27,7 @@ import { useMidiAutoSetup } from './useMidiAutoSetup';
 import { useProjectorNow } from './projectorNow';
 import { useStandby } from '../hooks/useStandby';
 import { macroZoomForScale, plateScaleOf, scaleZoomOf } from '../lib/plateScale.ts';
+import { getAddonDial, setAddonDial } from './addonShelf';
 
 /**
  * The controllers: MIDI (`hooks/useMidi.ts`), the gamepad and the projector
@@ -107,6 +108,7 @@ export function useControllers({
       noteVoice: (e, target) => (visualizerRef.current ?? wallRef.current)?.noteVoice?.(e, target),
       pad: pads.pad, padPressure: pads.padPressure, padLift: pads.padLift, releasePads: pads.releasePads, pickHand: pads.pickHand,
       toolAmount: pads.toolAmount, setToolAmount: pads.setToolAmount,
+      getAddonDial, setAddonDial,
       rigParam: (p) => (p === 'ceiling' ? (readLightsOut()?.ceiling ?? 0.75) : (readLightsOut()?.energy ?? 0.5)),
       setRigParam: (p, v) => { configureLightsOut(p === 'ceiling' ? { ceiling: v } : { energy: v }); },
     },

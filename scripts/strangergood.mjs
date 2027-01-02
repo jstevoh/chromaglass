@@ -18,6 +18,7 @@ export const look = (id, name, more = {}) => ({
   contract: [0, 2], injectStyles: ['drop', 'pour'], liquids: ['oil'], song, fromPreset: 'classic', ...more,
 });
 export const made = { id: 'blue-hour', version: '1.2', by: 'A. Maker', about: 'For slow songs.', terms: 'Play it.' };
+export const addons = ['dye-works.slow-swirl', 'b.c'];
 export const stage = (n, more = {}) => ({
   id: `st-${n}`, name: `Stage ${n}`, seconds: 30, advance: 'section', advanceSection: { section: 'chorus', nth: 2 }, presetId: 'user-b',
   settings: { glow: 0.4, kaleidoscope: 4, pacing: 0.5 }, paletteSize: 3, paletteLead: 1, macro: true, transition: 4, pace: { endDark: true, moments: ['pour'] }, ...more,

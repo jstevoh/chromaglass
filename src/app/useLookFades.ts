@@ -19,6 +19,7 @@ import { stackBackFor } from '../presetsStacked';
 import { focusDraws } from '../lib/projectorFocus';
 import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
 import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
+import { applySetItemAddons } from './addonShelf';
 
 /**
  * Taking a look to the stage over a fade, without a clear: Go on the armed
@@ -319,8 +320,9 @@ export function useLookFades({
 
   const sendLook = useCallback((next: ArmedLook, seconds: number) => {
     markLiveItem(next.item ?? null);
-    // A set item's own strip goes up with it.
+    // A set item's own strip and add-ons go up with it (and add-ons the previous item started turn off).
     if (next.rides && next.rides.length) setRideKeys(next.rides);
+    applySetItemAddons(next.addons);
     if (next.sequence) {
       startFadeRing(null, null, 0);
       setCued(null);
@@ -378,7 +380,7 @@ export function useLookFades({
 
   /** What a set item will send: its look with its own controls on top, or its sequence. */
   const lookOfItem = useCallback((item: SetItem): ArmedLook | null => {
-    const extra = { item: item.id, fade: item.fade, rides: item.rides };
+    const extra = { item: item.id, fade: item.fade, rides: item.rides, addons: item.addons };
     if (item.kind === 'sequence') {
       const seq = sequencerRef.current?.sequences.find(q => q.id === item.ref);
       return seq ? { id: `sequence:${seq.id}`, name: item.name ?? seq.name, settings: {}, sequence: seq.id, ...extra } : null;
@@ -518,6 +520,8 @@ export function useLookFades({
     stopDeck();
     evolveLetsGo();
     revertLiveItem(prev.id, fadeSeconds);
+    const backItem = liveItemRef.current ? setListRef.current.items.find(i => i.id === liveItemRef.current) : undefined;
+    applySetItemAddons(backItem?.addons);
     if (prev.id) adoptPreset(prev.id);
     visualizerRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(prev.settings));
     // A take still walking stops where it is: the Back puts every row's level

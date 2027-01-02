@@ -24,6 +24,7 @@ import { LENS_TYPE_MAX } from './lensUi.ts';
 import { KALEIDO_FOLD_STEP, KALEIDO_MAX_FOLDS } from './kaleido.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
 import { MOST, NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
+import { addonTargetLabel, cleanAddonTarget, type AddonDialTarget } from './addonMidi.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -141,6 +142,7 @@ export type MidiTarget =
    * the grid's layout.
    */
   | PadFamilyTarget
+  | AddonDialTarget
   /** Live Stage Lights rig faders (PLAN 63-3): Rig Ceiling and Rig Energy (0..1). */
   | { kind: 'rig'; param: RigMidiParam };
 
@@ -535,6 +537,7 @@ export function targetLabel(
       return `Notes as voices (${tool}${liq}, cap ${t.cap ?? VOICE_DEFAULTS.cap})`;
     }
     case 'pad': case 'hand': case 'toolAmount': case 'padLayout': return padTargetLabel(t);
+    case 'addon': return addonTargetLabel(t);
     case 'rig': return RIG_MIDI_LABELS[t.param];
   }
 }
@@ -1292,6 +1295,8 @@ function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
     case 'toolAmount':
     case 'padLayout':
       return cleanPadTarget(t);
+    case 'addon':
+      return cleanAddonTarget(t);
     case 'rig':
       return t.param === 'ceiling' || t.param === 'energy' ? { kind: 'rig', param: t.param } : null;
     default:
