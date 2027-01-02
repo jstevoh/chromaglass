@@ -16,7 +16,7 @@ the dish across. So the air is now harder, wider, and at the drop it is a front 
 - **The drop is a front.** It was a spot of air swept over the middle. Now the mouth stands out by the dish's rim,
   blows one way, down the throw, for the whole bar, and is carried along the rim across the dish's width, as a card
   is fanned across a table.
-- **Held where they were:** Roy, Embers, Edge Light and Louche keep the air speed they had (their rows are rescaled),
+- **Held where they were:** Roy, Embers, Edge Light, Louche and Night Sea (its air came with 57-31g while this waited: 0.15 to 0.09, 5.0 m/s for 5.25) keep the air speed they had (their rows are rescaled),
   each for a reason in its comment. Nothing to set, so the phone has all of it too.
 
 | the drop on Comet River, in the lab (128 cells, the club song's drop bar) | mean speed | faster than 20 mm/s | moving one way together | colour kept |

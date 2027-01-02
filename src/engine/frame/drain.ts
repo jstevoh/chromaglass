@@ -33,9 +33,11 @@
  * line.
  */
 import { pickHarmony } from '../../constants';
+import { dropMoveReset } from '../../lib/dropMoves';
 import type { VisualizerSettings } from '../../types';
 import type { Box } from '../types';
 import type { StepRefs } from './stepRefs';
+import { clearPourMap } from '../../lib/pourMapBridge';
 
 /**
  * What the drain and the clear read and write of the component, each under
@@ -43,7 +45,7 @@ import type { StepRefs } from './stepRefs';
  * the four counters beside them.
  */
 export type DrainRefs = Pick<StepRefs, 'fluidsRef' | 'drainFrameRef' | 'harmonyRef' | 'harmonyLockRef'
-  | 'presetContractRef' | 'harmonyFromContract' | 'bubblesRef' | 'macroCamRef' | 'activeLayerRef'> & {
+  | 'presetContractRef' | 'harmonyFromContract' | 'bubblesRef' | 'macroCamRef' | 'activeLayerRef' | 'dropMoveRef'> & {
   /** The `drainTrigger` prop as it is now: a counter each press of Drain raises. */
   drainTriggerRef: Box<number>;
   /** The drain counter the frame last acted on. */
@@ -63,7 +65,7 @@ export type DrainRefs = Pick<StepRefs, 'fluidsRef' | 'drainFrameRef' | 'harmonyR
 export function makeDrain(refs: DrainRefs) {
   const {
     fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
-    macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
+    macroCamRef, activeLayerRef, dropMoveRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
   } = refs;
   return (currentSettings: VisualizerSettings, sixtieths: number): void => {
     // ── Drain animation ───────────────────────────
@@ -89,6 +91,9 @@ export function makeDrain(refs: DrainRefs) {
       drainFrameRef.current += sixtieths;
       if (drainFrameRef.current > DRAIN_FRAMES) {
         for (const af of fluidsRef.current) af.clearAll();
+        for (const st of dropMoveRef.current) if (st) dropMoveReset(st);
+        if (dropMoveRef.current.length > fluidsRef.current.length) dropMoveRef.current.length = fluidsRef.current.length;
+        clearPourMap();
         drainFrameRef.current = 0;
       }
     }
@@ -98,7 +103,12 @@ export function makeDrain(refs: DrainRefs) {
       lastClearTrigger.current = clearTriggerRef.current;
       const af = fluidsRef.current[activeLayerRef.current];
       if (af) af.clearAll();
-      if (activeLayerRef.current === 0) bubblesRef.current.clear();
+      const dm = dropMoveRef.current[activeLayerRef.current];
+      if (dm) dropMoveReset(dm);
+      if (activeLayerRef.current === 0) {
+        bubblesRef.current.clear();
+        clearPourMap();
+      }
     }
   };
 }

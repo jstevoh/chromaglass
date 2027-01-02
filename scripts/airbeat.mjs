@@ -57,7 +57,7 @@ const check = (name, ok, detail = '') => {
 const blown = (steps) => steps.filter(Boolean);
 
 // ── 1. The looks' own cords, on the real hands ──────────────────────
-const WANT = ['comet', 'aurora-borealis', 'solar-flare', 'embers', 'oil-and-water', 'roy'], WANT_HELD = ['louche'];
+const WANT = ['comet', 'aurora-borealis', 'solar-flare', 'embers', 'oil-and-water', 'roy'], WANT_HELD = ['louche', 'night-sea'];
 const own = PRESETS.flatMap(look => (look.settings.sceneMappings ?? []).filter(m => m.setting === 'areaBlow' && m.enabled !== false).map(cord => ({ look, cord })));
 const straws = own.filter(s => s.cord.feature === 'snareHit'), draughts = own.filter(s => s.cord.feature === 'held');
 const has = new Set(own.map(s => s.look.id));

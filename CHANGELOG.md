@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — 3D Fractal Tunnel look, Saved Logo Library, Logo Stencil & HD Pour Map
 
 - **Fractal Tunnel** (`fractal-tunnel`, `physicsLensType: 10`): real-time 3D WebGPU raymarched 3-fold Menger-KIFS fractal cathedral corridor + morphing Kali-set sacred-geometry mandala apex tinted live by the fluid plate and driven smoothly by bass, mid, treble, and energy
-- **Saved Logo Library** (`Settings → Stage → Mark`): persists uploaded logos locally (pre-loaded with the high-resolution School of Rock logo and ChromaGlass mark) for one-click switching during a show
+- **Saved Logo Library** (`Settings → Stage → Mark`): persists uploaded logos locally in IndexedDB alongside the built-in ChromaGlass mark for one-click switching during a show
 - **Logo Stencil** (`cutKind: 'logo'`, `logo-stencil` preset): 4-tap supersampled black-card logo cutout with 24-tap Vogel spiral optical defocus and coloured-gel accent windows over Soap Film
 - **Pixel-accurate HD Pour Map (`WebGPUPourMapPass`)**: lazy 512² `rgba32float` RK2 Lagrangian Reference-Map pass with raised 1024² Mac IPC picture ceilings so poured stills and Logo Reveals stay razor-sharp during hold and marble cleanly along the live velocity field on stir
 

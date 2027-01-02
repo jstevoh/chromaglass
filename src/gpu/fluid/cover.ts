@@ -465,7 +465,7 @@ export class FluidCover extends FluidReads {
     if (!this.nematicPlate) this.nematicPlate = new NematicPlate(this.device);
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
     const oilTex = this.mix && this.mixLive ? this.mix.read : null;
-    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem, travel);
+    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem, travel, this.particleTiming);
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {

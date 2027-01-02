@@ -8,6 +8,7 @@
 import type { SolverSnapshot } from '../gpu/solverTypes';
 import type { BubbleField } from '../lib/bubbles';
 import type { BeadField } from '../lib/beads';
+import { dropMoveClone, type DropMoveState } from '../lib/dropMoves';
 import type { LiquidPhase } from '../lib/liquidPhase';
 import { GRID_AREA } from './constants';
 
@@ -54,6 +55,7 @@ export interface VisualizerRefsState {
   dishSpin: number[];
   liquidSpin: number[];
   backDyes: { id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[] } | null;
+  dropMove?: DropMoveState[];
 }
 
 export interface PlateSnapshotData {
@@ -298,5 +300,6 @@ export function cloneVisualizerRefs(r: VisualizerRefsState): VisualizerRefsState
           liquids: [...r.backDyes.liquids],
         }
       : null,
+    dropMove: r.dropMove ? r.dropMove.map(dropMoveClone) : undefined,
   };
 }

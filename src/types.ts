@@ -6,6 +6,7 @@ import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
 import type { RockStyle } from './lib/rockStyles.ts';
+import type { DropMoveId } from './lib/dropMoves.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 import { PHYSICS_LENS_DEFAULTS, PHYSICS_LENS_TYPES, type PhysicsLensSettings } from './lib/physicsLens.ts';
 import { OPTICS_FX_DEFAULTS, FALLOFF_MODES, type OpticsFxSettings } from './lib/opticFX.ts';
@@ -831,6 +832,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   rockStyle?: RockStyle;
   /** Rock Depth: how loosely the top glass sits, so the pool deepens and darkens on the low side of a rock (lib/coverLean.ts, PLAN 57-30f). 0, the default, clamped. */
   rockDepth?: number;
+  /** What the look does at a song's drop (lib/dropMoves.ts, PLAN 57-70). Optional: saved looks without it are 'none'. */
+  dropMove?: DropMoveId;
+  /** How strong the At the Drop move is, 0..2 (DROP_AMOUNT_RANGE in lib/dropMoves.ts, PLAN 57-70). 1 is the measured move. */
+  dropAmount?: number;
   /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
@@ -1457,6 +1462,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   plateRock: 0.45,
   rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
   rockDepth: 0,             // the top glass clamped in its rim, the pool as deep everywhere (lib/coverLean.ts)
+  dropMove: 'none',         // nothing extra happens at the drop, as it was (lib/dropMoves.ts)
+  dropAmount: 1,            // the measured strength once a move is picked (DROP_AMOUNT_RANGE)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,

@@ -161,9 +161,15 @@ export function useWallLook({
     deskSlot.desk = true;
     ride.wallKeep = deskTakes;
     ride.readsFadeOverlay = true;
-    return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: laid.cast };
+    // The audience's view hears the ride too (53-13-4e). It is told once per change, not once per
+    // frame (`ahead`), and the only thing that told it was a fader's write, by a call in the desk's
+    // own code. The fades that left React for the ride's overlays (a Go, a row's take, a deck
+    // crossfade, a Send to wall: 53-13-4b, 4c) made no such call, so a cast window, a mirror and a
+    // network display were sent the start of a fade and then its end. `news` carries every one of
+    // them, and `useCastFeed` listens while a screen is joined.
+    return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: Object.assign(laid.cast, { news: ride.news }) };
   }, [ride, blackoutGainRef]);
-  useEffect(() => onClearLookFade(() => { if (!ride.fadePendingClear) ride.setFadeOverlay(null); }), [ride]);
+  useEffect(() => onClearLookFade(ride.ringCleared), [ride]);
   useEffect(() => registerActiveRide(ride), [ride]);
   useLayoutEffect(() => { if (ride.wallPendingClear) ride.clearWallOverlaySilently(); }, [ride, wallLook]);
   const drafting = draftWanted && wallLook !== null;
@@ -283,11 +289,20 @@ export function useWallLook({
       return out;
     };
     let cur = from;
+    // The layer count is the one key no view takes from the ride (`deskTakes`: layers are mounted
+    // by React), so the overlay could not carry it and the wall's second layer arrived, or left,
+    // at the fade's last tick with the look already complete. React is told at the tick where the
+    // fade switches it, once, as a Go tells it for the desk's plate (`useLookFades`).
+    let layers = from.layerCount;
     wallFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
       cur = step(from, to, t, cur);
       if (t < 1 && ride.readsFadeOverlay) {
         ride.setWallOverlay(lookOnly(cur));
+        if (cur.layerCount !== layers) {
+          layers = cur.layerCount;
+          setWallLook(prev => prev && { ...prev, settings: { ...prev.settings, layerCount: layers } });
+        }
       } else {
         const final = cur;
         if (ride.readsFadeOverlay) ride.setWallOverlay(lookOnly(final), true);

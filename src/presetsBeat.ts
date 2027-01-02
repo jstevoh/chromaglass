@@ -315,12 +315,24 @@ const stone = (depth: number, size: number): SceneMapping =>
   picture's motion 1.9% of its width a second without the air and 3.8% with it.
   Classical Vibe moves 11.8% by itself and moved 11.8% with a breath of 9 m/s on
   it. Night Sea went from 0.9% to 23.8%, a slow blue swirl turned into
-  flickering stripes within ten seconds that stayed when the note ended, so no
-  air goes on that look until what the wind does to it is known.
+  flickering stripes within ten seconds that stayed when the note ended, and
+  had no air until what the wind did to it was known (57-31g). It was not the
+  wind. The look is water with Turbulence up, and on that morning's build a
+  flow that fast fed itself: the solve that closes the momentum carry on the
+  dish lagged behind it (PLAN 62-2f, gpu/fluid/carryClose.ts, mended the same
+  afternoon for Embers). Run again in the lab at the look's own numbers, four
+  seconds of that breath: on the old solve the water's speed went from 32
+  cells a second to 67 under the air and was 88 a second after it stopped,
+  combed from cell to cell; on the mended one it holds 18.7 and is down to 1.6
+  a second after (`npm run nightair`, which keeps it so). At 0.15 it was
+  smooth on the old build too, and that is the breath a night look wants: a
+  third of the speed of the one that was filmed, a ninth of its push.
 
-  Louche's 0.22 is the 0.35 it was filmed at: a full depth is faster since
-  57-32g (areaBreath.ts `PUFF_FULL`), and a breath held for a whole note was
-  not what the owner asked to be bigger.
+  Louche's 0.22 is the 0.35 it was filmed at, and Night Sea's 0.09 the 0.15
+  in the paragraph above (5.0 m/s for its 5.25): a full depth is faster since
+  57-32g (areaBreath.ts `PUFF_FULL`, 2.5 firm breaths to 4), and a breath held
+  for a whole note was not what the owner asked to be bigger. Left at 0.15
+  Night Sea's would have been 8.4 m/s, which nobody has filmed.
 */
 const draught = (depth: number): SceneMapping =>
   ({ source: 'hits', feature: 'held', setting: 'areaBlow', depth, size: 1, masters: ['audioImpact'], role: 'blow' });
@@ -328,7 +340,7 @@ const draught = (depth: number): SceneMapping =>
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
-    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
+    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }, draught(0.09)],
   },
   /*
     The snare's lamp in place of its hats on Beads, so it keeps three answers
