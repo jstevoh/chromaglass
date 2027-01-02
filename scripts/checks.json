@@ -3193,6 +3193,24 @@
       ]
     },
     {
+      "name": "A cartridge plays with the performer's own picture or video",
+      "shard": "lab",
+      "run": "npm run cartridgepictures -- --owed=file,studio,docs,reads,empty,cost,late,sixteen,pick,film,carried,wired,panel",
+      "minutes": 0.2,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-33 (scripts/cartridgepictures.mjs, scripts/cartridgepictures-entry.ts). A cartridge with no",
+        "pictures is compiled from the text it is compiled from today, behind one group, with the same five",
+        "textures, and asks the device for nothing while it runs. The thirteen owed lines are the feature to",
+        "build: a file asks for one or two places by name, the performer picks a file for each on the device, and",
+        "the shader reads it pixel for pixel, the right way up and nothing outside itself. A still is uploaded",
+        "once and a video once a frame; what plays keeps its own picture; a bitmap is closed when it goes; a file",
+        "that will not open is refused in a sentence; nothing is kept in the browser or sent anywhere. Each is",
+        "owed only for the miss it has with nothing built, so a half built feature fails. Proved against a trial",
+        "build: all 17 lines pass, and 86 planted faults each fail."
+      ]
+    },
+    {
       "name": "The mapping",
       "shard": "logic",
       "run": "npm run map"

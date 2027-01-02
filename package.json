@@ -31,6 +31,7 @@
     "reviewfaults": "node scripts/reviewfaults.mjs",
     "tunnelsteady": "node scripts/tunnelsteady.mjs",
     "cartridgepasses": "node scripts/cartridgepasses.mjs",
+    "cartridgepictures": "node scripts/cartridgepictures.mjs",
     "oscout": "npm run build && node --experimental-strip-types scripts/oscout.mjs",
     "oscdoor": "node scripts/oscdoor.mjs",
     "oscwall": "esbuild scripts/oscwall.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/oscwall.mjs && node node_modules/.cache/oscwall.mjs",
