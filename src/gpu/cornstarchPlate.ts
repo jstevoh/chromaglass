@@ -40,7 +40,7 @@ export const CORN_EASE = 0.5;
 let made = 0;
 
 /** The layer on its way from one solver to the next when the grid moves. */
-export interface CornCarry { readonly h: GPUBuffer; readonly was: GPUBuffer }
+export interface CornCarry { readonly h: GPUBuffer }
 
 interface Pass { pipe: GPUComputePipeline; group: GPUBindGroup; x: number; y: number }
 
@@ -50,7 +50,6 @@ export class CornstarchPlate {
   /** The layer's height over the glass, metres. */
   readonly depth: GPUBuffer;
   private readonly disposer = new Disposer();
-  private readonly was: GPUBuffer;
   private readonly ease: GPUBuffer;
   private readonly ledger: GPUBuffer;
   private readonly flux: GPUBuffer;
@@ -61,7 +60,9 @@ export class CornstarchPlate {
   private readonly pipes = new Map<CornKernel, GPUComputePipeline>();
   private readonly passes: Pass[];
   private readonly fluxAt: number;
-  private press: { gap: GPUTexture; group: GPUBindGroup } | null = null;
+  /** What pushed on it since the last step: x, y, radius (dishes) and share, four a push. */
+  private readonly pokes: number[] = [];
+  private readonly poked: GPUBindGroup;
   private vel: GPUTexture | null = null;
   private thick = -1;
   private rested = false;
@@ -79,7 +80,6 @@ export class CornstarchPlate {
     const store = (label: string, size: number) => this.disposer.track(device.createBuffer({ label, size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC }));
     const uniform = (label: string, size: number) => this.disposer.track(device.createBuffer({ label, size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.depth = store('cornstarch depth', cells * 4);
-    this.was = store('cornstarch gap before', cells * 4);
     this.bend = store('cornstarch curvature', cells * 4);
     this.flux = store('cornstarch flux', cells * 16);
     const z = store('cornstarch work', cells * 8);
@@ -119,6 +119,7 @@ export class CornstarchPlate {
       at('cornRise', [this.depth, z, this.flux, eta, zu, this.ledger]),
     ];
     this.fluxAt = 1;
+    this.poked = at('cornPoke', [this.depth]).group;
   }
 
   private fluxPass(vel: GPUTexture): Pass {
@@ -126,13 +127,13 @@ export class CornstarchPlate {
     return { pipe, group: bindGroup(this.device, pipe, [this.uni, this.depth, this.bend, this.ease, this.flux, this.ledger, vel]), x: CORN_N / 8, y: CORN_N / 8 };
   }
 
-  /** A level layer, and no gap seen yet. Written once, before the first step. */
+  /** A level layer. Written once, before the first step. */
   private rest(): void {
     const q = this.device.queue, level = new Float32Array(CORN_N * CORN_N);
-    q.writeBuffer(this.was, 0, level);
     q.writeBuffer(this.field.eta, 0, level);
     q.writeBuffer(this.ledger, 0, new Uint32Array(4));
     q.writeBuffer(this.depth, 0, level.fill(CORN_DEPTH));
+    this.pokes.length = 0;
     this.rested = true;
   }
 
@@ -140,9 +141,9 @@ export class CornstarchPlate {
    * One step: `seconds` of the dish's time at the Shake dial `dial` and the
    * Shaker's `hz`, with Shear Thickening at `thick`. `vel` is the plate's own
    * flow, which moves it `vel * travel` plate widths and carries the layer
-   * along; `gap` the glass's, which presses it.
+   * along.
    */
-  step(enc: GPUCommandEncoder, seconds: number, dial: number, hz: number, thick: number, vel: GPUTexture | null = null, travel = 0, gap: GPUTexture | null = null): void {
+  step(enc: GPUCommandEncoder, seconds: number, dial: number, hz: number, thick: number, vel: GPUTexture | null = null, travel = 0): void {
     const total = Number.isFinite(seconds) ? Math.max(0, Math.min(0.1, seconds)) : 0;
     if (!(total > 0)) return;
     if (!this.rested) this.rest();
@@ -161,14 +162,14 @@ export class CornstarchPlate {
     a[8] = FARADAY_G; a[9] = CORN_RHO; a[10] = CORN_SIGMA; a[11] = CORN_EASE;
     a[12] = CORN_FILM; a[13] = (CORN_TABLE - 1) / Math.log(CORN_STRESS_HI / CORN_STRESS_LO);
     a[14] = vel && Number.isFinite(travel) && travel > 0 ? (travel * this.dishMetres) / total : 0;
-    a[15] = gap ? 1 : 0;
+    const push = this.pokes.splice(0, 16);
+    a.fill(0, 15);
+    a.set(push, 16);
     this.device.queue.writeBuffer(this.uni, 0, a);
     const pass = enc.beginComputePass({ label: 'cornstarch' });
-    if (gap) {
-      const pipe = this.pipes.get('cornPress')!;
-      if (this.press?.gap !== gap) this.press = { gap, group: bindGroup(this.device, pipe, [this.uni, this.depth, this.was, gap]) };
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, this.press.group);
+    if (push.length) {
+      pass.setPipeline(this.pipes.get('cornPoke')!);
+      pass.setBindGroup(0, this.poked);
       pass.dispatchWorkgroups(CORN_N / 8, CORN_N / 8);
     }
     for (let s = 0; s < subs; s++) {
@@ -179,6 +180,16 @@ export class CornstarchPlate {
       }
     }
     pass.end();
+  }
+
+  /**
+   * Push down on it at (x, y), 0 to 1 across the dish, over `radius` of the
+   * same, taking `share` of its depth at the middle. Felt at the next step;
+   * a crowd of them waits its turn, four a step, and past sixteen is not heard.
+   */
+  poke(x: number, y: number, radius: number, share: number): void {
+    if (!(share > 0) || !(radius > 0) || !Number.isFinite(x + y + radius + share) || this.pokes.length >= 64) return;
+    this.pokes.push(x, y, radius, Math.min(0.95, share));
   }
 
   /** A level dish again (the plate's wipe). */
@@ -194,14 +205,13 @@ export class CornstarchPlate {
       enc.copyBufferToBuffer(from, 0, to, 0, from.size);
       return to;
     };
-    return { h: copy(this.depth, 'carried cornstarch'), was: copy(this.was, 'carried cornstarch gap') };
+    return { h: copy(this.depth, 'carried cornstarch') };
   }
 
   /** Start from a layer `keep` copied. */
   take(enc: GPUCommandEncoder, c: CornCarry): void {
     this.rest();
     enc.copyBufferToBuffer(c.h, 0, this.depth, 0, c.h.size);
-    enc.copyBufferToBuffer(c.was, 0, this.was, 0, c.was.size);
   }
 
   dispose(): void { this.disposer.dispose(); }

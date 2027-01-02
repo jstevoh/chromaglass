@@ -56,6 +56,15 @@ export const CORN_FILM = 5e-5;
 export const CORN_SHAKE_GAIN = 10;
 /** The most the dish is shaken, g: past it Merkt's layer leaves the plate. */
 export const CORN_SHAKE_MAX = 20;
+/**
+ * The puff of air a kick is (Merkt's dish was started with one): its radius,
+ * metres, which leaves a dent 9 mm across at half its depth, and the kick
+ * (lib/squish.ts kickDepth) whose puff reaches the bottom.
+ */
+export const CORN_PUFF_RADIUS = 8e-3;
+export const CORN_PUFF_FULL = 1e-3;
+/** The radius of a push as the kernel lays it, for a bowl of radius 1: the same width at half its depth. */
+export const CORN_BOWL = 0.96;
 /** The moments of half a shake the flow is averaged over (the other half is the same run back). */
 export const CORN_PHASES = 6;
 /** Entries in the table of the flow's ease, and the stresses it runs between, Pa. */

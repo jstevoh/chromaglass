@@ -37,9 +37,10 @@ struct CP {
   drive: vec4f,
   // g, rho, sigma, how much of the stiffest ripple a step answers for.
   layer: vec4f,
-  // The film left in a hole, table entries a factor e, metres a second a unit of the plate's velocity, 1 when the glass may press.
+  // The film left in a hole, table entries a factor e, metres a second a unit of the plate's velocity, spare.
   more: vec4f,
-  flow: vec4f, pad0: vec4f, pad1: vec4f, pad2: vec4f,
+  // What pushes on it this step: where and how wide, in dishes, and the share of the depth it takes at its middle.
+  poke: array<vec4f, 4>,
 };
 @group(0) @binding(0) var<uniform> C: CP;
 fn nOf() -> i32 { return i32(C.grid.x); }
@@ -48,24 +49,28 @@ fn wrap(x: i32, y: i32, n: i32) -> u32 { return u32(((y % n) + n) % n) * u32(n) 
 
 export const CORN_KERNELS = {
   /*
-    The glass comes down on it. The solver's own gap says where: where it
-    closed since the last step the layer under it is pressed thinner by the
-    same share, and where it opens again the glass lets go and does not pull,
-    so a push leaves a dent and the mix decides what becomes of it. Once a step.
+    Something pushes down on it: a puff of air on the beat, a hand, a drop
+    landing. What is pushed out of the dent stands round it: a share `w` of the
+    depth goes at the middle as (1 - s) e^-s, s the distance in radii squared,
+    which has no volume of its own. What becomes of the dent is the mix's to
+    say. Once a step, and only on a step something pushed.
   */
-  cornPress: /* wgsl */ `${HEAD}
+  cornPoke: /* wgsl */ `${HEAD}
 @group(0) @binding(1) var<storage, read_write> h: array<f32>;
-@group(0) @binding(2) var<storage, read_write> was: array<f32>;
-@group(0) @binding(3) var gap: texture_2d<f32>;
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = nOf();
   let i = wrap(i32(id.x), i32(id.y), n);
-  let size = vec2f(textureDimensions(gap));
-  let now = textureLoad(gap, vec2i((vec2f(id.xy) + 0.5) / f32(n) * size), 0).r;
-  let old = was[i];
-  if (C.more.w > 0.5 && old > 0.0 && now < old) { h[i] = max(h[i] * max(now, 0.0) / old, C.more.x); }
-  was[i] = now;
+  let at = (vec2f(id.xy) + 0.5) / f32(n);
+  var now = h[i];
+  for (var k = 0; k < 4; k++) {
+    let p = C.poke[k];
+    if (p.w <= 0.0) { continue; }
+    let d = (at - p.xy) / p.z;
+    let s = dot(d, d);
+    now *= 1.0 - p.w * (1.0 - s) * exp(-min(s, 40.0));
+  }
+  h[i] = max(now, C.more.x);
 }`,
 
   /*
@@ -181,8 +186,8 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_inde
     What the substep asks each cell to rise by, metres, as the FFT's complex
     line: what the shake's flow brings less what it takes, and the height the
     plate's flow carries in from upstream. The height is carried and the liquid
-    is not, because where the plate's flow spreads or gathers it is the glass
-    going down or coming up, and cornPress has already said what that does.
+    is not, because where the plate's flow spreads or gathers it is its glass
+    going down or coming up, and there is no glass on a shaken dish.
   */
   cornAsk: /* wgsl */ `${HEAD}
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
