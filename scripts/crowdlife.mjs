@@ -18,7 +18,7 @@ import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { bodies } from './crowdbodies.mjs';
+import { bodies, rims } from './crowdbodies.mjs';
 import { openLab } from './lab.mjs';
 
 const args = process.argv.slice(2);
@@ -128,6 +128,8 @@ async function runArm(label, over) {
       const oil = bodies(got.o, got.n, (v) => v >= .5), water = bodies(got.o, got.n, (v) => v < .5);
       read.push(oil);
       console.log(`${label} t=${at}s oil ${oil.text} | water ${water.text}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+      // A probe's arm also says how round the drops' rims are (PLAN 38h-16dq).
+      if (!CHECK) console.log(`${label} t=${at}s ${rims(got.o, got.n, (v) => v >= .5, { least: Number(flag('least')) || 8 }).text}`);
     }
   } finally { await close(); }
   return read;
