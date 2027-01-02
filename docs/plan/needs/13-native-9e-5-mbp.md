@@ -1,13 +1,11 @@
-# 13-native-9e-5: does the engine let go of a buffer mid-map on Metal, and is the grid move what killed the helper
+# 13-native-9e-5: does a grid move let go of a buffer mid-map on Metal, with the moves spaced out
 Need: mac
 Mac: mbp
-Item: 13-native-9e-5
-Run: under maclock, (1) `CG_DAWN_NODE=<the built dawn.node> npm run mapsheld` (about a minute); (2) in the old-helper arm of `npm run helperlives`, with the unrepaired `dawn.node` behind a trace of every `destroy` and `unmap` that meets an unanswered map, read the last such line of each launch that dies, on a commit before this item and on one with it.
-Waits: (1) all three lines ok, or the labels and stacks it prints for what is let go of on Metal; (2) before this item, a dying launch's last let-go is `dye readback` or `vel readback` from `releaseGpu`; with it, those lines are gone, and either the old helper lives through 24 launches or the trace names what is left.
+Item: 13-native-9e-5, 13-native-9e-9
+Run: under maclock, with main's `scripts/mapsheld.mjs` and `CG_DAWN_NODE=<the built dawn.node>`, `npm run mapsheld -- --every 64` on main, then the same script on `7f3960ba^` (the commit before the repair), three runs each (about a minute a run).
+Waits: main reads 0 let go of; the commit before reads some `dye readback` or `vel readback` from `releaseGpu`. Both at 0 means the grid move was never the trigger on Metal, and 13-native-9e-5's guess at what killed the helper on 12-26 is wrong.
 Added: 2027-01-02
 
-In the cloud the engine let go of 14 buffers mid-map in `npm run mapsheld`'s run, all of them the
-solver's dye and flow readback at a grid move, and lets go of none now. Software Vulkan answers a
-map within the turn it is asked in, so a buffer whose map is a frame old is never seen waiting
-there, and the old helper does not die there of what it does let go of. Both halves of this
-reading are what only Metal and the app's own timing on the Mac can say.
+Read on 2027-01-02 at the check's own spacing of sixteen frames: 0 let go of at `7f3960ba` and 0 in
+2,236 maps over six runs at the commit before, on both Dawns, every helper alive. The unrepaired build
+lived 24 of 24 launches that night too, with no let-go in its trace.

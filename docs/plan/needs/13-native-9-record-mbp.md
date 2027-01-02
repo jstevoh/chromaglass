@@ -2,8 +2,8 @@
 Need: mac
 Mac: mbp
 Item: 13-native-9, 13-native-6b-20
-Run: `swift build` in mac/ (debug), then under maclock launch the debug app on the XDR with `--dawn-plate <out.json> --record <take-hdr.mp4> --record-seconds 30 --grab <grab.png>`; again with `--from-page --record <take-page.mp4> --record-seconds 30`; again with `--sdr --record <take-sdr.mp4>`. Play a track so the system sound has something to tap. Read each take with `npm run watch -- <take.mp4>`
-Waits: each report's `takes` entry (codec, hdr, offered/appended/dropped, copyMsMedian/Max, framesPerSecond, appCpuShare, audio.track and peak, megabitsPerSecond); watch's fps and dropped frames against the take's own count; the take's colour against `grab.png` (the HDR take's diffuse white should sit near the grab's white, not grey or blown: the HLG mapping is unverified); Console for any AVAssetWriter error
+Run: `swift build` in mac/ (debug), then under maclock launch the debug app on the XDR with `--dawn-plate <out.json> --from-page --record <take-page.mp4> --record-seconds 30 --grab <grab.png>` (only `--from-page` makes the half-float surfaces an HDR take needs; without it a take is H.264 bt709 by design, 13-native-9e-4); again with `--sdr --record <take-sdr.mp4>`. Play a track so the system sound has something to tap. Read each take with `npm run watch -- <take.mp4>`
+Waits: each report's `takes` entry (codec, hdr, offered/appended/dropped, copyMsMedian/Max, framesPerSecond, appCpuShare, audio.track and peak, megabitsPerSecond); watch's fps and dropped frames against the take's own count; the take's colour against `grab.png` (the page take's diffuse white should sit near the grab's white, not grey or blown: the HLG mapping is unverified); Console for any AVAssetWriter error
 Added: 2026-12-19
 
 Any build error in `SurfaceRecorder.swift`, `SystemSound.swift`, `DawnPlate.swift` or
