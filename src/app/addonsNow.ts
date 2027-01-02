@@ -17,7 +17,7 @@
  */
 import type { RemoteMessage } from '../lib/remoteProtocol';
 import type { Wall } from '../addons/wall';
-import { LEARNABLE_SETTINGS } from '../lib/midi';
+import { LEARNABLE_SETTINGS } from '../lib/midi.ts';
 import { ADDONS_MAX, endWords, seedOf, type AddonEnd } from '../addons/words';
 import { registerAddonsDoor } from './addonsDoor.ts';
 
