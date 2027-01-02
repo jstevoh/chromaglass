@@ -84,14 +84,14 @@ export const FIELD_COLOURS = {
   surface: 0.0078125, mix: 0.8125, nematic: [0.1875, -0.3125, 0.4375, -0.5625], eta: 0.03125,
 } as const;
 
-function base64(bytes: Uint8Array): string {
+export function base64(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(s);
 }
 
 /** Calls of these on the real device are counted, and the device the pass is given is otherwise the real one. */
-function watched(dev: GPUDevice) {
+export function watched(dev: GPUDevice) {
   const made: Made = { textures: 0, views: 0, groups: 0, buffers: 0, layouts: 0, modules: 0, pipelines: 0 };
   const alive = new Map<GPUTexture, { width: number; height: number; format: string }>();
   const shaders: string[] = []; const pipelineGroups: number[] = []; const groupEntries: number[] = [];
@@ -142,7 +142,7 @@ function watched(dev: GPUDevice) {
 }
 
 let devicePromise: Promise<GPUDevice> | null = null;
-const realDevice = (): Promise<GPUDevice> => devicePromise ??= (async () => {
+export const realDevice = (): Promise<GPUDevice> => devicePromise ??= (async () => {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('no WebGPU adapter available');
   const features: GPUFeatureName[] = adapter.features.has('float32-filterable') ? ['float32-filterable'] : [];
@@ -150,7 +150,7 @@ const realDevice = (): Promise<GPUDevice> => devicePromise ??= (async () => {
 })();
 
 /** The plate: pixel (x, y) is (x, y, 77) of 255, so 256 pixels a side is the most a step may be if it reads it back. */
-function plateBytes(w: number, h: number): Uint8Array<ArrayBuffer> {
+export function plateBytes(w: number, h: number): Uint8Array<ArrayBuffer> {
   const px = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([x & 255, y & 255, 77, 255], (y * w + x) * 4);
   return px;

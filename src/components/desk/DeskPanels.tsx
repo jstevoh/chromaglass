@@ -276,6 +276,20 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
     ?? (p.cuedLook ? { id: p.cuedLook.id, name: p.cuedLook.name } : null);
   return (
     <div className="-mx-2.5 -mb-2 flex min-h-0 flex-1 flex-col" data-testid="cue-list">
+      {/*
+        All but Back and Go, in a box that scrolls when the panel is too short
+        for it. Docked in the deck this panel has 189px, and its fixed rows
+        (the set's name and buttons 66, Fade, Go on and Go 121) left the looks
+        8px, the list's own bottom padding, once Go on came in (PLAN 10-go):
+        none of a set's 48 looks could be reached there. It had been 38px
+        before that, half a chip, so a shorter row would only have put the
+        half chip back, and the next row in the footer would have taken it
+        again. Now the looks keep the height of a chip with its name whatever
+        the footer holds, the rest moves up under a scroll, and Go stays
+        where the hand expects it. In a panel with the room nothing here
+        overflows and it is laid out as it was.
+      */}
+      <div className={`${scroller} flex flex-col`} data-testid="cue-body">
       <div className="relative flex shrink-0 flex-col gap-1 px-2.5 pb-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           {renaming ? (
@@ -358,7 +372,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
           </div>
         )}
       </div>
-      <div className={`${scroller} px-2 pb-2`}>
+      <div className={`${scroller} min-h-[104px] px-2 pb-2`}>
         {/*
           The set as round chips (PLAN 34b-6, the owner 2026-11-27: the rows
           took a ton of room). Each chip is a picture of its look, in the
@@ -504,7 +518,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
         as a visible control beside Go so returning from an accidental fade or
         look change never depends on remembering ⌫ during a set.
       */}
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border px-2.5 py-1.5" data-testid="cue-go">
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border px-2.5 pt-1.5">
         <div className="flex items-center gap-2">
           <span className="shrink-0 text-[12px] text-muted">Fade</span>
           <Segmented
@@ -519,6 +533,9 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
         {/* When the Go lands (PLAN 10-go): Now is the Go it always was. */}
         <GoOnPicker value={p.goOn} onChange={p.onGoOn} height={28} testId="go-on-segmented" />
         <GoStatus testId="go-status" />
+      </div>
+      </div>
+      <div className="shrink-0 px-2.5 py-1.5" data-testid="cue-go">
         <div className="flex items-center gap-1.5">
           {p.onBack && (
             <Button
