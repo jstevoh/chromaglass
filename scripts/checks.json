@@ -6471,6 +6471,38 @@
       ]
     },
     {
+      "name": "The Cartridge Studio's files name no AI and run no stranger's code in the page",
+      "shard": "logic",
+      "run": "npm run studiopage -- --node",
+      "why": [
+        "PLAN 34a-9s, the review of the week's merges (2027-01-02). The public page",
+        "public/cartridges.html named AI and three assistant products on a site that never",
+        "mentions AI, and ran an imported cartridge's code with new Function in the page, on",
+        "the address where the licence is kept. Plain Node, under a second: every file the",
+        "page serves is read for those words (the list is tried first on the lines it was",
+        "written for, so an empty list is red); none of them makes code it can call but the",
+        "frame's own program in public/cartridges/sandbox.mjs; the frame's permission is",
+        "allow-scripts alone and its policy fetches from nowhere."
+      ]
+    },
+    {
+      "name": "A cartridge loaded in the Studio cannot reach out of its frame",
+      "shard": "browser2",
+      "run": "npm run studiopage",
+      "why": [
+        "PLAN 34a-9s. The page is served with the site's own headers and a hostile cartridge",
+        "goes in through the Import door: its code tries the app's storage, the cookies, the",
+        "parent's document and storage, the top address, a database and the network three",
+        "ways, and paints a stripe per attempt that is read back from the stage; the server",
+        "counts what reached it. Two controls keep the stripes honest: the same code in a",
+        "frame given allow-same-origin reaches all six, and with the policy taken out its",
+        "beacons arrive. Also: a loop that never ends is dropped in about 3 s while the page",
+        "goes on drawing; an answer that is not a picture ends the frame; names and errors",
+        "worded as markup are shown as text; an honest cartridge keeps its canvas between",
+        "pictures; a starter as shipped makes no frame. No build: it serves public/. 20 s."
+      ]
+    },
+    {
       "name": "The Live Show panel",
       "shard": "browser2",
       "run": "npm run liveshow",

@@ -594,7 +594,7 @@ export function validateCartridge(input, { checkJsSyntax = true } = {}) {
 
   // Attribution (`made` block matches chromaglass/kit/MAKERS.md)
   const madeRaw = input.made && typeof input.made === 'object' ? input.made : {};
-  const author = String(madeRaw.by || input.author || 'Vibe Coder').trim().slice(0, 48) || 'Vibe Coder';
+  const author = String(madeRaw.by || input.author || 'Unnamed maker').trim().slice(0, 48) || 'Unnamed maker';
   const made = {
     id: String(madeRaw.id || id).trim().slice(0, 80),
     by: author,

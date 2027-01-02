@@ -1,4 +1,4 @@
-// Built-in v2 Starter Cartridges, safe 2D renderers, and AI vibe-code prompt.
+// Built-in v2 Starter Cartridges, their 2D renderers, and the format brief a maker copies.
 export const STARTERS = [
   {
     schema: 'chromaglass-cartridge',
@@ -783,7 +783,7 @@ void main() {
   },
 ];
 
-// Precompiled safe built-in 2D renderers (avoids new Function on unmodified starter presets)
+// The starters' own 2D renderers, called in the page. Any other 2D code runs in sandbox.mjs's frame.
 export const BUILTIN_2D = {
   'turrell-aperture': (ctx, w, h, t, audio, _state, params, triggers) => {
     const aperture = params.aperture ?? 0.54;
@@ -873,9 +873,11 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-export const AI_VIBE_PROMPT = `Build a ChromaGlass v2.3 Visual Cartridge (.cgcart.json) that runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
-Rules:
-1. Return a single JSON object matching schema "chromaglass-cartridge", version 2.
+// The whole format on one page, for the Studio's Format Brief tab: what a maker keeps beside an
+// editor or hands to whoever is writing the cartridge with them.
+export const FORMAT_BRIEF = `A ChromaGlass v2.3 Visual Cartridge (.cgcart.json) runs at 60 fps on OLED TVs, Web, Mac, and Lamp CG-L1.
+The format:
+1. A cartridge is a single JSON object matching schema "chromaglass-cartridge", version 2.
 2. Choose "renderer": "shader" (WebGL2 GLSL ES 3.00 starting with "// @shader\\n#version 300 es" OR Shadertoy void mainImage(out vec4 fragColor, in vec2 fragCoord)), "wgsl" (native WebGPU fragment shader using ChromaGlass's @group(0) fluid bindings), OR "2d" (Canvas2D JS body receiving ctx, w, h, t, audio, state, params, triggers). (ISF .fs shaders can also be dropped directly into Cartridge Studio.)
 3. Built-in GLSL uniforms: uRes (vec2), uTime, uFrame, uBpm, uBeatPhase, uBarPhase, uOnset, uEnergy, uBass, uMid, uTreble, uLevel, uHit, uGain, uSpeed, uLamp, uNight (float), uCol0/uCol1/uCol2 (vec3).
 4. Built-in sampler2D textures: uPrevFrame (ping-pong previous frame; iChannel0), uAudioTex (256x2 RGBA: y=0.25 live FFT, y=0.75 waveform; iChannel1), uNoiseTex (256x256 tileable RGBA noise; iChannel2), uPlateTex (live underlying ChromaGlass fluid plate; iChannel3), uFluidVel (Layer-0 Hele-Shaw velocity xy, speed z, heat w), uFluidField (surface normals xy, meniscus z, optical height w), and uFluidDye (packed liquid pigment RGBA).
@@ -883,5 +885,5 @@ Rules:
 6. Declare 1-3 panels in "panels[]" with 4-10 native controls (knob, slider, tilt, xy, toggle, button, choice, color, palette). Any knob/slider can include optional audio modulation: "mod": { "source": "bass"|"mid"|"treble"|"beat"|"energy"|"onset", "amount": -1.0..1.0 }. Each control binds to GLSL uniform u_<key>.
 7. Include 3 curated "looks[]" presets and "hardware": { "cg-l1": { "pulse.turn", "drift.turn", "visuals.left", "visuals.right", "visuals.down" } }.
 8. Embrace deep obsidian negative space (35-60% dark canvas), smooth beat envelopes (no harsh >2.5Hz strobe), and <=40 raymarch steps.
-My visual idea: [DESCRIBE YOUR VISUAL INSTRUMENT HERE]`;
+The visual idea: [describe the instrument here]`;
 
