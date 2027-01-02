@@ -22,7 +22,7 @@ import { SCHLIEREN_LENS } from './schlieren';
 import { POLYMER_LENS, POLYMER_BODY_WGSL } from './polymer';
 import { NEMATICS_LENS, NEMATICS_BODY_WGSL } from './nematics';
 import { OPAL_LENS } from './opal';
-import { PILOT_WAVE_LENS } from './pilotWave';
+import { PILOT_WAVE_LENS, PILOT_WAVE_BODY_WGSL } from './pilotWave';
 import { ODD_VISCOSITY_LENS } from './oddViscosity';
 import { PEARLS_LENS } from './pearls';
 import { SONOLUMINESCENCE_LENS } from './sonoluminescence';
@@ -43,7 +43,7 @@ export const REBUILT_LENSES: readonly (RebuiltLens | null)[] = [
   { lens: OOBLECK_LENS, body: OOBLECK_BODY_WGSL },
   { lens: NEMATICS_LENS, body: NEMATICS_BODY_WGSL },
   own(OPAL_LENS),
-  own(PILOT_WAVE_LENS),
+  { lens: PILOT_WAVE_LENS, body: PILOT_WAVE_BODY_WGSL },
   own(ODD_VISCOSITY_LENS),
   own(PEARLS_LENS),
   own(SONOLUMINESCENCE_LENS),

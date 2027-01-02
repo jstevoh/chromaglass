@@ -382,7 +382,7 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
   {
     id: 'quantum-walkers',
     name: 'Quantum Walkers',
-    description: 'Hydrodynamic pilot-wave quantum analogs: bouncing droplets surf their own decaying Faraday standing-wave interference field, carving glowing jewel-teal, royal-purple, and hot-magenta quantum corrals across deep indigo fluid.',
+    description: 'Couder and Fort\'s walking droplets: beads of oil bounce on a shaken dish, and each rides the slope of the waves its own landings left behind, circling and pairing under amber, rose and blue lamps mirrored in the ripples.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.024,
@@ -392,7 +392,8 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       physicsLensType: 6,
       physicsLensDetail: 0.82,
       faradayHz: 32,
-      faraday: 0.12,
+      // Just under the shaking at which the drops' oil stands up by itself (1.17 g at 32 a second, lib/walkers.ts): the drops walk from about 0.8 g, faster the nearer it is.
+      faraday: 0.96,
       oilTension: 0.86,
       oilBodies: 0.92,
       dyeBudget: 0.54,
@@ -404,7 +405,6 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       sceneMappings: [
         shakeCord(0.18),
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
-        { source: 'bands', feature: 'note', setting: 'faradayHz', depth: 0.32 },
       ],
     },
   },
@@ -587,10 +587,11 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       magnetWalk: 0.24,
       ferroLabyrinth: 0.98,
       mazeDetail: 0.92,
-      faradayHz: 30,
-      faraday: 0.032,
-      faradayHz2: 45,
-      faraday2: 0.018,
+      // Two tones a fifth apart, each a little past the shaking the walking drops' oil stands up at by itself (0.63 g at 20 a second, 1.06 g at 30: lib/faraday.ts), so the lattice stands and the drops ride it.
+      faradayHz: 20,
+      faraday: 0.7,
+      faradayHz2: 30,
+      faraday2: 1.1,
       oilTension: 0.52,
       oilBodies: 0.60,
       oilPartition: 0.60,
