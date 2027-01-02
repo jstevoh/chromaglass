@@ -927,6 +927,42 @@
       ]
     },
     {
+      "id": "lens-hidden-plate-keeps-its-place",
+      "plan": "34a-rev-7",
+      "fixed": "#2794",
+      "file": "src/gpu/plate.ts",
+      "find": "    if (this.skipDisplay) {\n      this.keptMissStreak = 0;\n",
+      "replace": "    if (this.skipDisplay) {\n      void (timestamps ?? timing?.('plate'));\n      this.keptMissStreak = 0;\n",
+      "fault": "The plate asks the profiler for its place and is then not drawn under Fractal Tunnel: its last true time stands still there, and Auto quality goes on adding it up.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-hidden-plate-holds-its-picture",
+      "plan": "34a-rev-7",
+      "fixed": "#2794",
+      "file": "src/gpu/plate.ts",
+      "find": "      this.keptMissStreak = 0;\n      this.releaseKept();\n      this.keepAux(size, false);\n      return;\n",
+      "replace": "      this.keepAux(size, false);\n      return;\n",
+      "fault": "The picture the plate keeps between steps is held for as long as Fractal Tunnel hides the plate: at 4K, a whole picture of graphics memory that nothing draws.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-half-size-mix-built-on-the-frame",
+      "plan": "34a-rev-7",
+      "fixed": "#2794",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      ...WebGPULensMix.prepare(device, picture, open < 0),\n",
+      "replace": "",
+      "fault": "The shader that puts the plate's fine detail back over a half-size lens is not built ahead of the show: the first lens a 4K projector picks compiles it on its frame.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
       "id": "lens-hides-the-plate-too-soon",
       "plan": "34a-rev-6",
       "fixed": "",
