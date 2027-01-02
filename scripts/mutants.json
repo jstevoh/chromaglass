@@ -240,6 +240,103 @@
       "expect": [
         "The phone's page that listens for a TV"
       ]
+    },
+    {
+      "id": "stick-slip-unbounded",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/marbling.ts",
+      "find": "    let rawHandVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-4) / max(S.l * S.disp, 1e-4), chi > 0.01);\n    let handVel = clamp(select(vec2f(0.0), rawHandVel, finite2(rawHandVel)), vec2f(-8.0), vec2f(8.0));\n    let ssDrive = min(length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0, 64.0);\n    let ssCrit = max(${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength, 1e-4);\n    let ssR = min(ssDrive / ssCrit, 32.0);",
+      "replace": "    let handVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-6) / max(S.l * S.disp, 1e-9), chi > 0.01);\n    let ssDrive = length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0;\n    let ssCrit = ${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength;\n    let ssR = ssDrive / ssCrit;",
+      "fault": "With Stick-Slip up, a hand on a paused plate or a hand's thin edge divides by almost nothing: the hand's speed and the drag ratio are infinite, the step writes a number that is not one into the flow, and the plate washes out to one flat colour.",
+      "expect": [
+        "A hand's drag on thick paint is a finite number on a paused plate and a thin edge"
+      ]
+    },
+    {
+      "id": "oil-rim-read-off-its-place",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/plate/phaseChem.ts",
+      "find": "viewAt(rim0 + vec2f(e, 0.0)).oil - viewAt(rim0 - vec2f(e, 0.0)).oil,\n                       viewAt(rim0 + vec2f(0.0, e)).oil - viewAt(rim0 - vec2f(0.0, e)).oil",
+      "replace": "viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,\n                       viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil",
+      "fault": "Zoomed in on an oil pool, its bright rim breaks into a string of beads with dark gaps: the rim's slope is read at the pixel's own place while its height is read where the lens moved it.",
+      "expect": [
+        "An oil pool's rim is lit all the way round, on the pool's own edge"
+      ]
+    },
+    {
+      "id": "stardust-side-lamp-amber",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/presetsRetune.ts",
+      "find": "sideLight: 0.54, sideLightHue: 215, ",
+      "replace": "sideLight: 0.54, ",
+      "fault": "Stardust Collapse's stars are lit orange: the look turns Side Light up and names no hue, so the lamp is the default's amber over a cool palette.",
+      "expect": [
+        "Stardust Collapse's side lamp is the cool one its dyes were chosen for"
+      ]
+    },
+    {
+      "id": "magnetic-lattice-far-over-onset",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/presetsPhysics.ts",
+      "find": "      magnetStrength: 0.52,\n      magnetHeight: 0.38,",
+      "replace": "      magnetStrength: 0.68,\n      magnetHeight: 0.2,",
+      "fault": "Magnetic Lattice opens as a white flare: its magnet stands eight times over the spikes' onset, so the whole pool is spikes at full height instead of a lattice that just begins to rise.",
+      "expect": [
+        "Magnetic Lattice rests at the spikes' onset, not far over it"
+      ]
+    },
+    {
+      "id": "slit-film-1024-wide",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/slitScan.ts",
+      "find": "export const SLIT_WIDE = 2048, SLIT_ROWS = 2048;",
+      "replace": "export const SLIT_WIDE = 1024, SLIT_ROWS = 2048;",
+      "fault": "The slit-scan tunnel's near wall is drawn in wide facets: the film holds 1024 places round the ring, and close to the camera each is many pixels wide.",
+      "expect": [
+        "The slit-scan tunnel's near wall keeps a fine stripe a stripe"
+      ]
+    },
+    {
+      "id": "slit-film-read-in-straight-lines",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/slitScan.ts",
+      "find": "    c += sampleFilmCubicU(u, (row + 0.5) / ROWS);",
+      "replace": "    c += textureSampleLevel(film, samp, vec2f(u, (row + 0.5) / ROWS), 0.0).rgb;",
+      "fault": "Fine radial lines on the slit-scan tunnel's near wall have corners: the film is read with the sampler's straight-line blend between places, which leaves a crease at each.",
+      "expect": [
+        "The slit-scan tunnel's near wall keeps a fine stripe a stripe"
+      ]
+    },
+    {
+      "id": "fractal-tunnel-shader-not-listed",
+      "plan": "#2717",
+      "fixed": "3d58be6",
+      "file": "src/gpu/wgsl/physicsCartridges.ts",
+      "find": "\n  FRACTAL_TUNNEL_CARTRIDGE,",
+      "replace": "",
+      "fault": "The Fractal Tunnel look draws another lens: its type is in the menu's list and its shader is not in the shaders' list, and a look picks its shader by its place.",
+      "expect": [
+        "Every lens type has its shader, its hint and its place, and Fractal Tunnel draws its own",
+        "Every lens shader compiles as the plate compiles it, and a misspelt one is refused"
+      ]
+    },
+    {
+      "id": "spark-field-no-press-on-the-kick",
+      "plan": "#2717",
+      "fixed": "",
+      "file": "src/presetsKinds.ts",
+      "find": "    beatSqueeze: 1,\n    kickGlass: true,\n    platePressure: 0.4,",
+      "replace": "    beatSqueeze: 0,\n    kickGlass: false,\n    platePressure: 0.4,",
+      "fault": "Spark Field sits still through a song: the look is one of those that lean on the bar's heavy beat, and with Beat Squeeze and the kick's glass off it has no press on the kick to lean.",
+      "expect": [
+        "The looks land on the song's important beats"
+      ]
     }
   ]
 }

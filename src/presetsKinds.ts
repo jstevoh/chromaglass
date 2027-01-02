@@ -240,8 +240,8 @@ export const SPARK_FIELD: Preset = {
     advection: 0.75,
     particleTracers: 0.62,
     tracerShimmer: 0.85,
-    beatSqueeze: 0,
-    kickGlass: false,
+    beatSqueeze: 1,
+    kickGlass: true,
     platePressure: 0.4,
     hueJourney: 0,
     sceneMappings: [
