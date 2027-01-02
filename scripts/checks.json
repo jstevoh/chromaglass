@@ -222,7 +222,7 @@
     {
       "name": "The three starter add-ons, and trying one without the app",
       "shard": "logic",
-      "run": "npm run addontry -- --owed=try,starters",
+      "run": "npm run addontry -- --owed=starters",
       "why": [
         "PLAN 61c-3 and 61c-4 (scripts/addontry.mjs, docs/addons.md), written before either:",
         "kit/try.mjs makes the moves the app would for the same song, ends what the app would",

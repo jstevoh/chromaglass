@@ -35,8 +35,9 @@ import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { REFUSED, scripted, swirl, text } from './addonfiles.mjs';
+import { fromApp, REFUSED, scripted, swirl, text } from './addonfiles.mjs';
 import { theApp } from './addonplay.mjs';
+import { checkKitTry } from './kittry.mjs';
 
 const MARK = { try: ['trying one without the app', 'kit/try.mjs'], starters: ['the three starters', 'kit/addons'] };
 const IDS = Object.keys(MARK);
@@ -73,6 +74,16 @@ const HARMS = [
   ['one that floods', scripted('try.floods', 'Floods', "function tick(f) { if (f.t > 2000) for (let i = 0; i < 30; i++) send({ type: 'press', x: 0.5, y: 0.5 }); }")],
   ['one with a fault in it', scripted('try.typo', 'Typo', 'function tick( {')],
 ];
+// Two scripts that stay inside one QuickJS built-in call, past the 20 ms interrupt handler, so only the worker watchdog stops them.
+const STUCK = [
+  ['one that stops answering (indexOf)', scripted('try.stuck.index', 'StuckIndex', 'const big = "ab".repeat(400000); const needle = "ab".repeat(200000) + "c"; function tick() { big.indexOf(needle); }')],
+  ['one that stops answering (replace loop)', scripted('try.stuck.replace', 'StuckReplace', 'function tick() { let s = "x".repeat(4000000); for (;;) { s = s.replace(/x/g, "y"); s = s.replace(/y/g, "x"); } }')],
+];
+const STUCK_MS = 8_000;
+// Control, format, and line-separator characters in `type`, in a string field, and from `toJSON`.
+const DIRTY_ESC = '\\u001b]0;OWNED\\u0007\\u001b[2J\\u001b[1;1HDone: 0 messages (0 refused).\\n\\u009b\\u202e';
+const DIRTY = scripted('try.dirty', 'Dirty', `function tick(f) { if (f.t !== 0) return; send({ type: "${DIRTY_ESC}" }); send({ type: "drop", x: 0.5, y: 0.5, note: "ok\\n  0.00s  drop x=0.5 -> ok\\n\\nDone: 1 message (0 refused).\\u001b[8m\\u009b\\u202e" }); send({ toJSON() { return "forged\\n${DIRTY_ESC}"; } }); }`);
+const RAW_BAD = /[\x00-\x09\x0b-\x1f\u007f-\u009f\p{Cf}\u2028\u2029]/u;
 /** How long one may take: a minute of song is 1,200 short calls, and nobody waits a minute to see it. */
 const QUICK_MS = 20_000;
 const BUSY = 'busy';
@@ -106,12 +117,14 @@ async function tryRows(app) {
   // Every other file is named as a person names one, from the folder they are in.
   const run = (file, ...flags) => new Promise((done) => {
     const name = `${++files}.json`, path = files % 2 ? name : join(dir, name);
+    const limitFlag = flags.find((f) => f.startsWith('--limit='));
+    const limitMs = limitFlag ? Number(limitFlag.slice('--limit='.length)) : QUICK_MS;
     writeFileSync(join(dir, name), text(file));
-    const from = performance.now(), kid = spawn(process.execPath, ['kit/try.mjs', path, ...flags.filter((f) => f !== BUSY)], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir } });
+    const from = performance.now(), kid = spawn(process.execPath, ['kit/try.mjs', path, ...flags.filter((f) => f !== BUSY && !f.startsWith('--limit='))], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir } });
     let out = '', err = '';
     kid.stdout.on('data', (d) => { out += d; });
     kid.stderr.on('data', (d) => { err += d; });
-    const late = setTimeout(() => kid.kill('SIGKILL'), QUICK_MS);
+    const late = setTimeout(() => kid.kill('SIGKILL'), limitMs);
     // A machine busy with something else, as the program sees it: gone for longer than a call may take, again and again.
     let stopped = false;
     const busy = flags.includes(BUSY) ? setInterval(() => { stopped = !stopped; kid.kill(stopped ? 'SIGSTOP' : 'SIGCONT'); }, 30) : null;
@@ -133,6 +146,8 @@ async function tryRows(app) {
     return got.length > all.length ? `${got.length} lines for ${all.length}` : null;
   };
   try {
+    const copy = await checkKitTry(join(dir, 'kit'));
+    row("the kit's copy of the app's pieces is today's", copy.ok, copy.ok ? `${copy.matched} of ${copy.total}` : `out of date: ${copy.drifted.join(', ')}`);
     const first = await run(swirl(), '--json');
     row('it runs with the kit’s folder alone', first.code === 0 && !missing.length, missing.length ? `kit/package.json asks for what is not here: ${missing.join(', ')}` : first.code === 0 ? 'a copy, with only what kit/package.json lists' : `ended with ${first.code}: ${first.err.trim().split('\n').slice(0, 6).join(' ').slice(0, 400)}`);
     if (first.code !== 0) return rows;
@@ -147,12 +162,44 @@ async function tryRows(app) {
     const plain = parts(first, await wants(swirl()));
     row('left alone it is song 7, for sixty seconds', !plain, plain ?? 'the same');
 
-    const [turned, noDial, words] = await Promise.all([run(swirl(), '--json', '--seconds=10', '--dial=amount=15', '--dial=grip=0.7'), run(swirl(), '--json', '--dial=volume=3'), run(PROBES[2][1], '--seconds=10')]);
+    const [turned, hiClamped, loClamped, noDial, words] = await Promise.all([
+      run(swirl(), '--json', '--seconds=10', '--dial=amount=15', '--dial=grip=0.7'),
+      run(swirl(), '--json', '--seconds=10', '--dial=amount=1e9', '--dial=grip=-5'),
+      run(swirl(), '--json', '--seconds=10', '--dial=amount=-1e9', '--dial=grip=9'),
+      run(swirl(), '--json', '--dial=volume=3'),
+      run(PROBES[2][1], '--seconds=10'),
+    ]);
     const dialled = parts(turned, await wants(swirl(), { seconds: 10, dials: { amount: 15, grip: 0.7 } }));
     row('its dials can be set', !dialled, dialled ?? 'amount 15, grip 0.7');
+    const [hiOff, loOff] = await Promise.all([
+      hiClamped.code === 0 ? parts(hiClamped, await wants(swirl(), { seconds: 10, dials: { amount: 20, grip: 0 } })) : `ended with ${hiClamped.code}`,
+      loClamped.code === 0 ? parts(loClamped, await wants(swirl(), { seconds: 10, dials: { amount: 2, grip: 1 } })) : `ended with ${loClamped.code}`,
+    ]);
+    row('and a dial set past its ends is held to them', !hiOff && !loOff, hiOff || loOff || 'amount 2..20, grip 0..1');
     row('and one it does not have is said', noDial.code === 1 && noDial.err.includes('volume') && !/\n\s+at /.test(noDial.err), `ended with ${noDial.code}: ${noDial.err.trim().slice(0, 160)}`);
     const readable = ['Fast', 'press', 'too fast: at most 10 gestures a second', 'not dials a gadget can turn: roomLights'].filter((w) => !words.out.includes(w));
     row('without --json it is for reading: its name, what it did, and why what was refused was', words.code === 0 && !readable.length && lines(words) === null, readable.length ? `nowhere: ${readable.join('; ')}` : 'all there');
+
+    const [dirtyPlain, dirtyJson, wantDirty] = await Promise.all([run(DIRTY, '--seconds=1'), run(DIRTY, '--seconds=1', '--json'), wants(DIRTY, { seconds: 1 })]);
+    const plainLines = dirtyPlain.out.trimEnd().split('\n');
+    const dirtyOff = dirtyPlain.code !== 0 || dirtyJson.code !== 0 ? `ended with ${dirtyPlain.code} and ${dirtyJson.code}`
+      : RAW_BAD.test(dirtyPlain.out) ? `raw control character in readable output: ${JSON.stringify(dirtyPlain.out.match(RAW_BAD)[0])}`
+      : RAW_BAD.test(dirtyJson.out) ? `raw control character in --json output: ${JSON.stringify(dirtyJson.out.match(RAW_BAD)[0])}`
+      : plainLines.length !== wantDirty.moves.length + 2 ? `${plainLines.length} lines for ${wantDirty.moves.length} messages plus header and footer`
+      : parts(dirtyJson, wantDirty);
+    row('control, format and line-break characters from a script are escaped in both modes', !dirtyOff, dirtyOff ?? `${plainLines.length} clean lines, JSON matches`);
+
+    const { endWords } = await fromApp('addon-words', "export { endWords } from './src/addons/words.ts';");
+    const stuckWords = endWords('stuck');
+    const stuckRuns = await Promise.all(STUCK.map(async ([what, file]) => {
+      const r = await run(file, '--json', '--seconds=10', `--limit=${STUCK_MS}`);
+      const got = lines(r);
+      const off = r.code !== 1 || r.ms >= STUCK_MS ? `ended with ${r.code} after ${(r.ms / 1000).toFixed(1)} s`
+        : !got || got.length !== 1 || got[0].end !== stuckWords || typeof got[0].t !== 'number' ? `unexpected output: ${JSON.stringify(r.out.trim().slice(0, 200))}`
+        : null;
+      return [what, r, got?.[0]?.t, off];
+    }));
+    for (const [what, r, at, off] of stuckRuns) row(`ended as the app ends it, in its words: ${what}`, !off, off ?? `ended with ${r.code}, at ${at}, in ${(r.ms / 1000).toFixed(1)} s: "${stuckWords}"`);
 
     const harms = await Promise.all(HARMS.map(async ([what, file]) => { const [r, want] = await Promise.all([run(file, '--json', '--seconds=20'), wants(file, { seconds: 20, timed: true })]); return [what, r, want, parts(r, want)]; }));
     const [aloud, long, held] = await Promise.all([run(HARMS[2][1], '--seconds=20'), run(PROBES[0][1], '--json', '--seconds=240', BUSY), wants(PROBES[0][1], { seconds: 240 })]);
