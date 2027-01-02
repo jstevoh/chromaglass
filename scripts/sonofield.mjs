@@ -508,7 +508,7 @@ const FAULT = {
   places: ['places kept for the next shader', patched('kept', 'gpu/cartridgePass.ts', [['builtInId === undefined ? undefined : PLACES_BY_ID', 'builtInId === undefined ? this.pipelinePlaces : PLACES_BY_ID'], ['      this.pipelinePlaces = undefined;\n', '']])],
   flow: ['a push that is never laid', patched('nopush', COVER, [NOPUSH])],
   again: ['a held plate that is stepped', patched('unheld', PLATE, [['    if (dt <= 0) return;\n', '']])],
-  move: ['a dish left behind by the grid', patched('behind', COVER, [['this.sonoPlate.take(enc, carry.sono);', 'this.sonoPlate.reset();']])],
+  move: ['a dish left behind by the grid', patched('behind', COVER, [['this.sonoPlate.take(enc, carry.sono, this.particleTiming);', 'this.sonoPlate.reset();']])],
   off: ['a sound carried whatever the lens', patched('always', COVER, [['    if (p.sono === undefined) {', '    if (false) {'], ['this.sonoPlate.step(enc, p.sono,', 'this.sonoPlate.step(enc, p.sono ?? 0,']])],
 };
 
