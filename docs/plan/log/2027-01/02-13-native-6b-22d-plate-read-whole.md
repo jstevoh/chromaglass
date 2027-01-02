@@ -46,11 +46,18 @@ What it measured, the class untouched, before and after:
 
 One false link was cut for that. The trace of what a change reaches takes any quoted path for a read,
 and the helper's module `scripts/dawnplate-surfaces.mjs` named the surface ports test's file in a
-comment, in backticks. So nine checks of the helper (six of them on a Mac, 36 minutes of time limits)
-were taken to read that test, and once the test read the class through the reader, a change to any of
-the 47 files of the app's folder would have set all nine off: 423 links that read nothing. The
-comment now names the check, not the file. Over every file `main` tracks, at `357be82e7`: 942 links
-gained (812 of them the new check, which every change reaches anyway; `surfaceports` 47, `macstep`
+comment, in backticks. So nine checks of the helper (three that `npm run quick` runs, and six of the
+Mac's shard `fifth`, 36 minutes of time limits between them) were taken to read that test, and once
+the test read the class through the reader, a change to any of the 47 files of the app's folder would
+have reached all nine: 423 links that read nothing. No Mac minute hangs on a link: the Mac's shards
+run once a night in the sweep, every one or none, whatever the day's merges reach
+(`.github/workflows/sweep.yml`), and a pull request and `Main checks` run none. What a false link
+costs is three checks run by `npm run quick` for every change to the app's Swift, six more named
+there as waiting on the Mac, and `npm run culprit` offering a merge of Swift for a red in any of the
+nine. The comment now names the check, not the file.
+
+Over every file `main` tracks, at `357be82e7`: 942 links gained
+(812 of them the new check, which every change reaches anyway; `surfaceports` 47, `macstep`
 45, `enginewire` 38) and 21 lost, all on the surface ports test and the module it imports, all
 through that comment.
 
@@ -95,5 +102,7 @@ Metal), so the move itself is still compiled on a Mac.
   7.6 Hz" (`docs/plan/log/2026-12/25-mbp-readings.md`) was read at `0ea4fc01d`, which is ten commits
   behind that fix, with another debug build of the app in front; the same sitting read 118 a second
   under the page, which is the path a show plays. Neither path has been read on `main` since. A
-  reading of all four arrangements at today's `main` is set up on the MacBook Pro and is not in yet;
-  until it is, the 4 frames a second stands unconfirmed, not disproved.
+  reading of all four arrangements at today's `main` is asked in
+  `docs/plan/needs/13-native-6b-22-under-page-rate-mbp.md` (one sitting with the two runs of the
+  other 6b-22 need, and one frame in flight if the wall shows fewer than it is handed) and waits its
+  turn on the MacBook Pro; until it is in, the 4 frames a second stands unconfirmed, not disproved.
