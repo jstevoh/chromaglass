@@ -30,7 +30,8 @@
  * few frames, links slow, draws small for twenty seconds, changes mode,
  * closes, or never opens) must fail the one mark that is about it.
  */
-import { looksMark, looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { appEnv, looksMark, looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { readFileSync } from 'node:fs';
 import { macDisplays } from './display.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
@@ -54,11 +55,14 @@ const check = (what, ok, why) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}
   every read), 'silent' (0, a paused track or a dead ear), 'held' (one level
   for ever, an analyser that stopped being fed), 'gap' (music with ten silent
   seconds a minute, as between two songs: the mark must let that pass), or
-  'none' (a page with no `heard` in its debug state). `blind: [from, to]` is a
+  'none' (a page with no `heard` in its debug state), 'flicker' (a level
+  held at one value whose `heard` is missing at every other look), or 'noreport' (a page
+  whose debug state answers null, as the Metal plate's page does while its
+  helper makes no report: 54r-1n-s2a). `blind: [from, to]` is a
   page whose debug state cannot be read between those times, though it draws.
 */
 function standIn({ stall = null, heard = 'music', live = true, blind = null, still = false, sound = null, deadGo = false } = {}) {
-  let now = 0, seq = 0;
+  let now = 0, seq = 0, flick = 0;
   const timers = [];
   const calls = { keysSet: 0, keysRemove: 0, start: [], state: 0, stop: 0 };
   let plate = 'classic', songAt = 0;
@@ -70,14 +74,14 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
   const drawn = () => now - (stall ? Math.max(0, Math.min(now, stall[1]) - stall[0]) : 0);
   const level = () => {
     if (heard === 'silent') return 0;
-    if (heard === 'held') return 0.42;
+    if (heard === 'held' || heard === 'flicker') return 0.42;
     if (heard === 'gap' && now % 60_000 >= 40_000 && now % 60_000 < 50_000) return 0;
     return 0.3 + 0.2 * Math.sin(now / 700);
   };
   const window = {
     chromaglassMusic: (src) => { songAt = now; audio.currentSrc = `https://x${src}`; return { src }; },
     chromaglassGo: (id) => { if (!deadGo) plate = id; },
-    chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); return ({ webgpu: { frames: still ? 0 : Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' ? {} : { heard: { volume: level(), energy: 0 } }) }); },
+    chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); if (heard === 'noreport') return null; return ({ webgpu: { frames: still ? 0 : Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' || (heard === 'flicker' && flick++ % 2) ? {} : { heard: { volume: level(), energy: 0 } }) }); },
   };
   // The door on the song's road (src/app/soundDoor.ts): a level on the element's node that is there one second in thirty, and the states a test names.
   let asked = 0;
@@ -338,6 +342,44 @@ for (const [heard, what] of [['silent', 'a silent page'], ['held', 'a page whose
   const { out } = await ask({ stream: false, page: { heard } });
   const sound = soundMark(out.rows, W), stall = stallMark(out.rows, W);
   check(`show, ${what}: the sound mark fails, and the stall mark does not`, sound.ok === false && stall.ok === true, sound.why);
+}
+{
+  /*
+    The Metal trial of 2027-01-01 (54r-1n-s2a): the helper made no debug
+    report, so every look found no level, and the mark's words could not tell
+    that from a deaf ear. A page with no report and a page whose report holds
+    no level must both fail, and only the first may say nobody asked the ear.
+  */
+  const none = (await ask({ stream: false, page: { heard: 'none' } })).out, blank = (await ask({ stream: false, metal: true, page: { heard: 'noreport' } })).out;
+  const a = soundMark(none.rows, W), b = soundMark(blank.rows, W);
+  const judged = (o) => o.rows.filter((r) => r.t > W * 60);
+  check('the Metal plate, a helper that makes no debug report: the sound mark fails and every look is counted as unread', b.ok === false && judged(blank).length >= 3 && judged(blank).every((r) => r.heard.reads >= 110 && r.heard.unread === r.heard.reads && r.heard.deaf === r.heard.reads), JSON.stringify(blank.rows[1]?.heard));
+  check('show, a report with no level in it: the sound mark fails and no look is counted as unread', a.ok === false && judged(none).every((r) => r.heard.unread === 0 && r.heard.deaf === r.heard.reads), JSON.stringify(none.rows[1]?.heard));
+  check('the sound mark says the looks found no report only where none was found', /found no debug report to read, so they say nothing of the ear/.test(b.why) && !/found no debug report/.test(a.why), `${b.why} | ${a.why}`);
+  // A level that comes and goes is not a level that moves: the count of unread looks was first written between the
+  // no-level test and its else, which made every look after a missing one count as moved and passed this page.
+  const flicker = (await ask({ stream: false, page: { heard: 'flicker' } })).out, f = soundMark(flicker.rows, W);
+  check('show, one level that is missing at every other look: nothing moved, none unread, and the sound mark fails', f.ok === false && judged(flicker).length >= 3 && judged(flicker).every((r) => r.heard.moved === 0 && r.heard.unread === 0 && r.heard.deaf >= 55 && r.heard.deaf <= 65 && r.heard.peak === 0.42), JSON.stringify(flicker.rows[1]?.heard));
+  const good = (await ask({ stream: false, metal: true })).out;
+  check('the Metal plate, a helper that reports what it hears: no look is counted as unread and the sound mark passes', soundMark(good.rows, W).ok === true && judged(good).length >= 3 && judged(good).every((r) => r.heard.unread === 0), JSON.stringify(good.rows[1]?.heard));
+}
+{
+  /*
+    The launch that gives the helper its report (metalEnv). Read as the helper
+    reads it: scripts/dawnplate-host.mjs puts CG_HELPER_QUERY on its location
+    before the engine's bundle loads, and the engine makes its report only
+    where that query has `debug`. `lockstep` there would step the engine once
+    a frame, which is a check's pace and not a show's, so it must be absent.
+  */
+  const shell = { PATH: '/bin', CG_HELPER_QUERY: '?lockstep=1&debug', CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1', SHOW_KEY: 'k', PORT: '1', CHROMAGLASS_OFFLINE: '1', CHROMAGLASS_ASSISTANT: 'a', CHROMAGLASS_ASSISTANT_FILE: 'f' };
+  const launch = (o) => appEnv({ shell, root: '/r', data: '/u', query: '?debug&look=classic', dawnNode: '/d/dawn.node', plateBundle: '/b/plate.mjs', ...o });
+  const env = launch({ metal: true, wall: false }), page = launch({ metal: false, wall: false }), walled = launch({ metal: true, wall: true });
+  const q = new URL(`http://localhost/${env.CG_HELPER_QUERY ?? ''}`).searchParams;
+  check("--metal: the app is launched with the helper's debug report on, at the show's own pace, whatever query the shell held", q.has('debug') && !q.has('lockstep') && !q.has('steps') && !q.has('sim') && env.CG_METAL_PLATE === '1' && env.CG_DAWN_NODE === '/d/dawn.node' && env.CG_DAWNPLATE_BUNDLE === '/b/plate.mjs' && env.CHROMAGLASS_QUERY === '?debug&look=classic' && env.PATH === '/bin' && walled.CG_HELPER_QUERY === env.CG_HELPER_QUERY, JSON.stringify(env));
+  check('the launch: the page plate is told so and given no Dawn build; a wall, a show key, a port or an assistant left in the shell never reaches the app; --wall alone sets the wall', page.CG_METAL_PLATE === '0' && !('CG_DAWN_NODE' in page) && [env, page].every((e) => !('CG_METAL_PROJECTOR' in e) && !('CHROMAGLASS_WALL' in e)) && [env, page, walled].every((e) => ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE'].every((k) => !(k in e)) && e.CHROMAGLASS_REPO === '/r' && e.CHROMAGLASS_USER_DATA === '/u' && e.CHROMAGLASS_BONJOUR === '0') && walled.CG_METAL_PROJECTOR === '1' && walled.CHROMAGLASS_WALL === '1', JSON.stringify(page));
+  const host = readFileSync(new URL('./dawnplate-host.mjs', import.meta.url), 'utf8'), soak = readFileSync(new URL('./nativesoak.mjs', import.meta.url), 'utf8');
+  // The soak's own file must take the launch from appEnv and never name the helper's query itself, so no line there can set it again or take it away by name.
+  check("the helper's host still takes its query from CG_HELPER_QUERY, and the soak launches the app with appEnv's object and never names that query itself", host.includes('new URL(`http://localhost/${process.env.CG_HELPER_QUERY ?? \'\'}`)') && soak.includes('const env = appEnv({ shell: process.env, root, data, query: QUERY, metal: METAL, wall: WALL, dawnNode, plateBundle });') && !soak.includes('CG_HELPER_QUERY') && !/\benv\s*=\s*\{/.test(soak), '');
 }
 {
   const { out } = await ask({ stream: false, page: { heard: 'gap' } });

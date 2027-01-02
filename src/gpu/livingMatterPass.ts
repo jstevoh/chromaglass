@@ -10,7 +10,7 @@
  *   - 32,768 Physarum polycephalum chemotaxis agents + ping-pong PDE trail (`256×256 rgba16float`)
  *   - 32,768 Witten–Sander DLA crystal walkers + ping-pong crystal lattice (`256×256 rgba16float`)
  */
-import { Disposer, PipelineCache, layoutFromWgsl } from './kit';
+import { Disposer, PipelineCache, type PassTiming, layoutFromWgsl } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { PlateFluidFields } from './cartridgePass';
 import {
@@ -165,6 +165,7 @@ export class WebGPULivingMatterPass {
     cur: number,
     fields: PlateFluidFields | null,
     frame: LivingMatterFrameInput,
+    timing?: PassTiming,
   ): number {
     if (!this.compPipe || targets.length !== 2) return cur;
     const srcTex = targets[cur];
@@ -195,8 +196,16 @@ export class WebGPULivingMatterPass {
     u[19] = frame.physical ? 1 : 0;
     this.device.queue.writeBuffer(this.ubo, 0, u.buffer, u.byteOffset, u.byteLength);
 
+    /*
+      Every pass below asks `timing` for its place in the stage's profiler by its
+      own label (kit.ts `PassTiming`). These are up to ten compute passes over
+      65,536 tracers and two sets of 32,768 agents before the composite, none of
+      which the governor could see: on the looks that carry them it read the
+      frame as the plate and the finish alone. The labels are fixed strings, so
+      asking makes nothing per frame.
+    */
     if (!this.initialized && this.initPipe) {
-      const initPass = encoder.beginComputePass({ label: 'livingMatter init' });
+      const initPass = encoder.beginComputePass({ label: 'livingMatter init', timestampWrites: timing?.('livingMatter init') });
       initPass.setPipeline(this.initPipe);
       initPass.setBindGroup(0, groupOf(this.device, this.initPipe, [
         this.ubo, this.tracerBuf, this.physarumBuf, this.dlaWalkerBuf,
@@ -215,13 +224,13 @@ export class WebGPULivingMatterPass {
 
     // 1. 65,536 GPU Lagrangian Particle Tracers
     if (frame.particleTracers > 0.001 && this.clearPipe && this.tracerStepPipe && this.tracerResolvePipe) {
-      const clearPass = encoder.beginComputePass({ label: 'living tracer clear' });
+      const clearPass = encoder.beginComputePass({ label: 'living tracer clear', timestampWrites: timing?.('living tracer clear') });
       clearPass.setPipeline(this.clearPipe);
       clearPass.setBindGroup(0, groupOf(this.device, this.clearPipe, [this.tracerSplatBuf]));
       clearPass.dispatchWorkgroups(Math.ceil((cells * 4) / 64));
       clearPass.end();
 
-      const stepPass = encoder.beginComputePass({ label: 'living tracer step' });
+      const stepPass = encoder.beginComputePass({ label: 'living tracer step', timestampWrites: timing?.('living tracer step') });
       stepPass.setPipeline(this.tracerStepPipe);
       stepPass.setBindGroup(0, groupOf(this.device, this.tracerStepPipe, [
         this.ubo, this.samp, vel, dye, this.tracerBuf, this.tracerSplatBuf,
@@ -230,7 +239,7 @@ export class WebGPULivingMatterPass {
       stepPass.end();
 
       const nextT = 1 - this.pingTracer;
-      const resolvePass = encoder.beginComputePass({ label: 'living tracer resolve' });
+      const resolvePass = encoder.beginComputePass({ label: 'living tracer resolve', timestampWrites: timing?.('living tracer resolve') });
       resolvePass.setPipeline(this.tracerResolvePipe);
       resolvePass.setBindGroup(0, groupOf(this.device, this.tracerResolvePipe, [
         this.ubo, this.samp, this.tracerTex[this.pingTracer], vel, this.tracerSplatBuf, this.tracerTex[nextT],
@@ -242,13 +251,13 @@ export class WebGPULivingMatterPass {
 
     // 2. 32,768 GPU Physarum Polycephalum Chemotaxis Agents
     if (frame.physarum > 0.001 && this.clearPipe && this.physarumStepPipe && this.physarumDiffPipe) {
-      const clearPass = encoder.beginComputePass({ label: 'living physarum clear' });
+      const clearPass = encoder.beginComputePass({ label: 'living physarum clear', timestampWrites: timing?.('living physarum clear') });
       clearPass.setPipeline(this.clearPipe);
       clearPass.setBindGroup(0, groupOf(this.device, this.clearPipe, [this.physarumDepBuf]));
       clearPass.dispatchWorkgroups(Math.ceil(cells / 64));
       clearPass.end();
 
-      const stepPass = encoder.beginComputePass({ label: 'living physarum step' });
+      const stepPass = encoder.beginComputePass({ label: 'living physarum step', timestampWrites: timing?.('living physarum step') });
       stepPass.setPipeline(this.physarumStepPipe);
       stepPass.setBindGroup(0, groupOf(this.device, this.physarumStepPipe, [
         this.ubo, this.samp, this.physarumTex[this.pingPhysarum], vel, derived, mix,
@@ -258,7 +267,7 @@ export class WebGPULivingMatterPass {
       stepPass.end();
 
       const nextP = 1 - this.pingPhysarum;
-      const diffPass = encoder.beginComputePass({ label: 'living physarum diffuse' });
+      const diffPass = encoder.beginComputePass({ label: 'living physarum diffuse', timestampWrites: timing?.('living physarum diffuse') });
       diffPass.setPipeline(this.physarumDiffPipe);
       diffPass.setBindGroup(0, groupOf(this.device, this.physarumDiffPipe, [
         this.ubo, this.samp, this.physarumTex[this.pingPhysarum], vel, this.physarumDepBuf, this.physarumTex[nextP],
@@ -270,13 +279,13 @@ export class WebGPULivingMatterPass {
 
     // 3. 32,768 GPU Diffusion-Limited Aggregation (DLA) Crystal Walkers
     if (frame.dlaGrowth > 0.001 && this.clearPipe && this.dlaWalkPipe && this.dlaEvolvePipe) {
-      const clearPass = encoder.beginComputePass({ label: 'living dla clear' });
+      const clearPass = encoder.beginComputePass({ label: 'living dla clear', timestampWrites: timing?.('living dla clear') });
       clearPass.setPipeline(this.clearPipe);
       clearPass.setBindGroup(0, groupOf(this.device, this.clearPipe, [this.dlaDepBuf]));
       clearPass.dispatchWorkgroups(Math.ceil(cells / 64));
       clearPass.end();
 
-      const walkPass = encoder.beginComputePass({ label: 'living dla walk' });
+      const walkPass = encoder.beginComputePass({ label: 'living dla walk', timestampWrites: timing?.('living dla walk') });
       walkPass.setPipeline(this.dlaWalkPipe);
       walkPass.setBindGroup(0, groupOf(this.device, this.dlaWalkPipe, [
         this.ubo, this.samp, this.dlaTex[this.pingDla], vel, this.dlaWalkerBuf, this.dlaDepBuf,
@@ -285,7 +294,7 @@ export class WebGPULivingMatterPass {
       walkPass.end();
 
       const nextD = 1 - this.pingDla;
-      const evolvePass = encoder.beginComputePass({ label: 'living dla evolve' });
+      const evolvePass = encoder.beginComputePass({ label: 'living dla evolve', timestampWrites: timing?.('living dla evolve') });
       evolvePass.setPipeline(this.dlaEvolvePipe);
       evolvePass.setBindGroup(0, groupOf(this.device, this.dlaEvolvePipe, [
         this.ubo, this.samp, this.dlaTex[this.pingDla], vel, derived, mix, this.dlaDepBuf, this.dlaTex[nextD],
@@ -299,6 +308,7 @@ export class WebGPULivingMatterPass {
     {
       const pass = encoder.beginRenderPass({
         label: 'livingMatter composite',
+        timestampWrites: timing?.('livingMatter composite'),
         colorAttachments: [{
           view: viewOf(dstTex),
           loadOp: 'clear',
