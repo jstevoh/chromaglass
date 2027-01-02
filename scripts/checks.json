@@ -3006,14 +3006,17 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=cmy,haze,bind,matrix,georef,order,past512,oscroot,oscrange",
+      "run": "npm run reviewfaults -- --owed=cmy,haze,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
         "ArtPollReply's bind address five bytes late, matrix and repeated-geometry fixtures patched short, an",
         "order word that throws, fixtures past channel 512 dropped without a word, OSC query answering only under",
         "a prefix and giving every range as 0 to 1, and a small pool of looks bouncing between two. Each is a line",
-        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds."
+        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds.",
+        "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
+        "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
+        "still started at 30%."
       ]
     },
     {
@@ -9129,6 +9132,22 @@
         "minutes of its own kick at 384²: 60% of the drops left and none wider",
         "than 20% of the dish; the old dish is the control and must fail. Needs",
         "a real GPU: hours on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's drops keep round rims at 512² and 768²",
+      "shard": "plate",
+      "run": "npm run crowdrims -- --owed=fine",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16dq: the owner's films of Lava Pop showed lobed rims that no check saw, since",
+        "every check of the look ran at 384². A minute of its own hand on 512² and on 768²: the",
+        "wave the ninth rim in ten carries, the mean at 10, 30 and 60 s, at most 0.9% of its",
+        "radius on 512² and 1.4% on 768². Each grid's control is the same plate with the facing",
+        "share of the tension's spread taken out, and must miss (512² reads 0.63% whole and",
+        "1.20% without). 768² is owed (--owed=fine): the thin oil's step there is stiffer than",
+        "CAP_STIFF_FULL, so the share goes out and the rims read 2.1%; the pull request that",
+        "keeps them round takes the name out. Needs a real GPU, about a quarter of an hour."
       ]
     },
     {
