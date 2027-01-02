@@ -399,6 +399,7 @@
     "classichand": "node scripts/classichand.mjs",
     "crowdapp": "node scripts/crowdapp.mjs",
     "crowdlife": "node scripts/crowdlife.mjs",
+    "crowdrims": "node scripts/crowdlife.mjs --rims",
     "splitcarry": "node scripts/splitcarry.mjs",
     "bodydecay": "node scripts/bodydecay.mjs",
     "substeps": "node scripts/substeps.mjs",
