@@ -2935,7 +2935,9 @@
         "scripts/dawnplate-engine.ts): a hello of another version refused; a stamp read on the",
         "lane's clock through the port's origin, against an origin ten seconds off; a plate",
         "setting reaching the plate's settings and not the step, a liquid setting reaching the",
-        "step; an unserved message counted, a clock ping answered. Node only, under a second."
+        "step; an unserved message counted, a clock ping answered. Since 13-native-11 a debug",
+        "answer's long arrays cross the helper's pipe as their kind and length, against the same",
+        "answer written the old way. Node only, under a second."
       ]
     },
     {
@@ -9163,7 +9165,9 @@
         "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
         "software Vulkan, where the lamp's wait for the whole display is about a minute. Since",
         "13-native-1h-2c the page must be told the picture's shape under a stage and when it is",
-        "lifted, and the camera to within a quarter of a cell of the engine's own."
+        "lifted, and the camera to within a quarter of a cell of the engine's own. Since",
+        "13-native-11 the helper is asked for its whole debug report, as the Mac soak asks: it",
+        "must come as a line under a million characters and frames must be drawn after it."
       ]
     },
     {
@@ -12417,9 +12421,46 @@
       ]
     },
     {
+      "name": "The elastic liquid carries its stress, pushes back, and costs nothing unless its lens is up",
+      "shard": "lab",
+      "run": "npm run polymerstress",
+      "minutes": 4,
+      "why": [
+        "PLAN 34a-22-polymer (scripts/polymerstress.mjs), in the lab on the solver's own kernels.",
+        "A steady shear at 1, 10, 60 and 200 turns of the relaxation time holds Giesekus's closed",
+        "form within 0.6 percent, and a stretch let go follows his equation within 0.3. A stretched",
+        "patch goes where the liquid goes; the speed a stress asks for is the balance against the",
+        "glass solved directly, within 1 percent; ferrofluid and oil hold no threads and the water",
+        "beside them holds what it would alone; a patch taut along x draws in along x on the",
+        "closed dish and not on the open one; a hard stir leaves no stretch real threads could not",
+        "have. The lens is sin squared of pi lag over wavelength, worked by hand over the lamp's",
+        "spectrum, within 0.008 of full light, whichever way the threads lie. With the lens off a",
+        "step asks the device for exactly what a build with the feature cut out asks for and its",
+        "liquid and dye are equal to the bit, before the lens is on and after. Beside a slanted drop of",
+        "ferrofluid the water keeps its own colour up to the line. When the governor moves the grid",
+        "every thread stays as taut as it was. Nine faults put back, one a part, must each fail it."
+      ]
+    },
+    {
+      "name": "The two Polymer looks stir their threads into colour, not past it into grey",
+      "shard": "open",
+      "run": "npm run polymerlook",
+      "timeout": 4,
+      "why": [
+        "PLAN 34a-22-polymer (scripts/polymerlook.mjs), on a real GPU: polymerstress proves the",
+        "liquid and its light on flows it makes, and cannot see a look whose own flow never",
+        "pulls the threads, or pulls them too far. Polymer Whip and Velvet Whip play in the built",
+        "app for ten seconds each and the stress is read off the plate: over 45 percent of the",
+        "water in colour, under 15 percent of the middle past the last colours, under 6 percent of",
+        "the picture a plain grey, under half the dish ferrofluid, and a cell's light",
+        "changing by over 0.03 of full a second. Velvet Whip as it was first rebuilt fails it, a",
+        "third of its middle grey. Software WebGPU drops the device, so it needs the Mac."
+      ]
+    },
+    {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",

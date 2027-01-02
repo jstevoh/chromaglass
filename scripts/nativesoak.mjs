@@ -149,7 +149,9 @@
  * (the plan's 54r-1n-s2a).
  *
  * Writes to --out: minutes.jsonl (a row a minute, as it goes), page.json (the
- * page's own rows, at the end), report.json (the verdict) and `done`.
+ * page's own rows, at the end), app.log (what the app and its helper printed,
+ * for the run that fails and cannot say why), report.json (the verdict) and
+ * `done`.
  * Exit 0 only when the verdict passes.
  *
  * Memory probes (PLAN 54r-1n-e). `heap` and `vmmap` suspend the process they
@@ -544,6 +546,8 @@ const probeSpans = probes.spans();
 stampMinutes(minutes, probeSpans, tStream);
 stampPageRows(page?.rows, probeSpans);
 writeFileSync(join(OUT, 'page.json'), JSON.stringify(page ?? { said: output.split('\n').slice(-40) }, null, 2));
+// What the app and its helper said, kept whether or not the page answered (13-native-11): on 2027-01-02 the page answered "the Metal helper did not hand the app 60 frames", and the words that would have said why were thrown away with the run.
+writeFileSync(join(OUT, 'app.log'), output.split('\n').filter((l) => !/^RESULT /.test(l)).join('\n'));
 rmSync(data, { recursive: true, force: true });
 
 // ── The verdict ─────────────────────────────────────────────────────────

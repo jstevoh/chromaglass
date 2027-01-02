@@ -54,17 +54,24 @@ import { DEFAULT_SETTINGS } from '../src/types';
 const DAWN_NPM = '0.6.2';
 /** Frames written to the helper at once, so that a frame's step has been taken when the next frame's work begins. */
 const BURST = 4;
-/** A grid move every this many frames, for the first `GRID_FRAMES`. */
-const EVERY = 16;
-const GRID_FRAMES = 160;
-const FRAMES = 240;
+/**
+ * A grid move every this many frames, for the first `GRID_FRAMES`. Sixteen is what shows the
+ * fault in the cloud. On the show Mac at sixteen the solver from before the repair let go of
+ * nothing either (0 in 2,236 maps over six runs, 2027-01-02), so a pass there said nothing of
+ * the repair; `--every 64` gives a new solver the time to have its first read back before it is
+ * let go of, which is when the old line asked for another. Rounded to a whole burst.
+ */
+const spaced = process.argv.indexOf('--every');
+const EVERY = spaced > 0 ? Math.max(1, Math.round((Number(process.argv[spaced + 1]) || 16) / BURST)) * BURST : 16;
+const GRID_FRAMES = 10 * EVERY;
+const FRAMES = 15 * EVERY;
 /** Nine moves are asked for. A move asked while the last is still building is folded into it, so fewer can land on a slow machine. */
 const MOVES_FLOOR = 6;
 const ON_PURPOSE = 8;
 /** The solver's first readback slot: destroyed once for each solver let go. */
 const MARK = 'dye readback 0';
 /** About a minute and a half on software Vulkan. Under the manifest's six minutes, so that a helper that hangs is ended here, where the line can say how. */
-const LIMIT_MS = 4 * 60_000;
+const LIMIT_MS = 4 * 60_000 * Math.max(1, EVERY / 16);
 
 const root = process.cwd();
 const cache = join(root, 'node_modules', '.cache', 'dawnplate');

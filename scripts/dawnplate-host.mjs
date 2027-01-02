@@ -96,12 +96,13 @@ import { pathToFileURL } from 'node:url';
 import { makeFrameClock } from './dawnplate-clock.mjs';
 import { makeFilmSurfaces } from './dawnplate-film.mjs';
 import { surfaceRoute, surfaceWord } from './dawnplate-surfaces.mjs';
+import { wireLine } from './dawnplate-wire.mjs';
 
 const args = process.argv.slice(2);
 const bundle = args[0];
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : d; };
 const require = createRequire(import.meta.url);
-const say = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
+const say = (o) => process.stdout.write(wireLine(o));
 /*
  * Standard output is the pipe's protocol, one JSON line each, and the app's
  * engine (13-native-6b-6) logs through the console as it does in a page: a

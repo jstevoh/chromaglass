@@ -478,6 +478,43 @@ case "starts":
     // folder: one start taken, `check` as a measuring launch takes it.
     guard let dir = args.first else { exit(64) }
     out(json(["startsBefore": StartCount(store: ShowStore(dataDir: URL(fileURLWithPath: dir))).take(check: args.dropFirst().first == "check")]))
+case "lines":
+    // The plate's pipe cut into lines (PLAN 13-native-11, LineReader.swift). `lines cut <text>`:
+    // the text, given in pieces of every size from one byte to all of it, must come out as the
+    // same lines each time. `lines time <MB>`: one line of that length in the pipe's own 64 KB
+    // pieces, through the reader and through the loop it replaced, in seconds each.
+    guard args.count == 2 else { exit(64) }
+    func fed(_ whole: Data, by size: Int, _ take: (Data) -> [Data]) -> [Data] {
+        stride(from: 0, to: whole.count, by: size).flatMap { take(whole.subdata(in: $0..<min($0 + size, whole.count))) }
+    }
+    if args[0] == "cut" {
+        let whole = Data(args[1].utf8)
+        let sets = (1...max(1, whole.count)).map { size -> [String] in
+            var reader = LineReader()
+            return fed(whole, by: size) { reader.take($0) }.map { String(decoding: $0, as: UTF8.self) }
+        }
+        out(json(["lines": sets[0], "sizes": sets.count, "same": sets.allSatisfy { $0 == sets[0] }]))
+    } else {
+        guard let mb = Int(args[1]), mb > 0 else { exit(64) }
+        let whole = Data(repeating: 0x31, count: mb << 20) + Data([0x0a])
+        func timed(_ take: (Data) -> [Data]) -> [String: Any] {
+            let from = DispatchTime.now().uptimeNanoseconds
+            let lines = fed(whole, by: 65_536, take)
+            return ["seconds": Double(DispatchTime.now().uptimeNanoseconds - from) / 1e9, "lines": lines.count, "bytes": lines.first?.count ?? 0]
+        }
+        var reader = LineReader()
+        // The loop as it stood in DawnPlate's `heard`, kept here as the control.
+        var pending = Data()
+        out(json(["reader": timed { reader.take($0) }, "before": timed { piece in
+            pending.append(piece)
+            var lines: [Data] = []
+            while let nl = pending.firstIndex(of: 0x0a) {
+                lines.append(Data(pending[pending.startIndex..<nl]))
+                pending.removeSubrange(pending.startIndex...nl)
+            }
+            return lines
+        }]))
+    }
 case "platechoice":
     // View → Plate Drawn by Metal's rule on a throwaway data folder (PLAN 13-native-6g,
     // PlateChoice.swift). A word with `=` in it is a pair (the environment's, or the parts of
