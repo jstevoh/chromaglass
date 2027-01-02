@@ -91,14 +91,17 @@ const api = {
   },
   still() { own!.device.queue.writeTexture({ texture: own!.vel }, new Uint16Array(FLOW_N * FLOW_N * 4), { bytesPerRow: FLOW_N * 8 }, [FLOW_N, FLOW_N]); },
 
-  /** Lay a stretch in the plate's own field: `c(x, y)` gives (Cxx, Cxy, Cyy, Czz). `solver` for the plate the app's step made. */
+  /** Lay a stretch in the plate's own field: `c(x, y)` gives (Cxx, Cxy, Cyy, Czz) and, if it likes, the share of ferrofluid and oil there. `solver` for the plate the app's step made. */
   lay(c: string, solver = false) {
     const device = inner().device, plate = solver ? inner().polymerPlate! : own!.plate;
     const at = new Function('x', 'y', `return (${c});`) as (x: number, y: number) => number[];
-    const d = new Float32Array(N * N * 4);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) d.set(at((i + 0.5) / N, (j + 0.5) / N), (j * N + i) * 4);
+    const d = new Float32Array(N * N * 4), g = new Float32Array(N * N * 4);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const [xx, xy, yy, zz, other = 0] = at((i + 0.5) / N, (j + 0.5) / N), k = (j * N + i) * 4;
+      d.set([xx, xy, yy, other], k); g[k + 2] = zz;
+    }
     device.queue.writeTexture({ texture: plate.field }, d, { bytesPerRow: N * 16 }, [N, N]);
-    device.queue.writeTexture({ texture: plate.lean }, new Float32Array(N * N * 4), { bytesPerRow: N * 16 }, [N, N]);
+    device.queue.writeTexture({ texture: plate.lean }, g, { bytesPerRow: N * 16 }, [N, N]);
   },
 
   /** The field at plate places: (Cxx, Cxy, Cyy, Czz), (Cxz, Cyz) and the speed of its push, metres a second. */
@@ -108,18 +111,18 @@ const api = {
     const [p, g, s] = [await readTex(device, plate.field), await readTex(device, plate.lean), await readBuf(device, plate.flow.zu)];
     return pts.map(([x, y]) => {
       const i = Math.floor(y * N) * N + Math.floor(x * N);
-      return { c: Array.from(p.subarray(i * 4, i * 4 + 4)), lean: Array.from(g.subarray(i * 4, i * 4 + 2)), push: Array.from(s.subarray(i * 2, i * 2 + 2)) };
+      return { c: [...p.subarray(i * 4, i * 4 + 3), g[i * 4 + 2]], other: p[i * 4 + 3], lean: Array.from(g.subarray(i * 4, i * 4 + 2)), push: Array.from(s.subarray(i * 2, i * 2 + 2)) };
     });
   },
   /** The whole field's spread of stretch difference (what the polarizers see), its worst push, and whether all of it is a stretch real threads could have. */
   async whole(solver = true) {
     const device = inner().device, plate = solver ? inner().polymerPlate : own!.plate;
     if (!plate) return null;
-    const p = await readTex(device, plate.field), s = await readBuf(device, plate.flow.zu);
+    const p = await readTex(device, plate.field), g = await readTex(device, plate.lean), s = await readBuf(device, plate.flow.zu);
     const apart: number[] = [];
     let bad = 0, push = 0;
     for (let i = 0; i < N * N; i++) {
-      const [x, xy, y, z] = p.subarray(i * 4, i * 4 + 4);
+      const [x, xy, y] = p.subarray(i * 4, i * 4 + 3), z = g[i * 4 + 2];
       if (!(x > 0 && y > 0 && z > 0 && x * y - xy * xy > 0)) bad++;
       if (Math.hypot((i % N + 0.5) / N - 0.5, (Math.floor(i / N) + 0.5) / N - 0.5) < 0.44) apart.push(Math.hypot(x - y, 2 * xy));
       const v = Math.hypot(s[i * 2], s[i * 2 + 1]);

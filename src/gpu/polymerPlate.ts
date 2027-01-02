@@ -7,7 +7,7 @@
  * it always did (`npm run polymerstress` holds both). The model and the
  * measured liquid are in lib/polymer.ts, the kernels in wgsl/polymer.ts.
  *
- * `field` is what the lens reads: (Cxx, Cxy, Cyy, Czz), the stretch of the
+ * `field` is what the lens reads: (Cxx, Cxy, Cyy, other), the stretch of the
  * threads, 1 along each axis at rest. `flow` is what the solver takes: the
  * speed, in metres a second, that the stress would hold the liquid to
  * against the glass at the rest gap, which goes in through the same kernel
@@ -69,7 +69,7 @@ export class PolymerPlate {
     this.flow = { zu: speed, n: POLYMER_N, id: `polymer${++made}` };
     if (this.pushPipe && this.settlePipe) {
       // After a step the texture written is the one read next, so the push's group follows the pair as it stands then.
-      for (const t of [this.plane.a, this.plane.b]) this.pushGroups.push(bindGroup(device, this.pushPipe, [this.args, t, push]));
+      for (const [c, g] of [[this.plane.a, this.glass.a], [this.plane.b, this.glass.b]]) this.pushGroups.push(bindGroup(device, this.pushPipe, [this.args, c, push, g]));
       const omega = polymerOmega();
       for (let i = 0; i < POLYMER_SWEEPS * 2; i++) {
         const half = uniform(`polymer half sweep ${i}`);
@@ -79,7 +79,7 @@ export class PolymerPlate {
     }
   }
 
-  /** The threads' stretch in the dish's plane and through its depth: (Cxx, Cxy, Cyy, Czz). */
+  /** The threads' stretch in the dish's plane, and the share of each cell that is ferrofluid or oil and holds none: (Cxx, Cxy, Cyy, other). */
   get field(): GPUTexture { return this.plane.read; }
   /** Their lean from glass to glass, (Cxz, Cyz): for the check. */
   get lean(): GPUTexture { return this.glass.read; }
@@ -90,10 +90,10 @@ export class PolymerPlate {
   /** Every thread at rest. Written once, before the first step. */
   private rest(): void {
     const cells = new Float32Array(POLYMER_N * POLYMER_N * 4);
-    for (let i = 0; i < cells.length; i += 4) { cells[i] = 1; cells[i + 2] = 1; cells[i + 3] = 1; }
+    for (let i = 0; i < cells.length; i += 4) { cells[i] = 1; cells[i + 2] = 1; }
     this.device.queue.writeTexture({ texture: this.plane.read }, cells, { bytesPerRow: POLYMER_N * 16 }, [POLYMER_N, POLYMER_N]);
-    this.device.queue.writeTexture({ texture: this.glass.read }, cells.fill(0), { bytesPerRow: POLYMER_N * 16 }, [POLYMER_N, POLYMER_N]);
-    this.device.queue.writeBuffer(this.flow.zu, 0, cells, 0, POLYMER_N * POLYMER_N * 2);
+    this.device.queue.writeTexture({ texture: this.glass.read }, cells.map((_, i) => (i % 4 === 2 ? 1 : 0)), { bytesPerRow: POLYMER_N * 16 }, [POLYMER_N, POLYMER_N]);
+    this.device.queue.writeBuffer(this.flow.zu, 0, cells.fill(0), 0, POLYMER_N * POLYMER_N * 2);
     this.rested = true;
   }
 

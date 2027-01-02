@@ -199,6 +199,19 @@ const READ = {
     return fault ? { elastic: await go(true) } : { elastic: await go(true), plain: await go(false) };
   }, fault),
 
+  // A drop's edge laid slantwise over the cells, its share rising over three of them, in water of one even stretch.
+  edge: (page) => page.evaluate(async () => {
+    const P = window.polymerLab, lab = window.lab, E = window.lensLab, N = P.numbers.N, S = 512;
+    await lab.create(64, 64, false);
+    await lab.step(1, { thinGap: 1, polymer: true });
+    const d = '(((x - 0.5) * 0.8 + (y - 0.5) * 0.6) * ' + N + ')';
+    P.lay(`${d} > 0 ? [1, 0, 1, 1, Math.min(1, 0.5 + ${d} / 3)] : [5, 0, 1, 1, Math.max(0, 0.5 + ${d} / 3)]`, true);
+    const shot = await E.draw(S, { kind: 2, params: [1], as: 'edge' }), at = [];
+    for (let y = 196; y < 316; y += 3) for (let x = 196; x < 316; x += 2) at.push([x, y]);
+    const pts = at.map(([x, y]) => { const [u, v] = P.place(S, x, y); return [u, v, ((u - 0.5) * 0.8 + (v - 0.5) * 0.6) * N]; });
+    return { pts, px: E.at('edge.lens', at), err: shot.error ?? (shot.own && shot.drawn ? null : 'not drawn') };
+  }),
+
   light: (page) => page.evaluate(async () => {
     const P = window.polymerLab, lab = window.lab, E = window.lensLab;
     await lab.create(64, 64, false);
@@ -333,6 +346,15 @@ const JUDGE = {
     t.push([dyes[1][1] > 0.15 && dyes[0][1] < 0.01 && r.out[0].px.flat().every((v) => v < 0.03), 'control: one place is dyed and one is not, and at rest both are dark', `dye ${n(dyes[1][1], 2)} and ${n(dyes[0][1], 2)}; brightest at rest ${n(Math.max(...r.out[0].px.flat()), 2)}`]);
     return t;
   },
+  edge(r) {
+    const { pts, px, err } = r, t = [], far = pts.findIndex((p) => p[2] < -12), lit = px[far], dark = (v) => Math.max(...v) < 0.02;
+    // Distance from the line in the plate's cells: under 0 is the water. A picture's pixel is a quarter of a cell, and the line is one of them wide.
+    const water = pts.map((p, i) => [p[2], px[i]]).filter(([d]) => d < -0.35), drop = pts.map((p, i) => [p[2], px[i]]).filter(([d]) => d > 0.35);
+    const off = Math.max(...water.map(([, v]) => Math.max(...v.map((c, k) => Math.abs(c - lit[k]))))), leak = Math.max(...drop.map(([, v]) => Math.max(...v)));
+    t.push([!err && !dark(lit) && off < 0.02, 'the water is one colour right up to the edge of a drop', `worst ${n(off, 2)} from the colour far from it, over ${water.length} places${err ? `; ${err}` : ''}`]);
+    t.push([!err && leak < 0.02 && drop.length > 100, 'and the drop is black right up to it, along a line and not the cells', `brightest ${n(leak, 2)}, over ${drop.length} places`]);
+    return t;
+  },
   off(r, K, cut) {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), t = [];
     const c = (q) => `${q.textures} textures, ${q.buffers} buffers, ${q.passes} passes, ${q.dispatches} dispatches`;
@@ -360,10 +382,11 @@ const FAULT = {
     ['1.0 + 0.5 * gx.x, 0.5 * gx.y, 0.0,', '1.0 + gx.x, gx.y, 0.0,'], ['0.5 * gy.x, 1.0 + 0.5 * gy.y, 0.0,', 'gy.x, 1.0 + gy.y, 0.0,'],
     ['0.5 * lean.x, 0.5 * lean.y, 1.0 - 0.5 *', 'lean.x, lean.y, 1.0 -'], ['  C = F * C * Ft;\n\n  // A number', '\n  // A number']])],
   carry: ['a liquid that leaves its stress behind', patched('left', KERNELS, [['carried(uv - moved(uv - 0.5 * here))', 'carried(uv)']])],
-  apart: ['threads in every liquid alike', patched('alike', KERNELS, [['  if (bil(ferro, uv).x + bil(oil, uv).x > 0.5) { C = one; }\n', '']])],
+  apart: ['threads in every liquid alike', patched('alike', KERNELS, [['  if (other > 0.5) { C = one; }\n', '']])],
   push: ['a push that is never laid', patched('nopush', COVER, [['    if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {', '    if (false) {']])],
   stir: ['the spring answered forward, in one step', patched('forward', KERNELS, [['* (held / max(stiff, 1e-9)), held, 0.0)', ', 0.0, 0.0)']])],
   light: ['plane sheets for round ones', patched('plane', LENS, [['apart = length(vec2f(c.x - c.z, 2.0 * c.y));', 'apart = abs(2.0 * c.y);']])],
+  edge: ['the rest inside a drop spread over the water beside it', patched('seam', LENS, [['if (c.w <= 0.5) {', 'if (true) {']])],
   off: ['a stress carried whatever the lens', patched('always', COVER, [['    if (!p.polymer) {', '    if (false) {']])],
 };
 

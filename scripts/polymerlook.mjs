@@ -13,7 +13,8 @@
  * colours and all but still after two seconds, and Velvet Whip with a flat
  * grey disc over the middle two fifths, and every line of that check green.
  *
- * So this opens the app itself on each look, lets it run, and reads the
+ * So this opens the app itself on each look, on the film's seed and its 512 grid (a coarser
+ * one stirs less: 17% past the colours against 23%), lets it run, and reads the
  * stretch the solver carries and the gap it is carried in, which together are
  * the lag at every cell. The colour of a lag is the lens's own table. From
  * those, over the round dish, and of the soapy water in it (ferrofluid and oil hold no
@@ -23,7 +24,10 @@
  *   coloured   the share of it whose colour has a chroma a person calls
  *              a colour (its primaries four tenths of full light apart: the pale blue
  *              and pale straw under 350 nm are not that)
- *   washed     the share past 1800 nm, where the orders overlap toward grey
+ *   washed     the share past 1800 nm, where the orders overlap toward grey, of the middle
+ *              two thirds: a wall filled by the plate shows that and no more of it, and a look
+ *              with a magnet is fastest there. Over the whole dish Velvet Whip read 11% where
+ *              its film was two fifths grey
  *   dark       the share under 90 nm, which reads as black
  *   other      the share of the dish that is ferrofluid or oil, in none of the above
  *   moves      the mean change of a cell's light over one second
@@ -64,7 +68,7 @@ const read = async () => {
   const enc = d.createCommandEncoder();
   enc.copyTextureToBuffer({ texture: t }, { buffer: buf, bytesPerRow: n * 16 }, [n, n]);
   d.queue.submit([enc.finish()]);
-  const [sq, vel, ferro, oil] = await Promise.all([g.readSqueeze(), g.readField('vel'), g.readPhase(), g.mixLive ? g.readField('mix') : null, buf.mapAsync(1)]);
+  const [sq, vel] = await Promise.all([g.readSqueeze(), g.readField('vel'), buf.mapAsync(1)]);
   const c = new Float32Array(buf.getMappedRange().slice(0)); buf.destroy();
   const [travel, , seconds, dish] = P.nums, L = g.L;
   const out = [];
@@ -73,7 +77,7 @@ const read = async () => {
     if (r > 0.46) { out.push(null); continue; }
     const q = (m) => Math.min(m - 1, Math.floor(y * m)) * m + Math.min(m - 1, Math.floor(x * m));
     const v = q(L) * 4;
-    out.push([r, Math.hypot(c[k] - c[k + 2], 2 * c[k + 1]), sq.gap[q(sq.n)], Math.hypot(vel[v], vel[v + 1]) * travel * dish / Math.max(seconds, 1e-6), (g.phaseIsLive ? ferro.data[q(ferro.n)] : 0) + (oil ? oil[v] : 0)]);
+    out.push([r, Math.hypot(c[k] - c[k + 2], 2 * c[k + 1]), sq.gap[q(sq.n)], Math.hypot(vel[v], vel[v + 1]) * travel * dish / Math.max(seconds, 1e-6), c[k + 3]]);
   }
   return { cells: out, detail: window.chromaglassSettings().physicsLensDetail, adapter: window.chromaglassDebug().status?.renderer, steps: window.chromaglassDebug().status?.stepsPerSec, grid: g.N };
 };
@@ -103,7 +107,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
     page.on('pageerror', (e) => console.log('  page:', e.message.slice(0, 160)));
     await installFrameReader(page);
-    await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${look}${opt('query', '')}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${look}${opt('query', '&seed=5&sim=512')}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.chromaglassDebug?.().fluids?.[0]?.gpu?.polymerPlate, null, { timeout: 90000 }).catch(async () => {
       const seen = await page.evaluate(() => { const d = window.chromaglassDebug?.(), s = window.chromaglassSettings?.(); return { debug: !!d, renderer: d?.status?.renderer, steps: d?.status?.stepsPerSec, fluids: d?.fluids?.length, gpu: !!d?.fluids?.[0]?.gpu, lens: [s?.physicsLens, s?.physicsLensType] }; });
       throw new Error(`${look}: no stress field on the plate after 90 s: ${JSON.stringify(seen)}`);
@@ -134,14 +138,14 @@ try {
     if (!rows.length) { check(`${look}: the stress was read`, false, 'the plate was gone each time it was asked'); continue; }
     const share = (rs, f) => rs.filter(f).length / Math.max(1, rs.length);
     const tell = (rs) => `lag ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.lag), q).toFixed(0)).join('/')} nm, speed ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.speed), q).toFixed(2)).join('/')} mm/s, gap ${at(rs.map((c) => c.gap), 0.5).toFixed(2)} mm`;
-    const coloured = share(rows, (c) => c.chroma > 0.4 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
+    const coloured = share(rows, (c) => c.chroma > 0.4 && c.lag < 1800), washed = share(rows.filter((c) => c.r < 0.33), (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
     console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s, plate grid ${told?.grid}, ${(other * 100).toFixed(0)}% of the dish ferrofluid or oil`);
     console.log(`  drawn   ${(mean(greys) * 100).toFixed(0)}% of the drawn plate plain grey, ${size?.join(' by ')} (${greys.map((v) => (v * 100).toFixed(0)).join(' ')})`);
     console.log(`  whole   ${tell(rows)} (the tenth, the middle, the ninetieth)`);
     console.log(`  middle  ${tell(rows.filter((c) => c.r < 0.18))}`);
     console.log(`  outer   ${tell(rows.filter((c) => c.r > 0.32))}`);
     check(`${look}: the dish is in the colours of its stress`, coloured > BARS.coloured, `${(coloured * 100).toFixed(0)}% coloured (bar: over ${BARS.coloured * 100}%), ${(dark * 100).toFixed(0)}% dark, moves by second ${changes.map((v) => v.toFixed(3)).join(' ')}`);
-    check(`${look}: and not past them, into grey`, washed < BARS.washed, `${(washed * 100).toFixed(0)}% past 1800 nm (bar: under ${BARS.washed * 100}%)`);
+    check(`${look}: and not past them, into grey`, washed < BARS.washed, `${(washed * 100).toFixed(0)}% of its middle past 1800 nm (bar: under ${BARS.washed * 100}%)`);
     check(`${look}: and the picture keeps moving`, moves > BARS.moves, `a cell's light changes ${moves.toFixed(3)} of full in a second (bar: over ${BARS.moves})`);
   }
 } finally { await browser.close(); stop(); }

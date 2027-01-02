@@ -1032,7 +1032,7 @@ export class FluidFields extends FluidCore {
       glow: this.glowPlate?.field ?? null,
       /** Live 2D Beris–Edwards Q-tensor active nematics field (`rgba32float`, PLAN 34a-18), or null when off. */
       nematicQ: this.nematicPlate?.field ?? null,
-      /** The elastic liquid's stretch (Cxx, Cxy, Cyy, Czz) (`rgba32float`, PLAN 34a-22-polymer), or null when its lens is off. */
+      /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (`rgba32float`, PLAN 34a-22-polymer), or null when its lens is off. */
       polymerC: this.polymerPlate?.field ?? null,
     };
   }

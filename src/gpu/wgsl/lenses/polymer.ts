@@ -89,8 +89,13 @@ const POLYMER_PASSES: f32 = ${f(POLYMER_PASSES)};
 // The dye texture's packing (wgsl/plate/shared.ts, decodeDensity): a value v holds a density of v * v * 8.
 const POLYMER_DENSITY_SCALE: f32 = 8.0;
 
-// The threads' stretch in the dish's plane, (Cxx, Cxy, Cyy), through a cubic B-spline.
-fn polymerStretch(fuv: vec2f) -> vec3f {
+/*
+  The threads' stretch in the dish's plane, (Cxx, Cxy, Cyy), through a cubic B-spline, and how much of this place is
+  ferrofluid or oil. Those hold no threads, and a cell of them says so by being at rest. Spread over its neighbours that
+  rest was a pale seam, stepped like the cells, round every drop: so only the water's cells are asked, and where the
+  water ends is the share's own half way, between cells.
+*/
+fn polymerStretch(fuv: vec2f) -> vec4f {
   let size = vec2i(textureDimensions(cg_polymer));
   let p = fuv * vec2f(size) - 0.5;
   let i = vec2i(floor(p));
@@ -102,14 +107,18 @@ fn polymerStretch(fuv: vec2f) -> vec3f {
   let w3 = t * t * t / 6.0;
   let wx = vec4f(w0.x, w1.x, w2.x, w3.x);
   let wy = vec4f(w0.y, w1.y, w2.y, w3.y);
-  var sum = vec3f(0.0);
+  var sum = vec4f(0.0);
+  var other = 0.0;
   for (var y = 0; y < 4; y++) {
     for (var x = 0; x < 4; x++) {
       let q = clamp(i + vec2i(x - 1, y - 1), vec2i(0), size - 1);
-      sum += wx[x] * wy[y] * textureLoad(cg_polymer, q, 0).xyz;
+      let c = textureLoad(cg_polymer, q, 0);
+      if (c.w <= 0.5) { sum += wx[x] * wy[y] * vec4f(c.xyz, 1.0); }
+      if ((x == 1 || x == 2) && (y == 1 || y == 2)) { other += select(s.x, t.x, x == 2) * select(s.y, t.y, y == 2) * c.w; }
     }
   }
-  return sum;
+  if (sum.w < 1e-4) { return vec4f(1.0, 0.0, 1.0, 1.0); }
+  return vec4f(sum.xyz / sum.w, other);
 }
 
 /*
@@ -137,19 +146,23 @@ fn cartridge(uv: vec2f) -> vec4f {
   let cell = lensSurfaceAt(fuv);
   // No stress carried yet (the lens was picked this frame): a liquid at rest, which is dark.
   var apart = 0.0;
+  var other = 0.0;
   if ((u32(U.flags) & 128u) != 0u) {
     let c = polymerStretch(fuv);
     apart = length(vec2f(c.x - c.z, 2.0 * c.y));
+    other = c.w;
   }
   let lag = POLYMER_PASSES * POLYMER_LAG_NM * apart * max(cell.liquid, 0.0) * max(param(0u), 0.0);
   // Asked for ahead of the returns below: a pixel's neighbours must all ask, or the answer means nothing.
   let across = fwidth(lag);
+  // Ferrofluid is black and oil at rest in the dark between the sheets: no light, from an edge one pixel wide.
+  let water = clamp(0.5 + (0.5 - other) / max(fwidth(other), 1e-3), 0.0, 1.0);
   // No surface this frame (the plate's pass still building), or a pixel past the plate's edge: the plate as it is.
   if (cell.on < 0.5 || fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return vec4f(plateCol, 1.0); }
 
   let raw = textureSampleLevel(fluidDye, samp, fuv, 0.0).rgb;
   let through = exp(-POLYMER_PASSES * POLYMER_DYE_SHARE * POLYMER_DENSITY_SCALE * raw * raw);
-  let shade = polymerLight(lag, across) * through;
+  let shade = polymerLight(lag, across) * through * water;
 
   // The chain carries light on Physical and a picture on Classic: mixed as light, and encoded back as the plate's display encodes (lenses/oobleck.ts).
   let amount = clamp(U.mixAmount, 0.0, 1.0);

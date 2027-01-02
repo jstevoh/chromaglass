@@ -29,7 +29,7 @@ export interface PlateFluidFields {
   readonly surfaceHeight?: GPUTexture | null;
   readonly mix?: GPUTexture | null;
   readonly nematicQ?: GPUTexture | null;
-  /** The elastic liquid's stretch (Cxx, Cxy, Cyy, Czz) (gpu/polymerPlate.ts), for Physics Lens 2. */
+  /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (gpu/polymerPlate.ts), for Physics Lens 2. */
   readonly polymerC?: GPUTexture | null;
   /** The plate's real surface this frame (gpu/surface.ts), or null when it wrote none: what a rebuilt lens reads (wgsl/lensSurface.ts). */
   readonly surface?: GPUBuffer | null;

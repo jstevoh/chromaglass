@@ -5,8 +5,10 @@
  * Two textures hold the threads' stretch C, a symmetric 3 by 3 tensor that is
  * the identity at rest:
  *
- *   plane  (Cxx, Cxy, Cyy, Czz)   what the lens reads
- *   glass  (Cxz, Cyz, 0, 0)       the lean of the threads from glass to glass
+ *   plane  (Cxx, Cxy, Cyy, other)  what the lens reads; other is how much of the
+ *                                  cell is ferrofluid or oil, which hold no threads
+ *   glass  (Cxz, Cyz, Czz, 0)      the lean of the threads from glass to glass, and
+ *                                  their stretch through the depth
  *
  * `polymerStep` moves it on by one step: carried by the flow, stretched by
  * it, and forgetting. `polymerPush` turns its divergence into the speed that
@@ -97,9 +99,9 @@ fn bil(t: texture_2d<f32>, uv: vec2f) -> vec4f {
 // The step's displacement here, in plate widths.
 fn moved(uv: vec2f) -> vec2f { return bil(vel, uv).xy * A.travel; }
 
-struct Threads { plane: vec4f, glass: vec2f };
+struct Threads { plane: vec3f, glass: vec3f };
 fn whole(c: Threads) -> mat3x3f {
-  return mat3x3f(c.plane.x, c.plane.y, c.glass.x, c.plane.y, c.plane.z, c.glass.y, c.glass.x, c.glass.y, c.plane.w);
+  return mat3x3f(c.plane.x, c.plane.y, c.glass.x, c.plane.y, c.plane.z, c.glass.y, c.glass.x, c.glass.y, c.glass.z);
 }
 // A tensor of real lengths: every direction's mean square is above nothing.
 fn real(m: mat3x3f) -> bool {
@@ -123,15 +125,15 @@ fn carried(uv: vec2f) -> mat3x3f {
   let w3 = t * t * (-0.5 + 0.5 * t);
   let wx = vec4f(w0.x, w1.x, w2.x, w3.x);
   let wy = vec4f(w0.y, w1.y, w2.y, w3.y);
-  var cubic = Threads(vec4f(0.0), vec2f(0.0));
-  var flat = Threads(vec4f(0.0), vec2f(0.0));
-  var lo = Threads(vec4f(1e9), vec2f(1e9));
-  var hi = Threads(vec4f(-1e9), vec2f(-1e9));
+  var cubic = Threads(vec3f(0.0), vec3f(0.0));
+  var flat = Threads(vec3f(0.0), vec3f(0.0));
+  var lo = Threads(vec3f(1e9), vec3f(1e9));
+  var hi = Threads(vec3f(-1e9), vec3f(-1e9));
   for (var y = 0; y < 4; y++) {
     for (var x = 0; x < 4; x++) {
       let q = clamp(i + vec2i(x - 1, y - 1), vec2i(0), vec2i(N - 1));
-      let a = textureLoad(plane, q, 0);
-      let b = textureLoad(glass, q, 0).xy;
+      let a = textureLoad(plane, q, 0).xyz;
+      let b = textureLoad(glass, q, 0).xyz;
       let w = wx[x] * wy[y];
       cubic.plane += w * a; cubic.glass += w * b;
       if (x == 1 || x == 2) && (y == 1 || y == 2) {
@@ -193,9 +195,11 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // the threads a magnet's stir made there were a flat pale disc over the whole drop. Mostly, and
   // not by share: a cell of both kept a share of its stress every step, and a share of a share, 60
   // times a second, is none, in liquid that was nine parts in ten water.
-  if (bil(ferro, uv).x + bil(oil, uv).x > 0.5) { C = one; }
-  textureStore(planeOut, at, vec4f(C[0][0], 0.5 * (C[0][1] + C[1][0]), C[1][1], C[2][2]));
-  textureStore(glassOut, at, vec4f(0.5 * (C[0][2] + C[2][0]), 0.5 * (C[1][2] + C[2][1]), 0.0, 0.0));
+  // How much of the cell they are goes out beside the stretch, for the lens to draw their edge by.
+  let other = bil(ferro, uv).x + bil(oil, uv).x;
+  if (other > 0.5) { C = one; }
+  textureStore(planeOut, at, vec4f(C[0][0], 0.5 * (C[0][1] + C[1][0]), C[1][1], other));
+  textureStore(glassOut, at, vec4f(0.5 * (C[0][2] + C[2][0]), 0.5 * (C[1][2] + C[2][1]), C[2][2], 0.0));
 }`,
 
   /*
@@ -212,6 +216,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   polymerPush: `${HEADER}
 @group(0) @binding(1) var plane: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> push: array<vec4f>;
+@group(0) @binding(3) var glass: texture_2d<f32>;
 
 fn at(x: i32, y: i32) -> vec3f { return textureLoad(plane, clamp(vec2i(x, y), vec2i(0), vec2i(N - 1)), 0).xyz; }
 
@@ -219,7 +224,7 @@ fn at(x: i32, y: i32) -> vec3f { return textureLoad(plane, clamp(vec2i(x, y), ve
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   if (p.x >= N || p.y >= N) { return; }
-  let c = textureLoad(plane, p, 0);
+  let c = vec4f(textureLoad(plane, p, 0).xyz, textureLoad(glass, p, 0).z);
   let cell = A.dish / NF;
   let dx = (at(p.x + 1, p.y) - at(p.x - 1, p.y)) / (2.0 * cell);
   let dy = (at(p.x, p.y + 1) - at(p.x, p.y - 1)) / (2.0 * cell);
