@@ -48,6 +48,10 @@ edge. Whether each moves is the owner's call.
 - **9aa-12** (M, open): the ferrofluid's carry leaves cells two to four hundredths below empty beside
   a moving edge. The sum is exact, so nothing is lost, but every reader of the share has to know it
   (the standing film did not: 9aa-11). The cure is a limit on what a cell may give up in one step.
+- **19ak-30r** (S, open): `engineside` line 2 goes red now and then: a 300 ms wait read 299 ms on
+  this entry's own pull request. Node may fire a timer just before `Date.now()` has counted it
+  out, and the line asks for 300 or more. The cure is in the wait (`scripts/engineside.mjs`): when
+  the timer fires, look at the clock and wait out the last millisecond. The limit stays.
 
 ## Notes
 
