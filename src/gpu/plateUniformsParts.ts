@@ -69,6 +69,7 @@ const B_UV_LAMP = plateBase('uvLamp');
 const B_FIRE_LAMP = plateBase('fireLamp');
 const B_INK_WATER = plateBase('inkWater');
 const B_EDGE_LAMP = plateBase('edgeLamp');
+const B_CLOCK_GLOW = plateBase('clockGlow');
 const B_MENISCUS = plateBase('meniscus');
 const B_FOAM_OPTICS = plateBase('foamOptics');
 const B_FOAM_BORDER = plateBase('foamBorder');
@@ -319,6 +320,7 @@ export function fillPlateGlintPart(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_FIRE_LAMP, Number.isFinite(s.fireLamp) ? clamp(s.fireLamp, 0, FIRE_LAMP_MAX) : 0);
   pack.write1(B_INK_WATER, Number.isFinite(s.inkWater) ? clamp(s.inkWater, 0, INK_WATER_MAX) : 0);
   pack.write1(B_EDGE_LAMP, Number.isFinite(s.edgeLamp) ? clamp(s.edgeLamp, 0, EDGE_LAMP_MAX) : 0);
+  pack.write1(B_CLOCK_GLOW, Number.isFinite(s.clockGlow) ? clamp01(s.clockGlow) : 0);
   pack.write1(B_MENISCUS, Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
   pack.write1(B_FOAM_OPTICS, Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
   pack.write1(B_WAX_GLOW, clamp01(s.waxGlow ?? 0));

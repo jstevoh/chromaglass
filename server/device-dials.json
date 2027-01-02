@@ -44,6 +44,7 @@
  "clearFilmDye": {"min":0,"max":1},
  "clearFilmPulse": {"min":0,"max":1},
  "clearFilmStars": {"min":0,"max":1},
+ "clockGlow": {"min":0,"max":1},
  "colorizer": {"min":0,"max":1},
  "colorizerBands": {"min":2,"max":16,"step":1},
  "colorizerTurn": {"min":-180,"max":180},

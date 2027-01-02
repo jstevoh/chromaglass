@@ -1044,6 +1044,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             )}
             <Slider label="Black Water" field="inkWater" step={0.05} value={value('inkWater') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Edge Lamps" field="edgeLamp" step={0.05} value={value('edgeLamp') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Clock Glow" field="clockGlow" step={0.05} value={value('clockGlow') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
             {(settings?.foamOptics ?? 0) > 0.001 && (
               <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />

@@ -230,6 +230,15 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     { x: 0.5, y: 0.7, r: 0.12, liquid: 'activator', dye: 2, dyes: [2], band: 'bass' },
   ],
   /*
+    Night Rings (62-5): two places in the gel, one for the kick and one for the
+    snare, a quarter of the plate apart and within 0.28 of the middle on both
+    axes so both rings are seen starting in the frame.
+  */
+  'night-rings': [
+    { x: 0.34, y: 0.40, r: 0.12, liquid: 'activator', dye: 0, dyes: [0], band: 'bass' },
+    { x: 0.66, y: 0.58, r: 0.12, liquid: 'activator', dye: 1, dyes: [1], band: 'mid' },
+  ],
+  /*
     Tide Pool: the two drums' places. The kick
     presses the pool behind, lower left; the snare presses the one in front,
     upper right, 0.7 of the dish's radius away, so the two drums are told
@@ -330,7 +339,7 @@ PRESET_AREAS['lace-mandala'] = [
  * Bloom's bells, Milk Marbling's pale milk dish and food-colouring spots),
  * rather than as pools (layAreas).
  */
-export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock', 'tide-pool', 'windblown']);
+export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock', 'night-rings', 'tide-pool', 'windblown']);
 
 // The registry of the built-in each saved look came from is lib/lookOrigin.ts (PLAN 59-53).
 export { registerSavedPresetOrigin };
