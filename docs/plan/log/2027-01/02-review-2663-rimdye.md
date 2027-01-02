@@ -1,6 +1,9 @@
 # 38h-16cm's review: the sliver's control redrawn where the first draft read
 
-Ships: none (38h-16cm ships by its own entry, `docs/plan/log/2026-12/27-38h-16cm.md`)
+Ships: none
+
+38h-16cm itself ships by its own entry, `docs/plan/log/2026-12/27-38h-16cm.md`, which this pull
+request carries unchanged.
 
 Antigravity's #2663 (38h-16cm: a bubble rim's liquid read at the rim, not three texels out; the
 pack's fill covering milk's scatter; `AIR_LEAK` 0.08 to 0.12) was read against `docs/handoff.md`
