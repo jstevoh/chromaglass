@@ -81,7 +81,7 @@
 import type { GpuStepParams } from '../solverTypes';
 import type { Disposer, GpuProfiler } from '../kit';
 import { CAP_PACE_RATE } from '../wgsl/fluid/capFace';
-import { GAP_METRES, REST_GAP, SIM_FLOATS, lampCoolOf } from './constants';
+import { GAP_METRES, REST_GAP, SIM_DISP, SIM_FLOATS, SIM_LAMP_COOL, lampCoolOf } from './constants';
 
 /**
  * Shortest step length (seconds) that doubles the oil edge, solve and carries:
@@ -117,8 +117,8 @@ export interface HalfBuffers {
 export class HalfStep {
   /** True while encoding either half of a doubled step. */
   active = false;
-  /** True if the most recent step was doubled (so `askCarry` reports the half's seconds). */
-  lastDoubled = false;
+  /** True while re-running `planCarry` after the doubled loop, so its uniforms land in `#3` slots. */
+  private tailPlan = false;
   /** Which half is being encoded (0 or 1); always 0 when not active. */
   index: 0 | 1 = 0;
   /** Full step's `disp`, read by `hsDivergence` override so press/pour/air stay at full-step rate. */
@@ -135,8 +135,9 @@ export class HalfStep {
   /** Reusable step params object patched in-place for each doubled step (no per-frame allocation). */
   private readonly params = {} as GpuStepParams;
 
-  /** Cached `<name> #2` keys so half 2 never allocates strings after its first doubled step. */
+  /** Cached `<name> #2` and `<name> #3` keys so half 2 and the tail plan never allocate strings after their first doubled step. */
   private readonly argNames2 = new Map<string, string>();
+  private readonly argNames3 = new Map<string, string>();
   private readonly stageNames2 = new Map<string, string>();
   /** Cached 4-element `airPair` array for half 2 (`[field, field, give, in]`). */
   private readonly airTex2: GPUTexture[] = [];
@@ -153,18 +154,29 @@ export class HalfStep {
   private readonly simPatch = new ArrayBuffer(SIM_FLOATS * 4);
   private readonly simPatchF = new Float32Array(this.simPatch);
   private readonly simPatchU = new Uint32Array(this.simPatch);
+  private simSrcBuf: ArrayBuffer | null = null;
+  private simSrcView: Uint32Array | null = null;
   private simFullWritten = false;
   private simHalfWritten = false;
 
   constructor(private readonly device: GPUDevice, private readonly disposer: Disposer) {}
 
-  /** Uniform buffer key for the active half (unchanged on normal steps and half 1). */
+  /** Uniform buffer key for the active half (or `#3` while restoring the whole-step carry plan after the loop). */
   argName(name: string): string {
+    if (this.tailPlan) {
+      let out = this.argNames3.get(name);
+      if (out === undefined) { out = `${name} #3`; this.argNames3.set(name, out); }
+      return out;
+    }
     if (!this.active || this.index === 0) return name;
     let out = this.argNames2.get(name);
     if (out === undefined) { out = `${name} #2`; this.argNames2.set(name, out); }
     return out;
   }
+
+  /** Route the tail's whole-step `planCarry` uniforms to `#3` buffers so half 1's `#1` uniforms stay intact. */
+  beginTailPlan(): void { this.tailPlan = true; }
+  endTailPlan(): void { this.tailPlan = false; }
 
   /** Stage profiler label for the active half (unchanged on normal steps and half 1). */
   stageLabel(label: string): string {
@@ -209,7 +221,6 @@ export class HalfStep {
     gardenSec: number,
   ): number {
     this.active = true;
-    this.lastDoubled = true;
     this.index = 0;
     this.fullDisp = fullDisp;
     this.halfDt = fullDt * 0.5;
@@ -225,16 +236,20 @@ export class HalfStep {
     this.simFullBuf ??= this.disposer.track(this.device.createBuffer({ label: 'sim full save', size: bytes, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
     this.simHalfBuf ??= this.disposer.track(this.device.createBuffer({ label: 'sim half', size: bytes, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
 
-    const srcU = new Uint32Array(host.simData);
+    if (this.simSrcBuf !== host.simData) {
+      this.simSrcBuf = host.simData;
+      this.simSrcView = new Uint32Array(host.simData);
+    }
+    const srcU = this.simSrcView!;
     this.writeIfChanged(this.simFullBuf, srcU, this.simFullHeld, this.simFullWritten);
     this.simFullWritten = true;
 
     this.simPatchU.set(srcU);
     // Halve S.disp for mixPhase's flowCells when no hand is down (hsPrep reads S.disp for hand speed).
     // S.dt stays full (hsBody AIR_GUST) and S.holdCap stays full (forcesB velocity cap).
-    if (!hasHands) this.simPatchF[4] = this.halfDisp;
+    if (!hasHands) this.simPatchF[SIM_DISP] = this.halfDisp;
     // Halve S.lampCool so mixForce's two exp(-across/2) steps match one exp(-across).
-    this.simPatchF[54] = lampCoolOf(host.coverGap * GAP_METRES, this.halfSec);
+    this.simPatchF[SIM_LAMP_COOL] = lampCoolOf(host.coverGap * GAP_METRES, this.halfSec);
     this.writeIfChanged(this.simHalfBuf, this.simPatchU, this.simHalfHeld, this.simHalfWritten);
     this.simHalfWritten = true;
 
