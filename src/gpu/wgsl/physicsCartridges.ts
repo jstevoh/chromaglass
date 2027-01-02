@@ -91,17 +91,17 @@ fn cartridge(uv: vec2f) -> vec4f {
   let dyeWt = clamp(param(2u) * 0.52 * smoothstep(0.08, 0.45, dyePeak), 0.0, 0.52);
   let silkHue = mix(jewelShift, jewelShift * 0.55 + dyeChroma * 0.62, dyeWt);
 
-  let deepTrough = vec3f(0.006, 0.010, 0.024) + U.col0.rgb * 0.055;
-  let plateAccent = min(plateCol, vec3f(0.85)) * clamp(param(3u), 0.0, 0.24) * (0.35 + 0.65 * (1.0 - silk * 0.45));
-  let specCol = mix(U.col2.rgb, vec3f(1.0, 0.96, 0.92), 0.46);
+  let deepTrough = vec3f(0.004, 0.005, 0.014) + U.col0.rgb * 0.028;
+  let plateAccent = min(plateCol, vec3f(0.72)) * clamp(param(3u), 0.0, 0.20) * (0.28 + 0.72 * (1.0 - silk * 0.50));
+  let specCol = mix(U.col2.rgb, vec3f(1.0, 0.96, 0.90), 0.22);
   let fresh = deepTrough
-    + silkHue * (0.10 + sheen * (0.64 + 0.48 * silk + 0.24 * fineRibbon))
-    + specCol * (spec * (0.45 + sheen * 0.55) + micro * 0.34)
+    + silkHue * (0.08 + sheen * (0.72 + 0.56 * silk + 0.28 * fineRibbon))
+    + specCol * (spec * (0.48 + sheen * 0.55) + micro * 0.30)
     + plateAccent;
 
-  let rawCol = mix(prev * 0.86, fresh, 0.40);
+  let rawCol = mix(prev * 0.86, fresh, 0.42);
   let peak = max(rawCol.r, max(rawCol.g, rawCol.b));
-  let outCol = rawCol * (1.0 / (1.0 + peak * 0.38));
+  let outCol = rawCol * (1.0 / (1.0 + peak * 0.26));
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
 }
 `,
@@ -287,27 +287,30 @@ fn oobleckRelief(fuv: vec2f, fp: f32, drive: f32) -> f32 {
   let meniscusGrad = tanh(length(field.xy) * 2.2);
   let speedDrive = tanh(length(vC) * 2.6);
 
-  // Domain-warped non-Newtonian finger ribs driven by live velocity, Faraday phase, and bass vibration
-  let p = (u0 - 0.5) * 14.5 - vC * 2.8;
-  let t = U.time * 0.95;
-  let wA = sin(p.x * 1.1 + sin(p.y * 1.3 + eta * 18.0 + t * 0.7)) * cos(p.y * 1.2 - cos(p.x * 1.15 - t * 0.55));
-  let wB = sin((p.x - p.y) * 1.7 + wA * 2.1 + tanh(field.w) * 2.8 - t * 0.65);
-  let fingerRibs = pow(0.5 + 0.5 * sin(wA * 2.4 + wB * 2.2 + oilP * 3.14), 2.1);
-  let tendrilTips = pow(max(0.0, wB * 0.5 + 0.5), 3.2) * (0.45 + 0.55 * faradayPos + 0.35 * U.bass);
+  // Smooth speaker-cone Chladni/Faraday standing ridges & plump undulating glossy domes (no crumpled noise)
+  let pc = (u0 - 0.5) * 6.2;
+  let rad = length(pc);
+  let ang = atan2(pc.y, pc.x);
+  let t = U.time * 0.82;
+  let coneWave = 0.5 + 0.5 * cos(rad * 4.2 - t * 2.1 + sin(ang * 5.0 + t * 0.45) * 0.85 + eta * 10.0);
+  let domeA = 0.5 + 0.5 * sin(pc.x * 1.65 - vC.x * 1.9 + sin(pc.y * 1.55 + t * 0.55) * 0.95);
+  let domeB = 0.5 + 0.5 * cos(pc.y * 1.75 - vC.y * 1.9 - cos(pc.x * 1.45 - t * 0.48) * 0.95);
+  let plumpLobes = smoothstep(0.18, 0.88, domeA * 0.52 + domeB * 0.48);
+  let standingRidges = pow(coneWave, 1.75) * (0.42 + 0.48 * faradayPos + 0.32 * U.bass);
 
-  // Wyart–Cates discontinuous shear-thickening transition (sharp jammed fingers vs runny troughs)
-  let r = (shearRate * 6.5 + speedDrive * 1.15 + faradayPos * 1.45 + meniscusGrad * 1.05 + oilP * 0.75 + fingerRibs * 0.68 + U.bass * 0.35 + U.hit * 0.25) * drive;
+  // Wyart–Cates discontinuous shear-thickening transition: plump jammed liquid fingers rising from glossy dark pool
+  let r = (shearRate * 4.8 + speedDrive * 1.05 + faradayPos * 1.35 + meniscusGrad * 0.95 + oilP * 0.82 + plumpLobes * 0.78 + standingRidges * 0.58 + U.bass * 0.35 + U.hit * 0.24) * drive;
   let r2 = r * r;
   let fJam = (r2 * r2) / (1.0 + r2 * r2);
 
-  let h = fJam * (0.34 + 0.52 * fingerRibs + 0.48 * tendrilTips + 0.42 * faradayPos + 0.32 * oilH)
-    + tanh(abs(field.z) * 1.2) * 0.26;
+  let h = fJam * (0.28 + 0.56 * plumpLobes + 0.48 * standingRidges + 0.38 * faradayPos + 0.30 * oilH)
+    + tanh(abs(field.z) * 1.05) * 0.20;
   return clamp(h * clamp(drive, 0.5, 1.65), 0.0, 1.45);
 }
 
 fn cartridge(uv: vec2f) -> vec4f {
   let fuv = fluidUv(uv);
-  let fp = fluidPx() * 1.9;
+  let fp = fluidPx() * 2.4;
   let field = safe4(textureSample(fluidField, samp, fuv));
   let vel = safe2(textureSample(fluidVel, samp, fuv).xy);
   let dye = max(safe3(textureSample(fluidDye, samp, fuv).rgb), vec3f(0.0));
@@ -317,50 +320,47 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   let drive = max(0.45, param(0u));
   let targetH = oobleckRelief(fuv, fp, drive);
-  let h = mix(prevH * 0.76, targetH, 0.42 + U.hit * 0.12);
+  let h = mix(prevH * 0.78, targetH, 0.40 + U.hit * 0.12);
 
-  // Central-difference 3D surface normal + ambient occlusion from neighbor height
+  // Smooth central-difference 3D surface normal + ambient occlusion from neighbor height
   let hR = oobleckRelief(fuv + vec2f(fp, 0.0), fp, drive);
   let hL = oobleckRelief(fuv - vec2f(fp, 0.0), fp, drive);
   let hU = oobleckRelief(fuv + vec2f(0.0, fp), fp, drive);
   let hD = oobleckRelief(fuv - vec2f(0.0, fp), fp, drive);
-  let slopeVec = vec2f((hL - hR) * 14.5 + field.x * 1.8, (hD - hU) * 14.5 + field.y * 1.8);
-  let nrm = normalize(vec3f(slopeVec, 0.28));
+  let slopeVec = vec2f((hL - hR) * 11.0 + field.x * 1.4, (hD - hU) * 11.0 + field.y * 1.4);
+  let nrm = normalize(vec3f(slopeVec, 0.36));
   let lap = (hR + hL + hU + hD) * 0.25 - h;
-  let ao = clamp(1.0 - max(0.0, lap) * 4.5, 0.22, 1.0);
+  let ao = clamp(1.0 - max(0.0, lap) * 3.8, 0.25, 1.0);
 
-  // Wet studio 3-point specular lighting on sculpted non-Newtonian fingers
-  let lAng = U.time * 0.18;
+  // Wet studio 3-point specular lighting on sculpted non-Newtonian liquid enamel fingers
+  let lAng = U.time * 0.16;
   let keyDir = normalize(vec3f(0.55 * cos(lAng) + 0.35, 0.62, 0.56));
   let rimDir = normalize(vec3f(-0.76, -0.44, 0.46));
   let fillDir = normalize(vec3f(-0.32, 0.72, 0.61));
   let diffKey = max(0.0, dot(nrm, keyDir));
   let diffFill = max(0.0, dot(nrm, fillDir));
-  let specKey = pow(max(0.0, dot(nrm, keyDir)), 36.0);
-  let specBroad = pow(max(0.0, dot(nrm, keyDir)), 7.0);
-  let specRim = pow(max(0.0, dot(nrm, rimDir)), 8.0);
-  let fresnel = pow(max(0.0, 1.0 - max(0.0, nrm.z)), 2.3);
+  let specKey = pow(max(0.0, dot(nrm, keyDir)), 44.0);
+  let specBroad = pow(max(0.0, dot(nrm, keyDir)), 8.0);
+  let specRim = pow(max(0.0, dot(nrm, rimDir)), 7.0);
+  let fresnel = pow(max(0.0, 1.0 - max(0.0, nrm.z)), 2.2);
 
-  // Sculpted wet obsidian canyons + iridescent molten-gold, magenta-coral & electric-cyan oobleck fingers
-  let relief = smoothstep(0.14, 0.74, h);
-  let canyon = smoothstep(0.08, 0.62, length(slopeVec) * 0.48);
-  let obsidianValley = vec3f(0.008, 0.010, 0.024) + U.col2.rgb * (0.09 + 0.18 * (1.0 - relief)) + dye * 0.10;
-  let crestGold = mix(U.col0.rgb, U.col1.rgb, clamp(canyon * 0.55 + 0.35 * sin(h * 5.8 + oilP * 3.4), 0.0, 1.0));
-  let fingerTint = mix(
-    crestGold,
-    U.col2.rgb,
-    clamp(fresnel * 0.72 + (1.0 - relief) * 0.42, 0.0, 1.0)
-  );
-  let body = obsidianValley * (0.42 + 0.58 * ao)
-    + fingerTint * ao * (0.16 + pow(diffKey, 1.35) * relief * 1.25 + diffFill * relief * 0.36);
-  let rimGlow = mix(U.col2.rgb, U.col0.rgb, 0.42) * (specRim * 1.55 * (0.32 + relief) + fresnel * (0.34 + relief * 1.10));
-  let wetSpec = mix(U.col0.rgb, vec3f(1.0, 0.98, 0.92), 0.58) * (specKey * 2.0 * (0.35 + relief) + specBroad * 0.28 * relief);
+  // Clean jewel liquid-enamel separation: obsidian-indigo dish pool vs vivid magenta, ultramarine & teal fingers (no beige mud)
+  let relief = smoothstep(0.18, 0.76, h);
+  let domePeak = smoothstep(0.42, 0.92, h);
+  let obsidianPool = vec3f(0.006, 0.008, 0.024) + U.col0.rgb * (0.08 + 0.16 * (1.0 - relief)) + dye * 0.08;
+  let fingerEnamel = mix(U.col0.rgb, U.col1.rgb, smoothstep(0.12, 0.72, relief * 0.75 + domePeak * 0.45));
+  let fingerBody = mix(fingerEnamel, U.col2.rgb, clamp(fresnel * 0.68 + oilP * 0.32, 0.0, 1.0));
+
+  let body = obsidianPool * (0.45 + 0.55 * ao)
+    + fingerBody * ao * (0.14 + pow(diffKey, 1.25) * relief * 1.45 + diffFill * relief * 0.42);
+  let rimGlow = mix(U.col2.rgb, U.col1.rgb, 0.35) * (specRim * 1.65 * (0.28 + relief) + fresnel * (0.26 + relief * 1.15));
+  let wetSpec = mix(U.col2.rgb, vec3f(1.0, 0.98, 1.0), 0.42) * (specKey * 1.85 * (0.35 + relief) + specBroad * 0.24 * relief);
 
   let plateCol = clamp(safe3(textureSample(plateTex, samp, uv).rgb), vec3f(0.0), vec3f(2.0));
-  let freshCol = body + rimGlow + wetSpec + plateCol * clamp(param(2u), 0.0, 0.20) * (0.3 + 0.7 * relief);
-  let smoothed = mix(max(prevSample.rgb, vec3f(0.0)) * 0.80, freshCol, 0.48);
+  let freshCol = body + rimGlow + wetSpec + min(plateCol, vec3f(0.8)) * clamp(param(2u), 0.0, 0.14) * relief;
+  let smoothed = mix(max(prevSample.rgb, vec3f(0.0)) * 0.80, freshCol, 0.46);
   let peak = max(smoothed.r, max(smoothed.g, smoothed.b));
-  let outCol = smoothed * (1.0 / (1.0 + peak * 0.36));
+  let outCol = smoothed * (1.0 / (1.0 + peak * 0.28));
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), h);
 }
 `,
@@ -505,48 +505,63 @@ fn cartridge(uv: vec2f) -> vec4f {
   let vort = tanh(abs(field.z) * 1.35);
   let hBound = tanh(field.w * 0.65);
 
-  // Domain-warped two-scale Voronoi opal crystals carried by the live fluid flow & oil lobes
-  let warp = vel * 0.85 + field.xy * 0.16 + vec2f(sin(hBound * 2.4 + U.time * 0.18), cos(hBound * 2.1 - U.time * 0.15)) * 0.04;
-  let crystalScale = 11.5 + 3.5 * clamp(param(0u), 0.5, 1.8);
-  let facA = opalFacet((fuv - 0.5) * crystalScale - warp * 2.2, U.time);
-  let facB = opalFacet((fuv - 0.5) * (crystalScale * 2.15) + warp * 1.6 + vec2f(3.7, -2.1), U.time * 1.15);
+  // Split mode cleanly by physicsLensDetail (param 0u):
+  //   lavaMode = 0.0 (black-opal, detail ~0.96): dark pitch-black obsidian host stone + sharp isolated pinfire crystal shards
+  //   lavaMode = 1.0 (opal-lava,  detail ~0.30): billowing molten volcanic iridescent magma rivers & glowing oil domes
+  let lavaMode = smoothstep(1.68, 1.18, param(0u));
+  let velCalm = tanh(vel * 0.6);
+  let warp = velCalm * mix(0.06, 1.05, lavaMode) + tanh(field.xy * 0.7) * mix(0.03, 0.22, lavaMode)
+    + vec2f(sin(hBound * 1.8 + U.time * 0.16), cos(hBound * 1.6 - U.time * 0.14)) * mix(0.03, 0.06, lavaMode);
 
-  // Each crystalline opal domain has its own helical Bragg pitch & orientation (play-of-color mosaic!)
-  let grainGapA = smoothstep(0.03, 0.14, facA.x);
-  let grainGapB = smoothstep(0.04, 0.16, facB.x);
-  let viewAng = atan2(field.y + vel.y * 0.7, field.x + vel.x * 0.7 + 1e-4);
-  let facetFlashA = pow(max(0.0, cos(facA.y * 6.2831 - viewAng - U.time * 0.25 + hBound * 1.8)), 2.2);
-  let facetFlashB = pow(max(0.0, cos(facB.y * 6.2831 + viewAng * 0.8 + U.time * 0.30 - oilPhase * 2.4)), 2.8);
+  let crystalScale = mix(8.2, 5.2, lavaMode);
+  let facA = opalFacet((fuv - 0.5) * crystalScale - warp * mix(0.75, 1.4, lavaMode), U.time * mix(0.75, 1.0, lavaMode));
+  let facB = opalFacet((fuv - 0.5) * (crystalScale * 1.50) + warp * mix(0.55, 1.1, lavaMode) + vec2f(3.7, -2.1), U.time * mix(0.82, 1.08, lavaMode));
 
-  // Narrow-band spectral Bragg peaks: emerald, electric cyan, royal violet, magenta & molten gold (zero mud!)
+  let grainGapA = smoothstep(0.07, 0.24, facA.x);
+  let grainGapB = smoothstep(0.08, 0.26, facB.x);
+  let lavaVein = smoothstep(0.20, 0.04, facA.x);
+  // Smooth continuous tilt phase (no atan2 branch-cut jumps across velocity zero-crossings)
+  let viewAng = tanh(field.x * 0.6 + velCalm.x * 0.25) * 1.0 + tanh(field.y * 0.6 + velCalm.y * 0.25) * 1.0;
+  let facetFlashA = pow(max(0.0, cos(facA.y * 6.2831 - viewAng - U.time * 0.22 + hBound * 0.9)), mix(2.0, 1.7, lavaMode));
+  let facetFlashB = pow(max(0.0, cos(facB.y * 6.2831 + viewAng * 0.7 + U.time * 0.24 - oilPhase * 1.6)), mix(2.2, 2.0, lavaMode));
+
+  // Rich pure-harmony spectral fire (zero pastel washout!)
   let dyeShift = dot(dye, vec3f(0.45, 0.85, 1.25));
-  let pitchA = (facA.y * 6.2831 + facA.z * 2.1 + hBound * 1.9 + oilPhase * 1.8 + dyeShift * 0.9) * clamp(param(1u), 0.6, 1.5) + U.time * 0.16;
-  let pitchB = (facB.y * 6.2831 + speed * 2.6 + slope * 1.8) * 1.15 - U.time * 0.18;
+  let pitchA = (facA.y * 6.2831 + facA.z * 2.1 + hBound * 2.0 + oilPhase * 2.2 + dyeShift * 1.1) * clamp(param(1u), 0.6, 1.5) + U.time * 0.16;
+  let pitchB = (facB.y * 6.2831 + speed * 2.2 + slope * 1.6) * 1.12 - U.time * 0.16;
 
-  let w0 = pow(0.5 + 0.5 * cos(pitchA), 3.4);
-  let w1 = pow(0.5 + 0.5 * cos(pitchA + 2.094), 3.4);
-  let w2 = pow(0.5 + 0.5 * cos(pitchA + 4.188), 3.4);
-  let jewelA = U.col0.rgb * w0 * 1.75 + U.col1.rgb * w1 * 1.75 + U.col2.rgb * w2 * 1.70;
-  let prismB = vec3f(
-    pow(0.5 + 0.5 * cos(pitchB), 3.0),
-    pow(0.5 + 0.5 * cos(pitchB - 2.094), 3.0),
-    pow(0.5 + 0.5 * cos(pitchB - 4.188), 3.0)
-  ) * 1.65;
-  let facetColor = mix(jewelA, prismB, 0.34 + 0.24 * facA.z);
+  let w0 = pow(0.5 + 0.5 * cos(pitchA), 3.2);
+  let w1 = pow(0.5 + 0.5 * cos(pitchA + 2.094), 3.2);
+  let w2 = pow(0.5 + 0.5 * cos(pitchA + 4.188), 3.2);
+  let jewelA = U.col0.rgb * w0 * 1.95 + U.col1.rgb * w1 * 1.95 + U.col2.rgb * w2 * 1.95;
+  let jewelB = U.col1.rgb * pow(0.5 + 0.5 * cos(pitchB), 2.8) * 1.80
+    + U.col2.rgb * pow(0.5 + 0.5 * cos(pitchB - 2.094), 2.8) * 1.85
+    + U.col0.rgb * pow(0.5 + 0.5 * cos(pitchB - 4.188), 2.8) * 1.65;
+  let facetColor = mix(jewelA, jewelB, 0.35 + 0.25 * facA.z);
 
-  // Deep glossy black obsidian host rock with brilliant play-of-color facets inside oil lobes & shear waves
-  let energyMask = smoothstep(0.08, 0.62, oilPhase * 0.95 + oilRim * 0.90 + slope * 0.85 + vort * 0.85 + speed * 0.72 + tanh(length(dye) * 1.5) * 0.45);
-  let mosaicFire = facetColor * grainGapA * (0.28 + 1.35 * facetFlashA) * (0.22 + 0.98 * energyMask);
-  let pinFire = mix(prismB, vec3f(1.0, 0.98, 0.92), 0.35) * grainGapB * facetFlashB * (0.35 + 0.95 * oilRim + 0.65 * vort + 0.45 * oilH);
-  let wetSpec = mix(U.col0.rgb, vec3f(1.0, 0.98, 0.95), 0.55) * pow(clamp(oilRim * 0.85 + slope * 0.75, 0.0, 1.0), 3.2) * (0.65 + 0.25 * U.hit);
+  // Mode 0 (Black Opal): pitch-black polished obsidian with luminous isolated gemstone shards & smooth anti-aliased pinfire
+  let shardGate = smoothstep(0.32, 0.76, facA.z * 0.65 + facetFlashA * 0.70 + vort * 0.52 + slope * 0.50);
+  let blackOpalCol = vec3f(0.003, 0.004, 0.010)
+    + facetColor * grainGapA * shardGate * (0.42 + 1.45 * facetFlashA)
+    + jewelB * grainGapB * pow(facetFlashB, 1.4) * (0.40 + 0.75 * vort + 0.55 * speed) * 0.78
+    + mix(U.col1.rgb, vec3f(0.85, 0.98, 1.0), 0.30) * pow(clamp(slope * 0.80 + vort * 0.60, 0.0, 1.0), 3.8) * 0.42;
 
-  let obsidian = vec3f(0.005, 0.007, 0.016) + dye * 0.08;
-  let fresh = obsidian + mosaicFire + pinFire * 0.85 + wetSpec + min(plateCol, vec3f(0.95)) * clamp(param(2u), 0.0, 0.26) * (0.25 + 0.75 * energyMask);
+  // Mode 1 (Opal Lava): deep volcanic dark-crimson obsidian crust cracking open into rich molten iridescent magma rivers & domes
+  let magmaMask = smoothstep(0.30, 0.82, oilPhase * 0.92 + oilRim * 1.20 + slope * 0.82 + vort * 0.72 + speed * 0.50);
+  let lavaFlowCol = mix(U.col0.rgb, U.col1.rgb, clamp(0.20 + 0.80 * (0.5 + 0.5 * sin(hBound * 3.0 + oilPhase * 3.5 + U.time * 0.25)), 0.0, 1.0));
+  let crustBase = vec3f(0.025, 0.004, 0.022) + U.col2.rgb * (0.08 + 0.14 * (1.0 - magmaMask));
+  let fissureGlow = mix(U.col0.rgb, U.col1.rgb, 0.5 + 0.5 * cos(pitchA * 0.7)) * (lavaVein * (0.45 + 1.35 * magmaMask) + oilRim * 1.55);
+  let moltenDome = mix(lavaFlowCol, facetColor, 0.48) * grainGapA * (0.14 + 1.22 * magmaMask) * (0.42 + 0.80 * facetFlashA);
+  let opalLavaCol = crustBase + dye * 0.08 + moltenDome + fissureGlow
+    + mix(U.col1.rgb, vec3f(1.0, 0.88, 0.55), 0.30) * pow(clamp(oilRim * 0.95 + oilH * 0.50, 0.0, 1.0), 3.0) * (0.78 + 0.25 * U.hit);
 
-  let prev = max(safe3(textureSample(prevFrame, samp, screenAdvect(uv, vel, 0.004)).rgb), vec3f(0.0));
-  let rawCol = mix(prev * 0.84, fresh, 0.36);
+  let fresh = mix(blackOpalCol, opalLavaCol, lavaMode)
+    + min(plateCol, vec3f(0.55)) * clamp(param(2u), 0.0, 0.12) * (0.15 + 0.85 * lavaMode);
+
+  let prev = max(safe3(textureSample(prevFrame, samp, screenAdvect(uv, vel, 0.0025)).rgb), vec3f(0.0));
+  let rawCol = mix(prev * mix(0.90, 0.84, lavaMode), fresh, mix(0.18, 0.38, lavaMode));
   let peak = max(rawCol.r, max(rawCol.g, rawCol.b));
-  let outCol = rawCol * (1.0 / (1.0 + peak * 0.34));
+  let outCol = rawCol * (1.0 / (1.0 + peak * 0.26));
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
 }
 `,
@@ -610,20 +625,21 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   let prev = max(safe3(textureSample(prevFrame, samp, screenAdvect(uv, vel, 0.007)).rgb), vec3f(0.0));
 
-  // Deep midnight-indigo optical well with vibrant cyan/gold/magenta quantum standing waves (never washed-out cream)
-  let deep = vec3f(0.007, 0.010, 0.032) + U.col2.rgb * (0.07 + 0.16 * oilPhase) + dye * 0.16;
-  let waveTint = mix(U.col0.rgb, U.col1.rgb, clamp(0.25 + 0.75 * rings, 0.0, 1.0));
-  let corralTint = mix(U.col1.rgb, U.col2.rgb, 0.5 + 0.5 * sin(wavePhase * 0.5 + U.time * 0.35));
-  let corralCaustic = corralTint * corralWall * (0.62 + 1.05 * caust + 0.28 * U.hit);
-  let walkers = mix(U.col1.rgb, vec3f(1.0, 0.98, 0.92), 0.72) * walkerCore * (1.65 + 0.28 * U.hit)
-    + U.col0.rgb * walkerHalo * 1.15
-    + U.col0.rgb * keySpec * 0.95
-    + U.col2.rgb * rimSpec * 0.72;
-  let fresh = deep + waveTint * (caust * 1.05 + rings * 0.72 + etaEnv * 0.42) + corralCaustic + walkers;
-  let smoothed = mix(prev * (0.76 + 0.12 * memDecay), fresh, 0.45);
-  let rawCol = smoothed + min(plateCol, vec3f(0.85)) * clamp(param(2u), 0.0, 0.22) * (0.30 + 0.70 * corralWall);
+  // Deep midnight-indigo optical well with vibrant jewel quantum standing waves (zero cream/white blowout)
+  let deep = vec3f(0.005, 0.007, 0.024) + U.col1.rgb * (0.06 + 0.14 * oilPhase) + dye * 0.14;
+  let waveTint = mix(U.col0.rgb, U.col1.rgb, clamp(0.20 + 0.80 * rings, 0.0, 1.0));
+  let corralTint = mix(U.col2.rgb, U.col0.rgb, 0.5 + 0.5 * sin(wavePhase * 0.5 + U.time * 0.35));
+  let corralCaustic = corralTint * corralWall * (0.68 + 1.15 * caust + 0.24 * U.hit);
+  let walkerHue = mix(U.col2.rgb, U.col0.rgb, 0.45);
+  let walkers = mix(walkerHue, vec3f(0.95, 0.97, 1.0), 0.24) * walkerCore * (1.35 + 0.22 * U.hit)
+    + U.col0.rgb * walkerHalo * 1.18
+    + U.col0.rgb * keySpec * 0.85
+    + U.col2.rgb * rimSpec * 0.82;
+  let fresh = deep + waveTint * (caust * 1.12 + rings * 0.78 + etaEnv * 0.46) + corralCaustic + walkers;
+  let smoothed = mix(prev * (0.76 + 0.12 * memDecay), fresh, 0.46);
+  let rawCol = smoothed + min(plateCol, vec3f(0.68)) * clamp(param(2u), 0.0, 0.16) * (0.28 + 0.72 * corralWall);
   let peak = max(rawCol.r, max(rawCol.g, rawCol.b));
-  let outCol = rawCol * (1.0 / (1.0 + peak * 0.36));
+  let outCol = rawCol * (1.0 / (1.0 + peak * 0.34));
   return vec4f(mix(plateCol, outCol, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
 }
 `,

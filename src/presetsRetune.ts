@@ -62,14 +62,15 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
   'fractal-dream': { exposure: 0, dyeBudget: 0.85, gooeyEffect: 0.08, postBlurRadius: 0, crispEdges: 0.72, boundaryContrast: 0.72, edgeRelief: 0.58, bloom: 0.32, saturationBoost: 1.65, transmission: 0.6, dishVignette: 0.15 },
   // Velvet Underground (black ground): lower black-floor exposure (0.78 -> 0.12) to reveal rich flowing velvet pools.
   'velvet-underground': { exposure: 0.12, dyeBudget: 0.72, gooeyEffect: 0.22, boundaryContrast: 0.62, edgeRelief: 0.58, globalSpeed: 0.018, surge: 0.45, saturationBoost: 1.55, bloom: 0.22 },
-  // Stardust Collapse: cosmic gravitational swirl with smooth neon filaments, glitter, and sparkling starfield tracers.
+  // Stardust Collapse: dark-void gravitational accretion vortex with razor-sharp nebula filaments and fine twinkling diamond stardust.
   'stardust-collapse': {
-    globalSpeed: 0.032, surge: 0.62, centerGravity: 0.36, rotationSpeed: 0.44,
-    advection: 0.88, vorticityConfinement: 0.80,
-    postBlurRadius: 0.02, gooeyEffect: 0.08, crispEdges: 0.55, sharpness: 0, edgeRelief: 0.54, boundaryContrast: 0.68,
-    diffusionRate: 0, bloom: 0.34, photonCaustics: 0,
-    particles: 0.96, particleMix: 0.88, particleTracers: 0.88, tracerShimmer: 0.98,
-    glitter: 0.82, sideLight: 0.56, dyeBudget: 0.34, saturationBoost: 1.72,
+    globalSpeed: 0.022, surge: 0.52, centerGravity: 0.26, rotationSpeed: 0.48,
+    advection: 0.88, vorticityConfinement: 0.88, dishVignette: 0.52, exposure: 0,
+    oilTension: 0.64, oilBodies: 0.58, beads: 0.42,
+    postBlurRadius: 0.01, gooeyEffect: 0.04, crispEdges: 0.76, sharpness: 0, edgeRelief: 0.68, boundaryContrast: 0.80,
+    diffusionRate: 0, bloom: 0.38, chromaticAberration: 0.26, photonCaustics: 0,
+    particles: 0.34, particleMix: 0.42, particleTracers: 0.28, tracerShimmer: 0.65,
+    glitter: 0.48, sideLight: 0.58, dyeBudget: 0.54, saturationBoost: 1.82,
   },
   // Macro Bead: longer macroHold eliminates 2.5s BLINK jump cuts while keeping glossy bead optics.
   'macro-bead': { macroHold: 5.5, postBlurRadius: 0.03, crispEdges: 0.65, edgeRelief: 0.55, macroRelief: 0.85, glossiness: 0.55 },
