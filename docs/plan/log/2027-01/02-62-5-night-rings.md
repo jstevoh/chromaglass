@@ -29,6 +29,7 @@ Also red in CI and fixed here: a mash-up did not know `clockGlow`. It goes with 
 
 ## Found
 
+- **19ak-108** (S, open): **The checks map is full.** `docs/checks-map.md` stands within a few hundred bytes of the 100 KB a file may be, so the next row fails `npm run sizes`. Move a part of it to its own file, as `docs/checks-map-mac.md` was.
 - **62-5e** (S, open): **Luminol's spectrum.** `src/gpu/wgsl/plateClockGlow.ts` approximates luminol chemiluminescence (~425 nm) with fixed linear sRGB `(0.02, 0.20, 1.0)` rather than integrating its emission spectrum across colour-matching bands.
 
 ## Notes
