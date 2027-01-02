@@ -390,7 +390,7 @@
     {
       "name": "The needle draws one thread a drum, and Dye Fade keeps time",
       "shard": "logic",
-      "run": "npm run needle -- --owed=along,width,same,wired",
+      "run": "npm run needle",
       "why": [
         "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
         "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
