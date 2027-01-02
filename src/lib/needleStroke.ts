@@ -54,7 +54,13 @@
   and not after it. The strokes turn by the golden angle and pass to one side of
   the middle, then the other, so a bar of them weaves over the dish and pushes
   the liquid no one way. A harder drum is a longer and a richer
-  stroke. With no gate the needle stays down and is walked round the dish,
+  stroke. A hand that works to one side of the dish draws across itself and not
+  toward the rim: a screen shows the dish to nine sixteenths of its radius the
+  short way, and now that a stroke lasts through the next drum, one drawn outward
+  had that beat where nobody sees it (22 of 120 hits of the kick, `npm run
+  drumplaces`). So the turns fold into a fan about the line across the hand
+  (`NEEDLE_FAN`), the whole circle for a hand at the middle and narrower the
+  farther out it works, and pass it nearer by the same share. With no gate the needle stays down and is walked round the dish,
   faster and richer as the level is louder, and stands still in silence.
 */
 
@@ -66,7 +72,7 @@ export const NEEDLE_LEAN = 1;
 export const NEEDLE_LEAN_UP_S = 0.05, NEEDLE_LEAN_OFF_S = 0.18;
 /** How long a full hit's stroke is, as a share of the hand's reach: most of the way across. */
 export const NEEDLE_LENGTH = 1.3;
-/** How far to the side of the middle it passes, as a share of the reach. */
+/** How far to the side of the hand's middle it passes, as a share of the reach; less by the fan for a hand off the dish's own. */
 export const NEEDLE_ASIDE = 0.28;
 /** How far the stroke bows, as a share of the reach: a wrist turns about the elbow. */
 export const NEEDLE_BOW = 0.16;
@@ -82,6 +88,10 @@ export const NEEDLE_RINSE = 0.5;
 export const NEEDLE_DYE = 0.3;
 /** The share of a stroke it takes the needle to sink in, and to lift out again: a flick comes down and goes up at a slant. */
 export const NEEDLE_DIP = 0.16;
+/** How much of the circle the strokes of a hand far from the middle keep, as a share: the fan they turn in about the line across it. At 0.6 the kick still lost 14 beats of 120 past the picture, at 0.4 it loses 6. */
+export const NEEDLE_FAN = 0.4;
+/** How far from the middle, as a share of the dish's radius, a hand is that far out. */
+export const NEEDLE_FAR = 0.3;
 /** With no gate, the times a second a needle held down at full goes round. */
 export const NEEDLE_WALK = 0.025;
 /** The golden angle. */
@@ -97,6 +107,8 @@ export interface Needle {
   hard: number;
   /** How hard the hand leans on it now, and how hard the last drum asks it to, against the hit that began the stroke. */
   lean: number; leanTo: number;
+  /** The way from the dish's middle to the hand, radians, and the share of the circle its strokes turn in. */
+  out: number; fan: number;
   /** Where it is, in cells, and where it was the step before. */
   x: number; y: number; x0: number; y0: number;
   /** The dye it lays now, at the thread's middle. */
@@ -104,7 +116,7 @@ export interface Needle {
   /** How far along the held walk it is, turns. */
   walk: number;
 }
-export const newNeedle = (): Needle => ({ n: 0, t: NEEDLE_S, hard: 0, lean: 0, leanTo: 0, x: 0, y: 0, x0: 0, y0: 0, dye: 0, walk: -1 });
+export const newNeedle = (): Needle => ({ n: 0, t: NEEDLE_S, hard: 0, lean: 0, leanTo: 0, out: 0, fan: 1, x: 0, y: 0, x0: 0, y0: 0, dye: 0, walk: -1 });
 
 /** Set the needle down for stroke `n`, `hard` its hit's strength (1 a full one). */
 export function strike(nd: Needle, n: number, hard: number, cx: number, cy: number, R: number): void {
@@ -113,9 +125,16 @@ export function strike(nd: Needle, n: number, hard: number, cx: number, cy: numb
   nd.x0 = nd.x; nd.y0 = nd.y;
 }
 
-/** A drum, `hard` its strength: a free hand begins its next stroke (true), one still drawing leans on the needle and draws on. */
-export function drum(nd: Needle, hard: number, cx: number, cy: number, R: number): boolean {
+/** Where the hand works: `dx`, `dy` from the dish's middle, in the dish's radii. Read as a stroke begins, so none turns on its way. */
+function standAt(nd: Needle, dx: number, dy: number): void {
+  nd.out = Math.atan2(dy, dx);
+  nd.fan = 1 - (1 - NEEDLE_FAN) * Math.min(1, Math.sqrt(dx * dx + dy * dy) / NEEDLE_FAR);
+}
+
+/** A drum, `hard` its strength: a free hand begins its next stroke (true), one still drawing leans on the needle and draws on. `dx`, `dy`: how far from the dish's middle the hand is, in the dish's radii. */
+export function drum(nd: Needle, hard: number, cx: number, cy: number, R: number, dx = 0, dy = 0): boolean {
   if (nd.t < NEEDLE_S && nd.hard > 0) { nd.leanTo = Math.max(nd.leanTo, Math.min(1.5, Math.max(0, hard / nd.hard))); return false; }
+  standAt(nd, dx, dy);
   strike(nd, nd.n + 1, hard, cx, cy, R);
   return true;
 }
@@ -124,9 +143,11 @@ export function drum(nd: Needle, hard: number, cx: number, cy: number, R: number
 export const strokeLength = (hard: number): number => NEEDLE_LENGTH * (0.5 + 0.5 * Math.min(1, hard));
 
 function place(nd: Needle, s: number, cx: number, cy: number, R: number): void {
-  const a = nd.n * GOLDEN, ux = Math.cos(a), uy = Math.sin(a), side = nd.n % 2 ? 1 : -1;
+  // The turn as a share of the circle; each half of it is a fan, one drawn each way across. With `fan` 1 the two make the circle again, and this is `n` golden angles.
+  const turn = (nd.n * GOLDEN / (2 * Math.PI)) % 1, half = turn < 0.5 ? 0 : 1;
+  const a = (nd.fan < 1 ? nd.out : 0) + Math.PI * (half + 0.5 + (2 * turn - half - 0.5) * nd.fan), ux = Math.cos(a), uy = Math.sin(a), side = nd.n % 2 ? 1 : -1;
   const along = R * strokeLength(nd.hard) * (s - 0.5);
-  const across = side * R * (NEEDLE_ASIDE - NEEDLE_BOW * 4 * s * (1 - s));
+  const across = side * R * (NEEDLE_ASIDE * nd.fan - NEEDLE_BOW * 4 * s * (1 - s));
   nd.x = cx + ux * along - uy * across;
   nd.y = cy + uy * along + ux * across;
 }

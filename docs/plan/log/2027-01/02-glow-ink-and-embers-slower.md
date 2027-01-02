@@ -8,7 +8,11 @@ snare: six strokes a bar, each gone before the eye had followed it. A stroke now
 picture a second. A drum that lands while one is being drawn starts no other; it leans on the needle, which lets more
 dye go there (1.6 times as rich at a beat), so the beats can be read along the thread. That is a thread or two a bar
 instead of six, which is also the likely cure for threads running together in a loud passage (62-1g; the film says).
-Fewer threads hold less light, so each lasts longer (Dye Fade 0.18 to 0.11: down to a third in 40 s, 15 s before). The
+A beat that falls late in a
+stroke has to fall where it can be seen, and the kick's hand works a third of the way out: drawn any way round, its
+strokes ran off the top of a 16:9 picture, and 22 of its 120 beats in `npm run drumplaces` with them (10 allowed). A hand
+off the middle now draws across itself and not toward the rim: 6 of 120, and 98% of the kick's dye is in the picture
+where it was 86%. Fewer threads hold less light, so each lasts longer (Dye Fade 0.18 to 0.11: down to a third in 40 s, 15 s before). The
 needle the look's own wave walks goes round in 40 s (8 s), and the liquid's clock is at 46% of what it was.
 
 **Embers.** What was fast was the fire. Flames half a metre wide and less puff 2 to 3 times a second, and the coals under

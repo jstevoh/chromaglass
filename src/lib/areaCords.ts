@@ -1270,7 +1270,7 @@ export class AreaHands {
         */
         if (!st) continue;
         const nd = st.needle ??= newNeedle(), h = a.hit ?? a.drop;
-        const begun = isGated && h > 0 && drum(nd, 2 * h, cx, cy, R);
+        const begun = isGated && h > 0 && drum(nd, 2 * h, cx, cy, R, (cx - area.x * size) / R0, (cy - area.y * size) / R0);
         const n = areaFamily(area).length;
         let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, nd.n - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
         if (isGated) { if (begun || st.held === null) st.held = b; else b = st.held; }
