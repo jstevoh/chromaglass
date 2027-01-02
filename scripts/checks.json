@@ -12250,9 +12250,28 @@
       ]
     },
     {
+      "name": "The elastic liquid carries its stress, pushes back, and costs nothing unless its lens is up",
+      "shard": "lab",
+      "run": "npm run polymerstress",
+      "minutes": 4,
+      "why": [
+        "PLAN 34a-22-polymer (scripts/polymerstress.mjs), in the lab on the solver's own kernels.",
+        "A steady shear at 1, 10, 60 and 200 turns of the relaxation time holds Giesekus's closed",
+        "form within 0.6 percent, and a stretch let go follows his equation within 0.3. A stretched",
+        "patch goes where the liquid goes; the speed a stress asks for is the balance against the",
+        "glass solved directly, within 1 percent; a patch taut along x draws in along x on the",
+        "closed dish and not on the open one; a hard stir leaves no stretch real threads could not",
+        "have. The lens is sin squared of pi lag over wavelength, worked by hand over the lamp's",
+        "spectrum, within 0.008 of full light, whichever way the threads lie. With the lens off a",
+        "step asks the device for exactly what a build with the feature cut out asks for and its",
+        "liquid and dye are equal to the bit, before the lens is on and after. Six faults put back",
+        "(one a part) must each fail it."
+      ]
+    },
+    {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",

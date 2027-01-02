@@ -111,12 +111,12 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
   {
     id: 'polymer-whip',
     name: 'Polymer Whip',
-    description: 'Viscoelastic elastic turbulence: long-chain polymer filaments stretch along the fluid strain eigenvectors into taut, glowing silk webs that coil and recoil on tight basslines and funk grooves.',
+    description: 'A liquid of long soap threads between crossed polarizers: black at rest, and wherever the music pushes it the threads pull taut, light up in the colours of their own stress, tug the liquid back and fade as they let go.',
     settings: {
       ...BASE_DARK_PLATE,
       physicsLens: 0.90,
       physicsLensType: 2,
-      physicsLensDetail: 0.74,
+      physicsLensDetail: 0.5,
       viscosity: 'thick',
       dyeBudget: 0.54,
       saturationBoost: 1.50,
@@ -331,7 +331,7 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
   {
     id: 'velvet-whip',
     name: 'Velvet Whip',
-    description: 'Intricate magnetic ferrofluid labyrinths laced with taut viscoelastic polymer threads that whip around every bass hit, finished on deep velvet-black slide film stock.',
+    description: 'Intricate magnetic ferrofluid labyrinths in a liquid of long elastic threads, seen between crossed polarizers: each bass hit pulls the threads taut and their stress shows as colour, finished on deep velvet-black slide film stock.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.024,
@@ -354,7 +354,7 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
       dishVignette: 0.08,
       physicsLens: 0.86,
       physicsLensType: 2,
-      physicsLensDetail: 0.78,
+      physicsLensDetail: 0.5,
       stock: 0.08,
       stockType: 1, // Slide stock
       stockGrain: 0.05,

@@ -122,12 +122,12 @@ if (!runs.length) { console.error(`no run is named like "${only}": ${RUNS.map((r
  * begin, by their labels: a pass added to one of these files with no label, or with a label
  * of a new family, on a branch no run reaches, would only turn up in the unjudged list at the
  * end (the check's review, 2027-01-02). So every `beginRenderPass(` and `beginComputePass(`
- * in the five files has to ask `timing` for a place, under the label it is begun with: two
+ * in the six files has to ask `timing` for a place, under the label it is begun with: two
  * passes asking under one label would be summed as one, and a pass asking under another's
  * would be charged to it. This line does not depend on what runs, so it judges the lens's
  * pass in the cloud too, where its run cannot.
  */
-const TIMED_FILES = ['src/gpu/cartridgePass.ts', 'src/gpu/livingMatterPass.ts', 'src/gpu/opticsPass.ts', 'src/gpu/pourMapPass.ts', 'src/gpu/nematicPlate.ts'];
+const TIMED_FILES = ['src/gpu/cartridgePass.ts', 'src/gpu/livingMatterPass.ts', 'src/gpu/opticsPass.ts', 'src/gpu/pourMapPass.ts', 'src/gpu/nematicPlate.ts', 'src/gpu/polymerPlate.ts'];
 if (!only) {
   const unasked = []; let begun = 0;
   for (const file of TIMED_FILES) {
