@@ -35,13 +35,19 @@ export const AIR_FILL_WGSL = /* wgsl */ `
 
   The liquid's share is not 1 - air exactly. The carries mix a little of each
   cell into the next every step, so the hole is blurred: the first cell clear
-  of the same bubble held 0.976 of its oil and the next 1.000. 1 - air blurred
-  by AIR_LEAK to each side gives 0.976 there and 0.688 for the rim's cell
-  (0.675 read). A flow leaves it lopsided by more, so the quotient alone would
-  swing where the share is small. The cell's neighbours settle that: each
-  counts by the square of the liquid it holds, and by how much this cell is
-  short, so a cell with no air by it is handed on untouched to the last bit,
-  and one mostly air takes the liquid's value from those that have it.
+  of the same bubble held 0.976 of its oil and the next 1.000 after 10 steps
+  (0.675 read on the rim's cell; 1 - air blurred by 0.08 gives 0.976 and
+  0.688). After 20 steps with oil bodies on (bubbleoptics line 14, 192 grid,
+  2.5-cell bubble), the first cell clear of the bubble held 0.929 with 0.643
+  air beside it and 0.865 with 0.035 own and 0.867 beside it (0.110 to 0.115
+  per neighbour air). At 0.08, reading the oil right at the rim (38h-16cm)
+  left 0.953 to 0.988 and missed the CPU oil meniscus by 1.71 levels (bar 1);
+  at 0.12 it misses by 0.69 levels. A flow leaves it lopsided by more, so the
+  quotient alone would swing where the share is small. The cell's neighbours
+  settle that: each counts by the square of the liquid it holds, and by how
+  much this cell is short, so a cell with no air by it is handed on untouched
+  to the last bit, and one mostly air takes the liquid's value from those
+  that have it.
 
   And never more than the most any of them holds, since no liquid here is
   stronger than the strongest near it, nor less than the cell has.
@@ -55,7 +61,7 @@ export const AIR_FILL_WGSL = /* wgsl */ `
   bubble is a hole still, which the slopes are held under (plateSlope.ts,
   airShare) and the bubble's own picture covers.
 */
-const AIR_LEAK: f32 = 0.08;
+const AIR_LEAK: f32 = 0.12;
 const AIR_FILL_REACH: i32 = ${REACH};
 const AIR_FILL_N: i32 = ${2 * REACH + 1};
 // A cell under this share of liquid says nothing about the liquid's strength.

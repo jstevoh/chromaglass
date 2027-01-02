@@ -34,6 +34,7 @@ import {
 } from '../server/sacn.js';
 import { oscQueryHostInfo, oscQueryRespond, oscQueryTree } from '../server/oscquery.js';
 import { OSCQUERY_SERVICE_TYPE } from '../server/bonjour.js';
+import { releaseChecks } from './lightsRelease.mjs';
 
 // Bundle the browser TS helpers in-memory so `node scripts/lights.mjs` runs without changing package.json.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,7 +42,7 @@ const bundledTs = await esbuild({
   stdin: {
     contents: `
       export { lightsHost as pageLightsHost } from './src/lib/lightsOut.ts';
-      export { CAPTURE_CLUB_RIG, RIG_TEMPLATES, groupFromTemplate, nextFreeChannel, parseRigFile, serializeRigFile } from './src/lib/lightsRig.ts';
+      export { CAPTURE_CLUB_RIG, RIG_TEMPLATES, formatSlotList, groupFromTemplate, nextFreeChannel, parseRigFile, parseSlotList, rigFromEcho, serializeRigFile } from './src/lib/lightsRig.ts';
       export { CLUB_FIXTURE_PRESETS, parseFixtureBytes, parseGdtfXml, parseOflFixture } from './src/lib/fixtureLibrary.ts';
       export { zonesFromLayers } from './src/lib/plateZones.ts';
       export { PITCH_BEND, parseMidi, parseMidiMap, serializeMidiMap, targetLabel } from './src/lib/midi.ts';
@@ -65,6 +66,7 @@ const {
   parseRigFile, serializeRigFile, CLUB_FIXTURE_PRESETS, parseFixtureBytes, parseGdtfXml, parseOflFixture,
   zonesFromLayers, PITCH_BEND, parseMidi, parseMidiMap, serializeMidiMap, targetLabel,
   createMpeTracker, makeNoteVoices, slotPourAt, voiceExpression, handleNoteVoiceEvent, DEFAULT_MELODY_LINE, touchKey,
+  formatSlotList, parseSlotList, rigFromEcho,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundledTs.outputFiles[0].text).toString('base64')}`);
 
 const checks = [];
@@ -770,6 +772,9 @@ const check = (name, ok, detail = '') => {
     pb?.kind === 'pitchbend' && pb.value === 8192 && zRes === 'zone' && mpe.isMemberChannel(7) && !mpe.isMemberChannel(8)
     && slot.y !== baseY && slotPourAt(slot, 1.1) > basePour && voiceExpression(voices, 2, { bendSemitones: 0 }, DEFAULT_MELODY_LINE));
 }
+
+// ── 15. Letting go of the rig, and the review's faults (scripts/lightsRelease.mjs) ──
+await releaseChecks({ check, CAPTURE_CLUB_RIG, rigFromEcho, parseSlotList, formatSlotList });
 
 console.log('');
 const failed = checks.filter(c => !c.ok);
