@@ -28,8 +28,12 @@ and take 0.9 s to cool, and one still glowing is not snatched to a new place.
 Checks: `npm run needle` (new: a busy hand draws one thread and leans on the beats between; the tip's top speed; the
 look's clock), `npm run firelight` (new: swells, leap, coal, clock; `--fault=quick` puts December's fire back and fails).
 
+## Found
+- **62-2m** (S, done): Glow Ink and Embers were "very fast" on film. Both at under half their speed: a stroke of 1.9 s
+  that the beats lean on, and a fire of the size that puffs once or twice a second.
+
 ## Notes
-- 62-1, 62-2: the owner's verdict on the films is in, and this is the answer to it. Its needs file is gone.
-- 62-1g: to be read again on the new films.
-- 62-1h: its check's four owed lines read the new, slower stroke and are still red without the build (PR 2760), and pass
-  with it.
+- **62-1** the owner's verdict on the December films is in, and 62-2m is the answer to it. Its needs file is gone.
+- **62-2** the same verdict, and the same answer.
+- **62-1g** to be read again on the new films.
+- **62-1h** its check's four owed lines read the new, slower stroke, and are still red without the build (PR 2760).
