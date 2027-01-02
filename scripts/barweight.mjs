@@ -2,15 +2,23 @@
 /**
  * Does the plate's biggest press land where this style's weight falls?
  *
- *   npm run barweight              every style, steady and with a drummer's drift
- *   npm run barweight -- waltz     the styles named
+ *   npm run barweight                  every style, steady and with a drummer's drift
+ *   npm run barweight -- waltz         the styles named
+ *   npm run barweight -- --owed=a,b    styles whose red lines are printed as owed
  *
- * PLAN 57-33. The accent used to press hardest on the one in every song, and
- * the grid counted every song in four. The owner asked about other time
+ * A style named in `--owed=` is still run; its red lines print as `owed` and
+ * do not fail the run, while an owed style whose every line passes fails it
+ * so the name comes off once the ear learns it. An unknown name exits 2.
+ *
+ * PLAN 57-33 / 57-36. The accent used to press hardest on the one in every song,
+ * and the grid counted every song in four. The owner asked about other time
  * signatures and about music that leans somewhere else, reggae first. So this
- * plays one song in each style of `scripts/rhythmstyles.mjs`, whose bars are
- * known to the sample, twice: on a click, and with its tempo wandering three
- * per cent either way, as a band without one does. It drives the real ear and
+ * plays one song in each of the fifteen styles of `scripts/rhythmstyles.mjs`,
+ * whose bars are known to the sample, twice: on a click, and with its tempo
+ * wandering three per cent either way, as a band without one does. The six
+ * added by 57-36 (`five-four`, `seven-eight`, `samba`, `dembow`,
+ * `drum-and-bass`, `slow-six-eight`) wait in `--owed=` in `scripts/checks.json`
+ * until the ear learns them. It drives the real ear and
  * the real accent as the render loop does (`Accent.kick` at each kick, with
  * the setting at 1), and asks of everything after the first twenty seconds:
  *
@@ -83,13 +91,19 @@ const SAYS = {
   'one-drop': 'Counting the one, the weight on three',
   tumbao: 'Counting the one, the weight on the "and" of two',
   waltz: 'Counting the one, in three',
+  'five-four': 'Counting the one, in five',
+  'seven-eight': 'Counting the one, in seven',
+  samba: 'Counting the one, in two, the weight on two',
+  'slow-six-eight': 'Counting the one, in two',
   default: 'Counting the one',
 };
 
-let passed = 0, failed = 0;
+let passed = 0, failed = 0, waiting = 0, styleOwed = false, styleFailed = 0;
 const check = (name, ok, detail) => {
-  if (ok) passed++; else failed++;
-  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`);
+  if (ok) { passed++; console.log(` ok   ${name} — ${detail}`); return; }
+  styleFailed++;
+  if (styleOwed) { waiting++; console.log(` owed ${name} — ${detail}`); }
+  else { failed++; console.log(` FAIL ${name} — ${detail}`); }
 };
 const of = (table, name) => table[name] ?? table.default;
 const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(0)} %` : 'none');
@@ -157,9 +171,13 @@ function listen(name, drift) {
   return { heard, kicks, halves, answers, bars };
 }
 
+const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
+for (const name of owed) if (!STYLES[name]) { console.error(`no style "${name}": ${Object.keys(STYLES).join(', ')}`); process.exit(2); }
 const asked = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 for (const name of asked) if (!STYLES[name]) { console.error(`no style "${name}": ${Object.keys(STYLES).join(', ')}`); process.exit(2); }
 for (const name of asked.length ? asked : Object.keys(STYLES)) {
+  styleOwed = owed.has(name);
+  styleFailed = 0;
   for (const drift of [0, 0.03]) {
     const { heard: h, kicks, halves, answers: a, bars } = listen(name, drift);
     console.log(`\n${name}, ${STYLES[name].beats} beats at ${STYLES[name].bpm}${drift ? ', the tempo wandering 3 %' : ''}`);
@@ -190,6 +208,9 @@ for (const name of asked.length ? asked : Object.keys(STYLES)) {
       check('weighed from the one, as it was, nothing is pressed (the control)', was === 0 && placed >= 0.9 * kicks.length, `${was} of ${kicks.length} kicks, ${placed} of them placed`);
     }
   }
+  const hadFailed = styleFailed;
+  styleOwed = false;
+  if (owed.has(name) && hadFailed === 0) check(`${name} is owed`, false, `every line passes: take "${name}" out of --owed in scripts/checks.json`);
 }
 
 /** The one-drop with its bar told by a source whose tempo is `times` the song's. */
@@ -225,5 +246,5 @@ if (!asked.length) {
   const next = [5, 5.5, 6, 6.5].map((t) => grid.weighAt(t)), line = barLine(grid.now);
   check('a DAW\'s bar of three: after its third beat comes the one', next.join() === '1,0,1,1' && line === SAYS.waltz, `places ${next.join(', ')} from its third beat on, saying "${line}"`);
 }
-console.log(`\n${passed}/${passed + failed} checks passed`);
+console.log(`\n${passed}/${passed + failed} checks passed${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed === 0 ? 0 : 1);

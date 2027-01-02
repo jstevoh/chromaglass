@@ -6,7 +6,7 @@
  * Allocates nothing until an image/logo is poured, and disposes itself cleanly
  * once cleared or fully dissolved into the physical fluid dye.
  */
-import { Disposer, PipelineCache } from './kit';
+import { Disposer, PipelineCache, type PassTiming, type Prep, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { copyPicture } from './pixels';
 import { logoPicture } from '../lib/logoMelt';
@@ -50,6 +50,33 @@ const MAX_SRC_DIM = 2048;
 const IMAGE_LIFE_S = 42;
 const LOGO_LIFE_S = 26;
 
+/**
+ * How the pass that lays the poured picture over the plate is made, in one
+ * place so that `prepare` and the constructor cannot come to differ. The
+ * cache knows a render pipeline by its name alone, so a second recipe under
+ * the same name would not be built at all: the pass would draw, without a
+ * word, with whichever of the two was asked for first.
+ */
+function compRecipe(device: GPUDevice, pictureFormat: GPUTextureFormat): RenderRecipe {
+  return (mod) => ({
+    layout: device.createPipelineLayout({
+      bindGroupLayouts: [device.createBindGroupLayout({
+        label: 'pourMapComp',
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+          { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+          { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        ],
+      })],
+    }),
+    vertex: { module: mod(POUR_MAP_COMPOSITE_WGSL), entryPoint: 'vs', constants: { FLIP_Y: -1 } },
+    fragment: { module: mod(POUR_MAP_COMPOSITE_WGSL), entryPoint: 'fs', targets: [{ format: pictureFormat }] },
+    primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
+  });
+}
+
 export class WebGPUPourMapPass {
   private readonly disposer = new Disposer();
   private readonly ubo: GPUBuffer;
@@ -75,27 +102,30 @@ export class WebGPUPourMapPass {
   private readonly advectPipe: GPUComputePipeline | null;
   private readonly compPipe: GPURenderPipeline | null;
 
+  /**
+   * What the pass draws with, for the show to build behind itself (PLAN
+   * 19ak-30e). The chain makes this pass on the frame a poured picture or a
+   * Logo Reveal begins, and the constructor below asked for its three
+   * pipelines there, so that frame waited for three compiles: the picture
+   * stopped at the moment the logo comes up, which is the moment an audience
+   * is asked to look. Nothing opens on a pour (one begins from an act at the
+   * desk, and laying a look only clears it), so all three are built behind
+   * the show and none is waited for.
+   */
+  static prepare(device: GPUDevice, picture: GPUTextureFormat): Prep[] {
+    const cache = PipelineCache.for(device, 'pourMap');
+    return [
+      cache.computePrep('pourMapInit', POUR_MAP_INIT_WGSL, true),
+      cache.computePrep('pourMapAdvect', POUR_MAP_ADVECT_WGSL, true),
+      cache.renderPrep(`pourMapComp ${picture}`, compRecipe(device, picture), true),
+    ];
+  }
+
   constructor(private readonly device: GPUDevice, pictureFormat: GPUTextureFormat) {
     const cache = PipelineCache.for(device, 'pourMap');
     this.initPipe = cache.computePipeline('pourMapInit', POUR_MAP_INIT_WGSL);
     this.advectPipe = cache.computePipeline('pourMapAdvect', POUR_MAP_ADVECT_WGSL);
-    this.compPipe = cache.renderPipeline(`pourMapComp ${pictureFormat}`, (mod) => ({
-      layout: device.createPipelineLayout({
-        bindGroupLayouts: [device.createBindGroupLayout({
-          label: 'pourMapComp',
-          entries: [
-            { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-            { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-            { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-            { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-          ],
-        })],
-      }),
-      vertex: { module: mod(POUR_MAP_COMPOSITE_WGSL), entryPoint: 'vs', constants: { FLIP_Y: -1 } },
-      fragment: { module: mod(POUR_MAP_COMPOSITE_WGSL), entryPoint: 'fs', targets: [{ format: pictureFormat }] },
-      primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
-    }));
+    this.compPipe = cache.renderPipeline(`pourMapComp ${pictureFormat}`, compRecipe(device, pictureFormat));
 
     this.ubo = this.disposer.track(device.createBuffer({
       label: 'pourMap uniforms',
@@ -197,6 +227,7 @@ export class WebGPUPourMapPass {
     fields: PlateFluidFields | null,
     state: Readonly<PourMapState>,
     frame: PourMapFrameInput,
+    timing?: PassTiming,
   ): number {
     if (!state.active || !state.seed || !fields) return cur;
 
@@ -275,8 +306,9 @@ export class WebGPUPourMapPass {
 
     const wg = Math.ceil(POUR_MAP_GRID / 8);
 
+    // The map's compute pass and its composite each ask `timing` for a place in the stage's profiler (kit.ts `PassTiming`): a 512×512 advection every frame a picture is poured, which the governor could not see.
     if (this.needsInit && this.initPipe) {
-      const cpass = encoder.beginComputePass({ label: 'pourMap init' });
+      const cpass = encoder.beginComputePass({ label: 'pourMap init', timestampWrites: timing?.('pourMap init') });
       cpass.setPipeline(this.initPipe);
       cpass.setBindGroup(0, groupOf(this.device, this.initPipe, [this.ubo, this.refTex[this.ping]]));
       cpass.dispatchWorkgroups(wg, wg);
@@ -284,7 +316,7 @@ export class WebGPUPourMapPass {
       this.needsInit = false;
     } else if (this.advectPipe && disp > 1e-6) {
       const next = 1 - this.ping;
-      const cpass = encoder.beginComputePass({ label: 'pourMap advect' });
+      const cpass = encoder.beginComputePass({ label: 'pourMap advect', timestampWrites: timing?.('pourMap advect') });
       cpass.setPipeline(this.advectPipe);
       cpass.setBindGroup(0, groupOf(this.device, this.advectPipe, [
         this.ubo, this.samp, fields.vel, this.refTex[this.ping], this.refTex[next],
@@ -298,6 +330,7 @@ export class WebGPUPourMapPass {
     const out = 1 - cur;
     const rpass = encoder.beginRenderPass({
       label: 'pourMap composite',
+      timestampWrites: timing?.('pourMap composite'),
       colorAttachments: [{
         view: viewOf(targets[out]),
         loadOp: 'clear',

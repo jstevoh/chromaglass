@@ -80,7 +80,7 @@ export function useRowFades({
     const first = c.rowFades.press(id, level, barsToMs(fadeBarsOf(c.settingsRef.current, id), fadeBpm()), showNow());
     traceFade({ [id]: first });
     if (first !== level) {
-      if (ride?.readsFadeOverlay) ride.setKeyOverlay(levelKey, first, !c.rowFades.isFading(id));
+      if (ride?.readsFadeOverlay) { ride.setKeyOverlay(levelKey, first, !c.rowFades.isFading(id)); ride.toldReact({ [levelKey]: first }); }
       c.setSettings(prev => ({ ...prev, [levelKey]: first }));
       lastFlushRef.current = performance.now();
     }
@@ -109,6 +109,8 @@ export function useRowFades({
           liveRide.setKeyOverlays(patch, shouldFlush ? finishedKeys : undefined);
           if (shouldFlush) {
             lastFlushRef.current = nowPerf;
+            // So the ride knows this render for its own echo and keeps the overlay (lib/ride.ts, `toldReact`).
+            liveRide.toldReact(patch);
             x.setSettings(prev => ({ ...prev, ...patch }));
           }
         } else {

@@ -424,6 +424,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
               {p.songNow && <MenuItem onClick={() => itemAct('link-song')} testId="cue-menu-link-song">Goes up when “{p.songNow}” plays</MenuItem>}
               {c?.song && <MenuItem onClick={() => itemAct('unlink-song')} testId="cue-menu-unlink-song">Unlink from {c.song}</MenuItem>}
               <MenuItem onClick={() => itemAct('capture')} testId="cue-menu-capture">Keep the controls as they are now</MenuItem>
+              <MenuItem onClick={() => itemAct('keep-addons')} testId="cue-menu-addons">Keep the add-ons that are on now</MenuItem>
               <MenuItem onClick={() => itemAct('up')} testId="cue-menu-up">Move up</MenuItem>
               <MenuItem onClick={() => itemAct('down')} testId="cue-menu-down">Move down</MenuItem>
               <MenuItem onClick={() => itemAct('remove')} testId="cue-menu-remove">Remove from the set</MenuItem>

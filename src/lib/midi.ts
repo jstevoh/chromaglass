@@ -24,6 +24,7 @@ import { LENS_TYPE_MAX } from './lensUi.ts';
 import { KALEIDO_FOLD_STEP, KALEIDO_MAX_FOLDS } from './kaleido.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
 import { MOST, NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
+import { addonTargetLabel, cleanAddonTarget, type AddonDialTarget } from './addonMidi.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -141,6 +142,7 @@ export type MidiTarget =
    * the grid's layout.
    */
   | PadFamilyTarget
+  | AddonDialTarget
   /** Live Stage Lights rig faders (PLAN 63-3): Rig Ceiling and Rig Energy (0..1). */
   | { kind: 'rig'; param: RigMidiParam };
 
@@ -348,6 +350,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'frameSway',
   // Rock Depth is how the glass sits, and the rock it shows hears the song already (lib/coverLean.ts).
   'rockDepth',
+  // Drop Amount scales a look's move at the drop (lib/dropMoves.ts); the move already hears the song's drops, so a cord on it would double-drive the drop (sceneMap NOT_A_TARGET).
+  'dropAmount',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
   // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts). Nor is how dark the room is (lib/nightLamp.ts).
@@ -535,6 +539,7 @@ export function targetLabel(
       return `Notes as voices (${tool}${liq}, cap ${t.cap ?? VOICE_DEFAULTS.cap})`;
     }
     case 'pad': case 'hand': case 'toolAmount': case 'padLayout': return padTargetLabel(t);
+    case 'addon': return addonTargetLabel(t);
     case 'rig': return RIG_MIDI_LABELS[t.param];
   }
 }
@@ -626,6 +631,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'turbulenceScale', label: 'Turbulence',       min: 0, max: 1 },
   { key: 'plateRock',       label: 'Plate Rock',       min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'rockDepth',       label: 'Rock Depth',       min: 0, max: 1 },
+  { key: 'dropAmount',      label: 'Drop Amount',      min: 0, max: 2 },
   { key: 'frameSway',       label: 'Frame Sway',       min: 0, max: 1 },
   { key: 'slosh',           label: 'Slosh',            min: 0, max: 1 },
   // A hand's tip of the flat plate, on two knobs (lib/handTilt.ts, PLAN 18a-13m): the middle is level.
@@ -1292,6 +1298,8 @@ function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
     case 'toolAmount':
     case 'padLayout':
       return cleanPadTarget(t);
+    case 'addon':
+      return cleanAddonTarget(t);
     case 'rig':
       return t.param === 'ceiling' || t.param === 'energy' ? { kind: 'rig', param: t.param } : null;
     default:
