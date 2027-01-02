@@ -128,6 +128,8 @@ const READ = {
     await lab.step(4, { faraday: 0.9, faradayHz: 32, walkers: true, magnetSeconds: 1 / 40 });
     P.lay([[0.1, 0.1, 0, 0], [0.08, 0.11, 0, 0]], true);
     await lab.step(1, { faraday: 0.9, faradayHz: 32, walkers: true, magnetSeconds: 1 / 40 });
+    // A surface tipped to the amber lamp, bright beside a drop: over the lab's own black dish a drop is a dark thing on a dark one.
+    E.lay({ depth: 0.003, slope: [0.002, 0.03] });
     const WAVES = { kind: 0, waves: true }, DROPS = { kind: 6 };
     const shot = async (as, which, fields, hurry) => { const d = await E.draw(256, { ...which, as, fields, hurry, physical: true, zoom: 4, again: true }); if (d.error || (!hurry && !(d.own && d.drawn))) errs.push(`${as}: ${d.error ?? 'not drawn'}`); return d; };
     // First, while the drops' lens has never been built: it is picked over the waves', and until its shader is there the frame is the waves' lens still.
@@ -377,7 +379,7 @@ const FAULT = {
   light: [['a drop over a flat mirror', patched('flat', 'gpu/wgsl/lenses/pilotWave.ts', [['var dir = reflect(through.dir, n);', 'var dir = reflect(through.dir, vec3f(0.0, 0.0, 1.0));']]), 4]],
   share: [
     ['the waves handed to the drops\' lens', patched('handed', PASS, [[HANDED, '    const lensStore = fields?.faradayEta ?? null;']]), 1],
-    ['the drops handed to every lens', patched('everyone', PASS, [[HANDED, '    const lensStore = fields?.walkers ?? faradayEta;']]), 2],
+    ['the drops handed to every lens', patched('everyone', PASS, [[HANDED, '    const lensStore = fields?.walkers ?? faradayEta;']]), 1],
   ],
   move: [['a dish left behind by the grid', patched('behind', 'gpu/fluid/cover.ts', [['      this.faradayPlate.take(enc, carry.faraday);\n', '']]), 2]],
   off: [['drops in every shaken dish', patched('always', DISH, [['    this.hold(walking);\n', '    this.hold(true);\n']]), 3]],

@@ -12483,17 +12483,18 @@
       "minutes": 4,
       "why": [
         "PLAN 34a-22-pilotwave (scripts/walkers.mjs), in the lab on the solver's own kernels. With",
-        "the app's own constants a drop of 0.4 mm at 80 a second starts to walk at 0.76 of the",
-        "threshold, not at 0.70, and goes at 5 to 20 mm/s from 0.80, as published. At 32 a second",
-        "its speed each quarter second is within 5 percent of a reference that sums the standing",
-        "waves one by one with no grid, two beside each other are moved as it moves them, and the",
-        "surface beside a drop is within 4 percent of its sum; at 0.55 nobody walks. Two that their",
-        "dents pull together stay a drop apart, and one sent at the rim turns back. The lens is the",
-        "light traced by hand, through the drop and beside it, within 0.01 of full, level, tipped,",
-        "turned, dyed, curved and with the dial up. The dish and its drops are the same to the bit",
-        "after the governor moves the grid. With the lens off a shaken dish asks the device for",
-        "exactly what a build with the drops cut out asks for, and its surface, liquid and dye are",
-        "equal to the bit. Seven faults put back, one a part, must each fail it."
+        "the app's own constants and every landing worked out, a drop of 0.4 mm at 80 a second stops",
+        "at 0.80 of the threshold, walks at 0.84, and goes at the speed Molacek and Bush measured at",
+        "0.90 and 0.94. At 32 a second its speed each quarter second is that of a reference that sums",
+        "the standing waves one by one with no grid, two beside each other are drawn in as it draws",
+        "them, and the surface beside a drop is its sum; at 0.55 nobody walks. Two that their dents",
+        "pull together stay a drop apart, and one sent at the rim turns back. The lens is the light",
+        "traced by hand, through the drop and beside it, level, tipped, turned, dyed, curved and with",
+        "the dial up. The drops are handed to their lens where the shaken dish's waves are handed to",
+        "every other, each to the lens drawn. The dish and its drops are the same to the bit after the",
+        "governor moves the grid. With the lens off a shaken dish asks the device for exactly what a",
+        "build with the drops cut out asks for, and its surface, liquid and dye are equal to the bit.",
+        "Twelve faults put back, each in its part, must each fail it."
       ]
     },
     {

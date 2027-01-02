@@ -18,31 +18,48 @@ governor moves the grid, where before the pattern was lost.
 slope showing the lamp it faces by Fresnel; dye is pigment in the bath; each drop is a clear ball
 traced by Snell down to the surface under it and back. No clock, sound, noise or last frame.
 
-**What it measured** (`npm run walkers`, in the lab; the reference sums the standing waves one by one
-with no grid):
-- With the published bath (80 a second, a drop of 0.4 mm) and the app's own constants: at 0.70 of the
-  threshold a nudged drop stops, at 0.76 it starts to walk (published: about 0.75), and from 0.80 to 0.85
-  it goes at 14.7 and 18.6 mm a second (published: 5 to 20).
-- At 32 a second and 0.85 of the threshold: 0.34, 0.63, 1.80, 5.84 mm a second each quarter second,
-  against 0.34, 0.64, 1.84, 5.99. As shipped, with the wave's own cubic, 5.24.
-- Two side by side are moved 0.25 and 0.24 mm by each other's waves, within 0.03 of the reference.
-- The surface beside a drop is within 2.2 µm of the sum, of 57.
+**What it measured** (`npm run walkers`, in the lab; the reference works out every landing and sums the
+standing waves one by one, with no grid and no averaging):
+- At the published bath (80 a second, a drop of 0.4 mm) with the app's own constants: at 0.80 of the
+  threshold a nudged drop stops, at 0.84 it walks, and it goes at 11.2 mm a second at 0.90 and 13.6 at
+  0.94. Moláček and Bush measured about 13.8 and 14.2.
+- At 32 a second and 0.90 of the threshold: 0.55, 1.08, 3.18, 10.33 mm a second each quarter second,
+  against 0.54, 1.04, 3.05, 9.89. As shipped, with the wave's own cubic, 9.90 at the last.
+- Two nine millimetres apart are drawn together by 0.75 and 0.73 mm, within 0.007 of the reference.
+- The surface beside a drop is within 0.7 µm of the sum, of 21.
+- At 0.55 of the threshold nobody walks.
 - The light is within 0.0004 of full of the same light traced by hand, on a drop and beside it: level,
   tipped, turned, dyed, curved and with the dial up.
 - After a grid move the wave and every drop are the same to the bit.
 - With the lens off, a shaken dish asks for 6 passes and 423 dispatches with and without the drops in
   the build, and the surface, liquid and dye are equal to the bit. Switched off again it holds nothing.
-- Seven faults put back, one a part: each goes red.
+- Twelve faults put back, each in a part that must go red: each does.
+
+**The speed was wrong first.** The first build walked its drops from 0.76 of the threshold and had them
+at 18.6 mm a second by 0.85, where 13.8 was measured at 0.90. Three things were missing: the wave's
+tuning was worked out to first order only, where its own third harmonic moves it; a landing read and
+wrote the wave at one instant, where the wave is also pumped and damped inside a bounce; and a dent was
+laid fresh, where on average it is half a bounce old. Each is now in the kernels, and each is a fault a
+part must catch.
 
 **Two faults the check found in this change.** Two drops drawn together by their own dents sat a
 fifth of their width into each other: the spring between them was a guess, and is now a drop's own
 surface tension over its mass. And the slope was read four widths out, which on whole cells is
 lopsided by a two-thousandth; it is read five out.
 
+**A look fade showed the wrong lens.** A Physics Lens's strength travels in a fade and its kind switched
+half-way, so a look with a lens, faded with one without, was seen through the first lens on the list for
+half of it: 7840 of 19040 moments asked. Here it was worse than a wrong picture: the oil became water in
+mid-shake. Where only one of the two looks has a lens on, its kind now holds all the way (`npm run desk`).
+
+**Nothing added to what a cartridge is given.** The drops are handed to their own lens where the shaken
+dish's waves are handed to every other (`ownField`), so a cartridge keeps its fifteen places.
+
 **The two looks.** Quantum Walkers: 32 a second at 0.96 g, 0.82 of the oil's threshold; its drops go at
-9 to 10 mm a second at the median. Magnetic Lattice's old shaking was water's, and oil lay flat
-under it: now 20 a second at 0.7 g with 30 at 1.1, just past the threshold, a lattice with drops
-driven over it at 15 to 25 mm a second. Both are bounded (133 and 314 µm at the most).
+7 to 9 mm a second at the median. Magnetic Lattice's old shaking was water's (0.032 g), and oil lay flat
+under it. Now it is one tone, 20 a second at 0.7 g, a twentieth past the threshold: a lattice stands and
+the drops walk over it at 8 to 10 mm a second. A second tone pinned every drop (0.5 mm a second), so it
+is gone. Both are bounded (85 and 230 µm at the most).
 
 **Shortcuts, stated**, under Found.
 
@@ -55,7 +72,8 @@ was red before this row went in. The six rows about the Physics Lens moved word 
   34a-22's sub-items, built here).
 - **34a-22-pilotwave-a** (M, open): the bounce is averaged over its period, as the papers average it.
   The drop is drawn at rest height, its landing's phase is one number (sin 2a = 0.5) where it drifts
-  with the shaking, and the film of air between two drops is a spring with no loss.
+  with the shaking, and the film of air between two drops is a spring with no loss. Against every landing worked out, the averaging costs about
+  a tenth of a drop's speed (8.6 mm a second for 9.9).
 - **34a-22-pilotwave-b** (S, open): a drop is a lens, and a real one focuses a bright spot of lamp light
   on the pigment under it. The ball is traced for what the eye sees through it, not for that light.
 - **34a-22-pilotwave-c** (S, open): a drop is drawn as a perfect ball; a real one of this size flattens by a
@@ -64,8 +82,12 @@ was red before this row went in. The six rows about the Physics Lens moved word 
   damps the wave, and the drop feels it from a wavelength away.
 - **34a-22-pilotwave-e** (S, open): the drops' size follows the shaking's pitch at once, and a bath shaken
   too weakly to lift a drop keeps it at rest where a real one would sink in.
-- **34a-22-pilotwave-f** (S, open): the liquid is water or oil by which lens is up, so turning to the lens on
-  a water look with a standing pattern drops that pattern: oil takes ten times the shaking.
+- **34a-22-pilotwave-f** (S, open): the liquid is water or oil by which lens is up, so turning the lens on
+  by hand on a water look with a standing pattern drops that pattern, and turning it off on a hard shaken
+  oil look leaves water shaken far past what it holds. A fade between looks keeps the oil all the way; a
+  fade straight from one lens to another still changes over half-way.
+- **34a-22-pilotwave-g** (S, open): with Second Tone on, the wave is tuned to first order only, so a drop
+  on a two-tone dish goes too fast just below the threshold. No shipped look has both.
 
 ## Notes
 - **34a-22**: `pilotwave` is out of `lensreal`'s `--owed`.
