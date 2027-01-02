@@ -28,7 +28,8 @@
  *           for it: a venue's smoke detectors do not know it was a default.
  *           Both libraries' importers are asked, and the channel has to stay
  *           one the operator can raise (the control holds it at a half), so
- *           an importer that drops the channel does not pass.
+ *           an importer that drops the channel does not pass. The two hazers
+ *           on the built-in shelf start at 0 as well.
  *  bind     ArtPollReply's field widths (Art-Net 4) put Style at byte 200, the
  *           MAC at 201 to 206, BindIp at 207 to 210, BindIndex at 211 and
  *           Status2 at 212; the widths sum to the packet's 239 bytes only that
@@ -109,7 +110,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const bundle = await esbuild({
   stdin: {
     contents: `
-      export { parseGdtfXml, parseOflFixture } from './src/lib/fixtureLibrary.ts';
+      export { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS } from './src/lib/fixtureLibrary.ts';
       export { pickLook, forgetPicks, RECENT } from './src/lib/lookPick.ts';
       export { LEARNABLE_SETTINGS } from './src/lib/midi.ts';
     `,
@@ -118,7 +119,7 @@ const bundle = await esbuild({
   },
   bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 });
-const { parseGdtfXml, parseOflFixture, pickLook, forgetPicks, RECENT, LEARNABLE_SETTINGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS, pickLook, forgetPicks, RECENT, LEARNABLE_SETTINGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 /** One universe's first bytes after one step of a fresh engine on a one-group rig. */
 const stepBytes = (group, colour, master, n) => {
@@ -166,9 +167,15 @@ console.log('\nAn imported hazer');
   const gdtfHazer = attempt(() => parseGdtfXml('<?xml version="1.0"?><GDTF DataVersion="1.2"><FixtureType Name="Haze 2" Manufacturer="X"><Geometries><Geometry Name="Base"/></Geometries><DMXModes><DMXMode Name="m" Geometry="Base"><DMXChannels><DMXChannel Offset="1" Geometry="Base"><LogicalChannel><ChannelFunction Attribute="Haze1"/></LogicalChannel></DMXChannel></DMXChannels></DMXMode></DMXModes></FixtureType></GDTF>').modes[0].group);
   const h = gdtfHazer.value;
   const gdtfLit = h ? stepBytes({ ...h, universe: 0, start: 1, count: 1 }, '#ffffff', 1, 1) : [];
-  owedCheck('haze', 'its fog output is 0 until something asks for fog, from either library', !!g && lit[0] === 0 && dark[0] === 0 && !!h && gdtfLit[0] === 0,
-    !!g && g.role === 'hold' && lit[0] > 0 && dark[0] === lit[0] && !!h && gdtfLit[0] === lit[0],
-    hazer.error ?? gdtfHazer.error ?? `role ${g.role}, fog channel ${lit[0]} with the show up and ${dark[0]} at a blackout; the GDTF one ${gdtfLit[0]}`);
+  // The hazers on the built-in shelf are the same machines picked by name, so they start the
+  // same way (the coordinator's pick, 2027-01-02, the owner's to change): patched, they send 0.
+  const shelf = CLUB_FIXTURE_PRESETS.filter((preset) => preset.group.role === 'hold');
+  const shelfLit = shelf.map((preset) => stepBytes({ ...preset.group, universe: 0, start: 1, count: 1 }, '#ffffff', 1, preset.group.stride));
+  const shelfOff = shelf.length >= 2 && shelfLit.every((bytes) => bytes.every((b) => b === 0));
+  owedCheck('haze', 'its fog output is 0 until something asks for fog, from either library and from the built-in shelf', !!g && lit[0] === 0 && dark[0] === 0 && !!h && gdtfLit[0] === 0 && shelfOff,
+    !!g && g.role === 'hold' && lit[0] > 0 && dark[0] === lit[0] && !!h && gdtfLit[0] === lit[0] && shelf.length >= 2 && shelfLit.every((bytes) => bytes[0] === lit[0]),
+    hazer.error ?? gdtfHazer.error ?? `role ${g.role}, fog channel ${lit[0]} with the show up and ${dark[0]} at a blackout; the GDTF one ${gdtfLit[0]}; the built-in ones ${shelfLit.map((bytes) => bytes.join(' ')).join(' and ')}`);
+  check('the built-in shelf still has its two hazers, held', shelf.length >= 2 && shelf.every((preset) => preset.group.role === 'hold'), `${shelf.length} held on the shelf: ${shelf.map((preset) => preset.model).join(', ')}`);
   // Throwing the channel away would also read 0. The operator must still be able to raise it.
   const raised = g ? stepBytes({ ...g, universe: 0, start: 1, count: 1, hold: 0.5 }, '#ffffff', 1, 2) : [];
   check('the operator can still raise it: held at 0.5 it sends half', !!g && g.role === 'hold' && (raised[0] === 127 || raised[0] === 128), g ? `role ${g.role}, fog channel ${raised[0]} at hold 0.5` : 'no group');
