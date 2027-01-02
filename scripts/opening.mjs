@@ -320,7 +320,7 @@ const IDS = ['galaxy', 'red-cabbage', 'roy', 'poster-1969', 'macro-bead'];
     const refs = {
       fluidsRef: { current: [sim] }, backDyesRef: { current: null }, inkTitleRef: { current: { reveal: {} } }, bubblesRef: { current: { clear() {} } },
       rotationAnglesRef: { current: [0] }, spinVelRef: { current: [0] }, dishSpinRef: { current: [0] }, liquidSpinRef: { current: [0] }, autoSpinRef: { current: [null] },
-      paletteWindowRef: { current: { size: null, lead: 0 } }, harmonyLockRef: { current: null }, macroCamRef: { current: { reset() {} } },
+      paletteWindowRef: { current: { size: null, lead: 0 } }, harmonyLockRef: { current: null }, macroCamRef: { current: { reset() {} } }, dropMoveRef: { current: [] },
     };
     const inbox = { settingsRef: { current: DEFAULT_SETTINGS } };
     const state = new Proxy(refs, { get: (t, k) => (t[k] ??= { current: null }) });

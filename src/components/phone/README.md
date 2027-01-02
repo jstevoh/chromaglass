@@ -22,6 +22,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `AreaPicker.tsx`: area picked on a plate thumbnail.
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
+- `PhoneRolls.tsx`: `PhoneRolls`, the Play sheet's two part rolls beside Stage mode (`play-mash` "Mash-up", `play-recolour` "New colours", PLAN 10-mash): the desk's Mash-up and Re-roll colours through the same handler (`PhonePlayProps.onShuffle(kind?)`), 44 px tall and on screen without a scroll (`npm run mashpress`).
 - `GuestPad.tsx`: `GuestPad`, the guest's own page (`?guest=1`): Drop, Blow and Finger, the dyes and a plate to touch, nothing else (PLAN 14m-guest).
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
 - `PhoneReady.tsx`: `PhoneReady`, the More sheet's **Ready for the show** card (`phone-ready`, PLAN 54r-6): the desk's `ReadyPanel` in the phone's card, with 44 px controls. The same list from the same stores, so the phone and the desk cannot disagree.

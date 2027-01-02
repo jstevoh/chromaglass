@@ -353,6 +353,43 @@
       ]
     },
     {
+      "name": "A mash-up of two looks is a liquid that could exist",
+      "shard": "logic",
+      "run": "npm run mashup -- --owed=remote,midi",
+      "why": [
+        "Mash-up takes parts of another look and Re-roll colours changes the",
+        "dyes alone (PLAN.md 10-mash). Settings that need each other travel",
+        "together: every look's setting is in one of five groups, the pairs the",
+        "help and the physics tie share one, and every pair of built-ins mixed",
+        "keeps each group whole, one look's dish and the other's dyes by hand."
+      ]
+    },
+    {
+      "name": "Mash-up and Re-roll colours, pressed on the desk and the phone",
+      "shard": "browser3",
+      "run": "npm run mashpress",
+      "why": [
+        "PLAN 10-mash (scripts/mashpress.mjs, apart from phone.mjs, which may not",
+        "grow): the first phone version passed every node line and sat 49 px below",
+        "the Play sheet's fold. In the built app, seed fixed: the settings hold",
+        "still unpressed (the control); Re-roll colours changes colour settings",
+        "only; Mash-up names another built-in and its parts, changes nothing",
+        "outside them and leaves them that look's own; Undo puts all 484 back;",
+        "and the phone's two sit beside Stage mode at 390x844, 44 px, no scroll."
+      ]
+    },
+    {
+      "name": "Randomise goes in as a look does, by one path from every button",
+      "shard": "logic",
+      "run": "npm run luckyfades",
+      "why": [
+        "Randomise fades in, stops a take on the gel and the lumia, and keeps a",
+        "held back plate, and the desk, the phone and the remote reach it through",
+        "luckyPlate alone. The script was in no entry here until PLAN.md 10-mash",
+        "changed that path and found it red with nothing to say so."
+      ]
+    },
+    {
       "name": "A look can be built from a blank plate",
       "shard": "logic",
       "run": "npm run lookbuild",
