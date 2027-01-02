@@ -322,7 +322,7 @@
     {
       "name": "Clear and Drain take the oil beads with the liquid",
       "shard": "logic",
-      "run": "npm run clearbeads -- --owed=clear,drain,wired",
+      "run": "npm run clearbeads",
       "why": [
         "Clear emptied Acid Trip's dish and left its old oil beads on bare glass",
         "(PLAN 37x-12o): the stage that answers Drain and Clear was never handed",
@@ -390,13 +390,22 @@
     {
       "name": "The needle draws one thread a drum, and Dye Fade keeps time",
       "shard": "logic",
-      "run": "npm run needle",
+      "run": "npm run needle -- --owed=along,width,same,wired",
       "why": [
         "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
         "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
         "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
         "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
-        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame."
+        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame.",
+        "62-1h, owed (the strokes' comb-like edges): the needle's solid is handed to the",
+        "solver once a step as one disc where it ended, so the liquid is struck in 13 dots",
+        "a stroke at thirty steps a second, each thrown two and a half needle widths, and",
+        "not carried along the thread. `along`, `width` and `same` hold every cell of the",
+        "thread told about one needle width the needle's way at any frame rate, read as",
+        "the solver's step reads a hand's solid; `wired` holds the solver to the door the",
+        "check's stand-in answers. A control solid laid along the stroke passes, and three",
+        "wrong ones (`--fault=stamps`, `backwards`, `comb`) fail. The flag comes out with",
+        "the build."
       ]
     },
     {
@@ -722,7 +731,7 @@
     {
       "name": "An OSC bundle goes as one, however full the line is",
       "shard": "logic",
-      "run": "npm run oscbundle -- --owed=straddle",
+      "run": "npm run oscbundle",
       "why": [
         "PLAN 54i-2e-straddle (scripts/oscbundle.mjs, server/osc.js): the show server holds a bundle",
         "tagged ahead of now, message by message, up to 256. Owed until built: a bundle with only part",
@@ -3006,7 +3015,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=cmy,haze,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange",
+      "run": "npm run reviewfaults -- --owed=cmy,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3022,14 +3031,31 @@
     {
       "name": "Fractal Tunnel keeps still when the music moves",
       "shard": "lab",
-      "run": "npm run tunnelsteady -- --owed=still,bright",
+      "run": "npm run tunnelsteady",
       "minutes": 0.3,
       "timeout": 6,
       "why": [
         "PLAN 34a-rev-10 (scripts/tunnelsteady.mjs). Sound never moves or flashes the whole picture. The tunnel's",
         "shader zooms, folds and brightens all of it with bass, mid and energy. It draws the lens with the app's",
         "own pass, each sound input at 0 and at 1 at one fixed moment, and counts the pixels that changed and the",
-        "change in mean brightness. Both lines are owed to the pull request that moves the tunnel into a cartridge."
+        "change in mean brightness. Both lines were owed until 34a-10b moved the tunnel into a cartridge and kept",
+        "sound at its portal: bass moved 86% of the picture and now moves 1%, every input at once 95% and now 2%."
+      ]
+    },
+    {
+      "name": "A cartridge opens, plays and keeps sound at one place",
+      "shard": "lab",
+      "run": "npm run cartridge",
+      "minutes": 0.5,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-10b (scripts/cartridge.mjs, scripts/cartridge-entry.ts). Fractal Tunnel is the first cartridge the",
+        "app plays. Five groups: a cartridge file is read through the stranger-file door and every bad one is",
+        "refused with a sentence; the manifest's nine dials rest where the saved look's constants were; the shelf's",
+        "asks reach the bridge; the tunnel is drawn with the app's own pass (each look is a picture, each dial",
+        "changes it, no pixel outside radius 0.9 moves by more than 1 of 255 with every sound at 1, and the old",
+        "bass zoom put back is caught); a build the driver refused is tried again; and the file in",
+        "public/cartridges/ is byte for byte what the app's own tunnel packs to. 96 rows, 1 control."
       ]
     },
     {
@@ -6585,7 +6611,7 @@
     {
       "name": "A maker's name, an id and a version are there the next time something is saved",
       "shard": "browser2",
-      "run": "npm run makermemory -- --owed=remember,version,phone",
+      "run": "npm run makermemory",
       "why": [
         "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
         "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
@@ -8810,6 +8836,26 @@
         "unmap runs (9 of 10 measured in the cloud) and live through the ordinary readback in all five. If it",
         "stops dying, Dawn has mended this upstream or the check no longer reaches the fault; either way the",
         "repair and the green line at the end of build.sh need looking at again."
+      ]
+    },
+    {
+      "name": "The engine lets go of no buffer while its map waits",
+      "shard": "fifth",
+      "run": "npm run mapsheld",
+      "timeout": 6,
+      "why": [
+        "PLAN 13-native-9e-5: the fault above is Dawn's, but it was the engine that set it off, and which of its",
+        "buffers did was never named. It was the plate carried off a solver at a grid move: readback() started a",
+        "read of the dye and the flow that the solver's disposal, a few lines on, destroyed with its maps waiting.",
+        "This runs the helper with scripts/mapsheld-trace.cjs standing in for its Dawn, frames four at a time (a",
+        "helper drawing one at a time never has a step written since its last read, and shows nothing), through",
+        "nine grid moves, two looks asked for, a grab and a close and reopen, and no buffer destroy or unmap may",
+        "meet an unanswered map: 14 in 792 maps with the old readback() written back, 0 now, both on software",
+        "Vulkan. The trace is first shown eight buffers destroyed mid-map on purpose beside eight ordinary",
+        "readbacks and must count exactly the eight. It is here, on Metal, because a map there is still out a",
+        "frame or more after it is asked, which software Vulkan's never is: this is the run that can see a",
+        "buffer let go of a frame late, and a red here names one the cloud could not (the line prints the",
+        "label and the stack). A device destroyed under its maps, as a close does, is counted and not judged."
       ]
     },
     {
@@ -11211,7 +11257,7 @@
     {
       "name": "A drop opens the same hole in a shallow pool on a fine grid and at the app's step, and the water adds up",
       "shard": "lab50",
-      "run": "npm run finelayer -- --owed=pull,lag,kept",
+      "run": "npm run finelayer -- --owed=pull,lag",
       "minutes": 1.9,
       "timeout": 9,
       "env": {

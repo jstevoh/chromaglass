@@ -19,8 +19,9 @@ import {
   BEHAVIOUR_PROPERTIES, DROP_RANGES, freshId, isCustomLiquid, meets, readLiquidFile, writeLiquidFile,
 } from '../lib/liquidFile';
 import { bottleSwatch } from '../lib/liquidColour';
-import { fileText, madeFromInput, madeHasVisible, withMade } from '../lib/strangerFile.ts';
+import { fileText, madeHasVisible, withMade } from '../lib/strangerFile.ts';
 import { applyMadeToMany, askMadeExport } from '../lib/madeExport';
+import { askItemMadeExport } from '../lib/makerMemory';
 import { MadeCredit, MadeCredits, type MadeCreditEntry } from './MadeFields';
 import { ProMakerUpsell, useCanMakeOwn } from './ProMaker';
 
@@ -102,22 +103,24 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
     setDraft(null);
   };
 
-  const exportOneLiquid = (l: LiquidType) => {
-    askMadeExport({
+  const exportOneLiquid = (l: LiquidType, fromDraft = false) => {
+    askItemMadeExport({
       title: `Export ${l.name}`,
-      initial: l.made,
-      onExport: (draft) => {
-        const next = withMade(l, madeFromInput(draft, l.made));
-        download(fileName(next.name), writeLiquidFile([next]));
-      },
+      item: l,
+      name: l.name,
+      write: (next) => writeLiquidFile([next]),
+      download: (next, text) => download(fileName(next.name), text),
+      keep: fromDraft
+        ? (next) => setDraft((d) => (d && d.id === next.id ? withMade(d, next.made) : d))
+        : (next) => onShelve([next]),
     });
   };
   const exportLiquids = (list: LiquidType[]) => {
+    if (list.length === 1) { exportOneLiquid(list[0]); return; }
     askMadeExport({
-      title: list.length === 1 ? `Export ${list[0].name}` : 'Export liquids',
-      initial: list.length === 1 ? list[0].made : undefined,
-      multi: list.length > 1,
-      note: list.length > 1 ? 'What you type goes on each liquid that doesn’t say who made it. One that does keeps its own.' : undefined,
+      title: 'Export liquids',
+      multi: true,
+      note: 'What you type goes on each liquid that doesn’t say who made it. One that does keeps its own.',
       onExport: (draft) => download('my.liquids.json', writeLiquidFile(applyMadeToMany(list, draft))),
     });
   };
@@ -296,7 +299,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
             <button type="button" onClick={save} className="px-3 py-1.5 pointer-coarse:min-h-11 rounded-md bg-emerald-500/25 hover:bg-emerald-500/35 text-[12px]">
               Put it on the shelf
             </button>
-            <button type="button" onClick={() => exportOneLiquid(finished)}
+            <button type="button" onClick={() => exportOneLiquid(finished, true)}
               className="px-3 py-1.5 pointer-coarse:min-h-11 rounded-md bg-white/10 hover:bg-white/15 text-[12px] flex items-center gap-1.5">
               <Download size={12} /> Save to a file
             </button>
