@@ -176,6 +176,12 @@ export interface AudioReading {
   beat?: OnsetState;
   /** The time passed in with the frame. */
   time: number;
+  /**
+   * It came from a microphone or an audio interface, where what is heard
+   * between songs is a stage and not silence (`bandStopped.ts`). Said by
+   * whoever holds the stream: this class hears samples and cannot know.
+   */
+  live?: boolean;
   /** Each 0..1 against its own recent range. */
   level: number;
   kick: number;

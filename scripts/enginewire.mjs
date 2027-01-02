@@ -120,6 +120,7 @@ function sceneReading() {
 }
 
 const { reading, hits } = earReading();
+reading.live = true; // From a microphone, as the page's reader marks it (PLAN 14z-17).
 const scene = sceneReading();
 const { IN, OUT, variants, counts } = engineExamples(reading, scene);
 const bands = IN.ear.bands;
@@ -161,7 +162,7 @@ check('control: a field left undefined fails the round trip', roundTrips({ type:
  * field the ear adds later shows here as one the wire carries unasked.
  */
 const READ_FIELDS = ['beat', 'time', 'level', 'kick', 'bass', 'snare', 'hats', 'note', 'tonalLow', 'tonalMid', 'tonalHigh', 'pitch', 'pitchClass',
-  'pitchSettleS', 'pitchFine', 'chroma', 'brightness', 'timbre', 'complexity', 'bands', 'onsets', 'db', 'hzPerBin', 'floor', 'silent'];
+  'pitchSettleS', 'pitchFine', 'chroma', 'brightness', 'timbre', 'complexity', 'bands', 'onsets', 'db', 'hzPerBin', 'floor', 'silent', 'live'];
 const wr = wireReading(reading);
 const missing = READ_FIELDS.filter((k) => reading[k] !== undefined && !(k in wr)), extra = Object.keys(wr).filter((k) => !READ_FIELDS.includes(k));
 check('the wire reading carries the fields the frame reads and nothing else', !missing.length && !extra.length && !('spectrum' in wr),
