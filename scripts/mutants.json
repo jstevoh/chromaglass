@@ -1000,6 +1000,18 @@
       ]
     },
     {
+      "id": "foam-bursts-away",
+      "plan": "47z-7e",
+      "fixed": "",
+      "file": "src/presetsBeat.ts",
+      "find": "'foam-cells': { add: [stone(0.5, 1), burst(0.25)] }",
+      "replace": "'foam-cells': { add: [stone(0.5, 1), burst(0.45)] }",
+      "fault": "Each kick takes too much of the soap for the 0.3 s its gate stands open, so Foam Cells' films are gone within two minutes of music, as the first version's were on film.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
+      ]
+    },
+    {
       "id": "foam-never-bursts",
       "plan": "47z-7b",
       "fixed": "",

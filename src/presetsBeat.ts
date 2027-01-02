@@ -295,7 +295,10 @@ const stone = (depth: number, size: number): SceneMapping =>
   drained thin lets go. So the drum chooses the moment and the foam chooses the
   film. Nothing is pushed, which is why it is not a deeper palm: a push shears
   the cells that are not ready as well. On no master, as the glass the kick
-  firms is not: it adds no liquid and moves none.
+  firms is not: it adds no liquid and moves none. The kick's gate stands open
+  0.3 s, not the instant of the tap, so at two kicks a second the soap is down
+  more than half the time: a depth that reads small here is a foam's whole life
+  (0.35 was a foam gone in two minutes, PLAN 47z-7e, `npm run foamlife`).
 */
 const burst = (depth: number): SceneMapping => onHit('kickHit', 'filmPop', depth, 0.12);
 
@@ -455,8 +458,8 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
   'solar-flare': { add: [puff(0.6, 0.4, 1)] },
   // The foams' stick is still (presetsFoam.ts): the kick bursts a film that has drained thin (PLAN 47z-7b).
-  'foam-cells': { add: [stone(0.5, 1), burst(0.35)] },
-  'foam-light': { add: [burst(0.35)] },
+  'foam-cells': { add: [stone(0.5, 1), burst(0.25)] },
+  'foam-light': { add: [burst(0.25)] },
   splodascope: { add: [stone(0.4, 0.8)] },
   'clock-glass': { add: [stone(0.35, 0.5)] },
   /*

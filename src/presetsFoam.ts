@@ -111,10 +111,20 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
       films that are already thin: the thinnest goes, two cells run together,
       and the neighbours slide to new corners. So cells are lost on the beat, a
       few a song, and the foam coarsens as a real one does (`npm run foamlife`).
+
+      PLAN 47z-7e: 0.05 and a kick of 0.25, where it shipped for half a day
+      with 0.15 and 0.35. Filmed for four minutes with a song, that foam lost
+      its first wall at 55 s, most by two minutes and had no whole cell left
+      at the end. The life had been worked out with the kick's gate open a
+      tenth of a second, and it stands open three tenths (a hit falls over a
+      quarter of a second and the gate shuts at 0.3), and without the mids'
+      cord on Oil Tension, which drains every film half as fast again while
+      the band plays. With both in, this foam stands two minutes whole and
+      loses about one film in ten in four.
     */
     turbulenceScale: 0,
     filmStick: 0.5,
-    filmPop: 0.15,
+    filmPop: 0.05,
     kickBloom: 0,
     audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
     sceneMappings: [
