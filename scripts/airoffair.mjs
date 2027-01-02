@@ -64,7 +64,10 @@
  *         Today `solver.airAllTiles` does not exist; `same` is owed for that
  *         reason alone and fails plainly once the switch exists if any bit
  *         differs (or if `solver.airAllTiles = true` does not bring all 8
- *         core air kernels back over 95% of cells).
+ *         core air kernels back over 95% of expected plate cells, if any
+ *         compared field — `dye`, `oilDye`, `mix`, `vel`, `heat` — is all
+ *         zeros, or if `idle` already passes while `solver.airAllTiles` is
+ *         still absent).
  *
  * Measured on main (2026-12-27, 128², SwiftShader, 7 substeps on all plates):
  *   run 1: none 327.5 ms, small 558.8 ms (ratio 1.647, spread 1.079, gap/3 0.166),
@@ -76,8 +79,23 @@
  *          with a throwaway tile early-exit patch, small dropped to 0.39%
  *          (bookkeeping) and 0.59% (carries), half stayed at 54.69%-57.03%,
  *          and SwiftShader time ratio still read 2.489 (spread 0.606).
+ * Updated after review (2027-01-01, main 5ad400d2d, 128², SwiftShader; heat
+ * patch raises half from 7 to 9 substeps while none and small stay at 7):
+ *   before (air/inv, no heat patch): 6 passed, 0 failed, 2 owed; small/none
+ *          1.664 (spread 0.146), half/none 3.488; all 8 kernels 100.00% reads
+ *          (airDonorSub/SubSplit stores 0.39%/54.69%);
+ *   after  (air/(128² * expectedDispatches), heat patch): 7 passed, 0 failed,
+ *          2 owed (7 passed, 2 failed without --owed); small/none 1.654
+ *          (spread 0.277) and 1.947 (spread 0.161), half/none per substep
+ *          3.423 and 4.141; all 8 kernels 100.00% of expected plate cells
+ *          (airDonorSub/SubSplit stores 0.39%/54.69%).
  */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { openLab } from './lab.mjs';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const N = 128;
 const TILE = 8;
@@ -88,6 +106,8 @@ const TIME_BAR = 1.15;
 const SMALL_TILE_BAR = 0.02;
 const HALF_WORK_BAR = 0.45;
 const SAME_STEPS = 30;
+const SAME_FIELDS = ['dye', 'oilDye', 'mix', 'vel', 'heat'];
+const HEAT_PATCH = 2.0;
 const PUSH_AT = [0.75, 0.50];
 const PUSH_WIDTH = 0.10;
 const PUSH_SPEED = 18;
@@ -113,6 +133,19 @@ const ALL_AIR_KERNELS = [
   'bodyAdvectSharpSubAir',
   'bodyAdvectThinAir',
 ];
+// Off-thin-gap air kernels (not dispatched on this thin-gap plate).
+const OLD_PLATE_AIR_KERNELS = [
+  'bodyAdvectAir',
+  'bodyAdvectAirHalf',
+  'airGiveKept',
+];
+const KNOWN_AIR_KERNEL_SET = new Set([...ALL_AIR_KERNELS, ...OLD_PLATE_AIR_KERNELS]);
+// Known helpers/builders in airDonor.ts and airCarry.ts whose KERNELS.<name>
+// outputs in fluid.ts are checked against KNOWN_AIR_KERNEL_SET.
+const KNOWN_AIR_EXPORTS = {
+  'src/gpu/wgsl/fluid/airDonor.ts': new Set(['airDonorStart', 'airDonorStep']),
+  'src/gpu/wgsl/fluid/airCarry.ts': new Set(['airLiquidAt', 'airDonorFns', 'airMixed', 'airHalfStored']),
+};
 // The six kernels that do per-cell air reads AND (for bookkeeping) stores over
 // the entire plate today; `airDonorSub` and `airDonorSubSplit` already skip
 // their stores on empty tiles but still read `airWas` and `airNow` for every
@@ -125,6 +158,145 @@ const UNSKIPPED_TODAY = [
   'bodyAdvectSubAir',
   'mixAdvectSubAir',
 ];
+
+const PLATE_CELLS = N * N;
+
+/** Match `donorPasses` in `src/gpu/fluid/airDonor.ts`. */
+function donorPassesOf(widest, grid = N) {
+  const passes = widest > 0 ? Math.ceil((widest * grid * Math.SQRT2) / TILE) + 1 : 2;
+  return 2 * Math.ceil(passes / 2);
+}
+
+/**
+ * Expected full-plate dispatches per step for each core air kernel on this
+ * thin-gap Classic plate (3 carries: `bodyAdvectSplit`, `heat`, `mixAdvect`).
+ * In `bodyAdvectSplit`, only substep 0 passes `oil` (`airDonorStartSplit`,
+ * `airDonorSubSplit`); its second field and substeps 1..n-1 use the unsplit
+ * donor kernels (`2n - 1` times), plus `n` each for `heat` and `mixAdvect`.
+ */
+function expectedDispatches(name, n, widest) {
+  if (!(n >= 1) || !Number.isFinite(n)) return 0;
+  const dp = donorPassesOf(widest, N);
+  switch (name) {
+    case 'airGiveSub': return 3 * n;
+    case 'airDonorStartSplit': return 1;
+    case 'airDonorSubSplit': return dp;
+    case 'airDonorStart': return 4 * n - 1;
+    case 'airDonorSub': return (4 * n - 1) * dp;
+    case 'bodyAdvectSplitSubAir': return n;
+    case 'bodyAdvectSubAir': return n;
+    case 'mixAdvectSubAir': return n;
+    default: return 0;
+  }
+}
+
+/** Expected cell-invocations if a kernel runs every cell of every expected dispatch. */
+function expectedCells(name, n, widest, actualDispatches = 0) {
+  const exp = expectedDispatches(name, n, widest);
+  if (exp > 0) return PLATE_CELLS * exp;
+  if (CORE_AIR_KERNELS.includes(name)) return 0;
+  return PLATE_CELLS * Math.max(1, actualDispatches);
+}
+
+/** Strip JS/TS/WGSL comments while preserving single- and double-quoted strings. */
+function stripComments(src) {
+  let out = '';
+  let i = 0;
+  let quote = null;
+  while (i < src.length) {
+    const c = src[i];
+    const next = src[i + 1];
+    if (quote) {
+      out += c;
+      if (c === '\\' && i + 1 < src.length) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (c === quote) quote = null;
+      i++;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+      out += c;
+      i++;
+      continue;
+    }
+    if (c === '/' && next === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      i += 2;
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n';
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+const AIR_TEX_REF = /\bvar\s+(air\w*|\w+Air)\s*:\s*texture_|\btexture(?:Load|Sample\w*|Dimensions|Gather\w*)\s*\(\s*(air\w*|\w+Air)\s*,/;
+
+/**
+ * Audit `airDonor.ts`, `airCarry.ts`, and `fluid.ts` so a new kernel reading
+ * an air texture (or a new `KERNELS.*` built from those modules) cannot evade
+ * `ALL_AIR_KERNELS` and GPU counting.
+ */
+function auditAirSources() {
+  const issues = [];
+  const importedBuilders = new Set(['airLiquid', 'airGiveKernel']);
+  for (const rel of Object.keys(KNOWN_AIR_EXPORTS)) {
+    const raw = readFileSync(resolve(REPO_ROOT, rel), 'utf8');
+    const code = stripComments(raw);
+    const known = KNOWN_AIR_EXPORTS[rel];
+    const declRe = /^(?:export\s+)?(?:async\s+)?(?:function|const|let)\s+([A-Za-z_$]\w*)/gm;
+    const decls = [];
+    let m;
+    while ((m = declRe.exec(code))) decls.push({ name: m[1], start: m.index });
+    for (let i = 0; i < decls.length; i++) {
+      const end = i + 1 < decls.length ? decls[i + 1].start : code.length;
+      const body = code.slice(decls[i].start, end);
+      if (AIR_TEX_REF.test(body) && !known.has(decls[i].name) && !ALL_AIR_KERNELS.includes(decls[i].name)) {
+        issues.push(`${rel}: ${decls[i].name} references an air texture and is not in ALL_AIR_KERNELS`);
+      }
+    }
+    if (decls.length === 0 && AIR_TEX_REF.test(code)) {
+      issues.push(`${rel}: references an air texture outside any known declaration`);
+    } else if (decls.length > 0 && AIR_TEX_REF.test(code.slice(0, decls[0].start))) {
+      issues.push(`${rel}: references an air texture before its first declaration`);
+    }
+  }
+  const fluidRaw = readFileSync(resolve(REPO_ROOT, 'src/gpu/wgsl/fluid.ts'), 'utf8');
+  const fluidCode = stripComments(fluidRaw);
+  const importRe = /import\s+\{([^}]+)\}\s+from\s+['"]\.\/fluid\/(airDonor|airCarry)['"]/g;
+  let im;
+  while ((im = importRe.exec(fluidCode))) {
+    for (const part of im[1].split(',')) {
+      const cleaned = part.trim().replace(/^type\s+/, '');
+      if (!cleaned) continue;
+      const [orig, alias] = cleaned.split(/\s+as\s+/).map((x) => x.trim());
+      if (orig === 'LIQUID_LEAST') continue;
+      importedBuilders.add(alias || orig);
+    }
+  }
+  const builderRe = new RegExp(`\\b(?:${[...importedBuilders].join('|')})\\b`);
+  const assignRe = /\bKERNELS\.([A-Za-z_$]\w*)\s*=\s*([^;]+);/g;
+  let am;
+  while ((am = assignRe.exec(fluidCode))) {
+    const [, kName, rhs] = am;
+    if (builderRe.test(rhs) && !KNOWN_AIR_KERNEL_SET.has(kName)) {
+      issues.push(`src/gpu/wgsl/fluid.ts: KERNELS.${kName} uses an air builder and is not in ALL_AIR_KERNELS`);
+    }
+  }
+  return issues;
+}
 
 const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
 const CAN_OWE = ['idle', 'same'];
@@ -195,6 +367,8 @@ function spread(values) {
 const smallCov = coverageOf(SMALL_BUBBLES, 0);
 const smallHalo = coverageOf(SMALL_BUBBLES, 1);
 const halfCov = coverageOf(HALF_BUBBLES, 0);
+const smallWidest = Math.max(...SMALL_BUBBLES.map((b) => b[2]));
+const halfWidest = Math.max(...HALF_BUBBLES.map((b) => b[2]));
 
 const isBookkeeping = (name) => name.startsWith('airGive') || name.startsWith('airDonor');
 
@@ -207,7 +381,7 @@ try {
   timeLab.page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) timeErrors.push(m.text().slice(0, 200)); });
   timeLab.page.on('pageerror', (e) => timeErrors.push(String(e).slice(0, 200)));
 
-  const timed = await timeLab.page.evaluate(async ({ N, smallB, halfB, turns, pushAt, pushWidth, pushSpeed, sameSteps }) => {
+  const timed = await timeLab.page.evaluate(async ({ N, smallB, halfB, turns, pushAt, pushWidth, pushSpeed, heatPatch, sameSteps, sameFields }) => {
     const s0 = lab.look('classic').settings;
     const over = { ...s0, thinGap: 1, turbScale: 0, oilBodies: 1, bubbleClear: 1 };
     const pack = (bs) => {
@@ -223,6 +397,7 @@ try {
     const device = s['device'];
     lab.dyeDisc(pushAt[0], pushAt[1], 0.20, [0.2, 0.5, 0.9], 1);
     s.addMix(pushAt[0], pushAt[1], 0.14, { oil: 1 });
+    lab.vel(pushAt[0], pushAt[1], 0.14, [0, 0, heatPatch, 0]);
     lab.flush();
     await lab.step(2, over, false);
     const baseSnap = s.takeSnapshot();
@@ -303,6 +478,29 @@ try {
     const hasAllTiles = 'airAllTiles' in s;
     let same = { hasSwitch: hasAllTiles };
     if (hasAllTiles) {
+      const readSameField = async (f) => {
+        if (f === 'heat') {
+          const hc = s['heatCarried']?.read;
+          if (!hc) return new Float32Array(0);
+          return (await s['readTextureRgba'](hc, 'read heat gpu')).data;
+        }
+        return await s.readField(f, 'gpu');
+      };
+      const countNonZero = (f, data) => {
+        let nz = 0;
+        if (f === 'heat') {
+          // Channels 0 and 1 hold h*max(T, 0) and h*max(-T, 0); channel 2 is h alone.
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] !== 0) nz++;
+            if (data[i + 1] !== 0) nz++;
+          }
+          return nz;
+        }
+        for (let i = 0; i < data.length; i++) {
+          if (data[i] !== 0) nz++;
+        }
+        return nz;
+      };
       const run30 = async (allTiles) => {
         restore('small');
         s.airAllTiles = allTiles;
@@ -312,11 +510,13 @@ try {
         await lab.step(sameSteps - 1, over, false);
         await device.queue.onSubmittedWorkDone();
         const out = {};
-        for (const f of ['dye', 'oilDye', 'mix', 'vel']) {
-          const data = await s.readField(f, 'gpu');
+        const nonZero = {};
+        for (const f of sameFields) {
+          const data = await readSameField(f);
           out[f] = Array.from(new Uint32Array(data.buffer, data.byteOffset, data.length));
+          nonZero[f] = countNonZero(f, data);
         }
-        return out;
+        return { out, nonZero };
       };
       restore('small');
       const dye0 = await s.readField('dye', 'gpu');
@@ -325,24 +525,22 @@ try {
       const forced = await run30(true);
       s.airAllTiles = false;
       const diffs = {};
-      for (const f of ['dye', 'oilDye', 'mix', 'vel']) {
+      for (const f of sameFields) {
         let diff = 0;
         let first = -1;
-        for (let i = 0; i < skipped[f].length; i++) {
-          if (skipped[f][i] !== forced[f][i]) {
+        for (let i = 0; i < skipped.out[f].length; i++) {
+          if (skipped.out[f][i] !== forced.out[f][i]) {
             if (first < 0) first = i;
             diff++;
           }
         }
-        diffs[f] = { diff, first, len: skipped[f].length };
+        diffs[f] = { diff, first, len: skipped.out[f].length, nonZero: skipped.nonZero[f] };
       }
       let moved = 0;
-      let nonZero = 0;
-      for (let i = 0; i < skipped.dye.length; i++) {
-        if (skipped.dye[i] !== 0) nonZero++;
-        if (skipped.dye[i] !== dye0Bits[i]) moved++;
+      for (let i = 0; i < skipped.out.dye.length; i++) {
+        if (skipped.out.dye[i] !== dye0Bits[i]) moved++;
       }
-      same = { hasSwitch: true, diffs, dyeNonZero: nonZero, dyeMoved: moved };
+      same = { hasSwitch: true, diffs, dyeNonZero: skipped.nonZero.dye, dyeMoved: moved };
     }
 
     return { adapter: lab.adapter(), warm, times, ns, courants, flags, same };
@@ -354,7 +552,9 @@ try {
     pushAt: PUSH_AT,
     pushWidth: PUSH_WIDTH,
     pushSpeed: PUSH_SPEED,
+    heatPatch: HEAT_PATCH,
     sameSteps: SAME_STEPS,
+    sameFields: SAME_FIELDS,
   });
 
   await timeLab.close();
@@ -374,6 +574,7 @@ try {
     const statsMeta = {
       slots: new Map(), nextSlot: 0,
       bufs: new WeakMap(), layouts: new WeakMap(), pipes: new WeakMap(), bgls: new WeakMap(),
+      passPipe: new WeakMap(), dispatches: new Map(),
       instrumented: [], errors: [],
     };
     window.__cgAirStats = statsMeta;
@@ -426,8 +627,30 @@ try {
 
     const instrument = (code, name, extraBinding, slot) => {
       const isBook = name.startsWith('airGive') || name.startsWith('airDonor');
-      // Track any read of per-cell air textures (never a tile mark buffer/texture).
-      let s = code.replace(/textureLoad\(\s*(airWas|airNow|airGive|airIn|airDon|airDon2)\s*,/g, 'cgLoadAir($1,');
+      // Track any read of per-cell air textures (never a storage tile-mark buffer).
+      const airTextures = new Map([
+        ['airWas', 'f32'],
+        ['airNow', 'f32'],
+        ['airGive', 'f32'],
+        ['airIn', 'f32'],
+        ['airDon', 'f32'],
+        ['airDon2', 'f32'],
+      ]);
+      const texDeclRe = /\bvar\s+(air\w*|\w+Air)\s*:\s*texture_2d<\s*(f32|u32|i32)\s*>/g;
+      let tm;
+      while ((tm = texDeclRe.exec(code))) airTextures.set(tm[1], tm[2]);
+      let s = code;
+      const usedTypes = new Set(['f32']);
+      for (const [texName, scalar] of airTextures.entries()) {
+        const loadRe = new RegExp(`textureLoad\\(\\s*${texName}\\s*,`, 'g');
+        if (loadRe.test(s)) {
+          usedTypes.add(scalar);
+          const fnName = scalar === 'u32' ? 'cgLoadAirU' : scalar === 'i32' ? 'cgLoadAirI' : 'cgLoadAirF';
+          s = s.replace(loadRe, `${fnName}(${texName},`);
+        }
+        const sampleRe = new RegExp(`texture(?:Sample\\w*|Gather\\w*)\\(\\s*${texName}\\s*,`);
+        if (sampleRe.test(s)) statsMeta.errors.push(`uninstrumented texture sample of ${texName} in ${name}`);
+      }
       if (isBook) s = s.replace(/textureStore\(/g, '{ cgDidStore = 1u; } textureStore(');
       const bounds = findMainBounds(s);
       if (!bounds || !bounds.gidName) {
@@ -435,13 +658,18 @@ try {
         return code;
       }
       const base = slot * 3 * LANES;
+      const loadHelpers = [
+        usedTypes.has('f32') ? 'fn cgLoadAirF(t: texture_2d<f32>, p: vec2i, l: i32) -> vec4f { cgDidAir = 1u; return textureLoad(t, p, l); }' : '',
+        usedTypes.has('u32') ? 'fn cgLoadAirU(t: texture_2d<u32>, p: vec2i, l: i32) -> vec4u { cgDidAir = 1u; return textureLoad(t, p, l); }' : '',
+        usedTypes.has('i32') ? 'fn cgLoadAirI(t: texture_2d<i32>, p: vec2i, l: i32) -> vec4i { cgDidAir = 1u; return textureLoad(t, p, l); }' : '',
+      ].filter(Boolean).join('\n');
       const decl = `
 @group(0) @binding(${extraBinding}) var<storage, read_write> cgAirStats: array<atomic<u32>>;
 var<private> cgDidAir: u32 = 0u;
 var<private> cgDidStore: u32 = 0u;
 var<private> cgLane: u32 = 0u;
 var<private> cgIn: u32 = 0u;
-fn cgLoadAir(t: texture_2d<f32>, p: vec2i, l: i32) -> vec4f { cgDidAir = 1u; return textureLoad(t, p, l); }
+${loadHelpers}
 fn cgFlush() {
   if (cgIn == 0u) { return; }
   atomicAdd(&cgAirStats[${base}u + cgLane], 1u);
@@ -462,6 +690,10 @@ fn cgFlush() {
     const origCreateCPA = GPUDevice.prototype.createComputePipelineAsync;
     const origGetBGL = GPUComputePipeline.prototype.getBindGroupLayout;
     const origCreateBG = GPUDevice.prototype.createBindGroup;
+    const origSetPipeline = GPUComputePassEncoder.prototype.setPipeline;
+    const origDispatch = GPUComputePassEncoder.prototype.dispatchWorkgroups;
+    const origDispatchInd = GPUComputePassEncoder.prototype.dispatchWorkgroupsIndirect;
+    const origEnd = GPUComputePassEncoder.prototype.end;
     const pending = new Map();
 
     GPUDevice.prototype.createBindGroupLayout = function (desc) {
@@ -524,8 +756,27 @@ fn cgFlush() {
       }
       return origCreateBG.call(this, desc);
     };
+    GPUComputePassEncoder.prototype.setPipeline = function (pipe) {
+      statsMeta.passPipe.set(this, statsMeta.pipes.get(pipe) ?? null);
+      return origSetPipeline.call(this, pipe);
+    };
+    GPUComputePassEncoder.prototype.dispatchWorkgroups = function (x, y = 1, z = 1) {
+      const info = statsMeta.passPipe.get(this);
+      if (info && x > 0 && y > 0 && z > 0) statsMeta.dispatches.set(info.name, (statsMeta.dispatches.get(info.name) ?? 0) + 1);
+      return origDispatch.call(this, x, y, z);
+    };
+    GPUComputePassEncoder.prototype.dispatchWorkgroupsIndirect = function (buf, offset) {
+      const info = statsMeta.passPipe.get(this);
+      if (info) statsMeta.dispatches.set(info.name, (statsMeta.dispatches.get(info.name) ?? 0) + 1);
+      return origDispatchInd.call(this, buf, offset);
+    };
+    GPUComputePassEncoder.prototype.end = function () {
+      statsMeta.passPipe.delete(this);
+      return origEnd.call(this);
+    };
     window.__cgResetStats = (device) => {
       const b = getBuf(device);
+      statsMeta.dispatches.clear();
       device.queue.writeBuffer(b.gpu, 0, new Uint32Array(b.size / 4));
     };
     window.__cgReadStats = async (device) => {
@@ -547,7 +798,8 @@ fn cgFlush() {
           air += u[base + LANES + l];
           st += u[base + 2 * LANES + l];
         }
-        if (inv > 0 || air > 0 || st > 0) out[name] = { inv, air, st };
+        const dispatches = statsMeta.dispatches.get(name) ?? 0;
+        if (inv > 0 || air > 0 || st > 0 || dispatches > 0) out[name] = { inv, air, st, dispatches };
       }
       return out;
     };
@@ -555,7 +807,7 @@ fn cgFlush() {
   await countLab.page.reload();
   await countLab.page.waitForFunction(() => window.labReady === true);
 
-  const counted = await countLab.page.evaluate(async ({ N, smallB, halfB, pushAt, pushWidth, pushSpeed, targets }) => {
+  const counted = await countLab.page.evaluate(async ({ N, smallB, halfB, pushAt, pushWidth, pushSpeed, heatPatch, targets }) => {
     const s0 = lab.look('classic').settings;
     const over = { ...s0, thinGap: 1, turbScale: 0, oilBodies: 1, bubbleClear: 1 };
     const pack = (bs) => {
@@ -572,6 +824,7 @@ fn cgFlush() {
       if (allTiles !== undefined && 'airAllTiles' in s) s.airAllTiles = allTiles;
       lab.dyeDisc(pushAt[0], pushAt[1], 0.20, [0.2, 0.5, 0.9], 1);
       s.addMix(pushAt[0], pushAt[1], 0.14, { oil: 1 });
+      lab.vel(pushAt[0], pushAt[1], 0.14, [0, 0, heatPatch, 0]);
       if (bs.length) s.setBubbles(pack(bs), bs.length, new Float32Array(4 * bs.length));
       lab.flush();
       await lab.step(3, over, false);
@@ -604,6 +857,7 @@ fn cgFlush() {
     pushAt: PUSH_AT,
     pushWidth: PUSH_WIDTH,
     pushSpeed: PUSH_SPEED,
+    heatPatch: HEAT_PATCH,
     targets: ALL_AIR_KERNELS,
   });
 
@@ -625,7 +879,11 @@ fn cgFlush() {
   const halfMed = median(timed.times.half);
   const ratios = timed.times.small.map((v, i) => v / timed.times.none[i]);
   const halfRatios = timed.times.half.map((v, i) => v / timed.times.none[i]);
-  const halfPerSub = timed.times.half.map((v, i) => (v / timed.ns.half[i]) / (timed.times.none[i] / timed.ns.none[i]));
+  const halfPerSub = timed.times.half.map((v, i) => (
+    timed.ns.half[i] > 0 && timed.ns.none[i] > 0
+      ? (v / timed.ns.half[i]) / (timed.times.none[i] / timed.ns.none[i])
+      : NaN
+  ));
   const ratioMed = median(ratios);
   const ratioSpread = spread(ratios);
   const gapThird = Math.abs(ratioMed - TIME_BAR) / 3;
@@ -654,8 +912,9 @@ fn cgFlush() {
       && fl.half.thinLive && fl.half.mixLive && fl.half.heatLive && fl.half.airCarry,
     `none airCarry=${fl.none.airCarry}, small airCarry=${fl.small.airCarry}, half airCarry=${fl.half.airCarry}, mix=${fl.small.mixLive}, heat=${fl.small.heatLive}`);
 
-  const sameSub = timed.ns.none.every((n, i) => n === timed.ns.small[i]) && counted.none.n === counted.small.n && nNone >= 3 && counted.small.n >= 3;
-  check('none and small take the same count of substeps (>= 3) in every turn and in the count pass',
+  const halfSubOk = timed.ns.half.every((n) => n >= 3) && counted.half.n >= 3;
+  const sameSub = timed.ns.none.every((n, i) => n === timed.ns.small[i]) && counted.none.n === counted.small.n && nNone >= 3 && counted.small.n >= 3 && halfSubOk;
+  check('none and small take the same count of substeps (>= 3) and half takes >= 3 in every turn and in the count pass',
     sameSub,
     `none [${timed.ns.none.join(',')}], small [${timed.ns.small.join(',')}], half [${timed.ns.half.join(',')}]; count none=${counted.none.n} small=${counted.small.n} half=${counted.half.n}`);
 
@@ -665,18 +924,27 @@ fn cgFlush() {
     noneTotalInv === 0 && missingInstr.length === 0,
     `none invocations ${noneTotalInv}; instrumented ${counted.instrumented.length} (${missingInstr.length ? `missing: ${missingInstr.join(', ')}` : 'all 8 core present'})`);
 
-  // Print per-kernel cell counts for small and half.
+  const airSourceIssues = auditAirSources();
+  check('every kernel in airDonor.ts, airCarry.ts and fluid.ts that reads an air texture is in the list',
+    airSourceIssues.length === 0,
+    airSourceIssues.length ? airSourceIssues.join('; ') : `all air texture kernels listed (${ALL_AIR_KERNELS.length} thin-gap, ${OLD_PLATE_AIR_KERNELS.length} old-plate)`);
+
+  // Print per-kernel cell counts for small and half, scaled by plate cells * expected dispatches.
   const activeNames = [...new Set([...Object.keys(counted.small.stats), ...Object.keys(counted.half.stats)])].sort();
-  console.log('  GPU cell counts (small / half):');
+  console.log('  GPU cell counts over expected plate cells (small / half):');
   for (const name of activeNames) {
-    const sm = counted.small.stats[name] ?? { inv: 0, air: 0, st: 0 };
-    const hf = counted.half.stats[name] ?? { inv: 0, air: 0, st: 0 };
-    const smA = sm.inv ? `${(100 * sm.air / sm.inv).toFixed(2)}%` : 'n/a';
-    const smS = sm.inv ? `${(100 * sm.st / sm.inv).toFixed(2)}%` : 'n/a';
-    const hfA = hf.inv ? `${(100 * hf.air / hf.inv).toFixed(2)}%` : 'n/a';
-    const hfS = hf.inv ? `${(100 * hf.st / hf.inv).toFixed(2)}%` : 'n/a';
+    const sm = counted.small.stats[name] ?? { inv: 0, air: 0, st: 0, dispatches: 0 };
+    const hf = counted.half.stats[name] ?? { inv: 0, air: 0, st: 0, dispatches: 0 };
+    const smCells = expectedCells(name, counted.small.n, smallWidest, sm.dispatches);
+    const hfCells = expectedCells(name, counted.half.n, halfWidest, hf.dispatches);
+    const smExpD = expectedDispatches(name, counted.small.n, smallWidest);
+    const hfExpD = expectedDispatches(name, counted.half.n, halfWidest);
+    const smA = smCells ? `${(100 * sm.air / smCells).toFixed(2)}%` : 'n/a';
+    const smS = smCells ? `${(100 * sm.st / smCells).toFixed(2)}%` : 'n/a';
+    const hfA = hfCells ? `${(100 * hf.air / hfCells).toFixed(2)}%` : 'n/a';
+    const hfS = hfCells ? `${(100 * hf.st / hfCells).toFixed(2)}%` : 'n/a';
     const stText = isBookkeeping(name) ? ` stores ${smS}/${hfS}` : '';
-    console.log(`    ${name}: inv ${sm.inv}/${hf.inv}, airReads ${smA}/${hfA}${stText}`);
+    console.log(`    ${name}: disp ${sm.dispatches}/${hf.dispatches} (exp ${smExpD}/${hfExpD}), inv ${sm.inv}/${hf.inv} (exp ${smCells}/${hfCells}), airReads ${smA}/${hfA}${stText}`);
   }
 
   // Judge `idle` (owed): unconditionally carried by GPU cell count on SwiftShader
@@ -685,20 +953,27 @@ fn cgFlush() {
   const missingSmall = CORE_AIR_KERNELS.filter((k) => !(counted.small.stats[k]?.inv > 0));
   const smallReadFracs = activeNames.map((k) => {
     const sm = counted.small.stats[k];
-    return { k, air: sm?.inv ? sm.air / sm.inv : 0, st: sm?.inv ? sm.st / sm.inv : 0 };
+    const cells = expectedCells(k, counted.small.n, smallWidest, sm?.dispatches ?? 0);
+    return {
+      k,
+      air: sm && cells > 0 ? sm.air / cells : 1,
+      st: sm && cells > 0 ? sm.st / cells : 1,
+      cells,
+    };
   });
-  const idleCountOk = missingSmall.length === 0 && smallReadFracs.every((r) => r.air <= SMALL_TILE_BAR && (!isBookkeeping(r.k) || r.st <= SMALL_TILE_BAR));
+  const idleCountOk = missingSmall.length === 0 && smallReadFracs.every((r) => r.cells > 0 && r.air <= SMALL_TILE_BAR && (!isBookkeeping(r.k) || r.st <= SMALL_TILE_BAR));
   const idleKnown = UNSKIPPED_TODAY.every((k) => {
     const sm = counted.small.stats[k];
-    return sm && sm.inv > 0 && sm.air / sm.inv > 0.95 && (!isBookkeeping(k) || sm.st / sm.inv > 0.95);
+    const cells = expectedCells(k, counted.small.n, smallWidest, sm?.dispatches ?? 0);
+    return sm && sm.inv > 0 && cells > 0 && sm.air / cells > 0.95 && (!isBookkeeping(k) || sm.st / cells > 0.95);
   });
   const idleSummary = smallReadFracs
-    .filter((r) => r.air > SMALL_TILE_BAR || (isBookkeeping(r.k) && r.st > SMALL_TILE_BAR))
-    .map((r) => `${r.k} ${(100 * Math.max(r.air, isBookkeeping(r.k) ? r.st : 0)).toFixed(1)}%`)
+    .filter((r) => r.cells <= 0 || r.air > SMALL_TILE_BAR || (isBookkeeping(r.k) && r.st > SMALL_TILE_BAR))
+    .map((r) => `${r.k} ${r.cells > 0 ? `${(100 * Math.max(r.air, isBookkeeping(r.k) ? r.st : 0)).toFixed(1)}%` : 'n/a'}`)
     .join(', ');
   owedCheck(
     'idle',
-    `idle: on small (${(100 * smallCov.tileFrac).toFixed(2)}% tiles), every air kernel works on <= ${100 * SMALL_TILE_BAR}% of cells (time ratio ${ratioMed.toFixed(3)}, spread ${ratioSpread.toFixed(3)})`,
+    `idle: on small (${(100 * smallCov.tileFrac).toFixed(2)}% tiles), every air kernel works on <= ${100 * SMALL_TILE_BAR}% of plate cells (time ratio ${ratioMed.toFixed(3)}, spread ${ratioSpread.toFixed(3)})`,
     idleCountOk,
     idleKnown,
     idleCountOk
@@ -706,29 +981,37 @@ fn cgFlush() {
       : `time ratio ${ratioMed.toFixed(3)} (spread ${ratioSpread.toFixed(3)}, gap/3 ${gapThird.toFixed(3)}); active past ${100 * SMALL_TILE_BAR}%: ${idleSummary || (missingSmall.length ? `missing ${missingSmall.join(', ')}` : 'none')}`,
   );
 
-  // Judge `air` (control): half-air plate is slower than none by more than small's spread AND executes real air work.
+  // Judge `air` (control): half-air plate has valid substeps, is slower than none by more than small's spread, dispatches every expected pass, and executes real air work.
+  const halfSubValid = timed.ns.half.every((n) => n >= 1) && counted.half.n >= 1 && timed.ns.none.every((n) => n >= 1) && counted.none.n >= 1;
   const halfRate = nHalf === nNone ? halfRatioMed : halfPerSubMed;
-  const halfTimeOk = halfRate - 1 > ratioSpread;
+  const halfTimeOk = halfSubValid && Number.isFinite(halfRate) && halfRate - 1 > ratioSpread;
   const halfWorkFracs = CORE_AIR_KERNELS.map((k) => {
     const hf = counted.half.stats[k];
     const sm = counted.small.stats[k];
-    const hfAir = hf?.inv ? hf.air / hf.inv : 0;
-    const hfSt = hf?.inv ? hf.st / hf.inv : 0;
+    const hfExpD = expectedDispatches(k, counted.half.n, halfWidest);
+    const hfCells = hfExpD > 0 ? PLATE_CELLS * hfExpD : 0;
+    const hfDisp = hf?.dispatches ?? 0;
+    const hfAir = hf && hfCells > 0 ? hf.air / hfCells : 0;
+    const hfSt = hf && hfCells > 0 ? hf.st / hfCells : 0;
     const smAir = sm?.air ?? 0;
     const smSt = sm?.st ?? 0;
     const book = isBookkeeping(k);
+    const dispOk = hfExpD > 0 && hfDisp >= hfExpD;
     return {
       k,
       hfAir,
       hfSt,
-      ok: !!hf && hf.inv > 0 && hfAir >= HALF_WORK_BAR && (!book || hfSt >= HALF_WORK_BAR) && smAir > 0 && (!book || smSt > 0),
+      hfDisp,
+      hfExpD,
+      dispOk,
+      ok: !!hf && hf.inv > 0 && dispOk && hfAir >= HALF_WORK_BAR && (!book || hfSt >= HALF_WORK_BAR) && smAir > 0 && (!book || smSt > 0),
     };
   });
   const halfWorkBad = halfWorkFracs.filter((r) => !r.ok);
   check(
-    `air: half-air (${(100 * halfCov.cellFrac).toFixed(1)}% cells) is slower than none by more than small's spread and runs air work on >= ${100 * HALF_WORK_BAR}% of cells`,
+    `air: half-air (${(100 * halfCov.cellFrac).toFixed(1)}% cells) is slower than none by more than small's spread and runs air work on >= ${100 * HALF_WORK_BAR}% of plate cells`,
     halfTimeOk && halfWorkBad.length === 0,
-    `half/none ${halfRate.toFixed(3)} (margin ${(halfRate - 1).toFixed(3)} vs small spread ${ratioSpread.toFixed(3)}${nHalf !== nNone ? ', per substep' : ''}); work ${halfWorkBad.length ? `bad: ${halfWorkBad.map((r) => `${r.k} half=${(100 * r.hfAir).toFixed(1)}%/${(100 * r.hfSt).toFixed(1)}%`).join(', ')}` : `all ${CORE_AIR_KERNELS.length} kernels >= ${(100 * Math.min(...halfWorkFracs.map((r) => isBookkeeping(r.k) ? Math.min(r.hfAir, r.hfSt) : r.hfAir))).toFixed(1)}% and small > 0`}`,
+    `${halfSubValid ? `half/none ${halfRate.toFixed(3)} (margin ${(halfRate - 1).toFixed(3)} vs small spread ${ratioSpread.toFixed(3)}${nHalf !== nNone ? ', per substep' : ''})` : `half substeps invalid (turns [${timed.ns.half.join(',')}], count ${counted.half.n})`}; work ${halfWorkBad.length ? `bad: ${halfWorkBad.map((r) => `${r.k} half=${(100 * r.hfAir).toFixed(1)}%/${(100 * r.hfSt).toFixed(1)}% disp=${r.hfDisp}/${r.hfExpD}`).join(', ')}` : `all ${CORE_AIR_KERNELS.length} kernels >= ${(100 * Math.min(...halfWorkFracs.map((r) => isBookkeeping(r.k) ? Math.min(r.hfAir, r.hfSt) : r.hfAir))).toFixed(1)}% and small > 0`}`,
   );
 
   // Judge `same` (owed): bit-for-bit equality over 30 steps through solver.airAllTiles.
@@ -737,26 +1020,35 @@ fn cgFlush() {
       'same',
       `same: after ${SAME_STEPS} steps of small, skipping tiles without air gives the same bits as treating every tile as holding air`,
       false,
-      true,
-      `lab switch solver.airAllTiles is not there today: the build adds it (boolean on WebGPUFluid, default false; true treats every 8x8 tile as holding air)`,
+      !idleCountOk,
+      idleCountOk
+        ? `idle already passes, so skipping shipped without lab switch solver.airAllTiles (boolean on WebGPUFluid, default false; true treats every 8x8 tile as holding air)`
+        : `lab switch solver.airAllTiles is not there today: the build adds it (boolean on WebGPUFluid, default false; true treats every 8x8 tile as holding air)`,
     );
   } else {
     const diffList = Object.entries(timed.same.diffs).filter(([, d]) => d.diff !== 0);
+    const zeroFields = Object.entries(timed.same.diffs).filter(([, d]) => !(d.len > 0 && d.nonZero > 0)).map(([f]) => f);
     const forcedBad = CORE_AIR_KERNELS.filter((k) => {
       const f = counted.forcedSmall?.stats[k];
-      return !f || f.inv <= 0 || f.air / f.inv <= 0.95 || (isBookkeeping(k) && f.st / f.inv <= 0.95);
+      const expD = expectedDispatches(k, counted.forcedSmall?.n ?? 0, smallWidest);
+      const cells = expD > 0 ? PLATE_CELLS * expD : 0;
+      return !f || f.inv <= 0 || expD <= 0 || f.dispatches < expD || cells <= 0 || f.air / cells <= 0.95 || (isBookkeeping(k) && f.st / cells <= 0.95);
     });
-    const ok = diffList.length === 0 && timed.same.dyeNonZero > 0 && timed.same.dyeMoved > 0 && forcedBad.length === 0;
+    const ok = diffList.length === 0 && zeroFields.length === 0 && timed.same.dyeMoved > 0 && forcedBad.length === 0;
     owedCheck(
       'same',
       `same: after ${SAME_STEPS} steps of small, skipping tiles without air gives the same bits as solver.airAllTiles = true`,
       ok,
       false,
       ok
-        ? `0 differing bits across dye, oilDye, mix, vel (dye ${timed.same.dyeNonZero} non-zero, ${timed.same.dyeMoved} moved; airAllTiles=true hit >95% in all ${CORE_AIR_KERNELS.length} kernels)`
+        ? `0 differing bits across ${SAME_FIELDS.join(', ')} (non-zero: ${SAME_FIELDS.map((f) => `${f}=${timed.same.diffs[f].nonZero}`).join(', ')}, dye moved ${timed.same.dyeMoved}; airAllTiles=true hit >95% of plate cells in all ${CORE_AIR_KERNELS.length} kernels)`
         : forcedBad.length
           ? `airAllTiles=true did not force every tile on: ${forcedBad.join(', ')}`
-          : `differing: ${diffList.map(([f, d]) => `${f} ${d.diff}/${d.len} (first ${d.first})`).join(', ') || 'dye did not move'}`,
+          : diffList.length
+            ? `differing: ${diffList.map(([f, d]) => `${f} ${d.diff}/${d.len} (first ${d.first})`).join(', ')}`
+            : zeroFields.length
+              ? `zero compared field: ${zeroFields.join(', ')}`
+              : 'dye did not move',
     );
   }
 } catch (err) {
