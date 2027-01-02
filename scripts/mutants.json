@@ -292,7 +292,7 @@
     {
       "id": "readback-asks-a-read-it-destroys",
       "plan": "13-native-9e-5",
-      "fixed": "#2742",
+      "fixed": "#2743",
       "file": "src/gpu/fluid/reads.ts",
       "find": "    this.takeRead();\n    return { dye: this.rbDye, vel: this.rbVel };",
       "replace": "    this.askRead(false);\n    return { dye: this.rbDye, vel: this.rbVel };",
