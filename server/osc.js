@@ -114,7 +114,13 @@ export const OSC_HELD_MAX = 256;
  *
  * `hold(time, due, item)` takes a message due at `due` on `performance.now()`,
  * or answers false when `OSC_HELD_MAX` already wait and the caller must pass it
- * on itself.
+ * on itself. `holdAll(entries)` does the same for a whole bundle at once
+ * (PLAN 54i-2e-straddle): it checks `line.length + entries.length > OSC_HELD_MAX`
+ * before inserting any of them, so a bundle that straddles the cap is refused
+ * whole and the caller sends all of it at arrival in written order, rather than
+ * holding the first messages and letting the rest overtake them. Refusing the
+ * bundle keeps `OSC_HELD_MAX` a hard ceiling even when one bundle is larger
+ * than the space left (or larger than the cap itself).
  */
 export const makeOscLine = (pass) => {
   const line = [];
@@ -130,15 +136,22 @@ export const makeOscLine = (pass) => {
     const now = performance.now();
     try { while (line.length > 0 && line[0].due <= now) pass(line.shift().item); } finally { arm(); }
   };
-  return {
-    hold(time, due, item) {
-      if (line.length >= OSC_HELD_MAX) return false;
+  const holdAll = (entries) => {
+    if (entries.length === 0) return true;
+    if (line.length + entries.length > OSC_HELD_MAX) return false;
+    let head = false;
+    for (const { time, due, item } of entries) {
       let i = line.length;
       while (i > 0 && line[i - 1].time > time) i--;
       line.splice(i, 0, { time, due, item });
-      if (i === 0) arm();
-      return true;
-    },
+      if (i === 0) head = true;
+    }
+    if (head) arm();
+    return true;
+  };
+  return {
+    hold: (time, due, item) => holdAll([{ time, due, item }]),
+    holdAll,
   };
 };
 export const readOsc = (buf, time) => {
