@@ -3,5 +3,5 @@ Need: mac
 Mac: any
 Item: 18g-8i
 Run: `npm run wgsl`, `npm run rimflux`, `npm run rimhold`, `npm run sealed`, `npm run lavaround`
-Waits: 18g-8i after-fix GPU verification (skipped in the opening run because `maclock` was held 42+ min at queue `#9 of 9`; main baseline ran `rimflux` `2/3` ratio `0.305` and `rimhold` `8/8`)
+Waits: 18g-8i on Metal at the branch's head (software WebGPU reads `rimflux` 4/4, ratio 0.999). Compare `sealed` and `lavaround` with main on the same machine. `rimhold` on main read 8/8: edge 0.9%, diagonal 79.7%, light 99.7%, lightDiagonal 100.0%, lightWeak 47.9%, middle 100.0%, pours weak 10.15 / full 0.94
 Added: 2026-12-25

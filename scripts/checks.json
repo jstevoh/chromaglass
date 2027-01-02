@@ -10257,8 +10257,10 @@
         "taking out about half the oil the solve drove out (1.06 against 2.15 by",
         "step 108 on the 128² edge lens). Now the oil carry takes the oil",
         "sub-face's own flux per face while the net flux stays with the liquid:",
-        "within 10% of driven, and total liquid and oil kept to 0.5%. In the",
-        "fifth shard beside rimhold."
+        "within 10% of driven, and total liquid and oil kept to 0.5%. The solve",
+        "asks only for the oil the rim's cell holds and the water the trough",
+        "holds, and half the time step loses the same oil to 5%. In the fifth",
+        "shard beside rimhold."
       ]
     },
     {

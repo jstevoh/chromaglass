@@ -10,13 +10,12 @@ which clipped whenever `|oilOut| > |outAll|`, mixed a corner cell's two rim
 faces, and turned counter-current faces with `vOut <= 0` into inward oil flux.
 
 Added `rimOilFlux` in `mixVolumed` (`src/gpu/wgsl/fluid.ts`) to carry each open
-rim face's exact oil flux directly from `mob` (`m`, `b`, `J = c·e_o`) and
+rim face's exact oil flux directly from `mob` (`m`, `b`, `J = s_o·e_o`, `s_o`) and
 `carryFaces` (`vOut`):
 
-- `vOil = c·vOut + (1 − c)·vJ`, with `vJ = −n·G·J / hf1`, which equals
-  `c·(star_out + n·G·(p′ − e_o)) / hf1` algebraically and sums with the water
-  sub-face `(1 − c)·vOut − (1 − c)·vJ` to `vOut` exactly, matching the solve
-  and the trough bead's `wFlux`.
+- `vOil = s_o/(1 − b)·(vOut − vJ) + vJ`, with `vJ = −n·G·J / hf1`, `s_o` the oil's open share of the
+  face and `b` what is shut (both written by `hsPrep`, below). It sums with the water sub-face to
+  `vOut` exactly, matching the solve and the trough bead's `wFlux`.
 - Computed per face so corner cells never mix two rim faces and faces with zero
   or inward net flow still send oil out.
 - Outward oil is held to `0.95 / nRim` of `c_d·h0_d` per substep; inward oil
@@ -24,7 +23,7 @@ rim face's exact oil flux directly from `mob` (`m`, `b`, `J = c·e_o`) and
   is held to `min(c_d, c_t)` of the inward net flux and `0.45·c_t·h0_t` (reading
   only `src` and `mixGap`'s read-only `h0` plane to avoid racing trough writes
   to `mixGap`'s bead planes).
-- Interior faces, shut oil valves (`b > 0`), and the sealed bottle
+- Interior faces, shut oil valves (`s_o = 0`), and the sealed bottle
   (`A.a.x > 0.5`) return immediately with zero extra reads.
 
 Added `scripts/rimflux.mjs` (`npm run rimflux`, `scripts/checks.json` shard
@@ -34,8 +33,43 @@ Measured before the fix on `main` (`49d68e22a`, Metal, Air):
 - `npm run rimflux` (main): `FAIL` — `carried 64.272 against driven 210.417 (ratio 0.305; G·c·(p′ − e_o) alone 197.138, net outward 90.752, trough gain 64.272); dish oil 180.613 → 116.341; 3167 open face-steps (3161 counter-current); peak face C oil 0.5705 net 0.4938`; `total oil 185.409 → 185.409 (0.000%), dish Σh 12828.0 → 12828.0 (0.000%)`.
 - `npm run rimhold` (main): `8/8 checks passed` (`edge` `0.9%`, `diagonal` `79.7%`, `light` `99.7%`, `lightDiagonal` `100.0%`, `lightWeak` `47.9%`, `middle` `100.0%`, pours weak `10.15` / full `0.94`).
 
-After-fix GPU verification (`npm run rimflux`, `npm run rimhold`, `npm run sealed`, `npm run lavaround`, `npm run wgsl`) could not finish in this run because `maclock` was held for 42+ min by another session (`Move plate surface sharing off global ids`, queue `#9 of 9`); recorded in `docs/plan/needs/18g-8i-mac.md`. `npm run lint`, `npm run sizes`, and Node WGSL composition of `mixAdvectSub` and `mixAdvectSubAir` passed.
+**The solve asked for liquid nobody had (2027-01-02).**
+
+With the carry above alone the check still failed: carried 44.558 of 119.400 driven (ratio 0.373,
+108 steps, software WebGPU). The carry was right and the solve was not. `hsPrep` opened each
+liquid's share of the rim face as if the shares of the cells beside it held all step:
+
+- The water drawn back in came at `1 − c` of the face however little water the trough had. Beside a
+  trough cell 0.96 oil most of it was not there to draw. Its share is now also what is water of the
+  trough's cell (the wetter of two at a corner). Ratio 0.373 → 0.869.
+- The oil left at `c` of the face though the cell empties as it goes: a rim cell of 0.046 was asked
+  for 0.055 in one step. Water follows the oil in, so dc/dt = −C·c and the share through the step
+  is `c·(1 − e^−C)/C`, C the cells of oil the face pulled last step. Ratio 0.869 → 0.999.
+
+`hsPrep` writes the oil's share to the mobility buffer's fourth plane (in place of `Ω`, now gone)
+and `hsGradient` writes the pull to a new fifth one. That is four more bytes a cell.
+
+Software WebGPU, 128² edge lens:
+
+| run | carried / driven | ratio |
+| --- | --- | --- |
+| carry alone, 108 steps | 44.558 / 119.400 | 0.373 |
+| and the trough's water, 108 | 58.356 / 67.120 | 0.869 |
+| and the cell's oil, 108 | 53.623 / 53.699 | 0.999 |
+| 216 steps | 81.012 / 81.088 | 0.999 |
+| 432 steps | 125.325 / 125.402 | 0.999 |
+| same time, 54 whole steps | 39.201 / 39.278 | 0.998 |
+| same time, 108 halves | 39.559 / 39.559 | 1.000 |
+| same time, 216 quarters | 39.917 / 39.917 | 1.000 |
+
+Check changes: `rimflux` adds up what the solve drives from the oil's open share `s_o` the solve used, where
+it took all of `c`. With `s_o = c` and `b = 0` the two sums are the same. The 10% bar did not move. A new line halves the
+time step over the same time and holds the oil lost to 5% (it read −0.904%). 4/4 in software WebGPU;
+the Metal readings wait in `docs/plan/needs/18g-8i-mac.md`.
+
+**Tried and failed:**
+- Halving `dt` alone runs twice the steps of the same size: `magnetSeconds` has to halve with it.
 
 ## Notes
 - **18g-8h**: `scripts/lavaround.mjs`'s `GUARD` swap was already fixed on `main` (lines 167–170 match each live guard by its following line).
-- **18g-8i**: per-face `vJ` from `mob[2·nn + kd]` avoids the clamping and corner-cell mixing of the cell-summed ratio `Ω` (`mob[3·nn + k]`). `Ω` remains written by `hsGradient` for the unprimed / short-buffer `lipShare` fallback.
+- **18g-8i**: a look with no oil at its rim keeps the old shares exactly (`s_o = 0`, `b = 0`), so only looks whose oil reaches the rim can change.

@@ -805,6 +805,30 @@
       "expect": [
         "A logo loaded once stays on the shelf"
       ]
+    },
+    {
+      "id": "rim-oil-more-than-held",
+      "plan": "18g-8i",
+      "fixed": "#2305",
+      "file": "src/gpu/wgsl/thinGap.ts",
+      "find": "let gives = select(1.0, (1.0 - exp(-pulls)) / max(pulls, 1e-6), pulls > 1e-3);",
+      "replace": "let gives = 1.0;",
+      "fault": "The solve pulls more oil over the open rim in a step than the rim's cell holds, so the pressure and the oil that really leaves disagree.",
+      "expect": [
+        "The rim carries both phases counter-current"
+      ]
+    },
+    {
+      "id": "rim-water-not-there",
+      "plan": "18g-8i",
+      "fixed": "#2305",
+      "file": "src/gpu/wgsl/thinGap.ts",
+      "find": "    waterShare *= water;",
+      "replace": "    waterShare *= 1.0;",
+      "fault": "Where the trough past the rim is full of oil, the solve still draws water back in from it, and the oil leaves far slower than the solve drives it.",
+      "expect": [
+        "The rim carries both phases counter-current"
+      ]
     }
   ]
 }
