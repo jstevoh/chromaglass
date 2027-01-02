@@ -50,6 +50,8 @@ import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
  */
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  // Shuffle is how the show is run (lib/shuffle.ts): a look that carried it would switch it on or off for every look after.
+  'lookShuffle', 'lookShuffleEvery',
   'dimmer', 'stageMode',
   // Desk brightness belongs to the performer's room/rig, never overwritten by a look.
   'deskBrightness',
@@ -204,6 +206,7 @@ export function lookStep(
  */
 export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  'lookShuffle', 'lookShuffleEvery',
   'pacing', 'songFollow',
   // Where the chairs are (lib/viewers.ts): a Back to the last look must not
   // move the front row.

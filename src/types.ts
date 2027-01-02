@@ -36,6 +36,9 @@ export type AudioFeature = (typeof AUDIO_FEATURES)[number];
 
 export const ON_NEW_SONG_MODES = ['off', 'preset', 'random'] as const;
 export type OnNewSongMode = (typeof ON_NEW_SONG_MODES)[number];
+/** Shuffle (lib/shuffle.ts, PLAN 14z-8): the look moves on by itself, on a timer or on a drop. */
+export const LOOK_SHUFFLE_MODES = ['off', 'timer', 'drop'] as const;
+export type LookShuffle = (typeof LOOK_SHUFFLE_MODES)[number];
 
 export const VISCOSITY_MODES = ['thick', 'thin'] as const;
 export type ViscosityMode = (typeof VISCOSITY_MODES)[number];
@@ -181,6 +184,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   feedbackGlassTurn: number;  // that view's own turn, degrees
   feedbackEdge: number;       // how far the screen falls away round towards its edge: 0 a sharp frame
   onNewSong: OnNewSongMode;
+  lookShuffle: LookShuffle;
+  /** Seconds a shuffled look stays; on a drop, at least. */
+  lookShuffleEvery: number;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
     lib/inkTitle.ts). `inkTitle` is the switch: when the identified song
@@ -1214,6 +1220,9 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     keeps the look unless someone asks for more. `npm run music` holds this.
   */
   onNewSong: 'off',
+  // Off, so no show changes its look by itself until someone asks (lib/shuffle.ts).
+  lookShuffle: 'off',
+  lookShuffleEvery: 60,
   // Off: no song is titled until Settings > Logo & Titles or the phone's Title switch turns it on (PLAN 37x-10).
   inkTitle: false,
   inkTitleColor: '',

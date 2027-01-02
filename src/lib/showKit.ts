@@ -90,6 +90,8 @@ export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
   { key: 'chromaglass-setlist', what: 'the set' },
   { key: 'chromaglass-sets', what: 'saved sets' },
   { key: 'chromaglass-sequences', what: 'sequences' },
+  // The starred looks (14z-7, lib/favorites.ts): what Shuffle moves through is part of the show.
+  { key: 'chromaglass-favorites', what: 'starred looks' },
   { key: 'chromaglass-song-shows', what: 'song shows' },
   { key: 'chromaglass-action-sets', what: 'action sets' },
   { key: 'chromaglass-follow-songs', what: 'Follow songs' },

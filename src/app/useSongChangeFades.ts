@@ -7,6 +7,8 @@ import { luckyLook } from '../lib/lucky';
 import { stream } from '../lib/rng';
 import { canUseMoirePack } from '../lib/tierGates';
 import { randomLook } from './shared';
+import { useShuffle } from './useShuffle';
+import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { Ear } from '../hooks/useAudioAnalyzer';
 import type { MusicIntelResult } from '../hooks/useMusicIntelligence';
 import type { VisualizerSettings, LiquidType } from '../types';
@@ -39,13 +41,18 @@ interface SongChangeFadesDeps {
   liquidTypesRef: RefObject<LiquidType[]>;
   activePresetId: string | null;
   adoptPreset: (presetId: string) => void;
+  wallRef: RefObject<LiquidVisualizerHandle | null>;
+  goLookNow: (presetId: string, seconds?: number) => void;
 }
 
 export function useSongChangeFades({
   ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
   followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
-  fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+  fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset, wallRef, goLookNow,
 }: SongChangeFadesDeps) {
+  // The other way a look changes by itself: on a timer or on a drop (PLAN 14z-8). It is called from here
+  // because this hook already holds everything it asks for, and App.tsx, at its size ceiling, has no line to spare for it.
+  useShuffle({ settings, isActive, renderHold, designing, fadeSeconds, sequencer, userPresets, activePresetId, wallRef, goLookNow });
   // ── A new song, a new look ──────────────────────────────────────
   // Heard as a gap between tracks, or named by track identification, on the
   // ear's own clock and landed on a beat (PLAN 14z). The sequencer owns the

@@ -220,7 +220,7 @@ function assistantSettings(): Plugin {
             export { PIN_RANGE } from './src/lib/deskPins.ts';
             export { LEARNABLE_SETTINGS, curveOf } from './src/lib/midi.ts';
             export { helpFor } from './src/lib/controlHelp.ts';
-            export { DEFAULT_SETTINGS, BLEND_MODES, MIX_BLENDS, LED_MODES, AUDIO_FEATURES, ON_NEW_SONG_MODES, VISCOSITY_MODES, MACRO_CAMERA_MODES, PLATE_SCALES, RENDER_STYLES, DEFAULT_LIQUID_TYPES, MUSIC_ROLES } from './src/types.ts';
+            export { DEFAULT_SETTINGS, BLEND_MODES, MIX_BLENDS, LED_MODES, AUDIO_FEATURES, ON_NEW_SONG_MODES, LOOK_SHUFFLE_MODES, VISCOSITY_MODES, MACRO_CAMERA_MODES, PLATE_SCALES, RENDER_STYLES, DEFAULT_LIQUID_TYPES, MUSIC_ROLES } from './src/types.ts';
             export { PALETTE } from './src/constants.ts';
             export { SETTING_TRAVEL } from './src/lib/sceneMap.ts';
             export { isRoomKey } from './src/lib/lookFade.ts';

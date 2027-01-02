@@ -1,3 +1,4 @@
+import { FavStar } from '../ui/FavStar';
 import { memo, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { groupedShippedLooks, type ShippedLookItem } from '../../lib/lookStills';
@@ -80,8 +81,9 @@ export const LooksGrid = memo(function LooksGrid({
     const locked = isPackLocked(item.pack);
     const pair = showPairing ? stackPairById.get(item.id) : undefined;
     return (
+      // The card and its star share this wrapper: the star is a button of its own over the still's corner, never inside the card's (ui/FavStar.tsx).
+      <div key={item.id} className="relative flex min-w-0">
       <button
-        key={item.id}
         type="button"
         aria-current={active ? 'true' : undefined}
         data-testid={`looks-grid-${item.id}`}
@@ -91,7 +93,7 @@ export const LooksGrid = memo(function LooksGrid({
           close();
         }}
         title={item.description}
-        className={`flex flex-col overflow-hidden rounded-lg border p-2 text-left transition-colors ${
+        className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border p-2 text-left transition-colors ${
           active
             ? LIT
             : 'border-border bg-elevated text-text hover:bg-hover'
@@ -118,6 +120,8 @@ export const LooksGrid = memo(function LooksGrid({
           </div>
         )}
       </button>
+      <FavStar id={item.id} name={item.name} className="absolute right-3.5 top-3.5" />
+      </div>
     );
   };
 
