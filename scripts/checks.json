@@ -1679,6 +1679,24 @@
       ]
     },
     {
+      "name": "The show knows a live band has stopped",
+      "shard": "sound2",
+      "pr": "own",
+      "run": "npm run livegaps",
+      "why": [
+        "Talk and tuning between a live band's songs (PLAN 14z-17, 14z-16).",
+        "On four concerts the show called 92 breakdowns and 38 drops in 95",
+        "gaps and missed 56 of 64 songs starting; a slower memory of the",
+        "band's level (src/lib/bandStopped.ts) now has the last word for a",
+        "microphone or an audio interface. A made night of four songs and three",
+        "gaps, from the mixer and in a hall with a crowd, read live and as a",
+        "record. The record is the control: it must be full of the false ones,",
+        "and must be event for event what it was before. About twenty",
+        "seconds, and it is about the ear, so a PR that touches neither does",
+        "not wait for it."
+      ]
+    },
+    {
       "name": "The plate keeps a live band's beat",
       "shard": "sound2",
       "pr": "own",

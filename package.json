@@ -69,6 +69,7 @@
     "grooveuses": "esbuild scripts/grooveuses.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/grooveuses.mjs && node node_modules/.cache/grooveuses.mjs",
     "barweight": "esbuild scripts/barweight.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/barweight.mjs && node node_modules/.cache/barweight.mjs",
     "livebeat": "esbuild scripts/livebeat.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/livebeat.mjs && node node_modules/.cache/livebeat.mjs",
+    "livegaps": "esbuild scripts/livegaps.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/livegaps.mjs && node node_modules/.cache/livegaps.mjs",
     "accentlooks": "esbuild scripts/accentlooks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/accentlooks.mjs && node node_modules/.cache/accentlooks.mjs",
     "breakdown": "esbuild scripts/breakdown.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/breakdown.mjs && node node_modules/.cache/breakdown.mjs",
     "beatlock": "esbuild scripts/beatlock.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/beatlock.mjs && node node_modules/.cache/beatlock.mjs",
