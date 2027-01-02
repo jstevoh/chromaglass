@@ -181,29 +181,29 @@ export class SonoPlate {
   }
 
   /** Start from what `keep` copied. */
-  take(enc: GPUCommandEncoder, c: SonoCarry): void {
+  take(enc: GPUCommandEncoder, c: SonoCarry, timing?: PassTiming): void {
     c.buffers.forEach((b, i) => enc.copyBufferToBuffer(b, 0, this.kept[i], 0, b.size));
     // The picture at another fineness is not resampled: it is a third of a second of the eye's memory, and the bubbles it is of are all here.
     if (c.light.width === this.light.width) enc.copyTextureToTexture({ texture: c.light }, { texture: this.light }, [c.light.width, c.light.height]);
-    else this.dark(enc);
+    else this.dark(enc, timing);
     enc.copyTextureToTexture({ texture: c.glow }, { texture: this.glow }, [SONO_N, SONO_N]);
     this.beat = c.beat; this.owed = c.owed; this.tick = c.tick; this.parity = c.parity;
     this.rested = true;
   }
 
-  private dark(enc: GPUCommandEncoder): void {
-    enc.beginRenderPass({ label: 'sono dark', colorAttachments: [{ view: this.light.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
+  private dark(enc: GPUCommandEncoder, timing?: PassTiming): void {
+    enc.beginRenderPass({ label: 'sono dark', timestampWrites: timing?.('sono dark'), colorAttachments: [{ view: this.light.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
   }
 
   /** No sound, no light, and every bubble's place waiting its turn. */
-  private rest(enc: GPUCommandEncoder): void {
+  private rest(enc: GPUCommandEncoder, timing?: PassTiming): void {
     for (const b of this.kept) if (b !== this.bubbles) enc.clearBuffer(b);
     enc.clearBuffer(this.flow.zu);
     const cells = new Float32Array((SONO_BUBBLES * BUBBLE_BYTES) / 4);
     // Strewn over the wait, so they do not all start, and all end, on one step.
     for (let i = 0; i < SONO_BUBBLES; i++) cells[i * 8 + 4] = -1e-3 - ((i * 0.61803399) % 1) * SONO_WAIT_S;
     this.device.queue.writeBuffer(this.bubbles, 0, cells);
-    this.dark(enc);
+    this.dark(enc, timing);
     this.beat = 0; this.owed = 0; this.tick = 0;
     this.rested = true;
   }
@@ -225,7 +225,7 @@ export class SonoPlate {
   step(enc: GPUCommandEncoder, drive: number, seconds: number, travel: number, vel: GPUTexture, gap: GPUTexture, oil: GPUTexture, dye: GPUTexture, timing?: PassTiming): void {
     const { pipes: p, fade, streak } = this;
     if (!p.sonoBed || !p.sonoWave || !p.sonoAmp || !p.sonoLive || !p.sonoMove || !p.sonoGlow || !p.sonoShow || !fade || !streak) return;
-    if (!this.rested) this.rest(enc);
+    if (!this.rested) this.rest(enc, timing);
     const dt = Number.isFinite(seconds) ? Math.max(0, Math.min(MOST / 60, seconds)) : 0;
     // A plate held still is held: no sound runs and no bubble moves, and the picture is the last one's to the bit.
     if (dt <= 0) return;
@@ -286,7 +286,7 @@ export class SonoPlate {
     pass.dispatchWorkgroups(w, w);
     pass.end();
 
-    const draw = enc.beginRenderPass({ label: 'sono light', colorAttachments: [{ view: this.light.createView(), loadOp: 'load', storeOp: 'store' }] });
+    const draw = enc.beginRenderPass({ label: 'sono light', timestampWrites: timing?.('sono light'), colorAttachments: [{ view: this.light.createView(), loadOp: 'load', storeOp: 'store' }] });
     draw.setPipeline(fade);
     draw.setBlendConstant([keep, keep, keep, keep]);
     draw.draw(3);

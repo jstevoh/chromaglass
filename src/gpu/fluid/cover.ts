@@ -232,7 +232,7 @@ export class FluidCover extends FluidReads {
     if (carry.sono && carry.device === this.device && !this.disposed) {
       this.sonoPlate ??= new SonoPlate(this.device, this.N);
       const enc = this.device.createCommandEncoder({ label: 'take over sono' });
-      this.sonoPlate.take(enc, carry.sono);
+      this.sonoPlate.take(enc, carry.sono, this.particleTiming);
       this.submit(enc);
     }
     const g = carry.gap;
