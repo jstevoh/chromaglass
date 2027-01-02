@@ -22,9 +22,7 @@ it is taken away or reworded.
    whole of what we ask of you.
 4. **Limits only grow.** How many panels, controls, looks and bytes of code a file may hold
    never goes down.
-5. **An older file is never refused for being old.** If there is ever a format 3,
-   ChromaGlass keeps opening format 2 files.
-6. **A newer cartridge says what it needs.** From level 2 on, a cartridge that uses an
+5. **A newer cartridge says what it needs.** From level 2 on, a cartridge that uses an
    addition names the level it needs, and an older ChromaGlass says "this cartridge needs a
    newer ChromaGlass" instead of drawing it wrong.
 
