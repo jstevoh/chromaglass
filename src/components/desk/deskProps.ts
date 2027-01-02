@@ -1,7 +1,7 @@
 import type { VideoShelfProps } from '../VideoShelf';
 import type { ReactNode, Ref } from 'react';
 import type { MixTakes } from '../../lib/mixFade';
-import type { LiquidType, VisualizerSettings } from '../../types';
+import type { GoOn, LiquidType, VisualizerSettings } from '../../types';
 import type { DeskLayout } from '../../lib/deskLayout';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import type { DeskDots } from './DeskHeader';
@@ -145,6 +145,11 @@ export interface DeskProps {
   onCue: (id: string) => void;
   onCueNow: (id: string) => void;
   onGo: () => void;
+  /** When a Go lands (PLAN 10-go): the room's Go On setting, and its setter. */
+  goOn: GoOn;
+  onGoOn: (m: GoOn) => void;
+  /** Go on the next bar whatever the setting says: the phone's long press on Go. */
+  onGoBar: () => void;
   /** Undo the last look fade from the Cues panel (PLAN 49a / H3-07). */
   onBack?: () => void;
   canBack?: boolean;
