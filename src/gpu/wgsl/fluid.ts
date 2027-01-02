@@ -689,15 +689,46 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
     carried liquid (clamping rf into [0, wf] alone lowered the peak from
     1.28019 to 1.23006). Both fixes leave water-rich trough cells (c < 1.0)
     untouched while keeping trough shares bounded.
+
+    But a dish cell already past full has to be let out at its own share
+    (PLAN 19ak-113). \`npm run oilkept\` on the domed dish read a column at
+    1.1217 of full, one cell inside the rim (208,227 at 256²), from 24 kicks
+    in, on the cloud's software GPU and on Metal alike. It was not the solve:
+    read step by step, the water crossing that cell's four faces matched its
+    gap's change to 0.0000 of a gap. The cells inside stand a per cent or two
+    over full under a press (the solve's residual, one V-cycle; mixVolumed's
+    note above), and an inner face carries that excess on with the oil, as
+    any upwind face does: two such faces brought oil in at 1.03 to 1.10 of
+    the liquid crossing. The two rim faces let it out at 1 and no more, so
+    what was over full stayed behind in the last cell before the rim, its gap
+    closing on it, and the cells behind it filled in turn (52 cells over
+    1.05 by step 24, none once this bound moved).
+
+    So the bound is the liquid crossing times the share of the cell it comes
+    from, where that is past 1: the rim passes what an inner face would, both
+    ways. It makes no oil (what one cell gives the other takes), a cell at or
+    under full keeps the bound above, unchanged, and a cell cannot be packed
+    past the fuller of itself and the cell that feeds it. Line 2 of
+    \`oilkept\` went 1.1217 to 1.0253, the excess the press itself makes
+    further in.
+
+    Both ways, and not only out, because the glass comes back up. Let out at
+    its share and drawn back at 1, the liquid leaves its excess in the trough
+    a little more each beat: on a dish all of oil, pressed for 8 steps and
+    let go for 22, the trough read 1.0989 when the glass had risen (1.1082
+    before any of this, and 1.38 inside the rim), and 1.0175 drawn back at
+    its own share (line 6 of \`oilkept\`).
   */
   var rf = rFlux * lipShare(a, e, c, n);
   if (A.a.z > 0.5 && rimSide(a, f32(n)) != rimSide(b, f32(n))) {
     let wf = wFlux(a, e, n);
     let ra = rimSide(a, f32(n));
+    let over = max(mx(select(b, a, c >= 0.0), n).r, 1.0);
     if (A.a.x < 0.5 && (c >= 0.0) == ra && mx(select(b, a, ra), n).r >= 1.0) {
-      rf = wf;
+      rf = wf * over;
     }
-    rf = select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0);
+    let most = wf * over;
+    rf = select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
   }
   return vec3f(rf, f.g, f.b);`)
     .replace('  let m = here.rgb - d;',

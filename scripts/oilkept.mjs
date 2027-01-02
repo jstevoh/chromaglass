@@ -88,6 +88,10 @@
  *      of the plate, from before the move to after the new grid's first
  *      step, within MOVE_KEPT.
  *
+ *   6. Liquid the press drove over the rim comes back with the oil it took:
+ *      a dish all of oil, pressed for one beat and let up, holds no column
+ *      past FULL once the glass has risen (BEAT_N below).
+ *
  *   npm run oilkept                      (any adapter that computes: scripts/lab.mjs)
  *   SECS=2 N=256 node scripts/oilkept.mjs
  */
@@ -155,13 +159,29 @@ const REST = 0.03;
   rest (+23.1% at 0.2, +19.9% at 0.05): ask 3 was red by a tenth of a percent
   with nothing wrong in the glass or the oil.
 
-  ASK 2 IS RED ON THIS DISH, AND THAT IS A FAULT IN THE APP (PLAN 19ak-113):
-  the oil at the rim packs to 1.12 of full, with the old thick oil 1.11, where
-  it packed to 1.01 until 0fe81d9f (the held press, 1.06 once 590a7706 had
-  mended its worst) and 2d5bae8a (the capillary step, 1.11). Lava Pop's flat
-  dish hid it. Most looks wear the domed one, so the dish stays 0.5 here.
+  This dish also found a fault the flat one hid (PLAN 19ak-113), so it stays.
+  On it ask 2 was red from 2026-12-26: the oil one cell inside the rim packed
+  to 1.1217 of full, because the rim's faces let a column past full out at a
+  share of 1 while the faces behind brought oil in at 1.03 to 1.10. They pass
+  it at the share of the cell it comes from now (fluid.ts, mixVolumed) and ask 2 reads 1.0253
+  here. Most looks wear this dish.
 */
 const DOMED = 0.5;
+/*
+  Ask 6, one beat (PLAN 19ak-113). Asks 1 to 5 kick the glass at every step,
+  so it never comes back up, and they cannot see what the rim does with
+  liquid drawn back into the dish. A rim that lets oil out at its own share
+  and takes it back at 1 passes all five and leaves the excess in the trough
+  on each beat. So: a dish all of oil, where the excess is at the rim from the
+  first step, pressed for BEAT_ON steps and let up until BEAT_STEPS. At 128²
+  a run of it is seconds. Measured in the cloud at the end of the beat: the
+  largest share 1.1082 on main and 1.0989 with the way out alone mended, both
+  in the trough; 1.0210 with both ways. Held to FULL, as ask 2 is. The glass
+  must have gone down and come up, and drawn beads back, or the way back was
+  never asked: the middle third's gap read 0.687 of its rest at the eighth
+  step and 0.938 at the thirtieth, the beads' oil 2904 then 1640.
+*/
+const BEAT_N = 128, BEAT_ON = 8, BEAT_STEPS = 30, BEAT_DOWN = 0.75, BEAT_UP = 0.85;
 /*
   The dish's own rest gap, cell by cell. Until PR 1872 every look rested
   flat at REST, and this file read the gap against that one number. PR 1872
@@ -240,7 +260,7 @@ const kicks = Array.from({ length: SECS * 60 }, () => ({ x: 0.5 + (rnd() - 0.5) 
 
 const { page, close } = await openLab();
 const reads = [];
-let moves = null;
+let moves = null, beat = null;
 try {
   await page.evaluate(async ({ N, P, lay, restOfSrc }) => {
     await lab.create(N, N);
@@ -308,6 +328,24 @@ try {
     for (const r of [was, same, calm, moved, domed]) delete r.q;
     return { was, same, calm, moved, domed };
   }, { P, N, dome, to: MOVE_N });
+
+  // Ask 6: a dish all of oil, one beat of the same kicks, and the glass let back up.
+  beat = await page.evaluate(async ({ P, dome, n, on, steps, ks, a, radii }) => {
+    await lab.create(n, n);
+    await lab.step(1, { ...P, dt: 1e-6 });
+    lab.solver().addMix(0.5, 0.5, 1.5, { oil: 1 }); lab.flush();
+    const laid = await __read(dome);
+    let down = null;
+    for (let s = 0; s < steps; s++) {
+      if (s < on) lab.glassPress(ks[s].x, ks[s].y, a, radii);
+      lab.sheetStep(1 / 60, P.gapSpring, P.plateCurve); lab.glassStep(1 / 60, P.gapSpring, P.plateCurve); lab.flush();
+      await lab.step(1, P, true);
+      if (s === on - 1) down = await __read(dome);
+    }
+    const up = await __read(dome);
+    for (const r of [laid, down, up]) delete r.q;
+    return { laid, down, up };
+  }, { P, dome, n: BEAT_N, on: BEAT_ON, steps: BEAT_STEPS, ks: kicks, a, radii: kp.radii });
 } finally { await close(); }
 
 let fails = 0;
@@ -364,5 +402,7 @@ ok(!!moves && moves.was.beadOil >= BEAD_OIL * laid.vol && Math.abs(sameKept) <= 
   `4. a grid move keeps the beads' oil and the gap: at once to ${N}², pressed, ${moves ? moves.was.vol.toFixed(2) : '-'} → ${moves ? moves.same.vol.toFixed(2) : '-'} (${pct(sameKept)}, the beads ${moves ? moves.was.beadOil.toFixed(1) : '-'} → ${moves ? moves.same.beadOil.toFixed(1) : '-'}); on to ${MOVE_N}², the middle third's gap ${moves ? moves.was.gap.toFixed(4) : '-'} of its rest before (pressed, under ${PRESSED}) and ${moves ? moves.domed.gap.toFixed(4) : '-'} after the new grid's first step (${pct(gapKept)}, within ${pct(GAP_KEPT)}), the area through the step ${moves ? pct(carried(moves.domed) / carried(moves.moved) - 1) : '-'}, the oil's volume over the plate across the move ${pct(movedKept)} (its area and beads ${pct(areaMoved)}, not asked), ${moves ? moves.calm.beadOil.toFixed(1) : '-'} in beads before (each within ${pct(MOVE_KEPT)})`);
 ok(Number.isFinite(domedKept) && Math.abs(domedKept) <= MOVE_KEPT,
   `5. a grid move and its first step keep the oil: the volume per cell of the plate from before the move (pressed) to after the new grid's first step ${pct(domedKept)} (within ${pct(MOVE_KEPT)}), Plate Shape ${dome.curve}`);
+ok(!!beat && beat.down.gap < BEAT_DOWN && beat.up.gap > BEAT_UP && beat.down.beadOil > 1.5 * beat.up.beadOil && Math.abs(beat.up.vol / beat.laid.vol - 1) <= VOL_KEPT && beat.up.most <= FULL,
+  `6. liquid the press drove over the rim comes back with the oil it took: a dish all of oil at ${BEAT_N}², pressed for ${BEAT_ON} steps and let up for ${BEAT_STEPS - BEAT_ON}, the middle third's gap ${beat ? beat.down.gap.toFixed(3) : '-'} (under ${BEAT_DOWN}) then ${beat ? beat.up.gap.toFixed(3) : '-'} (over ${BEAT_UP}), the beads' oil ${beat ? beat.down.beadOil.toFixed(0) : '-'} → ${beat ? beat.up.beadOil.toFixed(0) : '-'} (under two thirds left), the oil kept to ${beat ? pct(beat.up.vol / beat.laid.vol - 1) : '-'} (within ${pct(VOL_KEPT)}), the largest share then ${beat ? `${beat.up.most.toFixed(4)} at cell ${beat.up.at.i},${beat.up.at.j}, ${beat.up.at.r.toFixed(4)} from the middle` : '-'} (at most ${FULL}; 1.1082 in the trough before 19ak-113)`);
 console.log(fails ? `oilkept: ${fails} FAIL` : 'oilkept: all ok');
 process.exit(fails ? 1 : 0);
