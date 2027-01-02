@@ -11,7 +11,7 @@
  * Allocated lazily ONLY when a Cartridge is loaded and disposed immediately on unload:
  * default ChromaGlass frames pay zero passes, zero VRAM, and zero allocations.
  */
-import { Disposer } from './kit';
+import { Disposer, type PassTiming } from './kit';
 import { viewOf } from './groupCache';
 import { CARTRIDGE_UNIFORM_FLOATS, wrapCartridgeWgsl } from './wgsl/cartridge';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS, reportCartridgeCompile } from '../lib/cartridgeBridge';
@@ -384,6 +384,7 @@ export class WebGPUCartridgePass {
     cur: number,
     fields: PlateFluidFields | null,
     frame: CartridgeFrameInput,
+    timing?: PassTiming,
   ): number {
     if (frame.revision !== this.compilingRevision || this.tryAgain) {
       if (frame.revision !== this.compilingRevision) this.triesLeft = COMPILE_RETRIES;
@@ -461,8 +462,10 @@ export class WebGPUCartridgePass {
       nematicQ ?? this.blankNematic,
     );
 
+    // Timed like the plate it is drawn over (kit.ts `PassTiming` says why): at full size the lens is the dearest pass of its frame.
     const pass = encoder.beginRenderPass({
       label: 'cartridge',
+      timestampWrites: timing?.('cartridge'),
       colorAttachments: [{
         view: viewOf(dstTex),
         loadOp: 'clear',

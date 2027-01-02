@@ -264,6 +264,8 @@ export function makeDraw(
   let filmUp: FilmFrame | null = null, filmUpN = 0;
   const readSpecks = () => plate.glint.readSatellites();
   const splatTiming = (label: string) => gpu.stage?.profiler.renderPass(label);
+  // The same for the chain's new effects (the pour map, the lens, Living Matter, the optics), which begin compute passes as well as render ones: made once here, so handing it on each frame makes nothing (gpu/kit.ts `PassTiming` says why they are timed).
+  const postTiming = (label: string) => gpu.stage?.profiler.pass(label);
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
@@ -604,7 +606,7 @@ export function makeDraw(
             POUR_MAP_FRAME.flowRate = view.flowRate;
             POUR_MAP_FRAME.seconds = view.seconds;
             POUR_MAP_FRAME.physical = light > 0;
-            post.pourMap(encoder, plate.leadFields, readPourMapState(), POUR_MAP_FRAME);
+            post.pourMap(encoder, plate.leadFields, readPourMapState(), POUR_MAP_FRAME, postTiming);
           } else {
             post.pourMap(encoder, null, null, null);
           }
@@ -697,7 +699,7 @@ export function makeDraw(
             CARTRIDGE_FRAME.night = view.settings.night ?? 0;
             CARTRIDGE_FRAME.physical = light > 0;
             CARTRIDGE_FRAME.audioRevision = cs.audioRevision;
-            post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME);
+            post.cartridge(encoder, plate.leadFields, CARTRIDGE_FRAME, postTiming);
           } else {
             CARTRIDGE_SMOOTH.initialized = false;
             post.cartridge(encoder, null, null);
@@ -719,7 +721,7 @@ export function makeDraw(
             LIVING_FRAME.falloffRadius = c01(view.settings.falloffRadius ?? 0.55);
             LIVING_FRAME.falloffSoftness = c01(view.settings.falloffSoftness ?? 0.35);
             LIVING_FRAME.physical = light > 0;
-            post.livingMatter(encoder, plate.leadFields, LIVING_FRAME);
+            post.livingMatter(encoder, plate.leadFields, LIVING_FRAME, postTiming);
           } else {
             post.livingMatter(encoder, null, null);
           }
@@ -737,7 +739,7 @@ export function makeDraw(
             OPTICS_FRAME.audioBass = Math.min(1, Math.abs(view.audio.beatSway));
             OPTICS_FRAME.audioLevel = Math.min(1, Math.max(view.audio.brightness, Math.abs(view.audio.beatSway)));
             OPTICS_FRAME.physical = light > 0;
-            post.optics(encoder, plate.leadFields, OPTICS_FRAME);
+            post.optics(encoder, plate.leadFields, OPTICS_FRAME, postTiming);
           } else {
             post.optics(encoder, null, null);
           }

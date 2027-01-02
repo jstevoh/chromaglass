@@ -1160,6 +1160,29 @@ export class GpuProfiler {
   }
 }
 
+/**
+ * What a pass that lives in a file of its own is handed so it can time itself:
+ * it asks for a place by its label when it begins, and gets the timestampWrites
+ * of whichever profiler its encoder belongs to (the stage's for the drawing, a
+ * solver's for what a step encodes), or undefined when timing is off or full.
+ *
+ * A function, not a ready descriptor, because one call to such a file begins
+ * up to eleven passes and which of them run is decided inside it: a place
+ * handed over for a pass that then does not begin would be resolved holding
+ * the last frame's times, and the profiler would go on charging a frame for
+ * work it did not do. One type serves compute and render passes, whose
+ * descriptors have the same shape (`GpuProfiler.renderPass`).
+ *
+ * Why every pass has to ask (PLAN 19ak, the week's review item A9): the Auto
+ * quality governor steers on the sum of these places (`lib/gpuPasses.ts`
+ * `frameGpuMs`), so a pass begun without one is GPU time the governor cannot
+ * see. The lens, Living Matter, the optics, the pour map and the nematic field
+ * arrived with twenty-two such passes between them, and on their looks the
+ * governor read a frame as cheaper than it was and held quality it should
+ * have shed (`npm run posttimed`).
+ */
+export type PassTiming = (label: string) => GPUComputePassTimestampWrites | undefined;
+
 // ── Errors ───────────────────────────────────────────────────────────
 
 /**

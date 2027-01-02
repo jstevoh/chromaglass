@@ -316,7 +316,7 @@ carry it is made, or edited, by hand.
 
 Reveal logo works the same in the Mac app, where the plate is drawn by a helper
 outside the page: the press and the logo's picture both cross to it, the logo
-as a copy of its pixels (at most 512 by 512). The watermark is drawn from that
+as a copy of its pixels (at most 1024 by 1024 of area). The watermark is drawn from that
 copy, and so is the reveal. A picture poured onto the plate crosses the same
 way, once, when it is poured. A film does not cross yet.
 
