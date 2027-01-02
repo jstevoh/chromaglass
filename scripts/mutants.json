@@ -529,6 +529,282 @@
       "expect": [
         "The effects a look turns on are built before they are drawn"
       ]
+    },
+    {
+      "id": "pour-sharp-pass-left-out",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/draw.ts",
+      "find": "          if (wantPourMap) {",
+      "replace": "          if (wantPourMap && !wantPost) {",
+      "fault": "The frame never asks for the sharp picture, so a poured logo or still is the solver's dye alone, a blur at the show's size. Logo Reveal still changes the plate, so the helper's own reveal check passes.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-still-never-sharp",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/acts.ts",
+      "find": "        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);\n",
+      "replace": "",
+      "fault": "A poured photograph reaches the dye and never the sharp picture over it.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-still-turned-with-dish",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/acts.ts",
+      "find": "seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0)",
+      "replace": "seedPourImage(imageData, 0)",
+      "fault": "The sharp picture is not told the angle the dish stands at, so a still poured on a turned dish lands askew over its own dye.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-never-sharp",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "      seedPourLogo(markRef.current, LOGO_REVEAL_WIDTH, rotationAnglesRef.current[0] ?? 0);\n",
+      "replace": "",
+      "fault": "Logo Reveal pours the dye and never asks for the sharp logo over it.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-upside-down",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/pourMapBridge.ts",
+      "find": "    flipY: true,",
+      "replace": "    flipY: false,",
+      "fault": "The sharp logo is laid upside down over the dye of the right way up.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-never-let-go",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(true);",
+      "fault": "The sharp logo is held for good: the rods stir the dye away underneath it and the logo stays on the plate like a sticker.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-hold-not-told",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(false);",
+      "fault": "The sharp logo is never told it is held, so with Logo keep on it fades off the wall by itself eighteen seconds after the press, between two songs.",
+      "expect": [
+        "A kept logo stays sharp until the next look"
+      ]
+    },
+    {
+      "id": "pour-stays-through-new-look",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/lay.ts",
+      "find": "    clearPourMap();\n    bubblesRef.current.clear();",
+      "replace": "    bubblesRef.current.clear();",
+      "fault": "A new look clears the dish and leaves the last song's sharp logo over it for up to half a minute.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-stays-through-clear",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/drain.ts",
+      "find": "        bubblesRef.current.clear();\n        clearPourMap();\n",
+      "replace": "        bubblesRef.current.clear();\n",
+      "fault": "Clear empties the dish and leaves the sharp picture on the wall.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-stays-through-drain",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/drain.ts",
+      "find": "        clearPourMap();\n        beadsRef.current.clear();\n        drainFrameRef.current = 0;\n",
+      "replace": "        beadsRef.current.clear();\n        drainFrameRef.current = 0;\n",
+      "fault": "The drain empties the dish and leaves the sharp picture on the wall.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "stencil-not-given-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/post.ts",
+      "find": "count, this.markTexture ?? this.blankMark, this.sampler",
+      "replace": "count, this.blankMark, this.sampler",
+      "fault": "The card's own pass is handed the empty logo, so with a logo loaded the stencil still cuts its star.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-camera-not-given-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/draw.ts",
+      "find": "cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0, post?.mark);",
+      "replace": "cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0);",
+      "fault": "With the camera on the gels are laid by another path, which is not told of the logo: the stencil turns into a star when the camera comes on.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-logo-upside-down",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "0.5 - q.y / (2.0 * halfH)",
+      "replace": "0.5 + q.y / (2.0 * halfH)",
+      "fault": "The card is cut to the logo upside down.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-white-ground-one-hole",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "let opaqueBg = corner.a > 0.95;",
+      "replace": "let opaqueBg = corner.a > 1.95;",
+      "fault": "A logo sent on a white ground with no transparency, as most clients send one, cuts one plain rectangle out of the card.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-colour-not-a-gel",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "* spread * 0.82;",
+      "replace": "* spread * 0.0;",
+      "fault": "The coloured parts of the logo let plain light through instead of colouring it.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-look-cuts-plain-card",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/presetsCut.ts",
+      "find": "cutGels: 1, glassSmear: 0, cutKind: 'logo'",
+      "replace": "cutGels: 1, glassSmear: 0, cutKind: 'card'",
+      "fault": "The Logo Stencil look lays the ordinary black card of round and triangular holes, and the loaded logo is nowhere.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "shelf-keeps-nothing",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/app/useCastFeed.ts",
+      "find": "          else void saveLogoDataUrl(effectiveFile.name, url);\n",
+      "replace": "",
+      "fault": "A loaded logo goes on the wall and is never put on the shelf, so the client's logo is gone when the app is started again.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-same-logo-twice",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "existing.find((item) => item.src === dataUrl)",
+      "replace": "existing.find((item) => item.src === dataUrl && item.name !== name)",
+      "fault": "Every load of the same file puts another copy of it on the shelf.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-same-name-is-same-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "existing.find((item) => item.src === dataUrl)",
+      "replace": "existing.find((item) => item.name === name)",
+      "fault": "A client's new version of a logo, under the old file's name, is taken for the one already kept and thrown away.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-click-saves-again",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "  return tagLibraryFile(file, logo.id);",
+      "replace": "  return file;",
+      "fault": "A logo picked from the shelf is taken for a new file, so ChromaGlass's own mark is kept a second time as one of the performer's.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-remove-comes-back",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "tx.objectStore(STORE_NAME).delete(id);",
+      "replace": "tx.objectStore(STORE_NAME).get(id);",
+      "fault": "A removed logo is back on the shelf the next time it is read.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-no-database-keeps-nothing",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "    saveFallback([entry, ...existing]);\n",
+      "replace": "",
+      "fault": "In a browser with no database the second store is never written, and the shelf is empty at the next start.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-database-never-used",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "      req.onsuccess = () => resolve(req.result);",
+      "replace": "      req.onsuccess = () => resolve(null);",
+      "fault": "The browser's database is never used and every logo goes to the small second store, which is a few megabytes for everything the app keeps and says nothing when it is full.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
     }
   ]
 }
