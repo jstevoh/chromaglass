@@ -1713,6 +1713,22 @@
       ]
     },
     {
+      "name": "The off-beat hand comes back after a skip",
+      "shard": "sound2",
+      "run": "npm run countjump",
+      "why": [
+        "The hand on the off-beat after a jump in the song (PLAN 57-96b): a chop",
+        "on every and, a rock beat, a one-drop, a funk beat and a waltz, each",
+        "whole, with one, two, a half and 1.4 beats cut out at two places in the",
+        "bar, one and two cut out twice, and with the sound gone for 4.5 s. From seven seconds after a cut",
+        "of whole beats, or once the beat is found and four bars heard after any",
+        "other, nine in ten of the song's answers are met again",
+        "(or all but one of a few), at most one hit is on anything else, the one is the",
+        "song's own, and nothing plays in the silence. The song with nothing cut",
+        "is the control. 82 of 224 lines were red before. Half a minute."
+      ]
+    },
+    {
       "name": "The hands follow the kind of bar and beat",
       "shard": "sound2",
       "run": "npm run grooveuses -- --owed=count,press,round,line,wired,swing,pace,level,strikes,hold",
