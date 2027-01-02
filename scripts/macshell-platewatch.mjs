@@ -22,6 +22,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bare } from './macshell-plate.mjs';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -111,7 +112,9 @@ export function plateWatchCore({ check, probeSays, root }) {
   // ── the app's glue ──
   const code = (file) => bare(readFileSync(join(root, 'mac/Sources/ChromaGlassNative', file), 'utf8'));
   const count = (text, part) => text.split(part).length - 1;
-  const plate = code('DawnPlate.swift');
+  // The plate's class whole, every `DawnPlate*.swift` (dawnPlateSource.mjs, 13-native-6b-22d): `pipe` and `gives`
+  // below are two of its files read again by themselves, for the pins that are about where in them a line stands.
+  const plate = bare(dawnPlateSource(root));
   const pipe = code('DawnPlatePlumbing.swift');
   const gives = code('DawnPlateWatch.swift');
 
@@ -124,7 +127,7 @@ export function plateWatchCore({ check, probeSays, root }) {
   const between = pipe.slice(heard, tookAt);
   const watched = /helperWatch\.watches\(child\)trychild\.run\(\)/.test(plate);
   check('every ask is counted before it is written, every answer as its line is read, and the watch holds the helper before it runs',
-    !!counted && write > counted.index && heard >= 0 && tookAt > heard && between.includes('DispatchQueue.main.async') && watched && count(pipe + plate + gives, 'helperWatch.asked(') === 1 && count(pipe + plate + gives, 'helperWatch.answered(') === 1,
+    !!counted && write > counted.index && heard >= 0 && tookAt > heard && between.includes('DispatchQueue.main.async') && watched && count(plate, 'helperWatch.asked(') === 1 && count(plate, 'helperWatch.answered(') === 1,
     `counted at ${counted?.index ?? -1}, written at ${write}; heard at ${heard}, handed to the main thread at ${tookAt}; watched from its start ${watched}`);
 
   // The look, whole: on the watch's own queue, never the main one, and the only end it knows
@@ -157,9 +160,13 @@ export function plateWatchCore({ check, probeSays, root }) {
   // Every resize sent is counted, and every one the app had no surfaces for is said to be one
   // that was never sent; a fresh count at each open. The count comes after the surfaces are
   // had: before them, one there were none for is counted twice and its failure waits for good.
+  // The class is read whole (13-native-6b-22d), so these count every file of it: a resize is
+  // counted in three places, at the two sends (`after`, each by its text) and where one never
+  // sent fails (`failed`, by its text), and a fourth anywhere in the class is red. Read from
+  // the class's own file alone the count was 2, and one added in a file beside it went unseen.
   const sends = [count(plate, 'send(["resize"'), count(plate, 'rescues.asked()'), count(plate, ',sent:false)'), count(plate, 'rescues=PlateResizes()')];
   const after = count(plate, 'sent:false);return}turn.sent(surfaces)rescues.asked()frames.sync{resizing=true}');
   check('a resize that failed is asked again on a new set, or given up, and each one sent is counted once',
-    heads && failed && took && after === 2 && same(sends, [2, 2, 2, 2]),
-    `its answer read ${heads}, its failure ${failed}, its success ${took}; resizes sent, counted, never sent, counts begun ${sends.join(', ')} (2, 2, 2, 2), counted once the surfaces are had ${after} (2)`);
+    heads && failed && took && after === 2 && same(sends, [2, 3, 2, 2]),
+    `its answer read ${heads}, its failure ${failed}, its success ${took}; resizes sent, counted, never sent, counts begun ${sends.join(', ')} (2, 3, 2, 2), counted once the surfaces are had ${after} (2)`);
 }

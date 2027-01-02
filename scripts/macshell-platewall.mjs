@@ -41,6 +41,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 
 export function wallsCore({ check, probeSays }) {
   const free = (carried, busy, taken = []) => {
@@ -178,12 +179,13 @@ export function stageCore({ check, probeSays, root }) {
   // forgotten at a new open, an open made at the stage's pixels (the helper faults: its
   // new engine has no stage yet), and a wall that went leaving the stage held. So each of
   // those places is held to its text, as `surfacesCore` holds the surfaces' (macshell-plate.mjs):
-  // the file with its white space taken out, comments and all, so a comment inside one of
-  // these spans breaks its pin and belongs in the doc comment above the function. The
+  // the source with its white space taken out, comments and all, so a comment inside one of
+  // these spans breaks its pin and belongs in the doc comment above the function (the plate's
+  // class is read whole, every `DawnPlate*.swift`: dawnPlateSource.mjs, 13-native-6b-22d). The
   // behaviour itself is read where it can run: `enginehelper` for the helper's half, the
   // wall check's app lines on a Mac for the whole.
   const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
-  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const plate = dawnPlateSource(root).replace(/\s+/g, '');
   const projector = tight('mac/Sources/ChromaGlassNative/MetalProjector.swift');
   const pin = (name, ok) => check(`plate stage, the app: ${name}`, ok, ok ? '' : 'the text this line holds is gone from the Swift source');
   pin('a stage line from the page sets the stage, and a lifted one lifts it',
@@ -291,7 +293,7 @@ export function clockCore({ check, probeSays, root }) {
   // space out, comments in: a comment inside one of these spans breaks its pin). What
   // the rule does to the wall is the show Mac's reading (the plan log has it).
   const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
-  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const plate = dawnPlateSource(root).replace(/\s+/g, '');
   const projector = tight('mac/Sources/ChromaGlassNative/MetalProjector.swift');
   const pin = (name, ok) => check(`plate clock, the app: ${name}`, ok, ok ? '' : 'the text this line holds is gone from the Swift source');
   pin('every refresh of either link is put to the rule before anything is asked or counted',
@@ -312,10 +314,11 @@ export function clockCore({ check, probeSays, root }) {
   // Two notices, since neither covers the other: a window moved between screens of one scale
   // changes nothing the layout hears, and a mode change moves no window.
   // Comments out for these: a line that only a comment still holds is a line that does nothing.
-  const code = (path) => readFileSync(join(root, path), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  const lines = (text) => text.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  const code = (path) => lines(readFileSync(join(root, path), 'utf8'));
   const rate = code('mac/Sources/ChromaGlassNative/WallRate.swift');
   const takes = code('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
-  const sized = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const sized = lines(dawnPlateSource(root));
   pin('a wall is told its screen\'s rate when its window changes screens and when a screen changes mode',
     rate.includes('(NSWindow.didChangeScreenNotification,window)') && rate.includes('(NSApplication.didChangeScreenParametersNotification,nil)')
     && rate.includes('wall.refreshRate=Double(screen.maximumFramesPerSecond)}tell()letnotices'));

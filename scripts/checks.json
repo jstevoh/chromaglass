@@ -3438,6 +3438,32 @@
       ]
     },
     {
+      "name": "The checks read the Mac app's plate as one class, every file of it",
+      "shard": "logic",
+      "run": "npm run dawnplatesource",
+      "always": true,
+      "why": [
+        "PLAN 13-native-6b-22d: the Mac app's plate is one Swift class in six files named for it (the class itself in",
+        "four, the types it is made with in two), and sixteen reads in ten check scripts took its text. Thirteen of",
+        "them, in eight scripts, named the class's own file alone, so a function moved to a file beside it fell out",
+        "of what those checks hold, and that file, 431 bytes under the size limit on 2027-01-02, could not be split",
+        "without a check going red or blind. The other three listed the files, each with a pattern and a sort of its",
+        "own. scripts/dawnPlateSource.mjs is now the one reader: every DawnPlate*.swift of the folder, the class's",
+        "own file first, the rest by name, a new line between two. Nine lines: the order is one answer for every",
+        "order a folder could list five names in; a stray file is left out; names with no class file are refused; a",
+        "function that lives only in a second file, or behind a link, is read, once; the text begins with the class's",
+        "own file whole, so a check that finds its place by position finds the place it found before; a comment on a",
+        "file's last line does not take the next file's first line with it; a part of the class written anywhere else",
+        "under mac/ is named; the repository's own folder is read whole, each file in order, with no part of the",
+        "class outside it; and no script but the reader names the class's own file or lists its files outside a",
+        "comment, and the reader hands out no name to build a path from. Then eleven faults are written into copies",
+        "of the reader, one at a time, and each has to turn its lines red, so every one of the nine has been seen red",
+        "by the end of each run. What it cannot see: a path built from pieces, one name picked out of the reader's",
+        "list, and an extension made under another name for the class. The last of the nine reads every script, which",
+        "no trace can name, so the check runs on every pull request (under a second)."
+      ]
+    },
+    {
       "name": "The Mac ray tracer's optics are the shared optics",
       "shard": "logic",
       "pr": "own",
