@@ -53,21 +53,40 @@
  *         work on at least 45% of its cells while `small` still executes air
  *         work on more than 0 cells (so skipping every tile, air or not,
  *         turns `air` red).
- *   same  (owed) After 30 steps of `small`, `dye`, `oilDye`, `mix` and `vel`
- *         are identical bit for bit (`Uint32Array`) whether tiles without air
- *         are skipped or not, checked in one process through the lab switch
- *         the build must add:
+ *   setup The skipping arm of `same`, run twice, agrees with itself bit for
+ *         bit at its start and after 30 steps, on a plate that is not zeros,
+ *         whose dye moved, whose air carried, and whose push took as many
+ *         substeps as a timed turn of `small`. It needs no switch, so it is
+ *         judged on main today. A value that is not a number stops the run. Each arm is a fresh plate made by the same calls, never a
+ *         snapshot restored: the snapshot does not carry the oil's capillary
+ *         history, so two runs from one snapshot differ after one step
+ *         whatever the air does (the comment at the arms has the numbers).
+ *   same  (owed) After 30 steps of `small`, `dye`, `oilDye`, `mix`, `vel` and
+ *         `heat` are identical bit for bit (`Uint32Array`) whether tiles
+ *         without air are skipped or not, checked in one process through the
+ *         lab switch the build must add:
  *           CONTRACT: `solver.airAllTiles` (boolean on `WebGPUFluid`, default
  *           `false`, matching `onePass` and `foldZero` in
  *           `src/gpu/fluid/core.ts`): when `true`, the air tile mark treats
- *           every 8 × 8 tile as holding air so no tile is skipped.
+ *           every 8 × 8 tile as holding air so no tile is skipped, and the
+ *           skip `airDonorSub` and `airDonorSubSplit` already have is off too
+ *           (their early return for a workgroup that saw no film,
+ *           `src/gpu/wgsl/fluid/airDonor.ts`): the line asks every one of the
+ *           8 core air kernels, those two among them, for air work on over
+ *           95% of the plate's cells with the switch on. It is read each
+ *           step, so it may be thrown on a plate already made.
  *         Today `solver.airAllTiles` does not exist; `same` is owed for that
  *         reason alone and fails plainly once the switch exists if any bit
  *         differs (or if `solver.airAllTiles = true` does not bring all 8
- *         core air kernels back over 95% of expected plate cells, if any
- *         compared field — `dye`, `oilDye`, `mix`, `vel`, `heat` — is all
- *         zeros, or if `idle` already passes while `solver.airAllTiles` is
- *         still absent).
+ *         core air kernels back over 95% of expected plate cells in exactly
+ *         the dispatches expected, if any compared field — `dye`, `oilDye`,
+ *         `mix`, `vel`, `heat` — is all zeros, if the setup line is red, if
+ *         the arms differ before the switch is thrown, or if `idle` already
+ *         passes while `solver.airAllTiles` is still absent). `vel` is the
+ *         field `readField('vel')` gives, the velocity with the step's forces
+ *         laid and before its carries (`velForced`), so what the thirtieth
+ *         step's own last passes did to the velocity is seen only through
+ *         the other four fields.
  *
  * Measured on main (2026-12-27, 128², SwiftShader, 7 substeps on all plates):
  *   run 1: none 327.5 ms, small 558.8 ms (ratio 1.647, spread 1.079, gap/3 0.166),
@@ -392,14 +411,20 @@ try {
       return a;
     };
 
-    await lab.create(N, N);
-    const s = lab.solver();
+    // One recipe for the plate before any air: dye, poured oil and a warm patch where the push
+    // will land, then two steps. The setup below and each arm of `same` are made by these calls.
+    const freshPlate = async () => {
+      await lab.create(N, N);
+      const made = lab.solver();
+      lab.dyeDisc(pushAt[0], pushAt[1], 0.20, [0.2, 0.5, 0.9], 1);
+      made.addMix(pushAt[0], pushAt[1], 0.14, { oil: 1 });
+      lab.vel(pushAt[0], pushAt[1], 0.14, [0, 0, heatPatch, 0]);
+      lab.flush();
+      await lab.step(2, over, false);
+      return made;
+    };
+    const s = await freshPlate();
     const device = s['device'];
-    lab.dyeDisc(pushAt[0], pushAt[1], 0.20, [0.2, 0.5, 0.9], 1);
-    s.addMix(pushAt[0], pushAt[1], 0.14, { oil: 1 });
-    lab.vel(pushAt[0], pushAt[1], 0.14, [0, 0, heatPatch, 0]);
-    lab.flush();
-    await lab.step(2, over, false);
     const baseSnap = s.takeSnapshot();
 
     const makeSnap = async (bs) => {
@@ -474,73 +499,123 @@ try {
       }
     }
 
-    // Check line `same`: bit-for-bit equality over 30 steps through solver.airAllTiles.
+    // Check line `same`: bit-for-bit equality over 30 steps through solver.airAllTiles, and the
+    // setup line under it, which needs no switch: the skipping arm, run twice, agrees with itself.
+    //
+    // Each arm is a fresh plate made by the same calls, not the `small` snapshot restored. Round
+    // two of PR 2648's review found the line could never pass: with a switch that did nothing,
+    // two runs from one snapshot differed after one step (dye 13,951 words, oilDye 8,863, mix
+    // 6,392, vel 2,359, heat 14). The step is not at fault: two fresh plates made by these calls
+    // agree in every word of all five fields after 2, 5, 6 and 35 steps. The snapshot is: it was
+    // built for Undo (PLAN 49a) and does not carry the oil's capillary history, the faces' field
+    // and each cell's σκ of the step before and which of each pair is the last one written
+    // (capKs, capHs, capLast and capHist in src/gpu/fluid/passes.ts), so a restored plate's next
+    // step reads whatever the run before it left there. With every scalar and every texture that
+    // can be copied restored on top of the snapshot the step repeated (0 words); leaving out
+    // capLast alone gave back exactly the 31,579 above, and leaving out any of the rest gave 0.
+    // The turns timed above still start from snapshots: a clock does not need equal bits.
     const hasAllTiles = 'airAllTiles' in s;
-    let same = { hasSwitch: hasAllTiles };
-    if (hasAllTiles) {
-      const readSameField = async (f) => {
-        if (f === 'heat') {
-          const hc = s['heatCarried']?.read;
-          if (!hc) return new Float32Array(0);
-          return (await s['readTextureRgba'](hc, 'read heat gpu')).data;
-        }
-        return await s.readField(f, 'gpu');
-      };
-      const countNonZero = (f, data) => {
-        let nz = 0;
-        if (f === 'heat') {
-          // Channels 0 and 1 hold h*max(T, 0) and h*max(-T, 0); channel 2 is h alone.
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i] !== 0) nz++;
-            if (data[i + 1] !== 0) nz++;
-          }
-          return nz;
-        }
-        for (let i = 0; i < data.length; i++) {
+    const readSameField = async (sv, f) => {
+      if (f === 'heat') {
+        const hc = sv['heatCarried']?.read;
+        // Never an empty field: two empty arms would agree in every word they do not have.
+        if (!hc) throw new Error('an arm of same carries no heat: its heat cannot be compared');
+        return (await sv['readTextureRgba'](hc, 'read heat gpu')).data;
+      }
+      return await sv.readField(f, 'gpu');
+    };
+    const countNonZero = (f, data) => {
+      let nz = 0;
+      if (f === 'heat') {
+        // Channels 0 and 1 hold h*max(T, 0) and h*max(-T, 0); channel 2 is h alone.
+        for (let i = 0; i < data.length; i += 4) {
           if (data[i] !== 0) nz++;
+          if (data[i + 1] !== 0) nz++;
         }
         return nz;
-      };
-      const run30 = async (allTiles) => {
-        restore('small');
-        s.airAllTiles = allTiles;
-        lab.whirl(pushAt[0], pushAt[1], pushWidth, pushSpeed);
-        lab.flush();
-        await lab.step(1, over, true);
-        await lab.step(sameSteps - 1, over, false);
-        await device.queue.onSubmittedWorkDone();
-        const out = {};
-        const nonZero = {};
-        for (const f of sameFields) {
-          const data = await readSameField(f);
-          out[f] = Array.from(new Uint32Array(data.buffer, data.byteOffset, data.length));
-          nonZero[f] = countNonZero(f, data);
-        }
-        return { out, nonZero };
-      };
-      restore('small');
-      const dye0 = await s.readField('dye', 'gpu');
-      const dye0Bits = Array.from(new Uint32Array(dye0.buffer, dye0.byteOffset, dye0.length));
-      const skipped = await run30(false);
-      const forced = await run30(true);
-      s.airAllTiles = false;
-      const diffs = {};
+      }
+      for (let i = 0; i < data.length; i++) {
+        if (data[i] !== 0) nz++;
+      }
+      return nz;
+    };
+    // A copy, because a later read may reuse the buffer this one came in.
+    const bitsOf = (data) => new Uint32Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+    const readBits = async (sv) => {
+      const bits = {};
+      const nonZero = {};
       for (const f of sameFields) {
-        let diff = 0;
+        const data = await readSameField(sv, f);
+        // A plate gone to NaN is not zero, and NaN's bits equal NaN's bits: it would pass every line below.
+        for (let i = 0; i < data.length; i++) {
+          if (!Number.isFinite(data[i])) throw new Error(`an arm of same reads ${data[i]} in ${f} at word ${i}`);
+        }
+        bits[f] = bitsOf(data);
+        nonZero[f] = countNonZero(f, data);
+      }
+      return { bits, nonZero };
+    };
+    const arm = async (allTiles) => {
+      const sv = await freshPlate();
+      sv.setBubbles(pack(smallB), smallB.length, new Float32Array(4 * smallB.length));
+      // Three quiet steps so the bubble has fully arrived and stands still, as makeSnap's.
+      await lab.step(3, over, false);
+      // Read before the switch is thrown, so the line can say the arms started equal.
+      const start = await readBits(sv);
+      if (allTiles) sv.airAllTiles = true;
+      lab.whirl(pushAt[0], pushAt[1], pushWidth, pushSpeed);
+      lab.flush();
+      await lab.step(1, over, true);
+      // What says the arm was the plate the lines above measured: its air carried on the step the
+      // push landed, in as many substeps as a timed turn of `small` takes. Each arm is a new
+      // solver, so a bubble that did not take or an air kernel not yet built would leave two
+      // plates with no air in them, which agree in every word and say nothing about skipping.
+      const airAtPush = !!sv['airCarry'];
+      const nAtPush = (await sv.readCarry())?.n ?? 0;
+      await lab.step(sameSteps - 1, over, false);
+      await sv['device'].queue.onSubmittedWorkDone();
+      const end = await readBits(sv);
+      return { start: start.bits, end: end.bits, nonZero: end.nonZero, n: nAtPush, air: airAtPush && !!sv['airCarry'] };
+    };
+    const differ = (x, y) => {
+      const o = {};
+      for (const f of sameFields) {
+        // Words that differ, and any one side has that the other lacks.
+        const both = Math.min(x[f].length, y[f].length);
+        let diff = Math.abs(x[f].length - y[f].length);
         let first = -1;
-        for (let i = 0; i < skipped.out[f].length; i++) {
-          if (skipped.out[f][i] !== forced.out[f][i]) {
+        for (let i = 0; i < both; i++) {
+          if (x[f][i] !== y[f][i]) {
             if (first < 0) first = i;
             diff++;
           }
         }
-        diffs[f] = { diff, first, len: skipped.out[f].length, nonZero: skipped.nonZero[f] };
+        o[f] = { diff, first, len: x[f].length };
       }
-      let moved = 0;
-      for (let i = 0; i < skipped.out.dye.length; i++) {
-        if (skipped.out.dye[i] !== dye0Bits[i]) moved++;
-      }
-      same = { hasSwitch: true, diffs, dyeNonZero: skipped.nonZero.dye, dyeMoved: moved };
+      return o;
+    };
+    const skipped = await arm(false);
+    const again = await arm(false);
+    const withNonZero = (d) => { for (const f of sameFields) d[f].nonZero = skipped.nonZero[f]; return d; };
+    let moved = 0;
+    for (let i = 0; i < skipped.end.dye.length; i++) {
+      if (skipped.end.dye[i] !== skipped.start.dye[i]) moved++;
+    }
+    const same = {
+      hasSwitch: hasAllTiles,
+      repeatStart: differ(skipped.start, again.start),
+      repeat: withNonZero(differ(skipped.end, again.end)),
+      dyeNonZero: skipped.nonZero.dye,
+      dyeMoved: moved,
+      n: [skipped.n, again.n],
+      air: [skipped.air, again.air],
+    };
+    if (hasAllTiles) {
+      const forced = await arm(true);
+      same.forcedStart = differ(skipped.start, forced.start);
+      same.diffs = withNonZero(differ(skipped.end, forced.end));
+      same.n.push(forced.n);
+      same.air.push(forced.air);
     }
 
     return { adapter: lab.adapter(), warm, times, ns, courants, flags, same };
@@ -582,7 +657,7 @@ try {
     const getBuf = (device) => {
       let b = statsMeta.bufs.get(device);
       if (!b) {
-        const size = MAX_SLOTS * 3 * LANES * 4;
+        const size = MAX_SLOTS * 4 * LANES * 4;
         b = {
           gpu: device.createBuffer({ label: 'cg air stats', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }),
           read: device.createBuffer({ label: 'cg air stats read', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
@@ -657,7 +732,7 @@ try {
         statsMeta.errors.push(`no main/global_invocation_id in ${name}`);
         return code;
       }
-      const base = slot * 3 * LANES;
+      const base = slot * 4 * LANES;
       const loadHelpers = [
         usedTypes.has('f32') ? 'fn cgLoadAirF(t: texture_2d<f32>, p: vec2i, l: i32) -> vec4f { cgDidAir = 1u; return textureLoad(t, p, l); }' : '',
         usedTypes.has('u32') ? 'fn cgLoadAirU(t: texture_2d<u32>, p: vec2i, l: i32) -> vec4u { cgDidAir = 1u; return textureLoad(t, p, l); }' : '',
@@ -677,7 +752,16 @@ fn cgFlush() {
   if (cgDidStore != 0u) { atomicAdd(&cgAirStats[${base + 2 * LANES}u + cgLane], 1u); }
 }
 `;
-      const init = `\n  cgLane = (${bounds.gidName}.x & 7u) + ((${bounds.gidName}.y & 7u) << 3u);\n  cgIn = select(0u, 1u, ${bounds.gidName}.x < u32(S.n) && ${bounds.gidName}.y < u32(S.n));\n`;
+      // The fourth block holds one number a kernel: how many of its dispatches ran at all. The hook
+      // below cannot tell, because the air kernels are dispatched indirectly: the solver encodes its
+      // largest count of substeps every step (33 here) and the GPU sizes the unused ones to nothing,
+      // so counting calls read 99 air gives where 27 ran (review of PR 2648, round two: with every
+      // third give dropped in the engine the old count still read 66 against 27 wanted and `air`
+      // passed). A dispatch of any size other than nothing always runs the invocation at the origin,
+      // and only one, so counting that invocation counts the dispatches that ran, whatever part of
+      // the plate a later build chooses to cover.
+      const ranAt = base + 3 * LANES;
+      const init = `\n  if (${bounds.gidName}.x == 0u && ${bounds.gidName}.y == 0u && ${bounds.gidName}.z == 0u) { atomicAdd(&cgAirStats[${ranAt}u], 1u); }\n  cgLane = (${bounds.gidName}.x & 7u) + ((${bounds.gidName}.y & 7u) << 3u);\n  cgIn = select(0u, 1u, ${bounds.gidName}.x < u32(S.n) && ${bounds.gidName}.y < u32(S.n));\n`;
       const body = s.slice(bounds.bodyStart, bounds.bodyEnd).replace(/\breturn\s*;/g, '{ cgFlush(); return; }');
       statsMeta.instrumented.push(name);
       return s.slice(0, bounds.start) + decl + s.slice(bounds.start, bounds.bodyStart) + init + body + '\n  cgFlush();\n' + s.slice(bounds.bodyEnd);
@@ -792,14 +876,16 @@ fn cgFlush() {
         let inv = 0;
         let air = 0;
         let st = 0;
-        const base = slot * 3 * LANES;
+        const base = slot * 4 * LANES;
         for (let l = 0; l < LANES; l++) {
           inv += u[base + l];
           air += u[base + LANES + l];
           st += u[base + 2 * LANES + l];
         }
-        const dispatches = statsMeta.dispatches.get(name) ?? 0;
-        if (inv > 0 || air > 0 || st > 0 || dispatches > 0) out[name] = { inv, air, st, dispatches };
+        // dispatches: the ones that ran (the origin's count); encoded: the calls the page made, empty ones included.
+        const dispatches = u[base + 3 * LANES];
+        const encoded = statsMeta.dispatches.get(name) ?? 0;
+        if (inv > 0 || air > 0 || st > 0 || dispatches > 0 || encoded > 0) out[name] = { inv, air, st, dispatches, encoded };
       }
       return out;
     };
@@ -821,13 +907,16 @@ fn cgFlush() {
       await lab.create(N, N);
       const s = lab.solver();
       const device = s['device'];
-      if (allTiles !== undefined && 'airAllTiles' in s) s.airAllTiles = allTiles;
       lab.dyeDisc(pushAt[0], pushAt[1], 0.20, [0.2, 0.5, 0.9], 1);
       s.addMix(pushAt[0], pushAt[1], 0.14, { oil: 1 });
       lab.vel(pushAt[0], pushAt[1], 0.14, [0, 0, heatPatch, 0]);
       if (bs.length) s.setBubbles(pack(bs), bs.length, new Float32Array(4 * bs.length));
       lab.flush();
       await lab.step(3, over, false);
+      // Thrown on a plate that has already stepped, as the arm of `same` throws it: a switch read
+      // only when a pipeline or a group is made would show its cover here from the first step and
+      // do nothing in the arm, and the arms would then agree because both skipped.
+      if (allTiles !== undefined && 'airAllTiles' in s) s.airAllTiles = allTiles;
       lab.whirl(pushAt[0], pushAt[1], pushWidth, pushSpeed);
       lab.flush();
       await device.queue.onSubmittedWorkDone();
@@ -918,11 +1007,11 @@ fn cgFlush() {
     sameSub,
     `none [${timed.ns.none.join(',')}], small [${timed.ns.small.join(',')}], half [${timed.ns.half.join(',')}]; count none=${counted.none.n} small=${counted.small.n} half=${counted.half.n}`);
 
-  const noneTotalInv = Object.values(counted.none.stats).reduce((a, x) => a + x.inv, 0);
+  const noneTotalInv = Object.values(counted.none.stats).reduce((a, x) => a + x.inv + x.dispatches, 0);
   const missingInstr = CORE_AIR_KERNELS.filter((k) => !counted.instrumented.includes(k));
   check('the baseline runs no air kernels, and all 8 active air kernels are instrumented',
     noneTotalInv === 0 && missingInstr.length === 0,
-    `none invocations ${noneTotalInv}; instrumented ${counted.instrumented.length} (${missingInstr.length ? `missing: ${missingInstr.join(', ')}` : 'all 8 core present'})`);
+    `none invocations and dispatches that ran ${noneTotalInv}; instrumented ${counted.instrumented.length} (${missingInstr.length ? `missing: ${missingInstr.join(', ')}` : 'all 8 core present'})`);
 
   const airSourceIssues = auditAirSources();
   check('every kernel in airDonor.ts, airCarry.ts and fluid.ts that reads an air texture is in the list',
@@ -944,7 +1033,7 @@ fn cgFlush() {
     const hfA = hfCells ? `${(100 * hf.air / hfCells).toFixed(2)}%` : 'n/a';
     const hfS = hfCells ? `${(100 * hf.st / hfCells).toFixed(2)}%` : 'n/a';
     const stText = isBookkeeping(name) ? ` stores ${smS}/${hfS}` : '';
-    console.log(`    ${name}: disp ${sm.dispatches}/${hf.dispatches} (exp ${smExpD}/${hfExpD}), inv ${sm.inv}/${hf.inv} (exp ${smCells}/${hfCells}), airReads ${smA}/${hfA}${stText}`);
+    console.log(`    ${name}: ran ${sm.dispatches}/${hf.dispatches} dispatches (exp ${smExpD}/${hfExpD}; ${sm.encoded}/${hf.encoded} encoded), inv ${sm.inv}/${hf.inv} (exp ${smCells}/${hfCells}), airReads ${smA}/${hfA}${stText}`);
   }
 
   // Judge `idle` (owed): unconditionally carried by GPU cell count on SwiftShader
@@ -996,7 +1085,10 @@ fn cgFlush() {
     const smAir = sm?.air ?? 0;
     const smSt = sm?.st ?? 0;
     const book = isBookkeeping(k);
-    const dispOk = hfExpD > 0 && hfDisp >= hfExpD;
+    // Exactly, now that the count is of dispatches that ran: the shares below divide by the cells
+    // expected, so a kernel run twice over half its tiles would read as one run over all of them.
+    const smExpD = expectedDispatches(k, counted.small.n, smallWidest);
+    const dispOk = hfExpD > 0 && hfDisp === hfExpD && (sm?.dispatches ?? 0) === smExpD;
     return {
       k,
       hfAir,
@@ -1011,7 +1103,34 @@ fn cgFlush() {
   check(
     `air: half-air (${(100 * halfCov.cellFrac).toFixed(1)}% cells) is slower than none by more than small's spread and runs air work on >= ${100 * HALF_WORK_BAR}% of plate cells`,
     halfTimeOk && halfWorkBad.length === 0,
-    `${halfSubValid ? `half/none ${halfRate.toFixed(3)} (margin ${(halfRate - 1).toFixed(3)} vs small spread ${ratioSpread.toFixed(3)}${nHalf !== nNone ? ', per substep' : ''})` : `half substeps invalid (turns [${timed.ns.half.join(',')}], count ${counted.half.n})`}; work ${halfWorkBad.length ? `bad: ${halfWorkBad.map((r) => `${r.k} half=${(100 * r.hfAir).toFixed(1)}%/${(100 * r.hfSt).toFixed(1)}% disp=${r.hfDisp}/${r.hfExpD}`).join(', ')}` : `all ${CORE_AIR_KERNELS.length} kernels >= ${(100 * Math.min(...halfWorkFracs.map((r) => isBookkeeping(r.k) ? Math.min(r.hfAir, r.hfSt) : r.hfAir))).toFixed(1)}% and small > 0`}`,
+    `${halfSubValid ? `half/none ${halfRate.toFixed(3)} (margin ${(halfRate - 1).toFixed(3)} vs small spread ${ratioSpread.toFixed(3)}${nHalf !== nNone ? ', per substep' : ''})` : `half substeps invalid (turns [${timed.ns.half.join(',')}], count ${counted.half.n})`}; work ${halfWorkBad.length ? `bad: ${halfWorkBad.map((r) => `${r.k} half=${(100 * r.hfAir).toFixed(1)}%/${(100 * r.hfSt).toFixed(1)}% ran=${r.hfDisp}/${r.hfExpD} (small ${counted.small.stats[r.k]?.dispatches ?? 0}/${expectedDispatches(r.k, counted.small.n, smallWidest)})`).join(', ')}` : `all ${CORE_AIR_KERNELS.length} kernels >= ${(100 * Math.min(...halfWorkFracs.map((r) => isBookkeeping(r.k) ? Math.min(r.hfAir, r.hfSt) : r.hfAir))).toFixed(1)}% and small > 0`}`,
+  );
+
+  // The setup line `same` stands on, judged with or without the switch: the skipping arm, made
+  // twice from nothing by the same calls, starts equal and ends equal in every word. Were it
+  // red, a difference between the arms of `same` would say nothing about skipping tiles; and a
+  // plate that is all zeros or never moved would agree with itself for no reason, so both are asked.
+  const wordsOf = (d) => Object.entries(d).filter(([, v]) => v.diff !== 0);
+  const repeatStartBad = wordsOf(timed.same.repeatStart);
+  const repeatBad = wordsOf(timed.same.repeat);
+  const repeatZero = Object.entries(timed.same.repeat).filter(([, d]) => !(d.len > 0 && d.nonZero > 0)).map(([f]) => f);
+  const armsLive = timed.same.air.every((a) => a) && timed.same.n.every((n) => n === nSmall);
+  const repeatOk = armsLive && repeatStartBad.length === 0 && repeatBad.length === 0 && repeatZero.length === 0 && timed.same.dyeMoved > 0;
+  const listWords = (l) => l.map(([f, d]) => `${f} ${d.diff}/${d.len} (first ${d.first})`).join(', ');
+  check(
+    `setup: the skipping arm run twice (two fresh small plates, ${SAME_STEPS} steps) agrees bit for bit in ${SAME_FIELDS.join(', ')}`,
+    repeatOk,
+    repeatOk
+      ? `0 differing words at the start and after ${SAME_STEPS} steps (non-zero: ${SAME_FIELDS.map((f) => `${f}=${timed.same.repeat[f].nonZero}`).join(', ')}; dye moved ${timed.same.dyeMoved}; air carried in every arm, ${timed.same.n.join('/')} substeps at the push)`
+      : !armsLive
+        ? `an arm is not the small plate measured above: air carried ${timed.same.air.join('/')}, substeps at the push ${timed.same.n.join('/')} (a timed turn takes ${nSmall})`
+        : repeatStartBad.length
+        ? `the two plates differ before the push: ${listWords(repeatStartBad)}`
+        : repeatBad.length
+          ? `differing after ${SAME_STEPS} steps: ${listWords(repeatBad)}`
+          : repeatZero.length
+            ? `zero compared field: ${repeatZero.join(', ')}`
+            : 'dye did not move',
   );
 
   // Judge `same` (owed): bit-for-bit equality over 30 steps through solver.airAllTiles.
@@ -1032,9 +1151,15 @@ fn cgFlush() {
       const f = counted.forcedSmall?.stats[k];
       const expD = expectedDispatches(k, counted.forcedSmall?.n ?? 0, smallWidest);
       const cells = expD > 0 ? PLATE_CELLS * expD : 0;
-      return !f || f.inv <= 0 || expD <= 0 || f.dispatches < expD || cells <= 0 || f.air / cells <= 0.95 || (isBookkeeping(k) && f.st / cells <= 0.95);
+      return !f || f.inv <= 0 || expD <= 0 || f.dispatches !== expD || cells <= 0 || f.air / cells <= 0.95 || (isBookkeeping(k) && f.st / cells <= 0.95);
+    }).map((k) => {
+      const f = counted.forcedSmall?.stats[k];
+      const expD = expectedDispatches(k, counted.forcedSmall?.n ?? 0, smallWidest);
+      const cells = PLATE_CELLS * Math.max(1, expD);
+      return `${k} (ran ${f?.dispatches ?? 0}/${expD}, air ${(100 * (f?.air ?? 0) / cells).toFixed(1)}%, stores ${(100 * (f?.st ?? 0) / cells).toFixed(1)}%)`;
     });
-    const ok = diffList.length === 0 && zeroFields.length === 0 && timed.same.dyeMoved > 0 && forcedBad.length === 0;
+    const forcedStartBad = wordsOf(timed.same.forcedStart);
+    const ok = repeatOk && forcedStartBad.length === 0 && diffList.length === 0 && zeroFields.length === 0 && timed.same.dyeMoved > 0 && forcedBad.length === 0;
     owedCheck(
       'same',
       `same: after ${SAME_STEPS} steps of small, skipping tiles without air gives the same bits as solver.airAllTiles = true`,
@@ -1042,13 +1167,17 @@ fn cgFlush() {
       false,
       ok
         ? `0 differing bits across ${SAME_FIELDS.join(', ')} (non-zero: ${SAME_FIELDS.map((f) => `${f}=${timed.same.diffs[f].nonZero}`).join(', ')}, dye moved ${timed.same.dyeMoved}; airAllTiles=true hit >95% of plate cells in all ${CORE_AIR_KERNELS.length} kernels)`
-        : forcedBad.length
-          ? `airAllTiles=true did not force every tile on: ${forcedBad.join(', ')}`
-          : diffList.length
-            ? `differing: ${diffList.map(([f, d]) => `${f} ${d.diff}/${d.len} (first ${d.first})`).join(', ')}`
-            : zeroFields.length
-              ? `zero compared field: ${zeroFields.join(', ')}`
-              : 'dye did not move',
+        : !repeatOk
+          ? 'the setup line above is red (an arm without its air, or the skipping arm not agreeing with itself), so the arms cannot be compared'
+          : forcedBad.length
+            ? `airAllTiles=true did not force every tile on: ${forcedBad.join(', ')}${diffList.length ? `; differing: ${listWords(diffList)}` : ''}`
+            : forcedStartBad.length
+              ? `the arms differ before the switch is thrown: ${listWords(forcedStartBad)}`
+              : diffList.length
+                ? `differing: ${listWords(diffList)}`
+                : zeroFields.length
+                  ? `zero compared field: ${zeroFields.join(', ')}`
+                  : 'dye did not move',
     );
   }
 } catch (err) {
