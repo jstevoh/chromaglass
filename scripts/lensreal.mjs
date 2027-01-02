@@ -35,11 +35,21 @@
  *   8. The look itself: at Oobleck Drop's own shake the lab's dish stands
  *      waves the lens shows, and at the shake it had before it was flat.
  *
+ *   9. Five lenses by hand (scripts/lensbyhand.mjs): schlieren, mica,
+ *      pearls, odd viscosity and opal, each on plates laid for it
+ *      (scripts/lab-lay.ts), at each asked texel, against its own law. The
+ *      formula it replaced must miss, or the lines hold nothing. A lens not
+ *      built yet has them printed as owed, by name.
+ *  10. Odd viscosity from the solver to the picture: one press on a still
+ *      dish is grey with the liquid's odd viscosity at 0, and its light goes
+ *      one way at a positive setting and the other at a negative.
+ *
  * `--only=<n,n>` runs some groups; `--pictures=<dir>` writes what was drawn.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { openLab } from './lab.mjs';
+import { byHand as fiveByHand, byHandCases, even, restingDials } from './lensbyhand.mjs';
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '';
 const listed = (name) => new Set(arg(name).split(',').filter(Boolean));
@@ -132,10 +142,20 @@ function png(rgba, side) {
 
 const SIZE = 256, N = 256;
 const PROBES = [[128, 128], [70, 90], [190, 60], [60, 200], [200, 180]];
+/**
+ * What the still plate of group 2 is laid with for the lenses that read the
+ * flow, the dye or the oil (group 9's five). The dish group 2 draws the others
+ * on holds no oil, where the pearls are the plate by their own law, and no
+ * flow, so a lens that swung the flow's light by the clock would be still on it.
+ */
+const STILL = { depth: 0.002, slope: [0.016, 0.01], cap: { x: 0, y: 0, R: 0.4, rim: 0.12 }, index: [0.5, 0.2], flow: [2, 1, -3, -2], dye: [0.1, 0.05, 0.08, 0.4] };
+const FIVE = [0, 1, 5, 7, 8];
 const { page, close } = await openLab({ entry: 'scripts/lab-lens.ts' });
-let r;
+let r, cases = [];
 try {
-  r = await page.evaluate(async ({ SIZE, N, PROBES, want, pictures }) => {
+  const five = await page.evaluate(() => lensLab.lenses().five);
+  cases = byHandCases(five);
+  r = await page.evaluate(async ({ SIZE, N, PROBES, want, pictures, STILL, FIVE, cases }) => {
     const out = { pics: {} };
     const info = lensLab.lenses();
     out.info = info;
@@ -184,6 +204,8 @@ try {
     if (want[2] || want[4]) {
       // A known top: a plane that rises away from the lamp, laid as the gap the plate draws from (scripts/surface.mjs lays its tops the same way).
       await lab.create(N);
+      // The nematic lens looks at the solver's liquid crystal, which is made on a step that asks for it: one step of the bare, still plate, before the top is laid (a step writes the top).
+      if (info.rebuilt[4]) await lab.step(1, { nematicSeen: true });
       const solver = lab.solver(), device = solver.device, K = info.oobleck;
       const GAP_M = lab.DISH_GAP_METRES / lab.DISH_REST_GAP, dx = K.dishM / N;
       const SLOPE = 0.016, dir = [-Math.cos(K.lamp.bearing), -Math.sin(K.lamp.bearing)];
@@ -206,12 +228,17 @@ try {
       lab.dyeDisc(0.5, 0.5, 2, [0.9, 0.2, 0.5], 0.05);
       lab.flush();
       out.stillness = { lenses: {} };
-      for (let kind = 0; kind < info.rebuilt.length; kind++) {
-        if (!info.rebuilt[kind]) continue;
+      const built = info.rebuilt.flatMap((l, kind) => (l ? [kind] : []));
+      for (const kind of [...built.filter((k) => !FIVE.includes(k)), ...built.filter((k) => FIVE.includes(k))]) {
+        const five = FIVE.includes(kind);
+        // The pearls gather the plate's own light, and this plate shows black (the top laid by hand carries no dye in its view, and the dye is thin): the laid five, whose surface is `lay`'s, take the solver's own view of a dish dyed bright.
+        if (five && solver.viewTex === view) { solver.viewTex = null; lab.dyeDisc(0.5, 0.5, 2, [1, 0.3, 0.6], 0.3); lab.flush(); }
+        lensLab.lay(five ? STILL : null);
         const quiet = await lensLab.draw(SIZE, { kind, settings: still, as: 'new' });
         const loud = await lensLab.draw(SIZE, { kind, settings: still, time: 7.3, sound: 1, as: 'newLoud' });
         out.stillness.lenses[kind] = { quiet, loud, on: (await probes('new'))?.[0] ?? null, rebuilt: lensLab.diff('new.lens', 'newLoud.lens'), drawn: lensLab.diff('new.plate', 'new.lens') };
       }
+      lensLab.lay(null);
       // The control: a lens that does read the clock, the bass and the first colour, drawn the same two ways.
       const quiet = await lensLab.draw(SIZE, { kind: 0, clock: true, settings: still, as: 'clock' });
       const loud = await lensLab.draw(SIZE, { kind: 0, clock: true, settings: still, time: 7.3, sound: 1, as: 'clockLoud' });
@@ -245,12 +272,12 @@ try {
       const stale = await lensLab.draw(SIZE, { kind: 3, settings: still, params: [5, 0.1], hurry: true, stale: true, surface: false, as: 'stale' });
       await lensLab.settle(3);
       const after = await lensLab.draw(SIZE, { kind: 3, settings: still, as: 'after' });
-      // Leaving the rebuilt lens: the frame drawn before the next shader is built still has the surface (engine/frame/draw.ts holds it), then the same frame without.
-      const leaving = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, surface: true, as: 'leaving' });
-      await lensLab.settle(1, false, true);
+      // Leaving the rebuilt lens: the frame drawn before the next shader is built still has the surface (engine/frame/draw.ts holds it), then the same frame without. Each leaves for a text never built before: one built earlier is kept and drawn at once, with no frame between.
+      const leaving = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, fresh: 1, surface: true, as: 'leaving' });
+      await lensLab.settle(1, false, true, 1);
       await lensLab.draw(SIZE, { kind: 3, settings: still, as: 'afterAgain' });
-      const bare = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, surface: false, as: 'leavingBare' });
-      await lensLab.settle(1, false, true);
+      const bare = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, fresh: 2, surface: false, as: 'leavingBare' });
+      await lensLab.settle(1, false, true, 2);
       // A shader with a mistake in it: the last good one goes on drawing, and its dials still answer.
       await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [0.3, 0.8], as: 'good' });
       const broke = await lensLab.draw(SIZE, { kind: 1, dials: true, broken: true, settings: still, params: [5, 0.1], as: 'broke' });
@@ -279,8 +306,61 @@ try {
       }
       out.look.diff = lensLab.diff('now.lens', 'before.lens');
     }
+
+    if (want[9] && cases.some((c) => info.rebuilt[c.kind])) {
+      // A picture with something everywhere for the pearls to move: three dyes that fade into each other across the dish.
+      await lab.create(N);
+      for (const [x, y, c] of [[0.44, 0.45, [1, 0.3, 0.1]], [0.58, 0.47, [0.1, 0.4, 1]], [0.5, 0.58, [0.2, 1, 0.3]]]) lab.dye(x, y, 0.2, c, 0.2);
+      lab.flush();
+      out.five = [];
+      for (const [i, c] of cases.entries()) {
+        if (!info.rebuilt[c.kind]) { out.five.push(null); continue; }
+        lensLab.lay(c.lay);
+        const settings = c.over.physical ? { ...still, lightModel: 1 } : still, name = `five${i}`;
+        const draw = await lensLab.draw(SIZE, { ...c.over, kind: c.kind, params: c.params, settings, surface: true, again: true, as: name });
+        const got = { draw, lens: lensLab.at(`${name}.lens`, c.at), plate: lensLab.plane(`${name}.plate`), diff: lensLab.diff(`${name}.plate`, `${name}.lens`), range: lensLab.range(`${name}.lens`) };
+        keep(`five-${c.lens}-${i}`, `${name}.lens`);
+        lensLab.drop(name);
+        out.five.push(got);
+      }
+      // The formulas each of them replaced, after all of them: going back and forth would build every shader again each time.
+      for (const [i, c] of cases.entries()) {
+        if (!c.tells || !out.five[i]) continue;
+        lensLab.lay(c.lay);
+        const was = await lensLab.draw(SIZE, { ...c.over, kind: c.kind, formula: true, surface: true, again: true, settings: c.over.physical ? { ...still, lightModel: 1 } : still, as: 'was' });
+        out.five[i].formula = { draw: was, lens: lensLab.at('was.lens', c.at) };
+      }
+      // Where there is nothing for a lens to read it is to be the plate: past the dish's rim (the view moved until the picture's right side is off it), and before the plate has handed a surface at all.
+      out.bare = {};
+      const LENS = lensLab.lenses().rebuilt, RIM = [[230, 128], [244, 60], [250, 200]];
+      for (const kind of FIVE) {
+        if (!LENS[kind]) continue;
+        lensLab.lay(STILL);
+        const rim = await lensLab.draw(SIZE, { kind, settings: still, cx: 0.9, surface: true, again: true, as: 'rim' });
+        const off = { lens: lensLab.at('rim.lens', RIM), plate: lensLab.at('rim.plate', RIM), on: lensLab.diff('rim.plate', 'rim.lens') };
+        lensLab.lay(null);
+        const none = await lensLab.draw(SIZE, { kind, settings: still, surface: false, again: true, as: 'none' });
+        out.bare[kind] = { rim, off, none, diff: lensLab.diff('none.plate', 'none.lens') };
+      }
+      lensLab.lay(null);
+    }
+
+    if (want[10] && info.rebuilt[7]) {
+      out.press = {};
+      for (const odd of [0, 0.85, -0.85]) {
+        await lab.create(N);
+        // The dial acts where the liquid is the thin gap under the glass (wgsl/thinShear.ts). A new gap takes one step to fill before a press can push it. The picture is of the step the press is made in, while the liquid runs out: on the next the gap springs back, the flow turns round and the picture with it. A light press, so the light turns by less than the eighth of a turn where bright is brightest.
+        await lab.step(1, { thinGap: 1, oddViscosity: odd });
+        lab.squish(96, 96, 30, 0.0003, 0, 'press', 0, true);
+        lab.flush();
+        await lab.step(1, { thinGap: 1, oddViscosity: odd });
+        const draw = await lensLab.draw(SIZE, { kind: 7, settings: still, as: 'press' });
+        out.press[odd] = { draw, light: lensLab.disc('press.lens', 128, 128, 30), spread: lensLab.spread('press.lens') };
+        keep(`press-${odd}`, 'press.lens');
+      }
+    }
     return out;
-  }, { SIZE, N, PROBES, want: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, want(n)])), pictures: !!pictures });
+  }, { SIZE, N, PROBES, want: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, want(n)])), pictures: !!pictures, STILL, FIVE, cases: cases.map(({ hand, tells, ...c }) => ({ ...c, tells: !!tells })) });
 } finally { await close(); }
 
 const K = r.info.oobleck;
@@ -321,7 +401,7 @@ const byHand = (name, run, o, tol) => {
   let worst = 0, at = null;
   for (const p of run.probes) {
     const want = oobleckByHand(K, p, o);
-    want.forEach((v, c) => { const d = Math.abs(v - p.lens[c]); if (!(d <= worst)) { worst = d; at = { p, want }; } });
+    want.forEach((v, c) => { const d = Math.abs(v - p.lens[c]); if (!(d <= worst)) { worst = Number.isFinite(d) ? d : Infinity; at = { p, want }; } });
   }
   check(name, clean(run.draw) && worst <= tol, `${drew(run.draw) || `worst of ${run.probes.length} texels ${worst.toFixed(5)} (bar ${tol})`}; at ${at.p.texel} drawn ${n3(at.p.lens)}, by hand ${n3(at.want)}`);
 };
@@ -390,6 +470,59 @@ if (want(8)) {
   check('at the look\'s shake the dish stands waves', clean(now.draw) && now.rms > 0.05 && now.hi - now.lo > 0.5e-3, `${drew(now.draw) || `shake ${Lk.shake} at ${Lk.hz} Hz: slope ${now.rms.toFixed(3)} rms, ${now.steep.toFixed(3)} steepest, height ${(now.lo * 1e3).toFixed(2)} to ${(now.hi * 1e3).toFixed(2)} mm`}`);
   check('the lens shows them: the lamp\'s sheen on the slopes that face it', now.spread.hi > now.spread.mean + 0.2, `brightness ${now.spread.lo.toFixed(3)} to ${now.spread.hi.toFixed(3)}, mean ${now.spread.mean.toFixed(3)}`);
   check('control: at the shake the look had (0.14) the dish is flat, and the lens shows no sheen', clean(was.draw) && was.rms < 0.005 && !(was.spread.hi > was.spread.mean + 0.2) && Lk.diff.count > 1000, `slope ${was.rms.toExponential(1)} rms; brightness to ${was.spread.hi.toFixed(3)}, mean ${was.spread.mean.toFixed(3)}; ${Lk.diff.count} texels differ between the two`);
+}
+
+/** A kept plate picture as light, between its texels: read as the lens's own sampler reads it, then decoded where the chain carries a picture. */
+const plane = (b64, side, physical) => {
+  const px = new Float32Array(new Uint8Array(Buffer.from(b64, 'base64')).buffer);
+  const at = (x, y, c) => px[(Math.min(side - 1, Math.max(0, y)) * side + Math.min(side - 1, Math.max(0, x))) * 3 + c];
+  return ([x, y]) => {
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
+    return [0, 1, 2].map((c) => { const w = lerp(lerp(at(i, j, c), at(i + 1, j, c), u), lerp(at(i, j + 1, c), at(i + 1, j + 1, c), u), v); return physical ? w : Math.max(0, w) ** 2.2; });
+  };
+};
+
+/** The lines of one lens that is not built yet: owed if its name is on the list, red if not. */
+const unbuilt = (id, name) => { if (owed.has(id)) { waiting++; console.log(` owed  ${id}: ${name}`); } else check(`${id}: ${name}`, false, 'the lens is not built, and is not in --owed'); };
+
+if (want(9)) {
+  console.log('\n9. Five lenses by hand, each on plates laid for it');
+  // A value that is not a number is the worst miss there is, and stays it.
+  const miss = (c, rows, hand) => { let worst = -1, at = 0; rows.forEach((v, i) => v.forEach((x, k) => { const e = Math.abs(x - hand[i].colour[k]), d = Number.isFinite(e) ? e : Infinity; if (d > worst) { worst = d; at = i; } })); return { worst, at }; };
+  const rest = restingDials(r.info.five), IDS = { 0: 'mica', 1: 'schlieren', 5: 'opal', 7: 'oddviscosity', 8: 'pearls' };
+  for (const kind of FIVE) {
+    const id = IDS[kind], lens = r.info.rebuilt[kind], dials = 'its dials rest where its law sets them', bare = 'off the dish, and with no surface handed, the lens is the plate';
+    if (!lens) { unbuilt(id, dials); unbuilt(id, bare); continue; }
+    const want = rest[id], is = { params: lens.params, detailOnly: lens.detailOnly };
+    check(`${id}: ${dials}`, JSON.stringify(is) === JSON.stringify(want), `it rests at ${is.params.join(', ')}${is.detailOnly ? ', the Lens Detail dial on the first alone' : ''}; its law's ${want.params.join(', ')}${want.detailOnly ? ', the first alone' : ''}`);
+    const b = r.bare[kind], far = Math.max(...b.off.lens.flatMap((v, i) => v.map((x, k) => { const d = Math.abs(x - b.off.plate[i][k]); return Number.isFinite(d) ? d : Infinity; })));
+    check(`${id}: ${bare}`, clean(b.rim) && clean(b.none) && far === 0 && b.diff.max === 0 && b.diff.bad === 0 && b.off.on.count > 0, `off by ${far.toFixed(5)} past the rim, where ${b.off.on.count} texels on the dish are the lens's; ${b.diff.count} of ${b.diff.texels} texels differ with no surface`);
+  }
+  cases.forEach((c, i) => {
+    const got = r.five?.[i], name = `${c.lens}: ${c.name}`;
+    if (!r.info.rebuilt[c.kind]) { unbuilt(c.lens, c.name); return; }
+    const K5 = r.info.five, work = { ...c, size: SIZE }, plate = plane(got.plate, SIZE, !!c.over.physical);
+    const hand = c.at.map((t) => fiveByHand(K5, work, t, plate)), m = miss(c, got.lens, hand);
+    const shows = c.tells ? c.tells(hand.map((h) => h.lens), hand.map((h) => h.under)) : [true, ''];
+    const same = got.diff.bad === 0 && (c.whole === undefined || got.diff.max <= c.whole);
+    // Five texels say nothing of what is painted between them: where the plate is the same all over, every texel is the hand's one colour.
+    const all = even(c) ? Math.max(...hand[0].colour.map((v, k) => Math.max(v - got.range.lo[k], got.range.hi[k] - v))) : 0;
+    check(name, clean(got.draw) && m.worst <= c.tol && shows[0] && same && all <= (c.all ?? c.tol), `${drew(got.draw) || `worst of ${c.at.length} texels ${m.worst.toFixed(5)} (bar ${c.tol})`}; at ${c.at[m.at]} drawn ${n3(got.lens[m.at])}, by hand ${n3(hand[m.at].colour)}${hand[m.at].nm ? `, ${hand[m.at].nm.toFixed(0)} nm` : ''}${shows[1] ? `; ${shows[1]}` : ''}${even(c) ? `; the whole picture within ${all.toFixed(5)}` : ''}${got.diff.bad ? `; ${got.diff.bad} texels are not numbers` : ''}${c.whole !== undefined ? `; ${got.diff.count} of ${got.diff.texels} texels differ from the plate, by ${got.diff.max.toFixed(5)} at most` : ''}`);
+    if (got.formula) {
+      const f = miss(c, got.formula.lens, hand);
+      check(`control: the formula ${c.lens} replaced misses that line`, clean(got.formula.draw) && f.worst > 5 * c.tol, `${drew(got.formula.draw) || `off by ${f.worst.toFixed(3)}`}`);
+    }
+  });
+}
+
+if (want(10)) {
+  console.log('\n10. Odd viscosity, from the solver to the picture');
+  const line = 'one press is grey at 0, bright at 0.85 and as dark at -0.85';
+  if (!r.info.rebuilt[7]) unbuilt('oddviscosity', line);
+  else {
+    const [none, plus, minus] = [r.press[0], r.press[0.85], r.press[-0.85]], off = (p) => p.light - 0.5;
+    check(line, [none, plus, minus].every((p) => clean(p.draw)) && off(plus) > 0.05 && Math.abs(off(none)) < 0.05 * Math.abs(off(plus)) && Math.abs(off(plus) + off(minus)) < 0.1 * Math.abs(off(plus)), `the press's light from the even grey: ${off(none).toFixed(4)} at 0, ${off(plus).toFixed(4)} at 0.85, ${off(minus).toFixed(4)} at -0.85`);
+  }
 }
 
 if (pictures) {

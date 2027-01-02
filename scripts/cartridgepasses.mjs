@@ -42,7 +42,7 @@
  *
  * What may not move. Every look that draws through this pass today must go on drawing exactly what it
  * does, so the lines that hold on main are as much the point as the owed ones: a cartridge with no passes
- * is compiled from the same text, character for character, behind one group of the same fourteen places,
+ * is compiled from the same text, character for character, behind one group of the same fifteen places,
  * with the same five textures (six with `prevFrame`) and one render pass.
  *
  * And 34a-32b, because it is the same page that answers it: `npm run cartridgenames` holds that each
@@ -146,6 +146,7 @@ const withPasses = (passes, code = `${TRAIL}\nfn cartridge(uv: vec2f) -> vec4f {
   owing('studio', 'the Studio’s reader keeps the passes of a file it opens', s.ok && same(pairs(s.cartridge?.passes), [['trail', 'half', 2]]), s.ok ? `kept ${JSON.stringify(s.cartridge.passes) ?? 'nothing'}` : s.errors.join(' '), s.ok && s.cartridge.passes === undefined);
 
   // The app says which level it reads, so the last it opens and the first it refuses are both asked for.
+  // At least 2 and not 2: each thing the format learns after the passes (34a-31, 34a-33) raises it by one.
   const own = (await import('../src/lib/cartridgeFile.ts')).CARTRIDGE_LEVEL;
   const newer = open({ ...kept, level: (own ?? 2) + 1 });
   const mine = open({ ...kept, level: own ?? 2 });
@@ -286,10 +287,13 @@ try {
   {
     const ONE = 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(uv, U.time, 1.0); }';
     const BACK = 'fn cartridge(uv: vec2f) -> vec4f { return textureSample(prevFrame, samp, uv) * 0.5 + vec4f(0.25); }';
-    const { results: [one, fed, empty] } = await steps([{ wgsl: ONE, settle: 6 }, { wgsl: BACK, feedback: true, draws: 2, settle: 6 }, { wgsl: ONE, passes: [], settle: 6 }]);
-    const text = await lab.page.evaluate((l) => l.map((w) => window.cartridgePasses.wrapped(w)), [ONE, BACK]);
-    check('is compiled from the text it is compiled from today', same(one.shaders, [text[0]]) && same(fed.shaders, [text[1]]) && same(empty.shaders, [text[0]]), `${one.shaders.length + fed.shaders.length + empty.shaders.length} shader modules for three cartridges`);
-    check('sits behind one group of fourteen places', same(empty.pipelineGroups, [1]) && same(empty.groupEntries, [14]), `${empty.pipelineGroups.join(', ')} group(s), ${empty.groupEntries.join(', ')} places`);
+    // The one with an empty list is a text of its own: a text that has compiled is kept and not compiled again (34a-rev-3), and then there is nothing to hold against today's.
+    const EMPTY = 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(uv.yx, U.time, 1.0); }';
+    const { results: [one, fed, empty] } = await steps([{ wgsl: ONE, settle: 6 }, { wgsl: BACK, feedback: true, draws: 2, settle: 6 }, { wgsl: EMPTY, passes: [], settle: 6 }]);
+    const text = await lab.page.evaluate((l) => l.map((w) => window.cartridgePasses.wrapped(w)), [ONE, BACK, EMPTY]);
+    check('is compiled from the text it is compiled from today', same(one.shaders, [text[0]]) && same(fed.shaders, [text[1]]) && same(empty.shaders, [text[2]]), `${one.shaders.length + fed.shaders.length + empty.shaders.length} shader modules for three cartridges`);
+    // Fifteen since 34a-22a: the plate's real surface (`cg_plateSurface`) took the place after the fourteenth, and this line, written beside that change, still said fourteen.
+    check('sits behind one group of fifteen places', same(empty.pipelineGroups, [1]) && same(empty.groupEntries, [15]), `${empty.pipelineGroups.join(', ')} group(s), ${empty.groupEntries.join(', ')} places`);
     const float = [one, fed, empty].flatMap((r) => r.alive).filter((t) => t.format === 'rgba16float').length;
     check('has five textures, and a sixth only for its last frame', one.alive.length === 5 && fed.alive.length === 6 && float === 0, `${one.alive.length}, ${fed.alive.length}, ${empty.alive.length}; ${float} float ones`);
     check('is one render pass, timed', [one, fed, empty].every((r) => r.renderPasses === 1 && r.timed === 1), [one, fed, empty].map((r) => `${r.timed} of ${r.renderPasses}`).join(', '));

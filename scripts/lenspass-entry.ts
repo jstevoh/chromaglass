@@ -14,6 +14,8 @@ import type { WebGPUFluid } from '../src/gpu/fluid';
 import { displayMayMask } from '../src/gpu/displayLean';
 import { WebGPUPlate, setLeanDisplay } from '../src/gpu/plate';
 import * as cartridgePass from '../src/gpu/cartridgePass';
+import { WebGPUPostChain } from '../src/gpu/post';
+import { openingOf } from '../src/gpu/opening';
 import { BubbleField } from '../src/lib/bubbles';
 import { loadLiveCartridge, readLiveCartridgeState, unloadLiveCartridge } from '../src/lib/cartridgeBridge';
 import { DEFAULT_OUTPUT, normalizeOutput } from '../src/lib/outputConfig';
@@ -46,6 +48,20 @@ const fresh = (): Seen => ({ passes: [], compute: [], modules: [], pipelines: []
 let seen = fresh();
 /** Every GPU error since the page opened, whichever frame it was told of in. A refused submit leaves the last picture standing, and two readings of one picture agree. */
 const errors: string[] = [];
+/** Every place in the profiler the painter has asked for since the page opened, and those whose pass then never began, by label. See `places`. */
+let places = 0;
+const unbegun = new Map<string, number>();
+let asked: string[] = [];
+/** A pass's place in the profiler, as the painter is handed it: a name, and nothing for the GPU. */
+const place = (label: string) => { places++; asked.push(label); return { label } as unknown as GPURenderPassTimestampWrites & GPUComputePassTimestampWrites; };
+/** A pass has begun: its place is taken, and comes out of what the GPU is told. */
+const begins = <T extends { timestampWrites?: unknown }>(p: T | undefined): T | undefined => {
+  if (!p?.timestampWrites) return p;
+  const { timestampWrites, ...rest } = p;
+  const i = asked.indexOf((timestampWrites as { label: string }).label);
+  if (i >= 0) asked.splice(i, 1);
+  return rest as T;
+};
 /** Textures alive now, for "what does a lens that is off still hold". */
 const alive = new Set<GPUTexture>();
 const texOf = new WeakMap<GPUTextureView, GPUTexture>();
@@ -95,7 +111,8 @@ function watch(device: GPUDevice): void {
   device.createCommandEncoder = (d) => {
     const e = enc(d);
     const render = e.beginRenderPass.bind(e), compute = e.beginComputePass.bind(e);
-    e.beginRenderPass = (p) => {
+    e.beginRenderPass = (given) => {
+      const p = begins(given)!;
       const to = [...p.colorAttachments][0]?.view;
       const t = to ? (to instanceof GPUTexture ? to : texOf.get(to)) : undefined;
       const w = t?.width ?? 0, h = t?.height ?? 0;
@@ -106,7 +123,7 @@ function watch(device: GPUDevice): void {
       else if (share < 1 && w && Math.abs(w / h - shape) < 0.02) { const c = cropOf(w, h); pass.setScissorRect(c.x, c.y, c.w, c.h); }
       return pass;
     };
-    e.beginComputePass = (p) => { seen.compute.push(p?.label ?? '?'); return compute(p); };
+    e.beginComputePass = (p) => { seen.compute.push(p?.label ?? '?'); return compute(begins(p)); };
     return e;
   };
 }
@@ -180,7 +197,7 @@ const api = {
     const st = { w, h, device, plate, gpu, target, fluids, under: null, pools: 0, frames: 0 } as unknown as Stage;
     const at = {
       device, format, screen: { hdr: false }, hdrNow: false, screenTop: 1, screenGamut: 0, painted: false,
-      profiler: { renderPass: () => undefined, pass: () => undefined }, riders: [] as unknown[],
+      profiler: { renderPass: place, pass: place }, riders: [] as unknown[],
       paint: null as null | ((enc: GPUCommandEncoder, view: GPUTextureView) => boolean),
       screenFor() {},
       frame() {
@@ -249,8 +266,22 @@ const api = {
     const settings = { ...DEFAULT_SETTINGS, ...ask.settings } as VisualizerSettings;
     // The plate's display with only what this look can turn on, as the app's own opening builds it: the whole one is past what the software renderer's stack holds (19ak-a9b).
     setLeanDisplay(st.device, 'rgba16float', displayMayMask(settings));
+    asked = [];
     st.paint(viewOf(settings, ask.seconds ?? 1 + st.frames / 60, ask.n ?? st.frames, ask.zoom ?? 1), st.fluids);
+    for (const label of asked) unbegun.set(label, (unbegun.get(label) ?? 0) + 1);
     return this.taken();
+  },
+
+  /** The places asked for in every frame so far, and those left empty: `label xN`. */
+  places() { return { asked: places, empty: [...unbegun].map(([label, n]) => `${label} x${n}`) }; },
+
+  /** Build ahead what the app builds ahead for the lens (the chain's own list) and the copy a plate kept between steps is shown with. True when all of it was built. */
+  async prepare() {
+    const { device } = lab.solver();
+    const mine = WebGPUPostChain.prepare(device, 'rgba8unorm', openingOf(DEFAULT_SETTINGS)).filter((p) => /lens|cartridge/i.test(p.key));
+    const made = [await WebGPUPlate.prepareKept(device, 'rgba8unorm')];
+    for (const p of mine) made.push(await p.build());
+    return made.every(Boolean) && mine.length > 0;
   },
 
   /** Every GPU error since the page opened, once all the work asked for has been done. */

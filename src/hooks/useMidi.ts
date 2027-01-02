@@ -24,6 +24,7 @@ import { darkDeck } from '../lib/deckDissolve';
 import { trustStamp } from '../lib/inputStamp';
 import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type SavedPorts } from '../lib/midiPorts';
 import { fileText } from '../lib/strangerFile';
+import { handByTurns, handForLed, handFromFader } from '../lib/handFadeStore';
 
 // Two distinct palette hues rather than two brightnesses of one, so on/off and
 // which deck is dark read apart across a dark room (PLAN 51c-5, 30c-7).
@@ -110,8 +111,8 @@ export interface MidiHost {
   /** Move an add-on dial through the shelf's existing door without starting a stopped add-on. */
   setAddonDial?: (addon: string, dial: string, value: number) => void;
   /** Live Stage Lights Rig Ceiling / Rig Energy (0..1, PLAN 63-3). */
-  rigParam?: (param: RigMidiParam) => number;
-  setRigParam?: (param: RigMidiParam, value: number) => void;
+  rigParam?: (param: Exclude<RigMidiParam, 'fade'>) => number;
+  setRigParam?: (param: Exclude<RigMidiParam, 'fade'>, value: number) => void;
   /** Let go of every held pad: the grid's layout changed under them. */
   releasePads?: () => void;
 }
@@ -493,6 +494,17 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         }
         case 'rig': {
           if (e.kind !== 'cc') break;
+          /*
+            The look fade (PLAN 10-go-t) is a lever and not a level: it takes
+            the plate over where the hand fade is, always, whatever the soft
+            takeover switch says, because a fader that jumped here would
+            throw half a look at the wall (lib/handFadeStore.ts).
+          */
+          if (t.param === 'fade') {
+            const has = b.mode === 'relative' ? handByTurns(relativeDelta(e.value) / 100) : handFromFader(b.id, e.value / 127, takeover);
+            if (!has) { touch(touchKey(t), handForLed(), now, 'pickup'); held = true; }
+            break;
+          }
           const cur = h.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
           const v01 = b.mode === 'relative'
             ? Math.max(0, Math.min(1, cur + relativeDelta(e.value) / 100))
@@ -551,7 +563,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           : t.kind === 'addon'
             ? hostRef.current.getAddonDial?.(t.addon, t.dial)?.value
             : t.kind === 'rig'
-              ? hostRef.current.rigParam?.(t.param)
+              ? t.param === 'fade' ? handForLed() : hostRef.current.rigParam?.(t.param)
               : undefined;
         touch(touchKey(t), val);
       }
@@ -802,7 +814,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         const spec = hostRef.current.getAddonDial?.(t.addon, t.dial);
         if (spec) level = settingLed(spec.value, spec.min, spec.max, 1);
       } else if (t.kind === 'rig' && b.source.kind === 'cc' && b.mode !== 'relative') {
-        const cur = hostRef.current.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
+        const cur = t.param === 'fade' ? handForLed() : hostRef.current.rigParam?.(t.param) ?? (t.param === 'ceiling' ? 0.75 : 0.5);
         level = Math.round(Math.max(0, Math.min(1, cur)) * 127);
       } else if (t.kind === 'dye' && b.source.kind === 'note' && b.source.number === 0x33) {
         // Track Select's LEDs are one colour: lit for the dye in hand, dark for the rest (Liquids × Tools).
