@@ -136,11 +136,11 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       ],
     },
   },
-  // 4. Shear-Thickening Oobleck Fingers
+  // 4. Shaken cornstarch (34a-22d: the layer is src/gpu/cornstarchPlate.ts, the law src/lib/cornstarch.ts)
   {
     id: 'oobleck-drop',
     name: 'Oobleck Drop',
-    description: 'Non-Newtonian shear-thickening fluid on a vibrating speaker cone: glossy midnight pool erupting into plump, smooth 3D magenta, cobalt, and teal Faraday fingers whenever kick and sub-bass strike.',
+    description: 'Cornstarch and water on a speaker cone, glossy and thick. The bass shakes it, a kick opens a hole down to the bottom, and while the shaking lasts the holes stay open, spread and join. Let it rest and they close.',
     settings: {
       ...BASE_DARK_PLATE,
       globalSpeed: 0.026,
@@ -158,11 +158,11 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       vorticityConfinement: 0.62,
       automateRate: 0.14,
       faradayHz: 24,
-      faraday: 0.44,
+      faraday: 0.6,
       platePressure: 0.34,
       dishVignette: 0.06,
       sceneMappings: [
-        shakeCord(0.20),
+        shakeCord(0.35),
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.36, attack: 0.03, release: 0.26 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.22, attack: 0.03, release: 0.24 },
       ],
