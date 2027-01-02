@@ -937,6 +937,30 @@
       "expect": [
         "The lens pass makes, shades and draws no more than it must"
       ]
+    },
+    {
+      "id": "foam-stirred-apart",
+      "plan": "47z-7b",
+      "fixed": "",
+      "file": "src/presetsFoam.ts",
+      "find": "    turbulenceScale: 0,\n    filmStick: 0.5,",
+      "replace": "    filmStick: 0.5,",
+      "fault": "The two foam looks leave Turbulence out and take the default's 0.5, so a stirring stick turns in the dish for as long as the look is up and shears the cells together: 17 closed cells were 6 in forty seconds.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
+      ]
+    },
+    {
+      "id": "foam-never-bursts",
+      "plan": "47z-7b",
+      "fixed": "",
+      "file": "src/presetsOptics.ts",
+      "find": "m.setting === 'faraday' || m.setting === 'filmPop' || ",
+      "replace": "m.setting === 'faraday' || ",
+      "fault": "The pass that relights the backlit dishes drops the kick's burst from Foam Cells' cords, so its films never pop and the foam is a drawing of one.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
+      ]
     }
   ]
 }

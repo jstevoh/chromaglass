@@ -10,7 +10,7 @@ import type { VisualizerSettings } from './types';
 export const FOAM_CELLS: { id: string; name: string; description: string; settings: Partial<VisualizerSettings> } = {
   id: 'foam-cells',
   name: 'Foam Cells',
-  description: 'Pale oil cells pressed into polygons across the whole plate, rust water in the thin films between them: three films meet at every corner and turn to 120° on their own, and a kick presses the whole glass without driving one cell into another, so the foam holds through the music.',
+  description: 'Pale oil cells pressed into polygons across the whole plate, rust water in the thin films between them: three films meet at every corner and turn to 120° on their own. The films cling and slowly drain, and now and then a kick bursts one that has run thin: two cells become one and the rest slide round it.',
   settings: {
     lampGround: 1,
     /*
@@ -89,6 +89,32 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
       tighten the films (oilTension), which rounds each cell where it stands
       and pushes none (the snare's stir it had before set them swimming).
     */
+    /*
+      PLAN 47z-7b: no stick turns in a foam, and its bubbles burst on the kick.
+
+      Turbulence is said here, at 0, because a look that leaves it out takes
+      the default's 0.5, and the stick that turns in the dish at rest then
+      shears the foam for as long as it is up: filmed on a Mac with a song
+      (2027-01-02), 17 closed cells were 6 at 39 s. With the stick still and
+      the mids' cord on it pulled, and the kick's palm, the
+      rocking dish and the bowed glass all left as they were, 18 were 17.
+      (The cord stays, as on every look: from a dial at 0 it is about a sixth
+      of the stir there was, and on the lab the foam keeps every cell with it.)
+
+      A foam that is never lost is a drawing of one, though. So its films
+      cling, which flattens the wall two cells share, and drain, and one
+      bursts now and then. How long a film stands is its drainage time: the
+      liquid's thickness by the cell's radius squared, over the gap and the
+      tension, by how much of its soap is gone. At Film Popping's rest here
+      that outlasts a song. A kick (`burst`, presetsBeat.ts) takes more of it
+      for as long as it sounds, which is a tap on the glass passing through
+      films that are already thin: the thinnest goes, two cells run together,
+      and the neighbours slide to new corners. So cells are lost on the beat, a
+      few a song, and the foam coarsens as a real one does (`npm run foamlife`).
+    */
+    turbulenceScale: 0,
+    filmStick: 0.5,
+    filmPop: 0.15,
     kickBloom: 0,
     audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
     sceneMappings: [
@@ -126,7 +152,7 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
 export const FOAM_LIGHT: typeof FOAM_CELLS = {
   id: 'foam-light',
   name: 'Foam Light',
-  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin pale blue borders where the liquid between them bends the light, tiny bubbles caught in the borders, and a softer foam a layer down seen through the clear films.',
+  description: 'Soap foam under a macro lens: clear domed bubbles over azure light, each mirroring the ring light round the lens as a small circle, thin pale blue borders where the liquid between them bends the light, tiny bubbles caught in the borders, and a softer foam a layer down seen through the clear films. Now and then a kick bursts a film that has drained thin.',
   settings: {
     ...FOAM_CELLS.settings,
     darkField: 1,
