@@ -35,6 +35,7 @@ import { blendGels } from './cutGels.ts';
 import { blendSlit } from './slitScan.ts';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
 import { keepWall } from './projectorBank';
+import { physicsLensOn } from './physicsLens.ts';
 import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
 
 /**
@@ -456,6 +457,11 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
       // two passed the layer count through 1.05, 1.1, … and the visualizer
       // built a whole second solver on one frame and threw it away on the next,
       // for every frame of the fade.
+      // Which Physics Lens, where only one of the two looks has one on: that look's, all the way. The lens's strength
+      // travels, so switched at the midpoint a look with no lens faded in Living Silk as half a Mica Silk, its own type
+      // while off, and a look with drops walking on oil became a dish of water half-way out, shaken eleven times past
+      // what water holds (PLAN 34a-22-pilotwave). Two lenses on still change over at the midpoint.
+      if (key === 'physicsLensType' && k > 0 && k < 1 && physicsLensOn(from) !== physicsLensOn(to)) { out[key] = physicsLensOn(from) ? a : b; continue; }
       if (PIN_RANGE.get(key)?.step || WHOLE_STEPS.has(key)) { out[key] = past ? b : a; continue; }
       // The closeup's zoom in proportion, not in steps of one: 1 → 4.5 by
       // halves reads as a lurch at the start and a crawl at the end, where

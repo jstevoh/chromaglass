@@ -335,7 +335,9 @@ export class FaradayPlate {
     a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * this.dishMetres) / total : 0;
     a[28] = FARADAY_PROG_MUL;
     const slip = 2 * Math.PI * Math.max(-FARADAY_ROCK_MAX, Math.min(FARADAY_ROCK_MAX, Number.isFinite(rock) ? rock : 0));
-    this.walkers?.ready(f, vel);
+    // The wave's second-order tuning, on the walking drops' oil alone (wgsl/faraday.ts): every other dish is stepped as it was.
+    a[27] = this.walkers && !dualOn ? 1 : 0;
+    this.walkers?.ready(f, accel, kc, FARADAY_DEPTH, vel);
     const pass = enc.beginComputePass({ label: 'faraday' });
     for (let s = 0; s < subs; s++) {
       // A 24-bit linear congruence in 32-bit integers: in doubles its product passes 2^53 and the sequence falls into a short cycle.

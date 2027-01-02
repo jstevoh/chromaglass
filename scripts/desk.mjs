@@ -257,6 +257,21 @@ function drive({ from, to, seconds, clearing }) {
 // and fading cannot soften any of it, because there is nothing between
 // `false` and `true` to fade through.
 {
+  /*
+    And a Physics Lens in a fade with a look that has none. Its strength travels and its kind has no halfway, so a
+    look of each kind, faded both ways with one of each kind the looks without it carry, must be seen through its own kind all the way.
+    Switched at the midpoint, half of each fade was seen through the other look's kind, which is the first on the list.
+  */
+  const lensed = PRESETS.map((p) => targetLook(DEFAULT_SETTINGS, p.settings)), each = (list) => [...new Map(list.map((s) => [s.physicsLensType, s])).values()], onLens = each(lensed.filter((s) => s.physicsLens > 0.001)), noLens = each(lensed.filter((s) => !(s.physicsLens > 0.001)));
+  let wrongLens = 0, lensFrames = 0, arrived = true;
+  for (const a of onLens) for (const b of noLens) for (const [from, to] of [[a, b], [b, a]]) {
+    for (const t of [0.05, 0.25, 0.49, 0.5, 0.51, 0.75, 0.95]) { const m = blendLooks(from, to, t); lensFrames++; if (m.physicsLens > 0.001 && m.physicsLensType !== a.physicsLensType) wrongLens++; }
+    for (const [t, s] of [[0, from], [1, to]]) if (blendLooks(from, to, t).physicsLensType !== s.physicsLensType) arrived = false;
+  }
+  check('a Physics Lens fades in and out as its own kind, and never as the other look\'s', onLens.length > 8 && noLens.length > 0 && wrongLens === 0 && arrived, `${wrongLens} of ${lensFrames} moments through the wrong lens, ${onLens.length} kinds of lens`);
+  const twoLens = onLens.find((s) => s.physicsLensType !== onLens[0].physicsLensType);
+  check('and between two lenses the kind changes once, half-way', blendLooks(onLens[0], twoLens, 0.49).physicsLensType === onLens[0].physicsLensType && blendLooks(onLens[0], twoLens, 0.51).physicsLensType === twoLens.physicsLensType, `${onLens[0].physicsLensType} to ${twoLens.physicsLensType}`);
+
   const keys = [...STRUCTURE];
   check('the structure a song change holds is made of real settings',
     keys.every(k => k in DEFAULT_SETTINGS), keys.filter(k => !(k in DEFAULT_SETTINGS)).join(', ') || keys.join(', '));

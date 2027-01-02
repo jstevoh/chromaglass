@@ -62,6 +62,8 @@
  * numbers.
  */
 
+import { WALKER_PUMP_TOP } from '../../lib/walkers';
+
 /** The grid, cells across: a power of two for the FFT, and the workgroup line's length. */
 export const FARADAY_N = 256;
 
@@ -74,7 +76,7 @@ export const FARADAY_N = 256;
     flow:   m/s per plate velocity unit (0 standalone), VKM Γ (m²/s²), VKM r (1/s), strobe cos φ
     drive2: the Second Tone's acceleration (m/s²), its frequency (Hz), the Lifshitz–Petrich
             three-wave coupling g2 (1/(s m)), the two rings' blend w12 (0 with one tone; PLAN 48f-5)
-    rings:  k_1 (1/m), k_2 (1/m), the two rings' geometric growth rate √(L₁L₂) (1/s), unused
+    rings:  k_1 (1/m), k_2 (1/m), the two rings' geometric growth rate √(L₁L₂) (1/s), 1 for the second-order tuning (walking drops, one tone)
     tri:    progressive streaming share μ_p, α_NL (1/(s m²)), strobe sin φ, unused
 */
 export const FARADAY_PARAMS_WGSL = /* wgsl */ `
@@ -524,9 +526,27 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let lam = select(0.0, min(lam0, 1e9), lam0 > 0.0);
   let w = omegaOf(k);
   let gam = dampOf(k, w) + lam;
-  let D = w - 3.14159265 * F.drive.y;
+  var D = w - 3.14159265 * F.drive.y;
   let eps = F.drive.x * k * tanh(k * F.drive.z) / max(w * w, 1e-12);
-  let f = eps * w * 0.25;
+  var f = eps * w * 0.25;
+  /*
+    The next terms of the same expansion, for the walking drops' oil (PLAN
+    34a-22-pilotwave). The envelope above is right to first order in the pump
+    and the damping over the frequency. That is plenty for water, a few
+    hundredths. The oil's are 0.15 at 32 Hz and 0.29 at the experiments' 80,
+    and there the first order put the threshold 9% low (5.05 g, the exact
+    equation 5.52; with these 5.46) and so made every dent ring too long.
+    Three terms: the pump is over the frequency the wave is held at, not its
+    own; damping slows a wave by c²/2w; and the pump, through the third
+    harmonic it makes and its own square, lifts it by 3f²/4w.
+  */
+  if (F.rings.w > 0.5) {
+    let held = 3.14159265 * F.drive.y;
+    let c = dampOf(k, w);
+    f = f * w / held;
+    let p = min(f, ${WALKER_PUMP_TOP} * held);
+    D += (0.75 * p * p - 0.5 * c * c) / held;
+  }
   let disc = f * f - D * D;
   let eG = exp(-gam * dt);
   var c0: f32;

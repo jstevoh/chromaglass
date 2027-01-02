@@ -14,10 +14,20 @@
  * A dent is laid at the place halfway along the drop's step, not at its end.
  * The landings are spread over the whole substep while the drop moves, and
  * the wave's own step (an exponential one) takes them as spread. Laid at the
- * end, every dent sat a little too far forward, and the slope behind a drop
- * was too steep: at 120 steps a second a drop left nearly still grew faster
- * than one stepped 960 times a second did, 10.2 mm/s against 6.4 after a
- * second, and began to walk at a shaking too weak to walk on. Halfway, 6.5.
+ * end, every dent sits a little too far forward, by as much as the step is
+ * long, and how fast a drop walks depends on how often it is stepped.
+ *
+ * And a dent is laid half a bounce old. A drop meets what its landings left a
+ * whole bounce ago, two bounces ago and so on, never the splash it is making:
+ * by the next landing that splash has run off, and only the waves the shaking
+ * holds up are left. Averaged over the bounce, the landings are a steady
+ * stream, and a drop in a stream would stand in its own fresh splash, whose
+ * short waves pull it back (a walker at 0.82 of the threshold stood still).
+ * The sum over whole bounces is, to second order, the stream's integral from
+ * half a bounce on. So each dent is put in as it is half a bounce after the
+ * landing, each wave turned and damped as far, at the place the drop was
+ * then. It is also the picture's own average: what is seen of a landing's
+ * wave through one bounce is the wave at the middle of it.
  *
  * The drop presses over its own width, a Gaussian of its radius (never under
  * 0.9 of a cell, below which the grid cannot hold one), and it feels the
@@ -25,16 +35,16 @@
  * other equally.
  */
 import { FARADAY_N, FARADAY_PARAMS_WGSL } from './faraday';
-import { WALKERS } from '../../lib/walkers';
+import { WALKERS, WALKER_PUMP_TOP } from '../../lib/walkers';
 
 /*
   drop:  how many, their radius (m), the width they press over (m), the skid (1/s)
-  phase: sin and cos of the landing's phase, a drop's volume (m³), the rim's radius (m)
-  air:   the air's drag (1/s), the air film's spring between two drops (1/s²), unused
+  air:   the air's drag (1/s), the air film's spring between two drops (1/s²), a drop's volume (m³), the rim's radius (m)
+  land:  what a landing puts into the wave's two amplitudes, and what it reads from them (lib/walkers.ts, walkerLanding)
   The drops: [0] radius, how many, the dish's width (m), 1; then (x, y, vx, vy) each, metres from the field's corner.
 */
 const WP = /* wgsl */ `
-struct WP { drop: vec4f, phase: vec4f, air: vec4f };
+struct WP { drop: vec4f, air: vec4f, land: vec4f };
 @group(0) @binding(1) var<uniform> W: WP;
 `;
 
@@ -89,7 +99,7 @@ fn main(@builtin(local_invocation_index) t: u32) {
       gy += w * d.y * z;
     }
   }
-  let land = vec2f(W.phase.y, -W.phase.x);
+  let land = vec2f(W.land.z, -W.land.w);
   let slope = vec2f(dot(gx, land), dot(gy, land)) / (sum * s2);
   var push = -F.layer.x * slope;
   // Two drops that would touch are held apart by the film of air between them. Each is a drop of
@@ -110,9 +120,9 @@ fn main(@builtin(local_invocation_index) t: u32) {
   // The rim: the wave cannot stand in the shallows there, and a walker turns back.
   let out = to - 0.5 * side;
   let r = length(out);
-  if (r > W.phase.w) {
+  if (r > W.air.w) {
     let e = out / r;
-    to = 0.5 * side + e * W.phase.w;
+    to = 0.5 * side + e * W.air.w;
     v -= e * (2.0 * max(dot(v, e), 0.0));
   }
   drops[t + 1u] = vec4f(to, v);
@@ -130,24 +140,36 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let fy = id.x / n;
   let j = ((n - fx) % n) + ((n - fy) % n) * n;
   if (j <= id.x) { return; }
-  let s = vec2i(select(i32(fx), i32(fx) - i32(n), fx >= n / 2u), select(i32(fy), i32(fy) - i32(n), fy >= n / 2u));
+  let at = vec2i(select(i32(fx), i32(fx) - i32(n), fx >= n / 2u), select(i32(fy), i32(fy) - i32(n), fy >= n / 2u));
   let cut = i32(n) / 3;
-  if (abs(s.x) > cut || abs(s.y) > cut) { return; }
-  let kv = vec2f(s) * (6.28318531 / F.grid.y);
+  if (abs(at.x) > cut || abs(at.y) > cut) { return; }
+  let kv = vec2f(at) * (6.28318531 / F.grid.y);
   let k = length(kv);
   let wide = exp(-0.5 * k * k * W.drop.z * W.drop.z);
   if (wide < 1e-5) { return; }
   let dx = F.grid.y / f32(n);
+  let aged = 1.0 / F.drive.y;
   var h = vec2f(0.0);
   for (var i = 0u; i < u32(W.drop.x); i++) {
     let d = drops[i + 1u];
-    let a = dot(kv, d.xy - 0.5 * F.grid.z * d.zw - 0.5 * dx);
+    let a = dot(kv, d.xy - (0.5 * F.grid.z + aged) * d.zw - 0.5 * dx);
     h += vec2f(cos(a), -sin(a));
   }
   let th = tanh(k * F.drive.z);
   let w = sqrt((F.layer.x * k + F.layer.y * k * k * k) * th);
-  h *= W.phase.z * F.layer.x * k * th / w * wide / (dx * dx);
-  let q = W.phase.xy;
+  let held = 3.14159265 * F.drive.y;
+  h *= W.air.z * F.layer.x * k * th / held * wide / (dx * dx);
+  // Half a bounce of this wave's own ringing, the same law as its step (wgsl/faraday.ts, faradayAdvance): pumped by f, damped by c, D off the beat.
+  let c = 2.0 * F.drive.w * k * k + k * sqrt(F.drive.w * w * 0.5) / sinh(min(80.0, 2.0 * k * F.drive.z));
+  let f = F.drive.x * k * th / (4.0 * held);
+  let p = min(f, ${WALKER_PUMP_TOP} * held);
+  let D = w - held + (0.75 * p * p - 0.5 * c * c) / held;
+  let r = f * f - D * D;
+  let s = sqrt(abs(r));
+  let e = exp(-c * aged);
+  let c0 = e * select(cos(s * aged), cosh(s * aged), r > 0.0);
+  let s1 = e * select(select(sin(s * aged), sinh(s * aged), r > 0.0) / max(s, 1e-9), aged, s * aged < 1e-3);
+  let q = vec2f(c0 * W.land.x + s1 * (f * W.land.x - D * W.land.y), c0 * W.land.y + s1 * (D * W.land.x - f * W.land.y));
   z[id.x] += vec2f(q.x * h.x - q.y * h.y, q.x * h.y + q.y * h.x);
   z[j] += vec2f(q.x * h.x + q.y * h.y, q.y * h.x - q.x * h.y);
 }`,

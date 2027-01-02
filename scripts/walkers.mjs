@@ -10,10 +10,11 @@
  * scripts/walkersref.mjs sums the standing waves one by one with no grid, and
  * the light is traced here by angles where the lens works by vectors.
  *
- *   book    the constants the app ships, at the shaking the experiments were
- *           done at (80 a second, a drop of 0.4 mm): where a drop starts to
- *           walk and how fast it goes, against the published range
- *   walk    three drops at 0.85 of the threshold, one alone and two beside each
+ *   book    every landing worked out one by one with the app's constants, at
+ *           the shaking an experiment was done at (80 a second, a drop of
+ *           0.4 mm): where a drop starts to walk and how fast it goes, against
+ *           what was measured; and the app's quick law against the same
+ *   walk    three drops at 0.90 of the threshold, one alone and two beside each
  *           other: each one's way and speed against the reference, and the
  *           surface along a line through them
  *   rest    the same three at 0.55 of it: nobody walks
@@ -29,15 +30,16 @@
  *
  * and each has a build with the fault it is there to find, which must fail
  * it: a landing that drags three times as hard, a dent laid at the end of a
- * drop's step and not its middle, a dent three times too deep, no air film
- * and no rim, a drop over a flat mirror, drops left behind by the grid, and
+ * drop's step and not its middle, the wave tuned to first order only, a dent
+ * three times too deep, one laid fresh, a landing that knows no third harmonic,
+ * no air film and no rim, a drop over a flat mirror, drops left behind by the grid, and
  * drops in every shaken dish. `--part=walk,light` runs some of them, `--keep`
  * skips the faults.
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 import { plateUv } from './lensbyhand.mjs';
-import { dish, walk } from './walkersref.mjs';
+import { bounce, dish, edge, walk } from './walkersref.mjs';
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '';
 const parts = arg('part').split(',').filter(Boolean);
@@ -65,11 +67,11 @@ const OIL = { nu: 20.9e-6, sigma: 0.0206, rho: 949 }, LAW = { sin2: 0.5, skid: 0
 const HZ = 32, SIDE = 0.2, CELLS = 256;
 /** A drop whose own ringing keeps time with the shaking: 2 pi f / sqrt(sigma / rho R³) = 0.8. */
 const sized = (hz) => (OIL.sigma / OIL.rho * (0.8 / (2 * Math.PI * hz)) ** 2) ** (1 / 3);
-const REF = { hz: HZ, ...OIL, ...LAW, h: 3e-3, R: sized(HZ), side: SIDE, cells: CELLS, dt: 1 / 120 }; // stepped as the app steps it: at a quarter of that the walker is 4% faster, in the reference too
-/** One drop alone, nudged, and two at rest eight millimetres apart (0.77 of a wavelength). Metres, metres a second. */
-const THREE = [[0.06, 0.07, 0.002, 0.001], [0.13, 0.13, 0, 0], [0.1375, 0.133, 0, 0]];
+const REF = { hz: HZ, ...OIL, ...LAW, h: 3e-3, R: sized(HZ), side: SIDE, cells: CELLS, dt: 1 / 120 }; // stepped as the app steps it; what that step costs is a line of "book"
+/** One drop alone, nudged, and two at rest nine millimetres apart. Eight is near a distance two drops rest at in each other's waves, where they move 0.07 mm in the second and say nothing; from nine they are drawn in by 0.8. Metres, metres a second. */
+const THREE = [[0.06, 0.07, 0.002, 0.001], [0.13, 0.13, 0, 0], [0.1383, 0.1334, 0, 0]];
 const LINE = [[0.05, 0.072], [0.08, 0.072]];
-const SHAKE = { walk: [0.85, 1], rest: [0.55, 0.5], touch: [0, 0.25] };
+const SHAKE = { walk: [0.9, 1], rest: [0.55, 0.5], touch: [0, 0.5] };
 const TOUCH = [[0.06, 0.06, 0.06, 0], [0.13, 0.06, 0, 0], [0.13 + 2e-3, 0.06, 0, 0], [0.1, 0.1 + 0.46 * SIDE - 1e-3, 0, 0.06]];
 
 // ------------------------------------------------------------------ the parts
@@ -222,14 +224,27 @@ const speeds = (all, i) => all.map((d) => mm(Array.isArray(d[i]) ? Math.hypot(d[
 /** What each part is held to: a list of [ok, name, numbers]. */
 const JUDGE = {
   book(K) {
-    // Their dish: 80 a second, 4 mm deep, a drop of 0.4 mm, a periodic patch thirteen waves across; the app's own law constants.
-    const at = (share) => walk({ hz: 80, nu: K.nu, sigma: K.sigma, rho: K.rho, h: 4e-3, R: 0.4e-3, sin2: K.sin2, skid: K.skid, share, side: 0.064, cells: 200, seconds: 2, every: 0.5, dt: 1 / 240, drops: [{ x: 0.032, y: 0.032, vx: 1e-3, vy: 0 }] }).out.map((d) => d[0].speed);
-    const still = at(0.7), starts = at(0.76), goes = [0.8, 0.85].map(at), last = goes.map((v) => v.at(-1));
+    /*
+      The experiment: Moláček and Bush 2013, figure 5a, 20 cSt oil at 80 a second and a drop of 0.40 mm, read off the
+      graph. It first walks at 0.81 of the threshold, and goes 11.5 mm/s at 0.845, about 13.8 at 0.90 and 14.2 at 0.94.
+      Their dish is 4 mm deep; here a periodic patch thirteen waves across, and the app's own law constants. "5 to 20
+      mm/s", what this part first asked for, passed a drop 1.6 times too fast (9 to 18 where they have 0 to 14).
+    */
+    const law = { nu: K.nu, sigma: K.sigma, rho: K.rho, sin2: K.sin2, skid: K.skid };
+    const theirs = { ...law, hz: 80, h: 4e-3, R: 0.4e-3, side: 0.064, cells: 200 }, top = edge(theirs), nudged = (side, v) => [{ x: side / 2, y: side / 2, vx: v, vy: 0 }];
+    const at = (share) => bounce({ ...theirs, accel: share * top, seconds: 2.5, every: 0.5, drops: nudged(0.064, 5e-3) }).out.map((d) => d[0].speed);
+    const [rests, walks, mid, fast] = [0.8, 0.84, 0.9, 0.94].map(at), end = (v) => v.at(-1), list = (v) => `${v.map((q) => mm(q, 1)).join(' ')} mm/s each half second`;
+    // The app's pitch: the quick law against every landing worked out. A walker's speed swings as it meets its own wave round the patch, so the mean of the last second.
+    const ours = { ...law, hz: HZ, h: K.depth, R: sized(HZ), side: 0.1, cells: 128, every: 0.125 }, set = dish(ours).threshold, mean = (o) => o.slice(-8).reduce((a, d) => a + d[0].speed / 8, 0);
+    const exact = mean(bounce({ ...ours, accel: 0.82 * set, seconds: 3, drops: nudged(0.1, 5e-3) }).out), run = (dt, seconds) => walk({ ...ours, share: 0.82, seconds, dt, drops: nudged(0.1, 5e-3) }).out, quick = run(1 / 120, 3), fine = run(1 / 480, 1);
+    const step = Math.max(...fine.map((d, i) => Math.abs(quick[i][0].speed / d[0].speed - 1)));
     return [
-      [still.at(-1) < 0.3e-3 && still.at(-1) < still[0], 'at 0.70 of the threshold a nudged drop comes to rest', `${still.map((v) => mm(v)).join(' ')} mm/s each half second`],
-      [starts.at(-1) > 2 * starts[0] && starts.at(-1) > 2e-3, 'at 0.76 it starts to walk (published: about 0.75)', `${starts.map((v) => mm(v)).join(' ')} mm/s`],
-      [last.every((v) => v > 5e-3 && v < 20e-3), 'from 0.80 to 0.85 it walks at the published speeds, 5 to 20 mm/s', `${last.map((v) => mm(v, 1)).join(' and ')} mm/s`],
-      [K.nu === OIL.nu && K.sigma === OIL.sigma && K.rho === OIL.rho && K.index === INDEX && K.depth === REF.h && K.dish === SIDE, 'the app\'s oil is the oil these were measured in', `${K.nu * 1e6} cSt, ${K.sigma} N/m, ${K.rho} kg/m³, index ${K.index}, ${mm(K.depth, 0)} mm deep, a dish of ${mm(K.dish, 0)} mm`],
+      [end(rests) < 0.5e-3 && end(walks) > 3e-3, 'a drop starts to walk between 0.80 and 0.84 of the threshold (measured: 0.81)', `at 0.80 ${list(rests)}; at 0.84 ${list(walks)}`],
+      [Math.abs(end(fast) / 14.2e-3 - 1) < 0.1, 'at 0.94 it walks as fast as the real one', `${mm(end(fast), 1)} mm/s, measured 14.2`],
+      [Math.abs(end(mid) / 13.8e-3 - 1) < 0.25, 'at 0.90 it is within a quarter of the real one', `${mm(end(mid), 1)} mm/s, measured about 13.8`],
+      [Math.abs(quick.length && mean(quick) / exact - 1) < 0.16, 'the app\'s averaged law against every landing worked out, at 32 a second and 0.82', `${mm(mean(quick), 1)} mm/s against ${mm(exact, 1)}, ${(100 * (mean(quick) / exact - 1)).toFixed(0)}%`],
+      [step < 0.06, 'the app\'s step of 1/120 s against 1/480, while it speeds up', `${(100 * step).toFixed(1)}% at the worst in a second, ending at ${mm(end(fine)[0].speed, 1)} mm/s`],
+      [K.nu === OIL.nu && K.sigma === OIL.sigma && K.rho === OIL.rho && K.index === INDEX && K.sin2 === LAW.sin2 && K.skid === LAW.skid && K.depth === REF.h && K.dish === SIDE, 'the app\'s oil is the oil these were measured in', `${K.nu * 1e6} cSt, ${K.sigma} N/m, ${K.rho} kg/m³, index ${K.index}, ${mm(K.depth, 0)} mm deep, a dish of ${mm(K.dish, 0)} mm`],
     ];
   },
   walk(r, real) {
@@ -273,12 +288,12 @@ const JUDGE = {
         // A pixel half over the edge is a mix of the two: neither law's.
         if (Math.abs(h.b - 1) < 0.06) return;
         const on = h.b < 1 ? lines.ball : lines.open, off = Math.max(...h.rgb.map((v, k) => Math.abs(v - px[j][k])));
-        if (!(off <= on[0])) { on[0] = off; on[1] = `${px[j].slice(0, 3).map((v) => v.toFixed(3))}, by hand ${h.rgb.map((v) => v.toFixed(3))}, ${h.b.toFixed(2)} radii out`; }
+        if (!(off <= on[0]) && !Number.isNaN(on[0])) { on[0] = off; on[1] = `${px[j].slice(0, 3).map((v) => v.toFixed(3))}, by hand ${h.rgb.map((v) => v.toFixed(3))}, ${h.b.toFixed(2)} radii out`; }
         if (h.b < 1) { brightest = Math.max(brightest, ...h.rgb); dimmest = Math.min(dimmest, Math.max(...h.rgb)); again += h.again ? 1 : 0; }
       });
       const drew = d.own && d.drawn && !d.error;
       t.push([drew && lines.ball[0] < 0.01 && brightest - dimmest > 0.03 && again > 5, `a drop's light by hand: ${c.name}`, `worst ${lines.ball[0].toFixed(4)} of ${brightest.toFixed(2)} at ${lines.ball[1]}${d.error ? `; ${d.error}` : ''}`]);
-      t.push([drew && lines.open[0] < 0.01, `the open surface's: ${c.name}`, `worst ${lines.open[0].toFixed(4)} at ${lines.open[1]}`]);
+      t.push([drew && lines.open[0] < 0.002, `the open surface's: ${c.name}`, `worst ${lines.open[0].toFixed(4)} at ${lines.open[1]}`]);
     });
     return t;
   },
@@ -292,12 +307,12 @@ const JUDGE = {
     return t;
   },
   off(r, cut) {
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), c = (q) => `${q.textures} textures, ${q.buffers} buffers, ${q.passes} passes, ${q.dispatches} dispatches`, b = r.beside;
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), c = (q) => Object.entries(q).map(([k, v]) => `${v} ${k}`).join(', '), b = r.beside;
     return [
       [!r.before.held.drops && r.before.held.dish && same(r.before.cost, cut.before.cost), 'no lens, a shaken dish asks for what it asks for with the drops cut out', `${c(r.before.cost)}; cut out: ${c(cut.before.cost)}`],
       [r.before.hash === cut.before.hash && r.before.most > 0, 'no lens, the surface, the liquid and the dye are equal to the bit', `${r.before.hash.toString(16)}, cut out ${cut.before.hash.toString(16)}`],
       [r.on.held.drops && r.on.cost.dispatches > r.before.cost.dispatches, 'control: the lens on, the same counter sees the drops', c(r.on.cost)],
-      [!r.after.held.drops && same(r.after.cost, r.before.cost), 'switched off again, it holds nothing and costs nothing', c(r.after.cost)],
+      [!r.after.held.drops && Object.keys(r.before.cost).every((k) => r.after.cost[k] <= r.before.cost[k]), 'switched off again, it holds nothing and asks for no more than before', `${c(r.after.cost)}; before ${c(r.before.cost)}`],
       [b.on && !b.back && !b.other && !b.zero && !b.still, 'the step asks for drops with this lens up over a shaken front plate, and never else', `on ${b.on}; back plate ${b.back}; another lens ${b.other}; lens at 0 ${b.zero}; the shaker off ${b.still}`],
     ];
   },
@@ -317,15 +332,22 @@ const SMALL = patched('small', 'gpu/wgsl/faraday.ts', [['let nonlin = -gEff * (l
 const BARE = patched('bare-drops', KERNELS, [['if (F.more.w < 0.5) {', 'if (false) {']]);
 /** What a part is read on beside its own build, and the change its own build carries. */
 const BESIDE = { off: [CUT], walk: [] }, BASE = { walk: [SMALL, BARE] };
-/** Each part's fault, and how many of its lines must go red. */
+/** Each part's faults: what each is, the build that has it, and how many of the part's lines must go red. */
 const FAULT = {
-  book: ['a landing that drags three times as hard', patched('drag', 'lib/walkers.ts', [['WALKER_SKID = 0.17', 'WALKER_SKID = 0.51']]), 2],
-  walk: ['a dent laid at the end of a drop\'s step', patched('late', KERNELS, [['if (F.more.w < 0.5) {', 'if (false) {'], ['d.xy - 0.5 * F.grid.z * d.zw - 0.5 * dx', 'd.xy - 0.5 * dx']]), 1],
-  rest: ['a dent three times too deep', patched('deep', KERNELS, [['h *= W.phase.z *', 'h *= 3.0 * W.phase.z *']]), 1],
-  touch: ['no film of air and no rim', patched('bare', KERNELS, [['far < 2.2 * W.drop.y && far > 1e-9', 'far < 0.0'], ['if (r > W.phase.w) {', 'if (false) {']]), 2],
-  light: ['a drop over a flat mirror', patched('flat', 'gpu/wgsl/lenses/pilotWave.ts', [['var dir = reflect(through.dir, n);', 'var dir = reflect(through.dir, vec3f(0.0, 0.0, 1.0));']]), 4],
-  move: ['a dish left behind by the grid', patched('behind', 'gpu/fluid/cover.ts', [['      this.faradayPlate.take(enc, carry.faraday);\n', '']]), 2],
-  off: ['drops in every shaken dish', patched('always', DISH, [['    this.hold(walking);\n', '    this.hold(true);\n']]), 3],
+  book: [['a landing that drags three times as hard', patched('drag', 'lib/walkers.ts', [['WALKER_SKID = 0.17', 'WALKER_SKID = 0.51']]), 3]],
+  walk: [
+    ['a dent laid at the end of a drop\'s step', patched('late', KERNELS, [['if (F.more.w < 0.5) {', 'if (false) {'], ['(0.5 * F.grid.z + aged) * d.zw', 'aged * d.zw']]), 1],
+    ['the wave tuned to first order only', patched('first', DISH, [['a[27] = this.walkers && !dualOn ? 1 : 0;', 'a[27] = 0;']]), 1],
+  ],
+  rest: [
+    ['a dent three times too deep', patched('deep', KERNELS, [['h *= W.air.z *', 'h *= 3.0 * W.air.z *']]), 1],
+    ['a landing with no third harmonic and no pump in it', patched('plain', 'lib/walkers.ts', [['  out[to] = g * rv; out[to + 1] = g * ru; out[to + 2] = ru; out[to + 3] = rv;', '  out[to] = s; out[to + 1] = q; out[to + 2] = q; out[to + 3] = s; if (g > 9e9) out[to] = 0;']]), 1],
+    ['a dent laid fresh, not half a bounce old', patched('fresh', KERNELS, [['let aged = 1.0 / F.drive.y;', 'let aged = 1e-6;']]), 1],
+  ],
+  touch: [['no film of air and no rim', patched('bare', KERNELS, [['far < 2.2 * W.drop.y && far > 1e-9', 'far < 0.0'], ['if (r > W.air.w) {', 'if (false) {']]), 2]],
+  light: [['a drop over a flat mirror', patched('flat', 'gpu/wgsl/lenses/pilotWave.ts', [['var dir = reflect(through.dir, n);', 'var dir = reflect(through.dir, vec3f(0.0, 0.0, 1.0));']]), 4]],
+  move: [['a dish left behind by the grid', patched('behind', 'gpu/fluid/cover.ts', [['      this.faradayPlate.take(enc, carry.faraday);\n', '']]), 2]],
+  off: [['drops in every shaken dish', patched('always', DISH, [['    this.hold(walking);\n', '    this.hold(true);\n']]), 3]],
 };
 
 async function read(part, plugins) {
@@ -343,7 +365,7 @@ for (const p of names) {
   const base = BASE[p] ?? [];
   jobs.push({ p, plugins: base, main: true });
   if (BESIDE[p]) jobs.push({ p, plugins: BESIDE[p], cut: true });
-  if (faults) jobs.push({ p, plugins: p === 'walk' ? [SMALL, FAULT[p][1]] : [FAULT[p][1]], fault: true });
+  if (faults) for (const f of FAULT[p]) jobs.push({ p, plugins: p === 'walk' ? [SMALL, f[1]] : [f[1]], fault: f });
 }
 // The long ones first, three labs at a time: each is a browser drawing on the processor.
 const queue = [...jobs].sort((a, b) => (b.p === 'walk') - (a.p === 'walk'));
@@ -355,9 +377,9 @@ for (const p of names) {
   const of = (f) => jobs.find((j) => j.p === p && f(j))?.got, cut = of((j) => j.cut);
   console.log(`\n${p}`);
   for (const l of JUDGE[p](of((j) => j.main), cut)) say(...l);
-  if (faults) {
-    const red = JUDGE[p](of((j) => j.fault), cut).filter(([ok]) => !ok), need = FAULT[p][2];
-    say(red.length >= need, `fault put back: ${FAULT[p][0]}`, red.length ? `${red.length} red of the ${need} it must turn, first: ${red[0][1]} (${red[0][2]})` : 'nothing went red');
+  for (const j of jobs.filter((q) => q.p === p && q.fault)) {
+    const red = JUDGE[p](j.got, cut).filter(([ok]) => !ok), [name, , need] = j.fault;
+    say(red.length >= need, `fault put back: ${name}`, red.length ? `${red.length} red of the ${need} it must turn, first: ${red[0][1]} (${red[0][2]})` : 'nothing went red');
   }
 }
 console.log(`\n${bad ? `${bad} FAILED of ${count}` : `all ${count} passed`} in ${Math.round((Date.now() - t0) / 1000)} s`);

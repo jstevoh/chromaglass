@@ -99,7 +99,7 @@ const api = {
   /** The largest the surface stands anywhere, metres. */
   async most(solver = false) {
     const h = await bytes(inner().device, plateOf(solver)!.field.eta);
-    let m = 0; for (const v of h) if (!(Math.abs(v) <= m)) m = Math.abs(v);
+    let m = 0; for (const v of h) m = Math.max(m, Math.abs(v)); // one NaN and it stays NaN
     return m;
   },
   /** The shaken surface to the bit, as one number. */
@@ -112,10 +112,12 @@ const api = {
   held: () => ({ dish: !!inner().faradayPlate, drops: !!inner().faradayPlate?.drops }),
   /** Every buffer, pass and dispatch the solver asks the device for while `n` steps run with these settings. */
   async cost(n: number, over: Record<string, unknown>) {
-    const device = inner().device, seen = { textures: 0, buffers: 0, passes: 0, dispatches: 0 };
-    const was = { t: device.createTexture, b: device.createBuffer, e: device.createCommandEncoder };
+    const device = inner().device, queue = device.queue, seen = { textures: 0, buffers: 0, groups: 0, writes: 0, passes: 0, dispatches: 0 };
+    const was = { t: device.createTexture, b: device.createBuffer, g: device.createBindGroup, w: queue.writeBuffer, e: device.createCommandEncoder };
     device.createTexture = function (d) { seen.textures++; return was.t.call(device, d); };
     device.createBuffer = function (d) { seen.buffers++; return was.b.call(device, d); };
+    device.createBindGroup = function (d) { seen.groups++; return was.g.call(device, d); };
+    queue.writeBuffer = function (...a: Parameters<GPUQueue['writeBuffer']>) { seen.writes++; was.w.apply(queue, a); };
     device.createCommandEncoder = function (d) {
       const enc = was.e.call(device, d), begin = enc.beginComputePass;
       enc.beginComputePass = function (pd) {
@@ -127,7 +129,7 @@ const api = {
       return enc;
     };
     try { await (window as unknown as { lab: { step(n: number, o: object): Promise<void> } }).lab.step(n, over); }
-    finally { device.createTexture = was.t; device.createBuffer = was.b; device.createCommandEncoder = was.e; }
+    finally { device.createTexture = was.t; device.createBuffer = was.b; device.createBindGroup = was.g; queue.writeBuffer = was.w; device.createCommandEncoder = was.e; }
     return seen;
   },
   beside: (...a: unknown[]) => (besideStep as unknown as (...b: unknown[]) => Record<string, unknown>)(...a),

@@ -15,7 +15,8 @@
  */
 import { PipelineCache, bindGroup, Disposer, type Prep } from './kit';
 import { WALKER_DENT_GROUPS, WALKER_KERNELS } from './wgsl/walkers';
-import { WALKERS, WALKER_RIM, walkerDrag, walkerPhase, walkerPlaces, walkerRadius, walkerSpring } from '../lib/walkers';
+import { WALKERS, WALKER_BATH, WALKER_RIM, walkerAir, walkerLanding, walkerPlaces, walkerRadius, walkerSkid, walkerSpring } from '../lib/walkers';
+import { faradayDamping } from '../lib/faraday';
 
 /** What a walker plate borrows from the dish it stands on (gpu/faraday.ts). */
 export interface WalkerDish {
@@ -39,6 +40,7 @@ export class WalkerPlate {
   private steps: GPUBindGroup[] = [];
   private vel: GPUTexture | null | undefined = undefined;
   private hz = -1;
+  private accel = -1;
   /** (radius, how many, the dish's width, 1), then (x, y, vx, vy) a drop, metres and metres a second: what the lens draws. */
   readonly drops: GPUBuffer;
 
@@ -72,14 +74,23 @@ export class WalkerPlate {
     this.device.queue.writeBuffer(this.drops, 16, d);
   }
 
-  /** What the shaking's pitch sets, worked out again only when it changes, and the liquid's flow they are carried by. */
-  ready(hz: number, vel: GPUTexture | null): void {
-    if (hz !== this.hz) {
+  /**
+   * What the shaking's pitch and strength (`accel`, m/s²) set, worked out again
+   * only when one changes, and the liquid's flow they are carried by. `k` and
+   * `depth` are the dish's own shaken wave and liquid.
+   */
+  ready(hz: number, accel: number, k: number, depth: number, vel: GPUTexture | null): void {
+    const a = this.a, tuned = hz !== this.hz;
+    if (tuned || accel !== this.accel) {
+      this.accel = accel;
+      walkerLanding(a, 8, hz, accel, k, faradayDamping(k, depth, WALKER_BATH.nu, WALKER_BATH.surface), depth);
+      if (!tuned) this.device.queue.writeBuffer(this.args, 0, a);
+    }
+    if (tuned) {
       this.hz = hz;
-      const R = walkerRadius(hz), drag = walkerDrag(R), phase = walkerPhase(), a = this.a, m = this.dish.metres;
-      a[0] = WALKERS; a[1] = R; a[2] = Math.max(R, (0.9 * m) / this.dish.n); a[3] = drag.skid;
-      a[4] = phase.sin; a[5] = phase.cos; a[6] = ((4 * Math.PI) / 3) * R ** 3; a[7] = WALKER_RIM * m;
-      a[8] = drag.air; a[9] = walkerSpring(R);
+      const R = walkerRadius(hz), m = this.dish.metres;
+      a[0] = WALKERS; a[1] = R; a[2] = Math.max(R, (0.9 * m) / this.dish.n); a[3] = walkerSkid(R);
+      a[4] = walkerAir(R); a[5] = walkerSpring(R); a[6] = ((4 * Math.PI) / 3) * R ** 3; a[7] = WALKER_RIM * m;
       this.device.queue.writeBuffer(this.args, 0, a);
       this.head[0] = R; this.head[1] = WALKERS; this.head[2] = m; this.head[3] = 1;
       this.device.queue.writeBuffer(this.drops, 0, this.head);

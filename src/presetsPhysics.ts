@@ -392,7 +392,7 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       physicsLensType: 6,
       physicsLensDetail: 0.82,
       faradayHz: 32,
-      // Just under the shaking at which the drops' oil stands up by itself (1.17 g at 32 a second, lib/walkers.ts): the drops walk from about 0.8 g, faster the nearer it is.
+      // Just under the shaking at which the drops' oil stands up by itself (1.17 g at 32 a second, lib/walkers.ts): the drops walk from about 0.87 g, faster the nearer it is.
       faraday: 0.96,
       oilTension: 0.86,
       oilBodies: 0.92,
