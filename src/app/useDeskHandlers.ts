@@ -20,7 +20,7 @@ import type { Preset } from '../presets';
 import type { UserPreset } from '../lib/userPresets';
 import type { SetItem, SetList } from '../lib/setList';
 import type { Track } from '../lib/musicLibrary';
-import type { LiquidType, VisualizerSettings } from '../types';
+import type { GoOn, LiquidType, VisualizerSettings } from '../types';
 import type { TabEdit } from '../hooks/useDeskLayout';
 import type { EarView } from '../hooks/useEarView';
 import type { MidiPanelProps } from '../components/MidiPanel';
@@ -138,7 +138,7 @@ export interface DeskHandlersDeps {
   cueAny: (id: string) => void;
   cueLook: (id: string) => void;
   goLookNow: (id: string, seconds?: number) => void;
-  goLook: (seconds?: number) => void;
+  goLook: (seconds?: number, on?: GoOn) => void;
   revertLook: () => void;
   goBackPlate: () => void;
   backLookNow: (id: string) => void;
@@ -306,6 +306,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
       if (look) c.sendLook(look, look.fade ?? c.fadeSeconds);
     },
     onGo: () => latest.current.goLook(),
+    onGoBar: () => latest.current.goLook(undefined, 'bar'),
+    onGoOn: (m: GoOn) => latest.current.updateSettings({ goOn: m }),
     onBack: () => latest.current.revertLook(),
     onRevert: () => latest.current.revertLook(),
     onCancelCue: () => latest.current.setCued(null),
@@ -567,6 +569,9 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onCue: handlers.onCue,
     onCueNow: handlers.onCueNow,
     onGo: handlers.onGo,
+    goOn: d.settings.goOn ?? 'now',
+    onGoOn: handlers.onGoOn,
+    onGoBar: handlers.onGoBar,
     onBack: handlers.onBack,
     canBack: d.canBack,
     fade: d.fadeSeconds,
@@ -588,7 +593,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   }), [
     d.cues, d.setName, d.setListRef, savedSetsNames, handlers, songNow, d.liveId, d.nextId,
     d.setActive, d.activePresetId, d.cued, d.canBack, d.fadeSeconds, cuedLook, savedLooks,
-    d.rideKeys, d.recipeKeys, ccFor, d.lookValueOf, d.blackout, midiSlice.activeInputName,
+    d.rideKeys, d.recipeKeys, ccFor, d.lookValueOf, d.blackout, midiSlice.activeInputName, d.settings.goOn,
   ]);
   const phoneDeskTabs = useMemo<PhoneTabs>(() => ({
     tabs: d.deskTabs.tabs,

@@ -227,7 +227,47 @@ function selftest() {
   const desktop = readFileSync(new URL('../.github/workflows/desktop.yml', import.meta.url), 'utf8');
   const electronIf = desktop.split(/^  build:\n/m)[1]?.split(/^  \S/m)[0].match(/^    if: (.+)$/m)?.[1] ?? '';
   check('desktop.yml\'s Electron job runs only on a run by hand, never on a pull request', /^\$\{\{ github\.event_name == 'workflow_dispatch' && /.test(electronIf), electronIf.slice(0, 90));
-  console.log(fails ? `macretry: ${fails} FAIL` : `macretry: all ${cases.length + 5} ok`);
+  // 13-electron-off (the owner, 2027-01-01: stop new Electron builds now). What went
+  // wrong without it: a release run with both boxes ticked built and published the
+  // Electron app beside the native one (desktop-v1.3.4038, the night the owner asked
+  // whether Electron could go), and a run with no box built it too. So both Electron
+  // jobs ask for the owner's switch, a run that would have built it says that it did
+  // not, and the switch is nowhere near the native app's jobs or the promote: a line
+  // that shut those with it would stop the show's own app from being released.
+  // Each line compares a whole line of the workflow, not a piece of it. A first
+  // version asked only that the Electron conditions end with the switch and that the
+  // native jobs' conditions do not name it, and a review found six edits it let through:
+  // the switch left only in a comment after the condition, an `||` earlier in the
+  // condition that lets the job run with the switch off, `needs: build` put on a native
+  // job (which shuts it whenever the Electron build is skipped, with no word of the
+  // switch in its condition), and a condition folded over several lines, of which
+  // only the `>-` was read. So: the two Electron conditions and the notice's are
+  // held whole, the notice waits on no job, and the four jobs that must not feel the
+  // switch are read in full, comment lines aside, with what each waits on held too.
+  const bodyOf = (job) => desktop.split(new RegExp(`^  ${job}:\\n`, 'm'))[1]?.split(/^  \S/m)[0] ?? '';
+  const keyOf = (job, key) => bodyOf(job).match(new RegExp(`^    ${key}: (.+)$`, 'm'))?.[1] ?? '';
+  const SWITCH_ON = "vars.ELECTRON_BUILDS == 'on'";
+  const WOULD_BUILD = "github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release)";
+  const ELECTRON = {
+    build: `\${{ ${WOULD_BUILD} && ${SWITCH_ON} }}`,
+    release: `\${{ inputs.release && github.ref == 'refs/heads/main' && ${SWITCH_ON} }}`,
+  };
+  const shut = Object.keys(ELECTRON).filter((j) => keyOf(j, 'if') !== ELECTRON[j]);
+  check('desktop.yml\'s Electron jobs (build, release) run only while the owner\'s switch is on: each condition whole, the switch its last clause', shut.length === 0, shut.length ? `not the line expected: ${shut.join(', ')}` : SWITCH_ON);
+  const said = keyOf('electron-stopped', 'if');
+  check('a run by hand that would have built the Electron app says it did not: the build\'s condition with the switch turned round, waiting on no job',
+    said === `\${{ ${WOULD_BUILD} && vars.ELECTRON_BUILDS != 'on' }}` && keyOf('electron-stopped', 'needs') === '', `${said.slice(-60)}${keyOf('electron-stopped', 'needs') ? `, needs ${keyOf('electron-stopped', 'needs')}` : ''}`);
+  const WAITS = { native: '', 'native-release': 'native', promote: '', downloads: '[release, native-release, promote]' };
+  const touched = Object.keys(WAITS).flatMap((j) => {
+    const said = bodyOf(j).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    const why = [];
+    if (/ELECTRON_BUILDS/.test(said)) why.push('names the switch');
+    if (!/^\$\{\{ .+ \}\}$/.test(keyOf(j, 'if'))) why.push('its condition is not one whole line');
+    if (keyOf(j, 'needs') !== WAITS[j]) why.push(`waits on ${keyOf(j, 'needs') || 'nothing'}, not ${WAITS[j] || 'nothing'}`);
+    return why.length ? [`${j}: ${why.join(', ')}`] : [];
+  });
+  check('the switch cannot reach the native app\'s jobs, the promote or the downloads: none names it, and each waits on what it did', touched.length === 0, touched.length ? touched.join('; ') : 'four jobs, none names it');
+  console.log(fails ? `macretry: ${fails} FAIL` : `macretry: all ${cases.length + 8} ok`);
   process.exitCode = fails ? 1 : 0;
 }
 

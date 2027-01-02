@@ -18,6 +18,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 
 export function rungCore({ check, probeSays, root }) {
   const run = (events) => {
@@ -81,8 +82,10 @@ export function rungCore({ check, probeSays, root }) {
 
   // The wiring, held to its text as `stageCore`'s is and for the same reason (see there).
   // Comments go first, so a line put behind `//` is a line gone.
-  const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/(^|[^:"])\/\/.*$/gm, '$1').replace(/\s+/g, '');
-  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const lines = (text) => text.replace(/(^|[^:"])\/\/.*$/gm, '$1').replace(/\s+/g, '');
+  const tight = (path) => lines(readFileSync(join(root, path), 'utf8'));
+  // The plate's class whole, every `DawnPlate*.swift` (dawnPlateSource.mjs, 13-native-6b-22d).
+  const plate = lines(dawnPlateSource(root));
   const glue = tight('mac/Sources/ChromaGlassNative/DawnPlateRung.swift');
   const plumbing = tight('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
   const projector = tight('mac/Sources/ChromaGlassNative/MetalProjector.swift');

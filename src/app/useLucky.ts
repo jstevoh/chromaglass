@@ -10,6 +10,7 @@ import { stream } from '../lib/rng';
 import { canUseMoirePack } from '../lib/tierGates';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
+import { callOffGo } from '../lib/goWait';
 import { detectActivePreset, randomLook } from './shared';
 
 /**
@@ -55,7 +56,9 @@ export function useLucky({
   const triggerLucky = () => {
     const next = luckyLook(settings, shelfColours(), undefined, canUseMoirePack());
     previousLook.current = { id: pinnedPresetId, settings: settingsRef.current };
-    // A look coming in, like a Go's: a take on the gel or the lumia stops.
+    // A look coming in, like a Go's: a take on the gel or the lumia stops,
+    // and a Go still waiting for the bar is called off (lib/goWait.ts).
+    callOffGo();
     lookTakesLevels();
     // Fade through useLookFades and release any back plate look before seeding
     // so plate 1 fades into the rolled look and pours its new dyes, never the
@@ -81,7 +84,8 @@ export function useLucky({
     liquids and areas are what is poured from here, and the handover then turns
     the dyes across the fade instead of leaving the old ones to evaporate under
     the new. The wall stays as the operator built it (keepWall), and so does
-    the stack, which lib/mashup never moves.
+    the stack, which lib/mashup never moves. A Go still waiting for the bar is
+    called off, as Randomise calls it off: it would land on top of the mix.
   */
   const mashPlan = (): RollPlan => {
     const now = settingsRef.current;
@@ -96,6 +100,7 @@ export function useLucky({
       meta: mashSaid(mash.take),
       run: () => {
         previousLook.current = { id: pinnedPresetId, settings: now };
+        callOffGo();
         lookTakesLevels();
         if (mash.dishId && mash.dishId !== lookId) visualizerRef.current?.adoptPreset(mash.dishId);
         // Pinned to the dish's look: the mix matches no look's settings any more, and unpinned the sheet would show no parts at all.
@@ -124,6 +129,7 @@ export function useLucky({
       meta: rolled.name,
       run: () => {
         previousLook.current = { id: pinnedPresetId, settings: now };
+        callOffGo();
         setPinnedPresetId(lookId);
         visualizerRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(target));
         fadeSettingsTo(target, fadeSeconds, false, [], true);

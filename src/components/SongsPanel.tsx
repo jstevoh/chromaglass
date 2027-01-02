@@ -5,7 +5,8 @@ import type { SongRef } from '../lib/songRef';
 import { songLabel } from '../lib/songRef';
 import type { UserPreset } from '../lib/userPresets';
 import { fileText, madeHasVisible } from '../lib/strangerFile.ts';
-import { askMadeExport, type MadeDraft } from '../lib/madeExport';
+import { applyMadeToMany, askMadeExport } from '../lib/madeExport';
+import { askItemMadeExport } from '../lib/makerMemory';
 import { MadeCredit, MadeCredits, type MadeCreditEntry } from './MadeFields';
 import { hasSongMemory } from '../lib/musicDb';
 import { hearSongAgain, useSongMemoryRev } from '../app/songShowNow';
@@ -48,7 +49,7 @@ interface SongsPanelProps {
   onStop: () => void;
   onOpenSequences: () => void;
   /** The songs as a file, with the saved looks they use. */
-  exportShows: (madeDraft?: MadeDraft) => string;
+  exportShows: (shows?: SongShow[]) => string;
   /** Saved looks that arrived in a songs file. */
   onImportLooks: (looks: UserPreset[]) => void;
   onClose: () => void;
@@ -287,13 +288,26 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
           )}
           <div className="mt-3 flex gap-1.5">
             {shows.length > 0 && (
-              <button onClick={() => askMadeExport({
-                title: shows.length === 1 ? 'Export song show' : 'Export song shows',
-                initial: shows.length === 1 ? shows[0].made : undefined,
-                multi: shows.length > 1,
-                note: shows.length > 1 ? 'What you type goes on each song show that doesn’t say who made it. One that does keeps its own.' : undefined,
-                onExport: (draft) => download('chromaglass-songs.json', exportShows(draft)),
-              })} className={`${smallBtn} flex-1`} data-testid="songs-export"><Download size={12} /> Save file</button>
+              <button onClick={() => {
+                if (shows.length === 1) {
+                  const show = shows[0];
+                  askItemMadeExport({
+                    title: 'Export song show',
+                    item: show,
+                    name: show.song.title,
+                    write: (next) => exportShows([next]),
+                    download: (_next, text) => download('chromaglass-songs.json', text),
+                    keep: (next) => onShows([next]),
+                  });
+                  return;
+                }
+                askMadeExport({
+                  title: 'Export song shows',
+                  multi: true,
+                  note: 'What you type goes on each song show that doesn’t say who made it. One that does keeps its own.',
+                  onExport: (draft) => download('chromaglass-songs.json', exportShows(applyMadeToMany(shows, draft))),
+                });
+              }} className={`${smallBtn} flex-1`} data-testid="songs-export"><Download size={12} /> Save file</button>
             )}
             <button onClick={() => songsFile.current?.click()} className={`${smallBtn} flex-1`} data-testid="songs-import"><FolderOpen size={12} /> Load file</button>
             <input ref={songsFile} type="file" accept=".json,application/json" className="hidden" data-testid="songs-file-input"

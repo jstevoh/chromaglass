@@ -62,7 +62,7 @@ sit straight after its own handoff (with the re-roll's handoff taken out it is r
 59/60). `npm run opening` crashed before its first plate, here and on main alike, since 57-70
 gave the lay a list of drop moves its stand-in plate did not have; the stand-in has the list now
 and the check prints its lines again. `npm run luckyfades` drove Randomise through the hook's old
-`triggerLucky`; it drives the plan `roll()` gives now, which is what the buttons reach (32/32).
+`triggerLucky`; it drives the plan `roll()` gives now, which is what the buttons reach (33/33).
 
 **A bug the reviewer found, older than this PR.** Undo pressed in the two seconds a roll takes to
 fade was undone itself: the settings went back, the fade kept running, and its last tick wrote the
@@ -72,6 +72,10 @@ presses Undo a third of a second into each of the three rolls and asks for every
 off after each. Its control leaves the fade running, and then 56 settings are off after Randomise,
 21 after a mash-up and 4 after a colour re-roll. In the built app, with the stop taken out,
 22 settings are off five seconds after the Undo (`npm run mashpress`, red).
+
+**A Go that waits for the bar** (10-go, merged while this was in CI) is called off by both part
+rolls as Randomise calls it off, or its look would land on top of the mix up to sixteen bars later;
+`npm run luckyfades` counts one call for each of the three (0 for the two part rolls before).
 
 **What else that review closed.** It named eight ways the new checks could pass on a broken roll.
 Each is a line now, and the lines below were red on a copy broken that way: the built-in looks
@@ -129,6 +133,6 @@ That is 10-mash-4.
 - **16a-stacks-d**: its check, `npm run luckyfades`, was a script in `package.json` and a name in
   no entry of `scripts/checks.json`, so nothing ran it and it had drifted (it bundled the hook
   without `import.meta.env` and died on its first import once the hook read `src/app/shared.ts`).
-  It is an entry now, in the `logic` shard, a few seconds: 32/32.
+  It is an entry now, in the `logic` shard, a few seconds: 33/33.
 - **59-54**: `lookDyes` carries a mash's dyes across looks with no new setting; `lookPartsShown`
   read the dish and the dyes back right on all 38,148 mixes.

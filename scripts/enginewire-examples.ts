@@ -74,6 +74,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     envelopes: { op: 'envelopes', velocity: 0.9, from: 'pad' },
     noteVoice: { op: 'noteVoice', event: { kind: 'noteon', channel: 1, number: 60, value: 100 }, target: { kind: 'voices', tool: 'dropper', liquid: 'oil', attack: 0.02, release: 0.4, cap: 8, area: 0.3 } },
     film: { op: 'film', kind: 'camera' }, stopFilm: { op: 'stopFilm' }, clearMark: { op: 'clearMark' }, logoReveal: { op: 'logoReveal', beats: 8 },
+    cartridge: { op: 'cartridge', ask: { builtIn: { id: 'fractal-tunnel', params: [0.8, 6, 1, 1, 1, 1, 1, 1, 0.5], mix: 1 } } },
     stage: { op: 'stage', size: { width: 3840, height: 2160 } },
     snapshot: { op: 'snapshot', act: 'take', snapshotId: 3 },
   };
@@ -111,6 +112,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     manualGesture: { event: 'manualGesture', gesture: { tool: 'blow', x: 0.3, y: 0.6, dx: 0.02, dy: -0.01, color: '#44ccff', clear: false } },
     staged: { event: 'staged', staged: true },
     plateFrame: { event: 'plateFrame' },
+    cartridge: { event: 'cartridge', id: 'fractal-tunnel', ok: false, error: 'line 12: unresolved value' },
   };
   const renderActs: ByKey<RenderAct, 'act'> = {
     begin: { act: 'begin', fps: 30, width: 1920, height: 1080, stepRate: 60, grid: null, lookId: 'classic', digest: true },
@@ -159,6 +161,10 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     ...Object.values(renderActs).map((render, i): EngineIn => ({ type: 'render', id: i, render })),
     // The Reveal logo press with no beats of its own: the engine holds it for the setting's (37x-12e).
     { type: 'command', at, source: 'desk', id: 98, command: { op: 'logoReveal' } },
+    // The cartridge slot's other three asks: a file's own shader, the dials moved, and off (34a-10b).
+    { type: 'command', at, source: 'desk', id: 99, command: { op: 'cartridge', ask: { play: { id: 'a-file', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(uv, param(0u), 1.0); }', params: [0.5], palette: ['#112233', '#445566', '#778899'], mix: 0.75, usesFeedback: false } } } },
+    { type: 'command', at, source: 'desk', id: 100, command: { op: 'cartridge', ask: { set: { params: [0.25], mix: 0.5 } } } },
+    { type: 'command', at, source: 'desk', id: 101, command: { op: 'cartridge', ask: { stop: true } } },
     { type: 'picture', at, use: 'mark', picture: pixels },
     { type: 'picture', at, use: 'image', picture: surface },
     { type: 'picture', at, use: 'pour', source: '1:clip', picture: surface },

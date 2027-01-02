@@ -16,6 +16,7 @@ import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { ReadyPanel } from '../ReadyPanel';
 import { AddonsPanel } from '../AddonsPanel';
+import { CartridgesPanel } from '../CartridgesPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
 import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
@@ -23,6 +24,8 @@ import { TOOL_AMOUNT } from '../../lib/toolAmount';
 import { readSetting } from '../../lib/readout';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { FADE_CHOICES } from '../../lib/lookFade';
+import { GoOnPicker, GoStatus, useGoLabel } from '../GoOnMusic';
+import { useGoWaiting } from '../../lib/goWait';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
@@ -219,6 +222,8 @@ function ControlGrid({ keys, p, prefix, seven }: { keys: (keyof VisualizerSettin
 
 const scroller = 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden cg-scroll';
 const FADE_OPTIONS = FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`] as const);
+/** Go's words, on their own so the wait redraws these and not the cue panel (GoOnMusic.tsx). */
+function GoLabel({ next }: { next: { name: string } | null | undefined }) { return <>{useGoLabel(next)}</>; }
 
 // ── Cues ─────────────────────────────────────────────────────────────
 
@@ -234,6 +239,8 @@ function readSavedOpen(inSideColumn: boolean): boolean {
 }
 
 const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
+  // Back and Go stay live while a look waits for the music, whatever else would grey them (lib/goWait.ts).
+  const goWaiting = useGoWaiting();
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
@@ -509,13 +516,16 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             testId="fade-segmented"
           />
         </div>
+        {/* When the Go lands (PLAN 10-go): Now is the Go it always was. */}
+        <GoOnPicker value={p.goOn} onChange={p.onGoOn} height={28} testId="go-on-segmented" />
+        <GoStatus testId="go-status" />
         <div className="flex items-center gap-1.5">
           {p.onBack && (
             <Button
               height={36}
               kbd="⌫"
               onClick={p.onBack}
-              disabled={!p.canBack}
+              disabled={!p.canBack && !goWaiting}
               midiKey="action:revert"
               testId="back-button"
               title="Back to the previous look"
@@ -527,11 +537,11 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             <Button
               variant="primary" full height={36} kbd="Space"
               onClick={p.onGo}
-              disabled={!next}
+              disabled={!next && !goWaiting}
               midiKey="action:go"
               testId="go-button"
             >
-              <span className="min-w-0 truncate">{next ? `Go to ${next.name}` : 'Nothing cued'}</span>
+              <span className="min-w-0 truncate"><GoLabel next={next} /></span>
             </Button>
           </div>
         </div>
@@ -1385,7 +1395,15 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
     case 'phone': return <PhoneBody p={p} />;
     case 'live': return <LiveShowPanel />;
     case 'ready': return <ReadyPanel />;
-    case 'addons': return <AddonsPanel />;
+    // Cartridges share the Add-ons panel for now: both are what other makers bring, and a panel of their own needs its line in the layout check (34a-10h).
+    case 'addons': return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-dim">Cartridges</div>
+        <CartridgesPanel />
+        <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-dim">Add-ons</div>
+        <AddonsPanel />
+      </div>
+    );
     case 'score': return p.score ? <SongScore {...p.score} onOpenSound={p.onSound} /> : null;
     case 'songs': return p.screens.songs;
     case 'sequences': return p.screens.sequences;

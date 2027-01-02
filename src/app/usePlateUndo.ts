@@ -7,6 +7,7 @@ import type { ArmedLook } from './shared';
 import type { RollPlan } from './useLucky';
 import type { RollKind } from '../lib/mashup';
 import type { RemoteState } from '../lib/remoteProtocol';
+import { callOffGo } from '../lib/goWait';
 
 export const PLATE_UNDO_MS = 8000;
 
@@ -77,6 +78,9 @@ export function usePlateUndo(d: PlateUndoDeps) {
     snapRef.current = null;
     setUndoNotice(null);
 
+    // The look from before the reset comes back: a Go pressed since and still
+    // waiting for the bar would land on top of it (lib/goWait.ts).
+    callOffGo();
     d.cutFade(snap.settings);
     d.setSettings(snap.settings);
     d.setPinnedPresetId(snap.pinnedPresetId);

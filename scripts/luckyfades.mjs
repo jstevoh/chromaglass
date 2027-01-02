@@ -109,6 +109,7 @@ await build({
       export { SettingRide } from './src/lib/ride.ts';
       export { beginFixedClock, endFixedClock, tickFixedClock, showNow, clearShowInterval } from './src/lib/showClock.ts';
       export { setShowSeed } from './src/lib/rng.ts';
+      export { onGoCallOff } from './src/lib/goWait.ts';
       export { PRESETS, findPreset } from './src/presets.ts';
       export { DEFAULT_SETTINGS, DEFAULT_LIQUID_TYPES } from './src/types.ts';
       export { DEFAULT_OUTPUT } from './src/lib/outputConfig.ts';
@@ -137,7 +138,7 @@ const {
   makeEngineState, makeInbox, makePlate, makeActs,
   PatchBay, PER_LAYER, targetLook, RIG_KEYS, LaterWrites, ease, PIN_RANGE, RowFades, SettingRide,
   beginFixedClock, endFixedClock, tickFixedClock, showNow,
-  setShowSeed, PRESETS, findPreset, DEFAULT_SETTINGS, DEFAULT_OUTPUT, DEFAULT_LIQUID_TYPES,
+  setShowSeed, onGoCallOff, PRESETS, findPreset, DEFAULT_SETTINGS, DEFAULT_OUTPUT, DEFAULT_LIQUID_TYPES,
 } = mod;
 
 // Drive `setTimeout` / `clearTimeout` from `showNow()` so `backLeavingTimer`
@@ -603,6 +604,29 @@ console.log('\n The plate a mash-up belongs to');
   }
   check('the plate is the look\'s whose liquid it took', wrong.length === 0 && took >= 5 && left >= 5,
     wrong.length ? wrong.slice(0, 2).join('; ') : `${took} took the other look's liquid, ${left} kept their own`);
+}
+
+/*
+  9. A Go that waits for the bar (PLAN 10-go) is called off by every roll, or
+  its look would land on top of the roll up to sixteen bars later. Counted at
+  the door the rolls knock on (lib/goWait.ts), which the hook's own render
+  has taken, so it is taken over after the harness is up; making the plan
+  alone must not knock, since a roll is only its run.
+*/
+console.log('\n A Go still waiting for the bar');
+{
+  const calls = [undefined, 'mash', 'colours'].map((kind) => {
+    const h = makeHarness(7);
+    let n = 0;
+    onGoCallOff(() => { n++; });
+    const plan = h.lucky.roll(kind);
+    const planned = n;
+    plan.run();
+    return [planned, n];
+  });
+  onGoCallOff(null);
+  check('Randomise, a mash-up and a colour re-roll each call it off, once, when they run',
+    calls.every(([planned, ran]) => planned === 0 && ran === 1), calls.map((c) => c.join(' then ')).join(', '));
 }
 
 endFixedClock();

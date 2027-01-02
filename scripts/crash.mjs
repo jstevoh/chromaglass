@@ -51,6 +51,8 @@ import { launchChromium, port } from './chromium.mjs';
 import { engineSide, onWorker, workerQuery } from './engineside.mjs';
 
 const PORT = port(4331, 'CRASH_PORT');
+/** How long one question to the engine's worker may go unanswered (ms): the slowest here, a report built on a software GPU, is under five seconds. */
+const ANSWER_WITHIN = 60_000;
 const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok: !!ok, detail });
@@ -123,7 +125,13 @@ try {
   const context = await browser.newContext({ viewport: { width: 960, height: 540 }, acceptDownloads: true });
   const page = await context.newPage();
   // Asked before the page loads, so the engine's worker is seen being made.
-  const eng = engineSide(page);
+  /*
+    Every question this check puts to the engine is a quick one (a count, a hook, a frame), so
+    one that goes a minute unanswered is the finding and not a wait: on the Mac this check
+    stopped at its 12-minute timeout twice with the engine in its worker, a line apart, and
+    could not say where (19ak-30p). Now it stops there with the question named.
+  */
+  const eng = engineSide(page, undefined, { answerWithin: ANSWER_WITHIN });
   await page.goto(URL_BASE, { waitUntil: 'load' });
   await page.evaluate(() => localStorage.removeItem('chromaglass-crash-seen'));
   // `?.()?.`: on the worker path the page's first report is null, until the worker's first answer is in.
@@ -558,7 +566,7 @@ try {
   // by hand, because context.storageState() opens a page of its own, which is a load too.
   const stopped = await page.evaluate(() => ({ origin: location.origin, localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) }));
   // Asked before it loads, as the first page's was: section 6 loses this page's device where its engine is.
-  const eng2 = engineSide(page2);
+  const eng2 = engineSide(page2, undefined, { answerWithin: ANSWER_WITHIN });
   await page.close({ runBeforeUnload: false });
   await page2.goto(URL_BASE, { waitUntil: 'load' });
   await page2.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });

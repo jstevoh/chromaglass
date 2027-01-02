@@ -17,6 +17,7 @@ import {
 } from '../lib/lightsOut';
 import { publishOscOut, setOscOutDoor } from './outputsNow';
 import { publishLightsOut, setLightsOutDoors, setLightsOutHear, type LightsOutPatch } from './lightsNow';
+import { rigFromEcho } from '../lib/lightsRig';
 import { addonsRunning, subscribeAddons } from './addonsNow';
 import { useDevices } from '../lib/devices';
 
@@ -136,7 +137,7 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       const energy = typeof m.energy === 'number' && Number.isFinite(m.energy) ? m.energy : want.energy;
       const flashLimit = typeof m.flashLimit === 'boolean' ? m.flashLimit : want.flashLimit;
       const fadeMs = typeof m.fadeMs === 'number' && Number.isFinite(m.fadeMs) ? Math.max(0, Math.min(5000, Math.round(m.fadeMs))) : want.fadeMs;
-      const rig = m.rig !== undefined ? m.rig : want.rig;
+      const rig = rigFromEcho(m.rig, want.rig);
       const nextLabel: LightsOutLabel = {
         on: m.on, protocol, artSync, sacnMulticast, host: m.host, port: m.port, universe: m.universe, count: m.count,
         start: m.start, order, rate: m.rate, ceiling: m.ceiling, energy, flashLimit, fadeMs,

@@ -4,13 +4,14 @@
  * Exposes ChromaGlass's live OSC address space over HTTP+JSON so VDMX, vvvv,
  * TouchDesigner, Chataigne, and Vezer can discover every `/chromaglass/...`
  * setting, action, gesture, and output automatically (`GET /oscquery`,
- * `GET /?HOST_INFO`, and Bonjour `_oscjson._tcp.local`).
+ * `GET /chromaglass/...`, `GET /?HOST_INFO`, and Bonjour `_oscjson._tcp.local`).
  *
  * Pure zero-dependency module (`server/README.md`). Never exposes secrets,
  * show keys, or licence keys.
  */
 
 export const OSCQUERY_PATH = '/oscquery';
+const OSC_ROOT = '/chromaglass';
 
 const ACCESS = { NONE: 0, READ: 1, WRITE: 2, READWRITE: 3 };
 
@@ -40,23 +41,28 @@ export function oscQueryHostInfo({
   };
 }
 
+// Server code may not import from src/, so each learnable setting's min/max
+// mirrors `LEARNABLE_SETTINGS` in `src/lib/midi.ts` (held equal by
+// `npm run reviewfaults`). The five entries outside `LEARNABLE_SETTINGS`
+// (`turbulence`, `saturation`, `evolveSpeed`, `oilBeads`, `blackout`) keep
+// their existing 0..1 bounds under PLAN 63-rev-oscdead.
 const SETTING_NODES = [
   ['audioImpact', 0, 1, 'Sound Drive: how strongly the music drives the plate'],
   ['gooeyEffect', 0, 1, 'Viscosity / gooeyness of the fluid'],
-  ['globalSpeed', 0, 1, 'Overall simulation speed'],
+  ['globalSpeed', 0, 0.3, 'Overall simulation speed'],
   ['turbulence', 0, 1, 'Flow turbulence and eddy curl'],
-  ['dyeBudget', 0, 1, 'How much dye stays on the plate'],
+  ['dyeBudget', 0.1, 1.2, 'How much dye stays on the plate'],
   ['saturation', 0, 1, 'Colour saturation'],
   ['dimmer', 0, 1, 'Master wall dimmer (0 = dark, 1 = full)'],
-  ['plateRock', 0, 1, 'Dish tilt/rock intensity'],
+  ['plateRock', 0, 3, 'Dish tilt/rock intensity'],
   ['beatSqueeze', 0, 1, 'Beat squeeze pulse strength'],
   ['evolveSpeed', 0, 1, 'Automatic look evolution pace'],
-  ['hueJourney', 0, 1, 'Palette hue drift'],
+  ['hueJourney', 0, 30, 'Palette hue drift'],
   ['bubbles', 0, 1, 'Trapped-air bubbles'],
   ['oilBeads', 0, 1, 'Oil beads on the liquid surface'],
   ['iridescence', 0, 1, 'Thin-film soap iridescence'],
   ['edgeRelief', 0, 1, 'Meniscus edge relief'],
-  ['macroZoom', 0, 1, 'Closeup zoom'],
+  ['macroZoom', 1, 2, 'Closeup zoom'],
   ['slosh', 0, 1, 'Dish slosh momentum'],
   ['blackout', 0, 1, 'Master blackout (0 = live, 1 = black)'],
 ];
@@ -157,11 +163,17 @@ export function oscQueryRespond(url, { name = 'ChromaGlass', oscIp = '127.0.0.1'
   if (isRootHostInfo) {
     return { status: 200, body: oscQueryHostInfo({ name, oscIp, oscPort }) };
   }
-  if (rawPath !== OSCQUERY_PATH && !rawPath.startsWith(`${OSCQUERY_PATH}/`)) {
+  let subPath;
+  if (rawPath === OSCQUERY_PATH || rawPath.startsWith(`${OSCQUERY_PATH}/`)) {
+    subPath = rawPath.slice(OSCQUERY_PATH.length) || '/';
+  } else if (rawPath === OSC_ROOT || rawPath.startsWith(`${OSC_ROOT}/`)) {
+    // OSCQuery clients ask for a node at its own OSC address as well as under
+    // `/oscquery`; match `/chromaglass` and `/chromaglass/...` exactly so
+    // look-alike paths and web assets (e.g. `/chromaglass-icon.png`) stay null.
+    subPath = rawPath;
+  } else {
     return null;
   }
-
-  const subPath = rawPath.slice(OSCQUERY_PATH.length) || '/';
   const root = oscQueryTree({ liveValues });
   const parts = subPath.split('/').filter(Boolean);
   let cur = root;

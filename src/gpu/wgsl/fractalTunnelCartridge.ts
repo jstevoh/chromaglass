@@ -14,7 +14,15 @@ export const FRACTAL_TUNNEL_CARTRIDGE: BuiltInPhysicsCartridge = {
   name: 'Kaleidoscopic Fractal Tunnel',
   description: 'Real-time 3D raymarched triangular-prism Menger/KIFS fractal cathedral corridor and morphing sacred-geometry mandala portal painted live by ChromaGlass fluid dyes and music.',
   usesFeedback: true,
-  defaultParams: [0.80, 0.75, 0.65, 0.50],
+  /*
+    Slot 0 is the detail, which a look that uses the tunnel as a lens scales with its Lens Detail dial.
+    Slots 1 to 8 are the cartridge's own dials at rest: mirrors, roll, twist, morph, fog, glow, portal
+    and liquid (lib/cartridgeTunnel.ts names them and gives each its ends). `detailOnly` keeps the lens
+    path from scaling slot 1 with the detail as it does for the ten liquid lenses, whose slot 1 is a
+    second strength: here it is the number of mirrors, and 3 has to stay 3.
+  */
+  defaultParams: [0.80, 3, 1, 1, 1, 1, 1, 1, 0.5],
+  detailOnly: true,
   palette: ['#ff9d1c', '#e0119d', '#00e5d4'],
   wgsl: /* wgsl */ `
 const FT_PI: f32 = 3.14159265;
@@ -56,12 +64,12 @@ fn ftCross(p: vec3f) -> f32 {
 
 // 3-fold Triangular Mirror Cathedral with recursive 5-level Menger + KIFS architectural carving
 // Returns vec4f(signedDist, recursionLevelTrap, filigreeLineTrap, bevelTrap)
-fn ftMap(posIn: vec3f, morphA: f32, morphB: f32, detail: f32) -> vec4f {
-  let twist = posIn.z * 0.036 * sin(morphB * 0.85);
+fn ftMap(posIn: vec3f, morphA: f32, morphB: f32, detail: f32, shape: vec2f) -> vec4f {
+  let twist = posIn.z * 0.036 * shape.y * sin(morphB * 0.85);
   let pxy = ftRot(twist) * posIn.xy;
 
-  // 3-fold equilateral triangular kaleidoscope (360-degree seamless mirror symmetry)
-  let k = ftFoldPolar(pxy, 3.0);
+  // N-fold kaleidoscope (360-degree seamless mirror symmetry); three mirrors make the equilateral triangular hall
+  let k = ftFoldPolar(pxy, shape.x);
 
   // Open central triangular flight throat revealing the glowing fractal mandala portal
   let zPulse = 0.055 * sin(posIn.z * 1.4);
@@ -120,21 +128,21 @@ fn ftMap(posIn: vec3f, morphA: f32, morphB: f32, detail: f32) -> vec4f {
   return vec4f(d, trapLvl, trapLine, trapBevel);
 }
 
-fn ftNormal(p: vec3f, eps: f32, morphA: f32, morphB: f32, detail: f32) -> vec3f {
+fn ftNormal(p: vec3f, eps: f32, morphA: f32, morphB: f32, detail: f32, shape: vec2f) -> vec3f {
   let e = vec2f(eps, -eps);
   return normalize(
-    e.xyy * ftMap(p + e.xyy, morphA, morphB, detail).x +
-    e.yyx * ftMap(p + e.yyx, morphA, morphB, detail).x +
-    e.yxy * ftMap(p + e.yxy, morphA, morphB, detail).x +
-    e.xxx * ftMap(p + e.xxx, morphA, morphB, detail).x
+    e.xyy * ftMap(p + e.xyy, morphA, morphB, detail, shape).x +
+    e.yyx * ftMap(p + e.yyx, morphA, morphB, detail, shape).x +
+    e.yxy * ftMap(p + e.yxy, morphA, morphB, detail, shape).x +
+    e.xxx * ftMap(p + e.xxx, morphA, morphB, detail, shape).x
   );
 }
 
 // Large, crisp, glowing 3-fold / 6-fold sacred-geometry Kali-set mandala centerpiece at the tunnel apex
-fn ftMandalaPortal(pIn: vec2f, t: f32, morph: f32, colorShift: f32, fluidDyeCol: vec3f, energy: f32, bass: f32) -> vec3f {
+fn ftMandalaPortal(pIn: vec2f, t: f32, morph: f32, colorShift: f32, fluidDyeCol: vec3f, energy: f32, bass: f32, folds: f32) -> vec3f {
   let r = length(pIn);
-  let p3 = ftFoldPolar(ftRot(t * 0.14) * pIn, 3.0);
-  let p6 = ftFoldPolar(ftRot(-t * 0.20) * pIn, 6.0);
+  let p3 = ftFoldPolar(ftRot(t * 0.14) * pIn, folds);
+  let p6 = ftFoldPolar(ftRot(-t * 0.20) * pIn, folds * 2.0);
 
   // Crisp glowing nested equilateral triangle & hexagram frames at the tunnel throat
   let pulse = 0.022 * sin(t * 1.4) + 0.015 * bass;
@@ -170,29 +178,46 @@ fn cartridge(uv: vec2f) -> vec4f {
   let p = vec2f((uv.x - 0.5) * aspect, uv.y - 0.5) * 2.0;
 
   let detail = clamp(param(0u), 0.2, 1.0);
+  // The cartridge's own dials (the list and each one's ends are in lib/cartridgeTunnel.ts). Every one
+  // multiplies a number that was fixed in this shader, and rests where that number was, so a look
+  // saved with the tunnel as a lens (which sends the resting values) draws what it always drew.
+  let folds = clamp(round(param(1u)), 3.0, 8.0);
+  let roll = clamp(param(2u), 0.0, 4.0);
+  let shape = vec2f(folds, clamp(param(3u), 0.0, 4.0));
+  let morph = clamp(param(4u), 0.0, 2.0);
+  let fogAmt = clamp(param(5u), 0.0, 3.0);
+  let glowAmt = clamp(param(6u), 0.0, 3.0);
+  let portalAmt = clamp(param(7u), 0.0, 2.0);
+  let liquid = clamp(param(8u), 0.0, 1.0);
   let t = U.time;
 
-  // Live ChromaGlass fluid & music signals (smooth and bounded for zero strobe flicker)
+  // The live liquid under the tunnel, and the two sound envelopes the portal answers to.
+  //
+  // Sound used to reach the whole picture here: the lens widened with the bass (fov 1.04 - 0.05 bass),
+  // the hall's carving bent with bass and mid, the light veins on every wall brightened with bass and
+  // energy (x0.85 to x1.60), the wall highlights with energy and the edge glow with treble. That is the
+  // whole frame zooming and flashing to the music, which this app never does (read in the review of
+  // 2027-01-02, item A10). Sound now reaches one place only, the portal at the far end: its frames
+  // breathe with the bass and its core jewel brightens with the energy, both inside ftMandalaPortal.
+  // The walls answer through the liquid instead, whose dye they wear where a hand or a drum put it.
   let fuv = fluidUv(uv);
   let centerField = safe4(textureSample(fluidField, samp, fuv));
   let bass = clamp(U.bass, 0.0, 1.0);
-  let mid = clamp(U.mid, 0.0, 1.0);
-  let treble = clamp(U.treble, 0.0, 1.0);
   let energy = clamp(U.energy, 0.0, 1.0);
 
   // Perfectly centered flight down the 3-fold mirror prism axis (smooth breathing roll)
-  let camRoll = sin(t * 0.16) * 0.24;
+  let camRoll = sin(t * 0.16) * 0.24 * roll;
   let pRot = ftRot(camRoll) * p;
   let zFlight = t * 1.80;
   let ro = vec3f(0.0, 0.0, zFlight);
   // Wide dramatic cathedral perspective so carved fractal walls rush cleanly to all 4 corners
-  let fov = 1.04 - 0.05 * bass;
+  let fov = 1.04;
   let rd = normalize(vec3f(pRot, fov));
 
   // Smooth evolving fractal geometry & cohesive slow color journey across the 20s track
-  let morphA = sin(t * 0.22) * 0.52 + bass * 0.16 + tanh(centerField.w * 0.45) * 0.08;
-  let morphB = cos(t * 0.17) * 0.48 + mid * 0.14;
-  let colorCycle = t * 0.068 + energy * 0.04;
+  let morphA = (sin(t * 0.22) * 0.52 + tanh(centerField.w * 0.45) * 0.08) * morph;
+  let morphB = cos(t * 0.17) * 0.48 * morph;
+  let colorCycle = t * 0.068;
 
   // Raymarch the 3D Menger-KIFS fractal cathedral with distance-adaptive cone LOD
   var dist = 0.04;
@@ -204,7 +229,7 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   for (var i = 0; i < 68; i++) {
     let pos = ro + rd * dist;
-    let res = ftMap(pos, morphA, morphB, detail);
+    let res = ftMap(pos, morphA, morphB, detail, shape);
     let d = res.x;
     let eps = max(0.0012, dist * 0.0022);
 
@@ -212,7 +237,7 @@ fn cartridge(uv: vec2f) -> vec4f {
     let edgeSpark = 0.0042 / (abs(d) + 0.024);
     let depthFade = exp(-0.20 * dist);
     let gCol = ftSpectrum(colorCycle + res.y * 0.45 + pos.z * 0.055);
-    glowAcc += gCol * edgeSpark * depthFade * (0.011 + 0.007 * treble);
+    glowAcc += gCol * edgeSpark * depthFade * 0.011;
 
     if (d < eps) {
       hit = true;
@@ -227,12 +252,12 @@ fn cartridge(uv: vec2f) -> vec4f {
     dist += max(d * 0.80, eps * 0.85);
   }
 
-  // Sample live ChromaGlass fluid dye symmetrically in 3-fold polar coordinates
+  // Sample live ChromaGlass fluid dye symmetrically in the hall's own N-fold polar coordinates
   let hitPos = ro + rd * dist;
-  let hitFold = ftFoldPolar(hitPos.xy, 3.0);
+  let hitFold = ftFoldPolar(hitPos.xy, folds);
   let dyeUv = vec2f(
-    0.5 + 0.34 * cos(atan2(hitFold.y, hitFold.x) * 3.0 + hitPos.z * 0.18),
-    0.5 + 0.34 * sin(atan2(hitFold.y, hitFold.x) * 3.0 - hitPos.z * 0.14)
+    0.5 + 0.34 * cos(atan2(hitFold.y, hitFold.x) * folds + hitPos.z * 0.18),
+    0.5 + 0.34 * sin(atan2(hitFold.y, hitFold.x) * folds - hitPos.z * 0.14)
   );
   let fluidDyeRaw = max(safe3(textureSample(fluidDye, samp, clamp(dyeUv, vec2f(0.02), vec2f(0.98))).rgb), vec3f(0.0));
   let dyePeak = max(fluidDyeRaw.r, max(fluidDyeRaw.g, fluidDyeRaw.b));
@@ -242,7 +267,7 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   if (hit) {
     let nEps = max(0.0016, dist * 0.0028);
-    let nrm = ftNormal(hitPos, nEps, morphA, morphB, detail);
+    let nrm = ftNormal(hitPos, nEps, morphA, morphB, detail, shape);
 
     // Architectural beacon from the glowing portal + grazing camera rim light
     let beaconDir = normalize(vec3f(-hitPos.x * 0.42, -hitPos.y * 0.42, 1.0));
@@ -254,8 +279,8 @@ fn cartridge(uv: vec2f) -> vec4f {
     let fresnel = pow(1.0 - max(dot(nrm, camDir), 0.0), 3.0);
 
     // Crisp 2-tap architectural AO + step crevice darkening (deep obsidian alcoves vs blazing lit bevels)
-    let ao1 = clamp(ftMap(hitPos + nrm * 0.045, morphA, morphB, detail).x / 0.045, 0.0, 1.0);
-    let ao2 = clamp(ftMap(hitPos + nrm * 0.16, morphA, morphB, detail).x / 0.16, 0.0, 1.0);
+    let ao1 = clamp(ftMap(hitPos + nrm * 0.045, morphA, morphB, detail, shape).x / 0.045, 0.0, 1.0);
+    let ao2 = clamp(ftMap(hitPos + nrm * 0.16, morphA, morphB, detail, shape).x / 0.16, 0.0, 1.0);
     let ao = pow(clamp(0.08 + 0.92 * (ao1 * 0.62 + ao2 * 0.38), 0.05, 1.0), 1.25);
     let crevice = exp(-steps * 0.044);
 
@@ -264,26 +289,26 @@ fn cartridge(uv: vec2f) -> vec4f {
     let jewelPrimary = ftSpectrum(palIdx);
     let jewelAccent  = ftSpectrum(palIdx + 0.42);
     let harmonyMix = mix(U.col0.rgb, mix(U.col1.rgb, U.col2.rgb, fract(trap.w * 1.1)), clamp(trap.y * 1.3, 0.0, 1.0));
-    let albedo = mix(jewelPrimary, mix(harmonyMix, fluidDyeNorm, 0.50), 0.35);
+    let albedo = mix(jewelPrimary, mix(harmonyMix, fluidDyeNorm, liquid), 0.35);
 
     // Razor-thin glowing filigree light veins & delicate mirror-seam perspective streaks
     let filigree = exp(-trap.z * 62.0) * exp(-0.10 * dist);
     let seamGlow = exp(-abs(hitFold.y) * 52.0) * exp(-0.09 * dist);
-    let lightVeins = jewelAccent * (filigree * 0.85 + seamGlow * 0.55) * (0.85 + 0.45 * bass + 0.30 * energy);
+    let lightVeins = jewelAccent * (filigree * 0.85 + seamGlow * 0.55) * 0.85 * glowAmt;
 
     let lit = albedo * (0.09 + 0.88 * diffCam + 0.82 * diffBeacon) * ao * crevice
-            + mix(jewelAccent, vec3f(1.0, 0.94, 0.80), 0.34) * spec * (1.05 + 0.42 * energy) * ao
+            + mix(jewelAccent, vec3f(1.0, 0.94, 0.80), 0.34) * spec * 1.05 * ao
             + jewelPrimary * fresnel * 0.52 * ao * crevice
             + lightVeins * (0.40 + 0.60 * ao);
 
-    let fog = exp(-0.115 * dist);
+    let fog = exp(-0.115 * fogAmt * dist);
     col = lit * fog;
   }
 
   // Luminous, razor-sharp sacred-geometry mandala portal shining straight out of the tunnel vanishing point
-  let portal = ftMandalaPortal(pRot, t, morphA, colorCycle + 0.24, fluidDyeNorm, energy, bass);
+  let portal = ftMandalaPortal(pRot, t, morphA, colorCycle + 0.24 + energy * 0.04, fluidDyeNorm, energy, bass, folds);
   let portalVis = select(1.0, smoothstep(3.2, 11.5, dist), hit);
-  col += portal * (0.22 + 0.92 * portalVis) + glowAcc * 0.22;
+  col += portal * (0.22 + 0.92 * portalVis) * portalAmt + glowAcc * 0.22 * glowAmt;
 
   let plateCol = clamp(safe3(textureSample(plateTex, samp, uv).rgb), vec3f(0.0), vec3f(2.0));
 
