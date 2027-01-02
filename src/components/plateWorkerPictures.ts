@@ -104,8 +104,8 @@ export type PictureWithout = 'the film\'s frames' | 'the poured video\'s frames'
 
 /**
  * The most pixels of a mark sent as pixels (see the header): 1024² (1.05 MP)
- * in the logo's own shape, so full-resolution logos like the 1026×489 School
- * of Rock mark transfer pixel-for-pixel to the native Dawn helper for crisp
+ * in the logo's own shape, so a full-resolution logo (a 1026×489 wordmark,
+ * say) transfers pixel-for-pixel to the native Dawn helper for crisp
  * Logo Stencil cut-gels and high-res Logo Reveals.
  */
 export const MARK_PIXELS = 1024 * 1024;
