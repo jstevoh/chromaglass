@@ -59,14 +59,22 @@ is far under that plate's 540.
 **The films' grid.** On 512² today's `main` reads round with either oil (0.63
 and 0.50), so the lobes of the 512² films are not this: they were made before
 sixty steps were held (PR 2638), and the thirty-step shatter is the likely
-cause, not proven.
+cause, not proven. The share matters on this grid too: with it taken out by
+hand the same plate read 1.2, 1.1 and 1.3% (1.20), about twice as wavy. A probe
+meant to read 512² at thirty steps set `dt`, which is the look's clock and not
+the step's time (the tension's pace comes from `magnetSeconds`, and the lab's
+loop steps the sheet and the glass at a sixtieth), so it read nothing of the
+kind and the lab has no thirty-step arm yet.
 
 **The check.** `npm run crowdrims` (`scripts/crowdlife.mjs --rims`): a minute
 of the look's own hand on 512² and on 768², the mean of the three readings at
-most 1.4% on each, and a control, 768² with the facing share taken out by hand
-(`CAP_TIGHT` moved), that must miss it. On `main` the 768² line misses (2.10),
-so it is owed (`--owed=fine` in `scripts/checks.json`) until 38h-16dq-1. A
-Mac check, about a quarter of an hour.
+most 0.9% on 512² and 1.4% on 768² (each bar midway between that grid's plate
+with the share whole and with it out), and for each grid a control, the same
+plate with the facing share taken out by hand (`CAP_TIGHT` moved), that must
+miss it; the 512² control must also stand 1.5 times as wavy as the shipped
+plate, and the 768² one will once the line is no longer owed. On `main` the
+768² line misses (2.10), so it is owed (`--owed=fine` in `scripts/checks.json`)
+until 38h-16dq-1. A Mac check, about a quarter of an hour.
 
 **The probe.** `scripts/crowdlife.mjs --src=facing|widths|noramp|rampdown` (or
 `SRCOVER`, a JSON list of file, text, replacement) builds the lab with one

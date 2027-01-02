@@ -183,16 +183,23 @@ async function runArm(label, over, { n = N, src = SRCOVER } = {}) {
  * that gap is the facing share of the tension's spread (PLAN 38h-16cy-6) going out. The thin oil's tension step
  * there is stiffer than CAP_STIFF_FULL (222 cells³ a step against 200), the only shipped plate that is, and with
  * the share kept whole the same plate read 1.0, 0.4 and 1.1%. So the ask is of the rims on both grids, as the mean
- * of those three readings, and the control is the fine plate with the facing share taken out by hand (CAP_TIGHT
- * moved so every drop counts as tighter than the spread): it must miss the bar, or the measure is reading the lay
- * and not the tension. A line named in --owed is excused only while it misses (the way of 50r): the pull request
- * that builds it takes its name out.
+ * of those three readings, and each grid has its control: the same plate with the facing share taken out by hand
+ * (CAP_TIGHT moved so every drop counts as tighter than the spread). It must miss the bar, or the measure is reading
+ * the lay and not the tension. The films' grid keeps its share on main (its step is 66 cells³, under
+ * CAP_STIFF_FROM), so there the control is a different plate from the shipped one and must also stand APART times
+ * as wavy: 1.2, 1.1 and 1.3% against 0.5, 0.5 and 0.9%. On the fine grid main has already let the share go, so
+ * until 38h-16dq-1 is built the control there is the shipped plate over again, which is what the owed line is held
+ * to. Each grid's bar is midway between its plate with the share whole and with it out, as those arms read on that
+ * Mac: 0.63 and 1.20% on 512², 0.83 and 2.13% on 768². One bar for both would not do: a finer grid reads finer
+ * waves, and 1.4 would pass the films' grid with its share gone. A line named in --owed is excused only while it
+ * misses (the way of 50r): the pull request that builds it takes its name out. Not asked here, because the lab
+ * cannot: the step at thirty (a probe that set `dt` moved only the look's clock, not the step's time), and the band.
  */
 async function rimsCheck() {
   // The check takes no input but its owed names and where its pictures go: every other flag or change to the step is a probe's.
   const odd = [...args.filter((a) => a !== '--rims' && !/^--(owed|out)=/.test(a)), ...['POVER', 'SRCOVER', 'N'].filter((k) => process.env[k])];
   if (odd.length) throw new Error(`crowdrims takes only --owed= and --out=: ${odd.join(', ')}`);
-  const BAR = 1.4, EACH = 2, KEPT = 0.7, WIDEST = 20, CEILING = 3, NEAR = 0.5, APART = 1.5, IDS = ['fine'];
+  const BAR = { 512: 0.9, 768: 1.4 }, EACH = 2, KEPT = 0.7, WIDEST = 20, CEILING = 3, NEAR = 0.5, APART = 1.5, IDS = ['fine'];
   const owed = new Set((flag('owed') ?? '').split(',').filter(Boolean)), unknown = [...owed].filter((id) => !IDS.includes(id));
   let bad = 0;
   const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) bad++; };
@@ -200,18 +207,20 @@ async function rimsCheck() {
   // The first reading is the lay's, before a step (its rims overlap and read 20% and more, so a plate that never stepped fails): it
   // says how many rims there are to read. The rest are the plate's: the mean of their ninth rims in ten, the worst of them, the fewest
   // rims read, and the widest body, so a plate run to slabs, or one that lost its drops, cannot pass for having few rims left to be wavy.
-  const ask = ([laid, ...read]) => {
+  const ask = ([laid, ...read], n) => {
     const each = read.map((r) => 100 * r.rim.wavy.p90), wavy = each.reduce((a, v) => a + v, 0) / each.length;
-    const r = { wavy, worst: Math.max(...each), kept: Math.min(...read.map((v) => v.rim.n)) / laid.rim.n, widest: Math.max(...read.map((v) => v.widest)) };
+    const r = { n, wavy, worst: Math.max(...each), kept: Math.min(...read.map((v) => v.rim.n)) / laid.rim.n, widest: Math.max(...read.map((v) => v.widest)) };
     r.whole = Number.isFinite(wavy) && r.kept >= KEPT && r.widest <= WIDEST;
-    r.ok = r.whole && wavy <= BAR && r.worst <= EACH;
+    r.ok = r.whole && wavy <= BAR[n] && r.worst <= EACH;
     return r;
   };
-  const say = (r) => `the ninth rim in ten stands ${r.wavy.toFixed(2)}% of its radius wavy on the mean of three readings (at most ${BAR}) and ${r.worst.toFixed(2)}% at the worst (at most ${EACH}), ${(100 * r.kept).toFixed(0)}% as many rims read as were laid (at least ${100 * KEPT}), the widest body ${r.widest.toFixed(1)}% of the dish (at most ${WIDEST})`;
-  const film = ask(await runArm('film-512', {}, { n: 512 }));
-  const fine = ask(await runArm('fine-768', {}, { n: 768 }));
-  const bare = ask(await runArm('fine-768-no-facing', {}, { n: 768, src: [[CAPF, 'export const CAP_TIGHT = [1, 1.5];', 'export const CAP_TIGHT = [-2, -1];']] }));
+  const say = (r) => `the ninth rim in ten stands ${r.wavy.toFixed(2)}% of its radius wavy on the mean of three readings (at most ${BAR[r.n]}) and ${r.worst.toFixed(2)}% at the worst (at most ${EACH}), ${(100 * r.kept).toFixed(0)}% as many rims read as were laid (at least ${100 * KEPT}), the widest body ${r.widest.toFixed(1)}% of the dish (at most ${WIDEST})`;
+  const NO_FACING = [[CAPF, 'export const CAP_TIGHT = [1, 1.5];', 'export const CAP_TIGHT = [-2, -1];']];
+  const arm = async (label, n, src) => ask(await runArm(label, {}, { n, src }), n);
+  const film = await arm('film-512', 512, []), thin = await arm('film-512-no-facing', 512, NO_FACING);
+  const fine = await arm('fine-768', 768, []), bare = await arm('fine-768-no-facing', 768, NO_FACING);
   line(film.ok, `Lava Pop's drops keep round rims on the films' grid, 512²: ${say(film)}`);
+  line(thin.whole && thin.wavy > BAR[512] && thin.wavy >= APART * film.wavy, `its control, 512² with the facing share of the tension's spread taken out, misses it and stands ${APART} times as wavy: ${say(thin)}`);
   const text = `and on 768², where a strong GPU is taken: ${say(fine)}`;
   // An owed line is excused only for main's own way of missing: whole drops, wavy as the control is and no more than it was measured.
   if (!owed.has('fine')) line(fine.ok, text);
@@ -219,7 +228,7 @@ async function rimsCheck() {
   else if (!fine.whole || fine.wavy > CEILING || Math.abs(fine.wavy - bare.wavy) > NEAR) line(false, `${text}; owed, but not as main misses it: whole drops, at most ${CEILING}%, within ${NEAR} of the control's ${bare.wavy.toFixed(2)}%`);
   else console.log(`owed ${text}`);
   // Once the fine plate is round the control must stand well apart from it, not just over the bar.
-  line(bare.whole && bare.wavy > BAR && (owed.has('fine') || bare.wavy >= APART * fine.wavy), `the control, 768² with the facing share of the tension's spread taken out, misses it${owed.has('fine') ? '' : ` and stands ${APART} times as wavy`}: ${say(bare)}`);
+  line(bare.whole && bare.wavy > BAR[768] && (owed.has('fine') || bare.wavy >= APART * fine.wavy), `its control, 768² with the facing share taken out, misses it${owed.has('fine') ? '' : ` and stands ${APART} times as wavy`}: ${say(bare)}`);
   return bad ? 1 : 0;
 }
 
