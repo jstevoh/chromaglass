@@ -51,6 +51,8 @@ export interface AddonShelfRow {
   running: boolean;
   /** Why it ended when it was not the performer; null otherwise. */
   words: string | null;
+  /** Shown while running when the show guard is holding a dial for the performer's hand (PLAN 61c-7). */
+  waiting: string | null;
 }
 
 export interface AddonShelfSnapshot {
@@ -239,6 +241,7 @@ function readSnapshot(): AddonShelfSnapshot {
       dials: entry.addon.dials.map((dial) => ({ dial, value: entry.dials.get(dial.key) ?? dial.value })),
       running,
       words: showWords ? now.words ?? null : null,
+      waiting: running && now?.waiting ? now.waiting : null,
     };
   });
   snapshot = { rows, error: fileError, notice: skippedNotice };

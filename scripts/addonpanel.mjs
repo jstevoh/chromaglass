@@ -34,6 +34,7 @@
  *   `addon-row`               one a file, `data-addon` its made id. In it:
  *     `addon-switch`            role switch, `aria-checked`
  *     `addon-words`             why one ended, when it was not the performer
+ *     `addon-waiting`           what it waits for, while the performer has a dial it wants
  *     `addon-remove`            takes it out
  *     `[data-dial="<key>"]`     holds that dial's `input[type=range]`
  *   `addons-stop-all`         on the desk and on the phone's own screen, while one runs

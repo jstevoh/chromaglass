@@ -22,6 +22,8 @@ export interface AddonDoorNow {
   state: 'starting' | 'on' | 'ended';
   reason?: string;
   words?: string;
+  /** Plain-word status while running and held off a dial by the performer's hand (PLAN 61c-7). */
+  waiting?: string;
 }
 
 export interface AddonsDoor {
