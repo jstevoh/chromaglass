@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeAlphaScale, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_WAY, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, SIM_DISP, SIM_LAMP_COOL, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, bodyInside, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, SIM_DISP, SIM_LAMP_COOL, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -1428,27 +1428,7 @@ export class WebGPUFluid extends FluidAirCarry {
       one pass left the water's colour a step behind a fast edge.
     */
     if (bodiesOn) {
-      const pass = this.stage('bodies');
-      const od = this.oilDye!;
-      const reach = this.ensureReach();
-      // The oil blurred wide (four 5×5 binomials: a reach of eight cells),
-      // for colour astray from its liquid to find the way back.
-      // Only the first leaves the traces of water out (BODY_WAY).
-      this.run(pass, 'mixSmooth', reach.write, list1(mix!.read), this.arg8('bodies way', BODY_WAY, 0, 0, 0));
-      reach.swap();
-      for (let k = 1; k < BODY_REACH_BLURS; k++) {
-        this.run(pass, 'mixSmooth', reach.write, list1(reach.read), none);
-        reach.swap();
-      }
-      const inside = (p.bodyInside ?? bodyInside(p.dt, n2, this.dishMetres)) * bodies;
-      const tint = this.arg8('bodies dye', BODY_EVEN * bodies, BODY_HAND * bodies, inside, 0, BODY_DRIFT * bodies);
-      const share = this.arg8('bodies oil', BODY_EVEN * bodies, BODY_HAND * bodies, inside, 1, BODY_DRIFT * bodies);
-      for (let k = 0; k < BODY_PASSES; k++) {
-        this.run(pass, 'bodyPartition', this.dye.write, list4(this.dye.read, od.read, mix!.read, reach.read), tint);
-        this.run(pass, 'bodyPartition', od.write, list4(this.dye.read, od.read, mix!.read, reach.read), share);
-        this.dye.swap();
-        od.swap();
-      }
+      this.stepBodies(this.stage('bodies'), mix!.read, bodies, (p.bodyInside ?? bodyInside(p.dt, n2, this.dishMetres)) * bodies, p.bubbleClear ?? 1);
     }
 
     /*

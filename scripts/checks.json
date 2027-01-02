@@ -1666,6 +1666,24 @@
       ]
     },
     {
+      "name": "The plate keeps a live band's beat",
+      "shard": "sound2",
+      "pr": "own",
+      "run": "npm run livebeat",
+      "why": [
+        "A live band's beat (PLAN 14z-15). Ten recordings of bar bands said the",
+        "beat clock pressed about half the beats and put about half its",
+        "presses between them; where the bar grid is sure the clock now keeps",
+        "to the grid's beat (src/lib/beatFollow.ts). Six made styles with a",
+        "wandering tempo, from the mixer and in a hall with a crowd, a feed 30",
+        "dB quiet and one clipped, a bass drum between beats still pressed,",
+        "talking after a song pressing no more than before, and Beat Prediction",
+        "at nothing the show it was. The clock alone is the control and must",
+        "fail most of the bars. About half a minute, and it is about the ear, so a",
+        "PR that touches neither does not wait for it."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",
@@ -3145,7 +3163,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,georef,past512",
+      "run": "npm run reviewfaults -- --owed=holdzero,past512",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3206,6 +3224,24 @@
         "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
         "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
         "right builds written another way pass too, and 33 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge plays with the performer's own picture or video",
+      "shard": "lab",
+      "run": "npm run cartridgepictures -- --owed=file,studio,docs,reads,empty,cost,late,sixteen,pick,film,carried,wired,panel",
+      "minutes": 0.2,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-33 (scripts/cartridgepictures.mjs, scripts/cartridgepictures-entry.ts). A cartridge with no",
+        "pictures is compiled from the text it is compiled from today, behind one group, with the same five",
+        "textures, and asks the device for nothing while it runs. The thirteen owed lines are the feature to",
+        "build: a file asks for one or two places by name, the performer picks a file for each on the device, and",
+        "the shader reads it pixel for pixel, the right way up and nothing outside itself. A still is uploaded",
+        "once and a video once a frame; what plays keeps its own picture; a bitmap is closed when it goes; a file",
+        "that will not open is refused in a sentence; nothing is kept in the browser or sent anywhere. Each is",
+        "owed only for the miss it has with nothing built, so a half built feature fails. Proved against a trial",
+        "build: all 17 lines pass, and 86 planted faults each fail."
       ]
     },
     {
@@ -5118,6 +5154,23 @@
         "behind; three places left to run 3 to 10% of white; a thirtieth of a second under 2%), hit",
         "(every cord the look has under a loud song lights the two places and next to nothing else).",
         "About 2 min 40 s on SwiftShader here alone."
+      ]
+    },
+    {
+      "name": "Black Mirror: spikes lit only by the glints on them",
+      "shard": "lab50",
+      "run": "npm run blackmirror -- --owed=look,plate,hit",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 62-6 (scripts/blackmirror.mjs), Black Mirror: ferrofluid in the dark, lit by a few small",
+        "lamps far off. Held today: the spikes the plate draws are the ones laid, today's lamp lights",
+        "them, and the Magnet tool's magnet is past the onset. Owed until built, each word taken out by",
+        "the build: look (a Night look named Black Mirror, nothing pressing the glass, no cord on the",
+        "whole dish), plate (the dial at 0 is the plate to the byte; a level pool, water, dye and oil",
+        "exactly black; 80% of the light in six small patches of slope, where a shaded relief has half;",
+        "over 90% black; the glints creep), hit (a kick and a snare each stand spikes at a place of",
+        "their own within 0.3 s, hold them a second, sink them slowly and never flutter)."
       ]
     },
     {
@@ -11895,7 +11948,7 @@
     {
       "name": "The dye beside a drop of oil stays the pool's when a bubble grows by it",
       "shard": "lab53",
-      "run": "npm run bubbleoilside -- --owed=beside",
+      "run": "npm run bubbleoilside",
       "minutes": 1.6,
       "timeout": 12,
       "why": [
@@ -12331,6 +12384,68 @@
         "oil's capillary history (capLast, passes.ts). Dispatch counts are held exactly.",
         "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
         "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs)."
+      ]
+    },
+    {
+      "name": "A poured logo or picture is sharp, and goes when it should",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=pour",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f and 37x-12e-k, scripts/showlogo.mjs: the picture PR 2716 lays over the",
+        "poured dye at its own sharpness, in the Mac app's own plate helper. `enginehelper`'s",
+        "Logo Reveal passes with that pass missing, because the dye alone changes the picture.",
+        "Stripes two and a half screen pixels wide read near -190 levels with it and 0 without",
+        "(the control here). Held: a still and a logo land sharp, upright and in place on a dish",
+        "laid at any angle; a new look, Clear and the drain each take it away; the logo keeps",
+        "still while it is held and is swirled off by the liquid once let go. On a Mac shard,",
+        "since Linux runners have no Vulkan; a cloud session runs it on Mesa's software driver,",
+        "about a minute and a half. Not read: how it looks on Metal or a wall."
+      ]
+    },
+    {
+      "name": "A kept logo stays sharp until the next look",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=kept",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: Logo Reveal with Logo keep on, which is how the",
+        "show's set list asks for it, in the Mac app's own plate helper. The sharp picture",
+        "fades itself out from 17.7 s and is gone at 26, and only the hold stops that clock:",
+        "a hold that never reached it would lose the logo in the middle of an interval. Drawn",
+        "twenty seconds of show on, it reads the stripes it was poured with (-206 levels, then",
+        "-209). On a Mac shard, since Linux runners have no Vulkan; about 70 seconds on a cloud",
+        "session's software driver."
+      ]
+    },
+    {
+      "name": "The black card is cut to the logo that is loaded",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=stencil",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: the Logo Stencil look of PR 2716, which `cutgels`",
+        "leaves out. A made logo that no turn or mirror maps to itself is loaded in the Mac",
+        "app's plate helper, and the places that should be black and lit are read: the right way",
+        "up, a logo on a white ground the same as one with a transparent ground, coloured parts",
+        "as coloured windows, out of focus with Lift, the same with the camera on (another path",
+        "in the frame), a star when no logo is loaded, and the look laid as a desk lays it. 40",
+        "seconds in a cloud session, 90 with no shaders kept from a run before."
+      ]
+    },
+    {
+      "name": "A logo loaded once stays on the shelf",
+      "shard": "browser4",
+      "run": "npm run logoshelf",
+      "timeout": 4,
+      "why": [
+        "PLAN 50l-4f, scripts/logoshelf.mjs: the saved logos of PR 2716, in the panel's own",
+        "section with the show's own handler, a plate that writes down the picture it is handed.",
+        "A client's logo is not built in, so this shelf is all that keeps it on the show's Mac.",
+        "A loaded logo is still there after a reload, one click hands the plate that picture,",
+        "the same picture is never kept twice and two with one file name are, a removed one stays",
+        "gone, a file that is no picture is never kept, and the free tier keeps nothing. Once on",
+        "the browser's database and once on the store used without one. Chromium, no GPU, 8 s."
       ]
     }
   ]
