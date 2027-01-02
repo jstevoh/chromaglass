@@ -1,6 +1,6 @@
 # 63-7: Stage Lights let go of the rig, and the review's other lights faults
 
-Ships: 63-7
+Ships: 63-7, 63-rev-cmy
 
 The review of the week's merges (2027-01-01) found six faults in Stage Lights. Each is fixed
 here with a line in `npm run lights` (section 15, `scripts/lightsRelease.mjs`, 28 lines; the
@@ -50,6 +50,11 @@ real UDP socket, and `docs/checks-map.md` has a Stage Lights row.
 
 Shortcut, said plainly: none of this is fluid physics; the dark frame is an instant cut, not
 the rig's Fade (63-7c).
+
+The colour-mixing fix is also the review brief 63-rev-cmy, whose check landed on main while this
+was in review: `npm run reviewfaults` read its `cmy` line as passing on this branch (master 0 gives
+255 255 255, black gives 255 255 255, white at master 0.5 gives 127 127 127), so `cmy` is taken out
+of that check's `--owed=` list here and the line now holds the fix. The brief does not need building.
 
 ## Found
 - **63-7** (S): **Stage Lights let go of the rig.** The six faults above, from the review of 2027-01-01. Check: `npm run lights`, section 15.
