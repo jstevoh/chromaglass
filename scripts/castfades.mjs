@@ -52,12 +52,21 @@ const PORT = port(4207, 'CASTFADES_PORT');
 const KEY = '5128';
 /** The Go's length. Long enough that a runner's slow second is a small part of it. */
 const FADE_S = 4;
-/** The fewest in-between states a display must be sent over the fade: four a second. */
+/**
+ * The fewest in-between states a display must be sent over the fade: four a
+ * second. The feed sends about fifteen (57 over four seconds here), so this
+ * floor tells a fade from a cut and from a feed slowed to a state every
+ * quarter second; it does not tell fifteen a second from five. It is set low
+ * on purpose, for a runner's slow second, and the numbers are printed.
+ */
 const MIN_BETWEEN = FADE_S * 4;
 /** The largest single step allowed, as a share of the whole way. A cut is 1. */
 const MAX_STEP = 0.34;
 /** The furthest a state may go back toward the old look, as a share of the whole way. A flash of the old look is 1. */
 const MAX_BACK = 0.1;
+/** The in-between states must take at least this share of the Go's seconds to arrive, and no more than MAX_TOOK of them. */
+const MIN_TOOK = 0.75;
+const MAX_TOOK = 1.25;
 const FROM_LOOK = 'classic';
 const TO_LOOK = 'galaxy';
 
@@ -144,13 +153,15 @@ try {
   const heard = await display.evaluate(() => window.__castHeard);
 
   // The setting that travels furthest between the two looks, as a share of its own size.
-  let key = null, far = 0;
+  // The next furthest is counted too, so a fade that reached the display for one setting alone does not pass.
+  const ranked = [];
   for (const k in after) {
     const a = before[k], b = after[k];
     if (typeof a !== 'number' || typeof b !== 'number' || a === b || k === 'layerCount') continue;
-    const d = Math.abs(b - a) / Math.max(Math.abs(a), Math.abs(b), 1e-9);
-    if (d > far) { far = d; key = k; }
+    ranked.push([Math.abs(b - a) / Math.max(Math.abs(a), Math.abs(b), 1e-9), k]);
   }
+  ranked.sort((x, y) => y[0] - x[0] || (x[1] < y[1] ? -1 : 1));
+  const key = ranked[0]?.[1] ?? null, second = ranked[1]?.[1] ?? null;
   check(`the Go changed the look on the desk (${FROM_LOOK} to ${TO_LOOK})`, key !== null, key ? `furthest: ${key} ${before[key]} to ${after[key]}` : 'no number moved');
 
   if (key) {
@@ -163,6 +174,12 @@ try {
     for (const x of where) { step = Math.max(step, Math.abs(x - last)); last = x; }
     step = Math.max(step, Math.abs(1 - last));
     const arrived = where.findIndex(x => x >= 0.999);
+    const ended = where.length > 0 && where[where.length - 1] >= 0.999;
+    // How long the in-between states took to arrive, on the display's own clock: a fade sent in a burst is a cut too.
+    const mid = heard.filter(h => typeof h.nums[key] === 'number').filter(h => { const x = (h.nums[key] - a) / way; return x > 0.001 && x < 0.999; });
+    const took = mid.length > 1 ? (mid[mid.length - 1].at - mid[0].at) / 1000 : 0;
+    const between2 = second === null ? 0 : new Set(heard.map(h => h.nums[second]).filter(v => typeof v === 'number')
+      .map(v => (v - before[second]) / (after[second] - before[second])).filter(x => x > 0.001 && x < 0.999).map(x => x.toFixed(5))).size;
     let back = 0, high = 0;
     for (const x of where) { back = Math.max(back, high - x); high = Math.max(high, x); }
     const span = heard.length > 1 ? (heard[heard.length - 1].at - heard[0].at) / 1000 : 0;
@@ -170,8 +187,11 @@ try {
 
     check(`the display is sent the fade as a fade: at least ${MIN_BETWEEN} states in between over a ${FADE_S} s Go`, between >= MIN_BETWEEN, detail);
     check(`no step the display is sent is more than ${(MAX_STEP * 100).toFixed(0)}% of the way (a cut is 100%)`, step <= MAX_STEP, detail);
-    check('the display is sent the finished look', arrived >= 0, arrived >= 0 ? `state ${arrived + 1} of ${seen.length}` : `last it heard: ${seen[seen.length - 1]} of ${b}`);
-    check(`and no state takes it back toward the old look by more than ${(MAX_BACK * 100).toFixed(0)}% of the way`, back <= MAX_BACK, `furthest back ${(back * 100).toFixed(1)}% of the way`);
+    check(`those states arrive over the fade's own time, between ${(FADE_S * MIN_TOOK).toFixed(1)} and ${(FADE_S * MAX_TOOK).toFixed(1)} s, not in a burst`, took >= FADE_S * MIN_TOOK && took <= FADE_S * MAX_TOOK, `${mid.length} in-between states over ${took.toFixed(2)} s`);
+    check(`and the next furthest setting fades with it, at least ${MIN_BETWEEN} states in between`, second !== null && between2 >= MIN_BETWEEN, second === null ? 'only one number moved' : `${second} ${before[second]} to ${after[second]}: ${between2} in between`);
+    check('the last state the display is sent is the finished look', ended, ended ? `state ${seen.length} of ${seen.length}, first there at state ${arrived + 1}` : `last it heard: ${seen[seen.length - 1]} of ${b}`);
+    // Only a fade that arrived as one can be said not to step back: with no states in between there is nothing to step.
+    check(`and no state of that fade takes it back toward the old look by more than ${(MAX_BACK * 100).toFixed(0)}% of the way`, between >= MIN_BETWEEN && back <= MAX_BACK, between >= MIN_BETWEEN ? `furthest back ${(back * 100).toFixed(1)}% of the way` : `no fade arrived to judge (${between} in between)`);
   }
 } catch (e) {
   check('the run finished', false, String(e?.message ?? e).split('\n')[0]);

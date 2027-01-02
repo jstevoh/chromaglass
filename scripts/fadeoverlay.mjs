@@ -46,7 +46,13 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 const all = () => true;
-const src = (p) => readFileSync(p, 'utf8');
+/**
+ * A source file with its comments taken out, so a "source:" line cannot be
+ * kept green by a call that was commented out, or by the sentence beside it
+ * that describes the call (both were, before this was here: five fixes
+ * commented out, every line still ok).
+ */
+const src = (p) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 // ── A fader's takeover reads the plate, not React ──────────────────────
 {
@@ -146,7 +152,7 @@ const src = (p) => readFileSync(p, 'utf8');
   check(`levels: a Go moves the ${key} a stopped row fade left`, now.join() === '0.3,0.425,0.55,0.675,0.8' && new Set(was).size === 1,
     `${now.join(' ')}; with the row's overlay left up, as before, ${was.join(' ')} (held for the whole Go)`);
   const fades = src('src/app/useLookFades.ts');
-  const go = fades.slice(fades.indexOf('const fadeSettingsTo = useCallback'), fades.indexOf('/** A user look\'s dyes'));
+  const go = fades.slice(fades.indexOf('const fadeSettingsTo = useCallback'), fades.indexOf('const backExtras = (id: string) => {'));
   const startAt = go.indexOf('ride.setFadeOverlay(step(from, to, 0,'), dropAt = go.indexOf('dropStoppedLevels();', startAt);
   check('source: the Go lays its own overlay at its start and then drops the stopped levels\' (never a tick between the two)',
     startAt > 0 && dropAt > startAt && dropAt - startAt < 200 && /for \(const k of LOOK_LEVEL_KEYS\) ride\.clearKeyOverlay\(k\)/.test(go), `overlay at ${startAt}, drop at ${dropAt}`);
@@ -158,15 +164,15 @@ const src = (p) => readFileSync(p, 'utf8');
     const ride = new SettingRide();
     const live = { dimmer: 1 };                 // the look the Go left: React has it until the Go's last tick
     ride.observe(live);
-    // `useWallLook`'s hook, as it stands there.
-    const unhook = onClearLookFade(() => { if (!ride.fadePendingClear) ride.setFadeOverlay(null); });
+    // The ride's own rule for the ring's clearing, the one `useWallLook` hands to the ring.
+    const unhook = onClearLookFade(ride.ringCleared);
     const slot = rideSlot();
     const told = [];
     const quiet = ride.news(() => told.push(ride.ahead(live, all, slot).dimmer));
     setLookFadeRing('item', 'look', 0);
     ride.setFadeOverlay({ dimmer: 0.1 });       // the last tick but one of a Go to black
     const final = { dimmer: 0 };
-    if (finalFirst) { ride.setFadeOverlay(final, true); clearLookFadeRing(); }
+    if (finalFirst) ride.endFade(final, clearLookFadeRing);   // the call both ends of a Go make
     else { clearLookFadeRing(); ride.setFadeOverlay(final, true); }
     quiet(); unhook();
     return told;
@@ -175,11 +181,12 @@ const src = (p) => readFileSync(p, 'utf8');
   check('end: nobody told of the ride hears of the old look at a Go\'s last tick', now.join() === '0.1,0' && was.includes(1),
     `told ${now.join(' then ')}; ring cleared first, as before, ${was.join(' then ')} (a frame of the old look at full)`);
   const fades = src('src/app/useLookFades.ts');
-  const go = fades.slice(fades.indexOf('const fadeSettingsTo = useCallback'), fades.indexOf('/** A user look\'s dyes'));
-  const clears = [...go.matchAll(/clearLookFadeRing\(\);/g)].map(m => m.index);
-  const finals = [...go.matchAll(/ride\.setFadeOverlay\(step\(from, to, 1,[^\n]*, true\);/g)].map(m => m.index);
-  const ordered = clears.length === 2 && finals.length === 2 && finals[0] < clears[0] && clears[0] < finals[1] && finals[1] < clears[1];
-  check('source: both ends of a Go (a cut, and a fade\'s last tick) lay the finished look and then clear the ring', ordered, `finished look at ${finals.join(', ')}; ring cleared at ${clears.join(', ')}`);
+  const go = fades.slice(fades.indexOf('const fadeSettingsTo = useCallback'), fades.indexOf('const backExtras = (id: string) => {'));
+  const bare = [...go.matchAll(/clearLookFadeRing\(\)/g)].length;
+  const ends = [...go.matchAll(/ride\.endFade\((?:ride\.readsFadeOverlay|bypassReact) \? step\(from, to, 1, [^\n]* : null, clearLookFadeRing\);/g)].length;
+  const handed = /onClearLookFade\(ride\.ringCleared\)/.test(src('src/app/useWallLook.ts'));
+  check('source: both ends of a Go (a cut, and a fade\'s last tick) go through that call with the finished look, and clear the ring nowhere else',
+    ends === 2 && bare === 0 && handed, `${ends} of 2 ends through ride.endFade, ${bare} bare clearing${bare === 1 ? '' : 's'} of the ring in a Go, the ring handed the ride's own rule: ${handed}`);
 }
 
 // ── The audience's view hears every overlay ────────────────────────────
@@ -216,7 +223,8 @@ const src = (p) => readFileSync(p, 'utf8');
   const meant = [
     ['Blackout', { ...lit, blackout: true }, true],
     ['the dimmer at nothing', { ...lit, settings: { dimmer: 0 } }, true],
-    [`the dimmer at ${TV_DARK_DIMMER}`, { ...lit, settings: { dimmer: TV_DARK_DIMMER } }, true],
+    ['the dimmer at 0.02', { ...lit, settings: { dimmer: 0.02 } }, true],
+    ['the dimmer at 0.03', { ...lit, settings: { dimmer: 0.03 } }, false],
     ['the dimmer at a tenth', { ...lit, settings: { dimmer: 0.1 } }, false],
     ['a lit plate', lit, false],
     ['no state', null, false],
@@ -239,7 +247,7 @@ const src = (p) => readFileSync(p, 'utf8');
     return null;
   };
   const idle = upAfter(false), blackout = upAfter(true), old = upAfter(undefined);
-  check('tv: a picture gone dark by itself still gets its ember', idle === TV_EMBER_AFTER_MS, `up after ${idle} ms`);
+  check('tv: a picture gone dark by itself still gets its ember, after four and a half seconds', idle === 4500 && TV_EMBER_AFTER_MS === 4500 && TV_DARK_DIMMER === 0.02, `up after ${idle} ms`);
   check('tv: a Blackout never does', blackout === null, `${blackout === null ? 'never in 12 s' : `up after ${blackout} ms`}; by the picture alone, as before, up after ${idle} ms`);
   check('tv: nor does a relay that does not say which dark it is', old === null, old === null ? 'never in 12 s' : `up after ${old} ms`);
   // The ember is up over a paused record; the performer presses Blackout, then lifts it while the picture is still black.
@@ -252,8 +260,9 @@ const src = (p) => readFileSync(p, 'utf8');
   check('tv: Blackout takes a standing ember down, and lifting it starts the wait again (no flash before the picture is back)', wasUp && downAtOnce && !e.on && e.darkMs === 500, `up ${wasUp}, down at the press ${downAtOnce}, ${e.darkMs} ms counted after the lift`);
   let f = TV_EMBER_OFF;
   for (let i = 0; i < 12; i++) f = tvEmberStep(f, 0, false, 500);
-  const held = tvEmberStep(f, (TV_DARK_LUMA + TV_LIT_LUMA) / 2, false, 500).on;
-  const litAgain = tvEmberStep(f, TV_LIT_LUMA, false, 500).on;
+  // The lumas as numbers, not as the module's own names for them: a threshold moved is a line gone red.
+  const held = tvEmberStep(f, 0.04, false, 500).on && TV_DARK_LUMA === 0.03 && TV_LIT_LUMA === 0.05;
+  const litAgain = tvEmberStep(f, 0.05, false, 500).on;
   const noFrame = tvEmberStep(f, null, false, 500).on;
   check('tv: the ember holds between the two lumas, and goes when the picture is lit or there is none', held && !litAgain && !noFrame, `between ${held}, lit ${litAgain}, no frame ${noFrame}`);
   const tv = src('src/components/TvDisplay.tsx');

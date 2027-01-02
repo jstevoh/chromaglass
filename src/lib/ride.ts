@@ -234,6 +234,33 @@ export class SettingRide {
   wallPendingClear = false;
   wallKeep: ((key: string) => boolean) | null = null;
 
+  /**
+   * What the look-fade ring's clearing does to the Go's overlay, for
+   * `useWallLook` to hand to `onClearLookFade`: the overlay goes, unless it is
+   * the finished look waiting for React to catch up (`fadePendingClear`), which
+   * `observe` drops by itself once React holds it. It stands here and not in
+   * the hook so the check that holds the end of a Go (`npm run fadeoverlay`)
+   * runs this rule and not a copy of it (53-13-4e).
+   */
+  ringCleared = (): void => { if (!this.fadePendingClear) this.setFadeOverlay(null); };
+
+  /**
+   * The end of a Go, a cut or a fade's last tick: the finished look is laid
+   * first, to wait for React, and only then is the ring cleared. In the other
+   * order the ring's clearing found no overlay waiting and dropped the fade's
+   * last frame, so everyone told of the ride (a plate in a worker or in the
+   * Mac app's helper, the audience's screens) was told of no overlay at all,
+   * which is the look the Go left, at full, for a frame, before the finished
+   * look was laid. `final` is null for a ride nobody reads the overlay of
+   * (React carries that fade), and then only the ring is cleared. Both ends
+   * in `useLookFades` come through here so the order is held in one place,
+   * by a check that runs it (53-13-4e).
+   */
+  endFade(final: Live | null, clearRing: () => void): void {
+    if (final) this.setFadeOverlay(final, true);
+    clearRing();
+  }
+
   private notifyNow(): void {
     if (this.heard.size === 0) return;
     const now = performance.now();

@@ -206,15 +206,10 @@ export function useLookFades({
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
     if (seconds <= 0) {
       fadeRingTargetRef.current = null;
-      // The finished look goes up before the ring is cleared, here and at a fade's last tick below.
-      // Clearing the ring drops the overlay unless one is waiting for React (`useWallLook`), and in
-      // the other order everyone told of the ride (a plate in a worker or in the Mac app's helper,
-      // the audience's screens) was told of no overlay first: the look the Go left, for a frame.
-      if (ride.readsFadeOverlay) {
-        ride.setFadeOverlay(step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown>, true);
-        dropStoppedLevels();
-      }
-      clearLookFadeRing();
+      // The finished look goes up before the ring is cleared, here and at a fade's last tick below:
+      // `ride.endFade` holds that order, and says what the other one showed.
+      if (ride.readsFadeOverlay) dropStoppedLevels();
+      ride.endFade(ride.readsFadeOverlay ? step(from, to, 1, settingsRef.current, hold) as unknown as Record<string, unknown> : null, clearLookFadeRing);
       setSettings(prev => step(from, to, 1, prev, hold));
       setFading(0);
       return;
@@ -238,10 +233,7 @@ export function useLookFades({
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
         fadeRingTargetRef.current = null;
-        if (bypassReact) {
-          ride.setFadeOverlay(step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown>, true);
-        }
-        clearLookFadeRing();
+        ride.endFade(bypassReact ? step(from, to, 1, settingsRef.current, taken) as unknown as Record<string, unknown> : null, clearLookFadeRing);
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;

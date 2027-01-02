@@ -169,7 +169,7 @@ export function useWallLook({
     // them, and `useCastFeed` listens while a screen is joined.
     return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: Object.assign(laid.cast, { news: ride.news }) };
   }, [ride, blackoutGainRef]);
-  useEffect(() => onClearLookFade(() => { if (!ride.fadePendingClear) ride.setFadeOverlay(null); }), [ride]);
+  useEffect(() => onClearLookFade(ride.ringCleared), [ride]);
   useEffect(() => registerActiveRide(ride), [ride]);
   useLayoutEffect(() => { if (ride.wallPendingClear) ride.clearWallOverlaySilently(); }, [ride, wallLook]);
   const drafting = draftWanted && wallLook !== null;
