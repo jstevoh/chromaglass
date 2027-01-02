@@ -3190,8 +3190,18 @@
         "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
         "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
         "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
-        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
-        "three lines in about twenty seconds. No GPU, so `browser`."
+        "another version, a silent TV, a TV switched off, a late failure, two starts. A second",
+        "pass gives the stand-in the listener the phone apps have (`listen`, `stopListening`,",
+        "`listeningState`, `level`, `listening`), for listening with the screen off: the page",
+        "asks nothing of the screen when it opens, Listen goes to that listener with the link's",
+        "token and never to the web view's microphone, its level moves the meter, a call is",
+        "said, also one that came behind a locked screen, Stop stops it, and a late answer",
+        "stops nothing. The room's profile is read there too, since on a phone that listener",
+        "is the only ear: a saved profile goes to it with `listen`, is taken away for a",
+        "calibration run and the run's own given after, the run is made of the unshaped",
+        "readings the listener tells, and a run that heard nothing saves nothing (the second",
+        "review found an empty profile saved over a good one). Forty-six lines in about twenty",
+        "seconds. No GPU, so `browser`."
       ]
     },
     {
