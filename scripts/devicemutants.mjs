@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { port } from './ports.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const BASE = port(5801, 'DEVICELINK_MUTANT_PORT');
+// Starts above 6000, which fetch() refuses as a bad port (index 39 put DEVICELINK_PORT_E on 6000).
+const BASE = port(6001, 'DEVICELINK_MUTANT_PORT');
 const AT_ONCE = 8;
 
 const relay = 'remote-server.js', door = 'devices.js', guard = 'deviceGuard.js', feed = 'deviceFeed.js';
@@ -60,6 +61,10 @@ export const MUTANTS = [
   { rule: 'a slow reader is skipped, never queued', part: 'feed', file: feed, find: '      if (socket.bufferedAmount > 0) continue;\n', replace: '', line: 'what it did not take was let go, not kept for it' },
   { rule: 'a feed is sent only for a report', part: 'feed', file: feed, find: '    feed(report) {\n      broadcast(() => feedOf(report, clock()));\n    },', replace: '    feed(report) {\n      broadcast(() => feedOf(report, clock()));\n      setTimeout(() => broadcast(() => feedOf(report, clock())), 25).unref?.();\n    },', line: 'a report from the page is a report to the gadget, one for one' },
   { rule: 'a gadget turned off is not fed', file: relay, find: '  for (const id of devices.connected()) turnAway(devices.socketOf(id), reason);\n', replace: '', line: 'switched off, every gadget is told and closed' },
+  { rule: 'only a display may say hand-moved', part: 'hand', file: relay, find: "      if (from === 'display') guard.onHandMoved(message);\n", replace: '      guard.onHandMoved(message);\n', line: 'only the laptop’s page can say it' },
+  { rule: 'nobody else is sent hand-moved', part: 'hand', file: relay, find: "      if (from === 'display') guard.onHandMoved(message);\n      return;\n", replace: "      if (from === 'display') guard.onHandMoved(message);\n", line: 'and nobody else is sent it' },
+  { rule: 'hand-moved holds during a look change', part: 'hand', file: 'assistant.js', find: '      const t = now();\n      for (const k of Object.keys(moved)) {\n', replace: '      const t = now();\n      if (t < quietUntil) return;\n      for (const k of Object.keys(moved)) {\n', line: 'a hand while a look goes up is a hand' },
+  { rule: 'hand-moved marks as well as stops', part: 'hand', file: 'assistant.js', find: '        handAt.set(k, t);\n        glides.delete(k);\n', replace: '        glides.delete(k);\n', line: 'and that one is the hand’s as well' },
 ];
 
 /** A copy of server/ with the rule gone, or why there is none. */

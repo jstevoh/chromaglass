@@ -573,7 +573,9 @@ const tvIds = new WeakMap();
 const tvDisplay = new WeakMap();
 let tvSeq = 0;
 const sendTo = (client, message) => { if (client.readyState === 1) client.send(JSON.stringify(message)); };
+const askState = () => broadcastTo('display', JSON.stringify({ type: 'request-state' }));
 const clientsOf = (role, except) => [...wss.clients].filter(c => c !== except && c.readyState === 1 && roles.get(c) === role);
+const countOf = (role, except) => [...wss.clients].filter(c => c !== except && roles.get(c) === role).length;
 /** Pair a TV with a display (the newest, which is the laptop's page as it is now), or tell it there is none. */
 const pairTv = (tv, except) => {
   const display = clientsOf('display', except).at(-1) ?? null;
@@ -590,7 +592,7 @@ const admitTv = (tv) => {
   // the last list the laptop sent, or ask the laptop for its state.
   const looks = tvRemote.looks();
   if (looks) sendTo(tv, looks);
-  else broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+  else askState();
 };
 /** The TV remote's rules (PLAN 12-tv-remote): which presets a TV may pick, and how often. */
 const tvRemote = createTvRemote();
@@ -789,7 +791,7 @@ const letIn = (socket, device) => {
   roles.set(socket, 'device');
   console.log(`  gadget ${device.id} connected, to ${device.mode} (${devices.connected().length} now)`);
   sendTo(socket, { type: 'welcome', v: LINK_VERSION, device: device.id, name: device.name, mode: device.mode, ...DEVICE_PACE });
-  broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+  askState();
 };
 /** A gadget's hello: in, asked about, or turned away. The order is the contract's: what is wrong with the hello first. */
 const greetDevice = (socket, message, address, laptop) => {
@@ -1042,7 +1044,7 @@ wss.on('connection', (socket, req) => {
         controllerPage.set(socket, message.page);
       }
       roles.set(socket, role);
-      const count = [...wss.clients].filter(c => roles.get(c) === role).length;
+      const count = countOf(role);
       console.log(`  ${role} connected (${count} now)`);
       // A joining phone needs the current state before it can show anything;
       // a joining network display needs the show itself.
@@ -1054,7 +1056,7 @@ wss.on('connection', (socket, req) => {
           sendTo(socket, { type: 'state', state: cached.state, v: cached.v ?? undefined });
         } else {
           if (!hasFullPeer) displayStates.clear();
-          broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+          askState();
         }
         broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
         sendTo(socket, guests.message());
@@ -1069,16 +1071,16 @@ wss.on('connection', (socket, req) => {
         admitTv(socket);
       }
       if (role === 'assistant') {
-        socket.send(JSON.stringify({ type: 'assistant-mode', mode: assistantMode() }));
-        broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+        sendTo(socket, { type: 'assistant-mode', mode: assistantMode() });
+        askState();
         broadcastTo('display', JSON.stringify({ type: 'assistants', count }));
       }
       if (role === 'display') {
-        const phoneCount = [...wss.clients].filter(c => roles.get(c) === 'controller').length;
-        const assistantCount = [...wss.clients].filter(c => roles.get(c) === 'assistant').length;
+        const phoneCount = countOf('controller');
+        const assistantCount = countOf('assistant');
         if (socket.readyState === 1) {
-          socket.send(JSON.stringify({ type: 'controllers', count: phoneCount }));
-          socket.send(JSON.stringify({ type: 'assistants', count: assistantCount }));
+          sendTo(socket, { type: 'controllers', count: phoneCount });
+          sendTo(socket, { type: 'assistants', count: assistantCount });
           // Tells the page Link is here to switch on, which a page with no
           // show server behind it never hears, so it never offers the switch.
           socket.send(linkMessage());
@@ -1088,11 +1090,11 @@ wss.on('connection', (socket, req) => {
           const dawState = dawBridge?.state();
           // Locked too: a display joining a Free show heard nothing until the plugin's
           // next hello, so its DAW switch read as off rather than locked (review of #694).
-          if (dawState && (dawState.on || dawState.error || dawState.locked || dawState.instances?.length)) socket.send(JSON.stringify(dawState));
+          if (dawState && (dawState.on || dawState.error || dawState.locked || dawState.instances?.length)) sendTo(socket, dawState);
           // And the TVs asking to pair, and how many are paired.
-          socket.send(JSON.stringify(pairingMessage()));
-          socket.send(JSON.stringify(guests.message()));
-          socket.send(JSON.stringify(devices.list()));
+          sendTo(socket, pairingMessage());
+          sendTo(socket, guests.message());
+          sendTo(socket, devices.list());
         }
         // TVs waiting with no show (the laptop's page reloaded, or the app
         // just opened) are this display's now.
@@ -1224,7 +1226,7 @@ wss.on('connection', (socket, req) => {
             if (message.mode !== 'network') assistantOpenedOsc = null;
             else if (oscBefore !== 'network' && assistantOpenedOsc === null) assistantOpenedOsc = oscBefore;
           }
-          if (message.id !== undefined && socket.readyState === 1) socket.send(JSON.stringify({ type: 'assistant-reply', id: message.id, ...r }));
+          if (message.id !== undefined) sendTo(socket, { type: 'assistant-reply', id: message.id, ...r });
         });
         return;
       } else {
@@ -1239,7 +1241,7 @@ wss.on('connection', (socket, req) => {
         }
         reply = guard.handle({ ...message, id: n }, assistantMode());
       }
-      if (message.id !== undefined && socket.readyState === 1) socket.send(JSON.stringify({ type: 'assistant-reply', id: message.id, ...reply }));
+      if (message.id !== undefined) sendTo(socket, { type: 'assistant-reply', id: message.id, ...reply });
       return;
     }
     // The display's word on an assistant's call (PLAN 44f-4, 44k-3, 44k-5):
@@ -1395,12 +1397,18 @@ wss.on('connection', (socket, req) => {
           needsFullState.delete(socket);
           sendTo(socket, { type: 'state', state: cached.state, v: cached.v ?? undefined });
         } else {
-          broadcastTo('display', JSON.stringify({ type: 'request-state' }));
+          askState();
         }
       };
       const wait = 1000 - (Date.now() - (resyncAskedAt.get(socket) ?? 0));
       if (wait <= 0) answer();
       else { resyncPending.add(socket); setTimeout(answer, wait).unref?.(); }
+      return;
+    }
+    // The laptop's page says a person moved a setting there (PLAN 61a-10, 44d-4).
+    // Answered here so nobody else is sent it, and believed from the display alone.
+    if (message.type === 'hand-moved') {
+      if (from === 'display') guard.onHandMoved(message);
       return;
     }
     // Displays talk to phones; phones talk to displays. A phone's patch is
@@ -1414,12 +1422,12 @@ wss.on('connection', (socket, req) => {
     const role = roles.get(socket);
     if (role && role !== 'unknown') console.log(`  ${role} disconnected`);
     if (role === 'controller') {
-      const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'controller').length;
+      const count = countOf('controller', socket);
       if (count === 0 && clientsOf('assistant', socket).length === 0) displayStates.clear();
       broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
     }
     if (role === 'mirror') {
-      const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'mirror').length;
+      const count = countOf('mirror', socket);
       broadcastTo('display', JSON.stringify({ type: 'mirrors', count }));
     }
     if (role === 'pairing' && pairing.drop(socket)) tellPairing();
@@ -1440,12 +1448,12 @@ wss.on('connection', (socket, req) => {
       for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
       // The phones are told too. Nothing else says it: their own link is to this server and stays up, so the last thing the show
       // said would stand on the phone as if it were still being said (the Ready list kept its green lines with the laptop's lid shut).
-      const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'display').length;
+      const count = countOf('display', socket);
       broadcastTo('controller', JSON.stringify({ type: 'displays', count }));
     }
     // The last assistant gone: nothing it started keeps gliding.
     if (role === 'assistant') {
-      const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'assistant').length;
+      const count = countOf('assistant', socket);
       if (count === 0 && clientsOf('controller', socket).length === 0) displayStates.clear();
       broadcastTo('display', JSON.stringify({ type: 'assistants', count }));
       if (count === 0) guard.stop();

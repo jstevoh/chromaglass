@@ -65,6 +65,7 @@
     "goland": "esbuild scripts/goland.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/goland.mjs && node node_modules/.cache/goland.mjs",
     "downbeat": "esbuild scripts/downbeat.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/downbeat.mjs && node node_modules/.cache/downbeat.mjs",
     "groove": "esbuild scripts/groove.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/groove.mjs && node node_modules/.cache/groove.mjs",
+    "countjump": "esbuild scripts/countjump.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/countjump.mjs && node node_modules/.cache/countjump.mjs",
     "grooveuses": "esbuild scripts/grooveuses.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/grooveuses.mjs && node node_modules/.cache/grooveuses.mjs",
     "barweight": "esbuild scripts/barweight.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/barweight.mjs && node node_modules/.cache/barweight.mjs",
     "livebeat": "esbuild scripts/livebeat.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/livebeat.mjs && node node_modules/.cache/livebeat.mjs",
