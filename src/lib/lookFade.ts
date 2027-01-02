@@ -601,5 +601,23 @@ function mixHex(a: string, b: string, k: number): string {
 }
 
 /** How long a Go takes, in seconds, and what the desk offers. */
+/**
+ * The look a phone names and lights: where a fade is going while one runs,
+ * and otherwise the look the settings add up to.
+ *
+ * A thumb picks a tile and the tile has to answer at once. It used to, by an
+ * accident of how a fade was run: every tick set the in-between settings in
+ * React, they matched no look, and the phone fell back on the pinned look,
+ * the one just picked. Since a Go's fade is laid on the ride and React hears
+ * only its end (PLAN 53-13-4b), the settings React holds stay the old look's
+ * for the whole fade, so the old tile stayed lit and the old name stayed up
+ * until the fade finished: two seconds at the default fade, eight at the
+ * longest (`npm run switches` read 2037 ms from the tap to the tile). So the
+ * rule is said outright instead of left to what the settings happen to match:
+ * during a fade, the pinned look.
+ */
+export const lookGoingTo = (active: string | null, pinned: string | null, fading: number): string | null =>
+  (fading > 0 ? pinned : active);
+
 export const FADE_CHOICES = [0, 1, 2, 4, 8] as const;
 export const DEFAULT_FADE_SECONDS = 2;
