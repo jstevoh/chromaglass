@@ -92,6 +92,7 @@ import { dyeAbsorbances } from './dye';
 import { inkBox, inkTitleCarrier, inkTitlePad } from './inkTitle';
 import { thicknessViscosity } from './turntable';
 import { logoRaster, type LogoArt } from './logoMelt';
+import { fitLogoBox } from './pourMapBridge';
 
 /** How wide the logo lands, as a fraction of the plate: the concept film's. The wall shows about 0.15 to 0.85 of the grid, so this keeps a margin. */
 export const LOGO_REVEAL_WIDTH = 0.56;
@@ -169,7 +170,10 @@ export interface RevealInk { mask: Float32Array; rgb: [number, number, number]; 
  */
 export function logoRevealInks(art: LogoArt, width: number, n: number, angle = 0): { inks: RevealInk[]; union: Float32Array; box: [number, number, number, number] } {
   const union = new Float32Array(n * n);
-  const w = Math.min(0.88, Math.max(0.1, width)) * n, h = w / Math.max(0.05, art.aspect);
+  // Fit inside the clamped width and LOGO_BOX_MAX_H via the same box helper `seedPourLogo` calls (PLAN 37x-12e-l),
+  // so the dye pad/inks and the sharp mark agree on every shape; wide wordmarks hit the width limit first and land unchanged.
+  const { boxSize } = fitLogoBox(art.aspect, width);
+  const w = boxSize[0] * n, h = boxSize[1] * n;
   // Drawn by a canvas where there is one, sampled from the logo's pixels where there is not (the Mac app's helper, PLAN 37x-12e).
   const px = logoRaster(art, w, h, n, angle);
   if (!px) return { inks: [], union, box: [0, 0, 0, 0] };

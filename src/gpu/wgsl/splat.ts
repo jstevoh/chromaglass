@@ -155,7 +155,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /**
    * A picture poured onto the plate, sampled at the plate's own resolution
    * rather than at 192² (`injectImage` in the app, and the text pour through
-   * it). The box is the app's: x 0.19–0.81, y 0.31–0.69.
+   * it). The caller passes the box in `splats[0].a` (0..1 plate coords); the
+   * app's poured-still box follows the picture's shape inside 0.62×0.56 via
+   * `fitBox` in `src/lib/pourMapBridge.ts` (PLAN 37x-12e-l).
    *
    * A.count is 1 here; the box and the strength ride in the uniform's tail.
    */
