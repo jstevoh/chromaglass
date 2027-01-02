@@ -39,6 +39,8 @@ import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
 import { askSongs, pinScore, setScoreLaneEnabled, SONG_NUDGE_MAX_S } from './songShowNow';
 import { setDawFollowDoor } from './dawNow';
+import { asLinkWrite, cancelPendingHandMoved, handMoved, handMovedKey, isHandHeld, setHandMovedDoor, withoutHandHeld } from './handMoved';
+export { handMoved, handMovedKey };
 import { createRemoteSnapshotBuilder, subscribeRemoteStores, type RemoteSnapshotDeps } from './remoteSnapshot';
 import { assistantLook } from '../lib/assistantLook';
 import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
@@ -254,7 +256,7 @@ export function useRemote({
     return (out ?? clean) as Partial<VisualizerSettings>;
   };
   const queuePatch = (partial: Partial<VisualizerSettings>, at?: number) => {
-    const clean = sanitizePatch(partial);
+    const clean = withoutHandHeld(sanitizePatch(partial));
     if (Object.keys(clean).length === 0) return;
     const started = trustStamp(at, performance.now());
     const kept = withoutOlderThanRide(clean, started);
@@ -273,7 +275,7 @@ export function useRemote({
       const p = pendingPatchRef.current;
       pendingPatchRef.current = null;
       pendingStampsRef.current.clear();
-      if (p && Object.keys(p).length > 0) updateSettings(p);
+      if (p && Object.keys(p).length > 0) asLinkWrite(() => updateSettings(p));
     }, 50);
   };
   // With Input Delay up, a patch that is not a ride (a toggle, a pick, or a
@@ -331,6 +333,23 @@ export function useRemote({
     }
     return false;
   };
+  const stripHandWaiting = useCallback((keys: string[]) => {
+    const pending = pendingPatchRef.current;
+    if (pending) {
+      const stamps = pendingStampsRef.current;
+      for (const k of keys) {
+        delete (pending as Record<string, unknown>)[k];
+        stamps.delete(k);
+      }
+    }
+    const line = heldPatchesRef.current;
+    const n = line.ats.length;
+    for (let i = 0; i < line.count; i++) {
+      const item = line.items[(line.head + i) % n] as Record<string, unknown> | undefined;
+      if (!item) continue;
+      for (const k of keys) delete item[k];
+    }
+  }, []);
   const drainHeldPatches = useCallback(() => {
     if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
     const line = heldPatchesRef.current;
@@ -341,14 +360,15 @@ export function useRemote({
     releaseInputs(line, now, delay, (patch) => {
       Object.assign(due, patch);
     });
-    if (Object.keys(due).length > 0) updateSettingsRef.current(due);
+    const kept = withoutHandHeld(due);
+    if (Object.keys(kept).length > 0) asLinkWrite(() => updateSettingsRef.current(kept));
     if (line.count > 0 && delay > 0) {
       const wait = Math.ceil(Math.max(0, line.ats[line.head] + delay - performance.now()));
       heldTimerRef.current = setTimeout(drainHeldPatches, wait);
     }
   }, []);
   const holdPatch = (partial: Partial<VisualizerSettings>, at: number | undefined, delay: number) => {
-    const clean = sanitizePatch(partial);
+    const clean = withoutHandHeld(sanitizePatch(partial));
     if (Object.keys(clean).length === 0) return;
     const now = performance.now();
     const started = trustStamp(at, now);
@@ -356,7 +376,7 @@ export function useRemote({
     if (Object.keys(kept).length === 0) return;
     const line = heldPatchesRef.current;
     if (started + delay <= now && line.count === 0) {
-      updateSettingsRef.current(kept);
+      asLinkWrite(() => updateSettingsRef.current(kept));
       return;
     }
     const prevHeadAt = line.count > 0 ? line.ats[line.head] : Infinity;
@@ -366,7 +386,8 @@ export function useRemote({
         Object.assign(merged, patch);
       });
       Object.assign(merged, kept);
-      if (Object.keys(merged).length > 0) updateSettingsRef.current(merged);
+      const open = withoutHandHeld(merged);
+      if (Object.keys(open).length > 0) asLinkWrite(() => updateSettingsRef.current(open));
       if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
       return;
     }
@@ -540,12 +561,15 @@ export function useRemote({
           const rides = rideOfPatch(message.settings, delay);
           const at = handAt(message);
           if (rides) {
-            const started = trustStamp(at, performance.now());
-            stripWaitingPatches(rides, started);
-            for (const [k, v] of rides) {
-              const prev = rideStampsRef.current.get(k);
-              if (prev === undefined || started > prev) rideStampsRef.current.set(k, started);
-              if (!hasNewerWaiting(k, started)) rideSetting(k as keyof VisualizerSettings, v, started);
+            const open = rides.filter(([k]) => !isHandHeld(k));
+            if (open.length > 0) {
+              const started = trustStamp(at, performance.now());
+              stripWaitingPatches(open, started);
+              for (const [k, v] of open) {
+                const prev = rideStampsRef.current.get(k);
+                if (prev === undefined || started > prev) rideStampsRef.current.set(k, started);
+                if (!hasNewerWaiting(k, started)) asLinkWrite(() => rideSetting(k as keyof VisualizerSettings, v, started));
+              }
             }
           }
           else if (delay > 0) holdPatch(message.settings, at, delay);
@@ -1031,6 +1055,7 @@ export function useRemote({
         case 'daw-names':
         case 'daw-follow':
         case 'beat':
+        case 'hand-moved':
         case 'state':
         case 'lights':
         case 'cast':
@@ -1059,6 +1084,20 @@ export function useRemote({
     },
   });
   const { notifyStateChanged } = remoteLink;
+  // Keep the hand-moved door pointed at this link; send only while reporting settings.
+  const reportingRef = useRef(false);
+  reportingRef.current = remoteLink.status === 'connected' && fullListening;
+  useEffect(() => {
+    setHandMovedDoor({
+      isReporting: () => reportingRef.current,
+      send: (m) => remoteLinkRef.current?.(m),
+      stripWaiting: stripHandWaiting,
+    });
+    return () => setHandMovedDoor(null);
+  }, [stripHandWaiting]);
+  useEffect(() => {
+    if (!fullListening || remoteLink.status !== 'connected') cancelPendingHandMoved();
+  }, [fullListening, remoteLink.status]);
   useEffect(() => {
     if (remoteLink.status !== 'connected' || peerPhones === 0) {
       liftRemotePads();

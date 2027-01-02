@@ -383,6 +383,27 @@ export function createAssistantGuard(send, now = Date.now) {
       for (const k of Object.keys(message.settings)) { handAt.set(k, t); glides.delete(k); }
     },
 
+    /**
+     * Settings a person moved at the laptop itself (PLAN 61a-10, 44d-4), said
+     * directly by the page rather than guessed from its next state report.
+     * Asks neither `echoOf` nor `quietUntil`: a dial stopped inside a glide's
+     * path, held where it already stands, or moved during a look fade is still
+     * the performer's for HAND_MS and drops its glide. Only own keys present in
+     * the display's last reported settings count, so malformed values and
+     * prototype names such as `constructor` do nothing.
+     */
+    onHandMoved(message) {
+      const moved = message?.settings;
+      if (!moved || typeof moved !== 'object' || Array.isArray(moved)) return;
+      const t = now();
+      for (const k of Object.keys(moved)) {
+        if (!settings || !Object.prototype.hasOwnProperty.call(settings, k)) continue;
+        handAt.set(k, t);
+        glides.delete(k);
+      }
+      if (glides.size === 0 && glideTimer) { clearInterval(glideTimer); glideTimer = null; }
+    },
+
     /** One of the assistant's messages: sent on to the display, or refused with the reason. */
     handle(message, mode) {
       const t = now();

@@ -127,7 +127,7 @@ import { useCastFeed } from './app/useCastFeed';
 import { useRecording } from './app/useRecording';
 import { useGlides } from './app/useGlides';
 import { useRowFades } from './app/useRowFades';
-import { useRemote, type OscOutHear } from './app/useRemote';
+import { useRemote, handMoved, handMovedKey, type OscOutHear } from './app/useRemote';
 import { useShowFeed } from './app/useShowFeed';
 import { useSongScore } from './app/useSongScore';
 import { useSongSequences } from './app/useSongSequences';
@@ -790,7 +790,7 @@ export default function App() {
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
   updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
-    if (Object.keys(clean).length === 0) return;
+    if (!Object.keys(clean).length) return;
     flushRide();
     /*
       Hold stays where the closeup is (QA-12, reported by the owner as the
@@ -798,18 +798,20 @@ export default function App() {
       than at the chip, so the desk's chip, the phone's Hold, the Camera menu
       and anything else that sets the mode all get it.
     */
-    const newSettings = holdWhereItIs(clean, settingsRef.current.macroCamera, () => visualizerRef.current?.macroCentre() ?? null);
-    setSettings(prev => ({ ...prev, ...newSettings }));
+    const next = holdWhereItIs(clean, settingsRef.current.macroCamera, () => visualizerRef.current?.macroCentre() ?? null);
+    handMoved(clean);
+    setSettings(prev => ({ ...prev, ...next }));
     setDocDirty(true);
-    handOnLevels(Object.keys(newSettings));
+    const nk = Object.keys(next);
+    handOnLevels(nk);
     /*
       A hand's move is where the drift wanders from now on (lib/drift.ts).
       The drift holds each dial inside a window round its anchor, and the
       anchor was the look as laid, so a ride pushed past the window was
       pulled back on the next drift: reported as the sliders jumping.
     */
-    driftAnchor.current = { ...driftAnchor.current, ...newSettings };
-    for (const k of Object.keys(newSettings)) driftGlide.current.delete(k);
+    driftAnchor.current = { ...driftAnchor.current, ...next };
+    for (const k of nk) driftGlide.current.delete(k);
   };
 
   /*
@@ -1168,13 +1170,14 @@ export default function App() {
   const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
     if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
-    if (!Object.prototype.hasOwnProperty.call(clean, key)) return;
-    const sanitizedVal = clean[key] as number;
+    if (!Object.hasOwn(clean, key)) return;
+    const val = clean[key] as number;
     const k = String(key);
-    ride.write(k, sanitizedVal, at);
+    handMovedKey(k, val);
+    ride.write(k, val, at);
     driftGlide.current.delete(k);
-    laterWrites.mark([String(key)], showNow());
-    if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
+    laterWrites.mark([k], showNow());
+    if (rowFades.handOn([k])) setRowFading(rowFades.running());
     if (rideFlush.current) return;
     const wait = Math.max(0, rideMark.current + RIDE_VIEW_MS - performance.now());
     rideFlush.current = setTimeout(() => { rideFlush.current = null; flushRide(); }, wait);

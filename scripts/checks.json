@@ -246,7 +246,7 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink -- --owed=hand",
+      "run": "npm run devicelink",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
@@ -6926,7 +6926,7 @@
     {
       "name": "A slider put somewhere on a gadget's glide stays where it was put",
       "shard": "browser2",
-      "run": "npm run handglide -- --owed=desk,phone",
+      "run": "npm run handglide",
       "why": [
         "PLAN 61a-10 and 44d-4 (scripts/handglide.mjs, docs/link.md), written before the",
         "page says it: the built app with a paired gadget gliding its dials, and a slider",
