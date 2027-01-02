@@ -8779,6 +8779,26 @@
       ]
     },
     {
+      "name": "The engine lets go of no buffer while its map waits",
+      "shard": "fifth",
+      "run": "npm run mapsheld",
+      "timeout": 6,
+      "why": [
+        "PLAN 13-native-9e-5: the fault above is Dawn's, but it was the engine that set it off, and which of its",
+        "buffers did was never named. It was the plate carried off a solver at a grid move: readback() started a",
+        "read of the dye and the flow that the solver's disposal, a few lines on, destroyed with its maps waiting.",
+        "This runs the helper with scripts/mapsheld-trace.cjs standing in for its Dawn, frames four at a time (a",
+        "helper drawing one at a time never has a step written since its last read, and shows nothing), through",
+        "nine grid moves, two looks asked for, a grab and a close and reopen, and no buffer destroy or unmap may",
+        "meet an unanswered map: 14 in 792 maps with the old readback() written back, 0 now, both on software",
+        "Vulkan. The trace is first shown eight buffers destroyed mid-map on purpose beside eight ordinary",
+        "readbacks and must count exactly the eight. It is here, on Metal, because a map there is still out a",
+        "frame or more after it is asked, which software Vulkan's never is: this is the run that can see a",
+        "buffer let go of a frame late, and a red here names one the cloud could not (the line prints the",
+        "label and the stack). A device destroyed under its maps, as a close does, is counted and not judged."
+      ]
+    },
+    {
       "name": "A film reaches the Dawn plate as surfaces",
       "shard": "fifth",
       "run": "npm run helperfilm",
