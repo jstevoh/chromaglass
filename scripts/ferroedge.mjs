@@ -15,7 +15,11 @@
  *
  * The ferrofluid's edge is a diffuse interface, Cahn–Hilliard's: a free
  * energy W·f(c) + ½|∇c|² with the double well f = c²(1 − c)², whose
- * derivative 2c(1 − c)(1 − 2c) is the term phaseMu writes (labyrinth.ts).
+ * derivative is 2c(1 − c)(1 − 2c). Since PLAN 9aa-13 the clear side of the
+ * well is the double obstacle's, and the whole is scaled so the edge's tension and
+ * width stay the quartic's, so the numbers below still hold. The check reads the term
+ * phaseMu writes, and the separation's mobility, out of the shader's own text
+ * (labyrinth.ts) and runs those.
  * A flat edge at rest balances the two, c′ = √(2W) c(1 − c), so
  * c = 1 / (1 + e^(−√(2W) x)) and its width from 10% to 90% is
  * 2 ln 9 / √(2W) cells: W is what says how sharp the edge is, and the
@@ -56,11 +60,24 @@ const check = (name, ok, detail = '') => {
 mkdirSync('node_modules/.cache', { recursive: true });
 const out = `node_modules/.cache/ferroedge-${process.pid}.mjs`;
 await build({
-  stdin: { contents: "export * from './src/gpu/fluid/phase.ts'; export { CH_SUBSTEPS } from './src/gpu/fluid/constants.ts'; export { magnetPulse } from './src/lib/magnetSize.ts';", resolveDir: '.', loader: 'ts' },
+  stdin: { contents: "export * from './src/gpu/fluid/phase.ts'; export { CH_SUBSTEPS } from './src/gpu/fluid/constants.ts'; export { magnetPulse } from './src/lib/magnetSize.ts'; export { LABYRINTH_KERNELS } from './src/gpu/wgsl/fluid/labyrinth.ts';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { phaseWellOf, phaseCHPlan, PHASE_CH_STABLE, PHASE_CH_MAX_M, PHASE_CH_SUBSTEPS, PHASE_CH_GRID, CH_SUBSTEPS, magnetPulse } = await import(`../${out}`);
+const { phaseWellOf, phaseCHPlan, PHASE_CH_STABLE, PHASE_CH_MAX_M, PHASE_CH_SUBSTEPS, PHASE_CH_GRID, CH_SUBSTEPS, magnetPulse, LABYRINTH_KERNELS } = await import(`../${out}`);
 rmSync(out, { force: true });
+
+// The shader's own well and mobility, compiled from its text: a copy of the formula here
+// would go on passing when the shader's changed.
+const wgsl = (src, re, what) => {
+  const m = src.match(re);
+  if (!m) { console.log(` FAIL ${what} is not where this check reads it in labyrinth.ts`); process.exit(1); }
+  return m[1];
+};
+const select = (f, t, c) => (c ? t : f);
+const wellText = wgsl(LABYRINTH_KERNELS.phaseMu, /let local = ([^;]+);/, 'the well');
+const edgeWell = Number(wgsl(LABYRINTH_KERNELS.phaseMu, /const EDGE_WELL = ([\d.]+);/, 'EDGE_WELL'));
+const wellMu = new Function('EDGE_WELL', 'select', `return (c, well, lap) => ${wellText};`)(edgeWell, select);
+const mobOf = (kernel) => new Function('min', `return (cp, cq) => ${wgsl(LABYRINTH_KERNELS[kernel], /fn mob\(cp: f32, cq: f32\) -> f32 \{ return ([^;]+); \}/, `${kernel}'s mobility`)};`)(Math.min);
 
 // 1. The saved looks keep their edge, and their plan.
 {
@@ -94,8 +111,9 @@ const restWidth = (W) => {
     nx[0] = 0; nx[N - 1] = 1;
     for (let i = 1; i < N - 1; i++) {
       const ci = c[i];
-      const mu = 2 * ci * (1 - ci) * (1 - 2 * ci) * W - (c[i + 1] + c[i - 1] - 2 * ci);
-      nx[i] = ci - dt * mu;
+      const mu = wellMu(ci, W, c[i + 1] + c[i - 1] - 2 * ci);
+      // Held to 0..1, as the shares phaseMu reads are.
+      nx[i] = Math.max(0, Math.min(1, ci - dt * mu));
     }
     c = nx;
   }
@@ -112,6 +130,40 @@ const restWidth = (W) => {
   const span = rows[0].w / rows[rows.length - 1].w;
   check('Phase Edge narrows the edge as it goes up, twice as wide at 0 as at 1', mono && span > 2 && span < 3.5,
     `widths ${rows.map((r) => r.w.toFixed(2)).join(' ≥ ')}, 0 over 1 ${span.toFixed(2)}×`);
+}
+
+// The tension the repulsion is scaled by (phaseMu's sigma, √(2W)/6) is the one this well has: ∫√(2f) dc from
+// empty to full, f the running sum of the well's own slope.
+{
+  const M = 200000, said = 1 / Number(wgsl(LABYRINTH_KERNELS.phaseMu, /let sigma = sqrt\(2\.0 \* well\) \/ ([\d.]+);/, 'the tension'));
+  let f = 0, tension = 0;
+  for (let i = 0; i < M; i++) { const c = (i + 0.5) / M, df = wellMu(c, 1, 0) / M; tension += Math.sqrt(Math.max(0, 2 * (f + df / 2))) / M; f += df; }
+  check('the two halves of the well meet at one height, and its tension is the one the repulsion is scaled by',
+    Math.abs(f) < 1e-6 && Math.abs(tension / (said * Math.SQRT2) - 1) < 1e-3, `full less empty ${f.toExponential(1)}; ∫√(2f) dc ${tension.toFixed(5)} against ${(said * Math.SQRT2).toFixed(5)}`);
+}
+
+// 3. A thread thinner than the gap gathers (PLAN 9aa-13). A finger pulled out to 15% of the gap has to
+// draw itself together or be drawn back: ferrofluid does not dissolve in what is round it. The well and
+// mobility main had until then spread this thread from 17 cells over 2% to 47 and its peak from 0.15 to
+// 0.04 (the deep plate's, to 0.01), which is the film that stood between the magnet's fingers.
+{
+  const N = 120, dt = 0.02;
+  const run = (kernel) => {
+    const mob = mobOf(kernel);
+    let c = Float64Array.from({ length: N }, (_, i) => 0.15 * Math.exp(-(((i - N / 2) / 6) ** 2)));
+    const was = Math.max(...c), from = c.filter((v) => v > 0.02).length, sum0 = c.reduce((a, b) => a + b, 0);
+    for (let it = 0; it < 40000; it++) {
+      const cl = c.map((v) => Math.max(0, Math.min(1, v)));
+      const mu = cl.map((v, i) => wellMu(v, 1, cl[Math.min(N - 1, i + 1)] + cl[Math.max(0, i - 1)] - 2 * v));
+      const nx = Float64Array.from(c);
+      for (let i = 1; i < N; i++) { const f = dt * mob(cl[i - 1], cl[i]) * (mu[i - 1] - mu[i]); nx[i] += f; nx[i - 1] -= f; }
+      c = nx;
+    }
+    return { kernel, was, from, peak: Math.max(...c), wide: c.filter((v) => v > 0.02).length, kept: c.reduce((a, b) => a + b, 0) / sum0 };
+  };
+  const arms = ['phaseCH', 'phaseCHVolume'].map(run);
+  check('a thread of ferrofluid at 15% of the gap draws together, on the deep plate and the thin one', arms.every((a) => a.peak > 1.5 * a.was && a.wide < a.from && Math.abs(a.kept - 1) < 1e-9),
+    arms.map((a) => `${a.kernel}: peak ${a.was.toFixed(2)} → ${a.peak.toFixed(2)}, cells over 2% ${a.from} → ${a.wide}, ${(a.kept * 100).toFixed(2)}% kept`).join('; '));
 }
 
 // 3. Every plan stays inside the explicit step's limit for its W.

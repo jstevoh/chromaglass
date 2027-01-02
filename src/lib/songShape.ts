@@ -56,6 +56,11 @@
  *
  * ## What it does not know
  *
+ * Whether a live band has stopped or is playing softly: its own references
+ * forget the band in half a minute of talk, and the talk then had drops and
+ * breakdowns of its own. `bandStopped.ts` remembers the band, and for a live
+ * source has the last word on both (PLAN 14z-17).
+ *
  * Nothing about bars: an event is reported when it is heard, and the harness
  * measures how late that is in bars of the song. A drop is almost always on a
  * downbeat, so a consumer that wants the moment on the one can wait for the
@@ -69,6 +74,7 @@
  */
 
 import type { AudioReading } from './audioFeatures.ts';
+import { BandStopped } from './bandStopped.ts';
 
 export type SongEventKind = 'build' | 'drop' | 'breakdown';
 export const SONG_EVENTS: readonly SongEventKind[] = ['build', 'drop', 'breakdown'];
@@ -319,6 +325,8 @@ export class SongShape {
   private seeded = false;
   private fullRef = -Infinity;
   private lowRef = -Infinity;
+  /** The band as it was before it stopped; asked only of a live source. */
+  private readonly band = new BandStopped();
   private last: number | null = null;
   private tickAt = -Infinity;
   /** Ten-a-second history ring buffer, oldest first (preallocated to avoid per-tick shifts and per-frame GC). */
@@ -374,6 +382,7 @@ export class SongShape {
     this.full = 0; this.low = 0; this.topAcc = 0; this.topCount = 0; this.topFast = 0; this.buildPeak = -Infinity;
     this.seeded = false;
     this.fullRef = -Infinity; this.lowRef = -Infinity;
+    this.band.reset();
     this.last = null; this.tickAt = -Infinity;
     this.histHead = 0; this.histCount = 0;
     this.quietFor = 0;
@@ -462,6 +471,9 @@ export class SongShape {
     const fullDb = dbOf(this.full), lowDb = dbOf(this.low);
     this.fullRef = Math.max(fullDb, this.fullRef - REF_FALL * dt);
     this.lowRef = Math.max(lowDb, this.lowRef - REF_FALL * dt);
+    const band = reading.live ? this.band : null;
+    if (band) band.update(reading);
+    else if (this.band.heard) this.band.reset();
 
     // Quiet: between songs, or the music stopped. On the frame's own level,
     // not the half-second average: that falls about nine decibels a second,
@@ -555,7 +567,9 @@ export class SongShape {
     const returned = span >= DROP_PAST[0] - 0.2 && Number.isFinite(pastMax)
       && lowDb - pastMax >= DROP_RISE_DB && lowDb >= this.lowRef - DROP_NEAR_REF_DB && lowDb >= fullDb + LOW_OVER_DB;
     const cut = this.buildFrom !== null && topFastDb <= this.buildPeak - CUT_DB && lowDb >= lowBefore + CUT_LOW_DB && lowDb >= fullDb + LOW_OVER_DB;
-    if (!recentDrop && (returned || cut)) {
+    // Between a live band's songs the low end that comes back is a string
+    // being tuned or a foot on the pedal, unless it is as loud as theirs.
+    if (!recentDrop && (returned || cut) && (!band || band.lowEnd(lowDb))) {
       const built = this.buildFrom !== null;
       const ev: SongEvent = { kind: 'drop', at: time, strength: built ? 1 : clamp((lowDb - pastMax) / DROP_FULL_RISE_DB, 0.3, 1) };
       s.lastDrop = time;
@@ -589,14 +603,18 @@ export class SongShape {
     // whether or not it came in as a drop: a song that starts on its beat has
     // no silence before it for a drop to rise out of.
     if (lowDb >= fullDb + LOW_OVER_DB && lowDb >= this.lowRef - ABSENT_DB && this.kicksCount >= BEAT_KICKS) this.beatIn = true;
-    const absent = lowDb < this.lowRef - ABSENT_DB && fullDb >= this.fullRef - SOUNDING_DB;
+    // Nor is a stage with nobody playing a breakdown. Two questions, because a
+    // real one often dips for a moment: the count starts over only once the
+    // band has been gone for two seconds, and a dip at the moment of saying
+    // so only holds it back.
+    const absent = !band?.gone && lowDb < this.lowRef - ABSENT_DB && fullDb >= this.fullRef - SOUNDING_DB;
     if (!absent) {
       this.absentSince = null;
       this.breakdownReported = false;
       if (s.section === 'breakdown') s.section = 'steady';
     } else if (this.absentSince === null) this.absentSince = time;
     if (absent && this.beatIn && this.absentSince !== null && !this.breakdownReported && this.buildFrom === null
-      && time - this.absentSince >= BREAK_S && whole < BREAK_MAX_CLIMB) {
+      && time - this.absentSince >= BREAK_S && whole < BREAK_MAX_CLIMB && !band?.down) {
       this.breakdownReported = true;
       s.section = 'breakdown';
       event = { kind: 'breakdown', at: time, strength: clamp((this.lowRef - lowDb) / DROP_FULL_RISE_DB, 0, 1) };

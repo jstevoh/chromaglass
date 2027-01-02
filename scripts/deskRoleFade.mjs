@@ -88,7 +88,9 @@ export function biggestStep(series) {
 }
 
 /**
- * Read each ordered pair's Go (`pair`), then print the line (`lines`). A role
+ * Read each ordered pair's Go (`pair`), then print the line (`lines`). One
+ * measure a departing look, its `tally` sent home from a worker and `add`ed in
+ * the looks' order (scripts/deskPairs.mjs). A role
  * cord on both looks, aimed at the same act and place but reading something
  * else (treble then timbre): inside the fade it is one cord carrying
  * `readingFade` from the old reading to the new, and at either end it is the
@@ -114,6 +116,11 @@ export function roleCrossingMeasure() {
           && f.from.feature === m.feature && f.to.feature === will.feature;
       }));
       if (inside) crossedOne++; else notOne ||= name;
+    },
+    tally: () => ({ crossed, crossedOne, fadeAtEnds, fadeOutside, notOne }),
+    add(t) {
+      crossed += t.crossed; crossedOne += t.crossedOne; fadeAtEnds += t.fadeAtEnds;
+      fadeOutside ||= t.fadeOutside; notOne ||= t.notOne;
     },
     lines(check) {
       check(`a music role's cord handed to another reading crosses as one cord, its readingFade inside the fade only, on ${crossed} pairs`,
