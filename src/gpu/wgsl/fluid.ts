@@ -38,7 +38,7 @@ import { SPLIT_KERNELS, monomorph } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
-import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed } from './fluid/airCarry';
+import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed, airTileWgsl } from './fluid/airCarry';
 import { AIR_LEVELS } from './fluid/airLevels';
 import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
 import { airDonorStart, airDonorStep } from './fluid/airDonor';
@@ -270,8 +270,10 @@ function airLiquid(src: string, name: string, frac: string): string {
   const outA = /return c \* \((mx\(((?:t, )?)a, n\)) \+ 0\.5 \* \(1\.0 - c\) \* s( - across\w*\([^)]*\))?\);/;
   const outB = /return c \* \((mx\((?:t, )?b, n\)) - 0\.5 \* \(1\.0 \+ c\) \* s( - across\w*\([^)]*\))?\);/;
   const at = src.indexOf('fn flux(');
-  if (!outA.test(src) || !outB.test(src) || at < 0 || src.split('fn flux(').length !== 2) {
-    throw new Error(`${name} cannot take the air's room: its upwind values or its flux moved`);
+  const nLine = '  let p = vec2i(id.xy);\n  let n = i32(S.n);';
+  const heldLine = '  if (!heldDonor(d, n)) { return f; }';
+  if (!outA.test(src) || !outB.test(src) || at < 0 || src.split('fn flux(').length !== 2 || src.split(nLine).length !== 2 || !src.includes(heldLine)) {
+    throw new Error(`${name} cannot take the air's room: its upwind values, its flux, its heldDonor or its main moved`);
   }
   // The pair carry reads either of its two textures through one mx(t, …).
   const t = src.match(outA)![2];
@@ -283,18 +285,24 @@ function airLiquid(src: string, name: string, frac: string): string {
 @group(0) @binding(${last + 2}) var airNow: texture_2d<f32>;
 @group(0) @binding(${last + 3}) var airDon: texture_2d<f32>;
 ${t ? `@group(0) @binding(${last + 4}) var airDon2: texture_2d<f32>;` : ''}
+${airTileWgsl(last + (t ? 5 : 4))}
+var<private> tileAir: bool;
 ${airLiquidAt(frac)}
 ${airDonorFns(kind)}
 `;
   // A held carry's donor with air in it keeps the air's own bound (wgsl/fluid/held.ts).
   const carry = (src.slice(0, at) + liquid + src.slice(at))
     .replace(HELD_DONOR_ANY, HELD_DONOR_LIQUID)
-    .replace(outA, `let la = liquidAt(a, n);
+    .replace(nLine, `${nLine}\n  tileAir = airTileOn(p, n);`)
+    .replaceAll(heldLine, '  if (tileAir && !heldDonor(d, n)) { return f; }')
+    .replace(outA, `if (!tileAir) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
+    let la = liquidAt(a, n);
     let lb = liquidAt(b, n);
     if (la >= 1.0 && lb >= 1.0) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
     if (la >= 1.0) { return c * $1; }
     return c * airDonor(${d}a, n);`)
-    .replace(outB, `let la = liquidAt(a, n);
+    .replace(outB, `if (!tileAir) { return c * ($1 - 0.5 * (1.0 + c) * s$2); }
+  let la = liquidAt(a, n);
   let lb = liquidAt(b, n);
   if (la >= 1.0 && lb >= 1.0) { return c * ($1 - 0.5 * (1.0 + c) * s$2); }
   if (lb >= 1.0) { return c * $1; }
@@ -345,6 +353,7 @@ ${sub}@group(0) @binding(${b}) var sq: texture_2d<f32>;
 @group(0) @binding(${b + 2}) var airWas: texture_2d<f32>;
 @group(0) @binding(${b + 3}) var airNow: texture_2d<f32>;
 @group(0) @binding(${b + 4}) var inflow: texture_storage_2d<rgba32float, write>;
+${airTileWgsl(b + 5)}
 ${PREBUILT_FACE}
 ${airLiquidAt(planned ? 'A.a.x * sub[0]' : 'A.a.x')}
 ${airFaceShares(planned ? 'sub[0]' : '1.0')}
@@ -352,6 +361,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
+  if (!airTileOn(p, n)) { return; }
   let l = liquidAt(p, n);
   let o = airFaces(p, n);
   let out = dot(max(o, vec4f(0.0)), vec4f(1.0));
@@ -681,9 +691,17 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       volume out less the water still there; without that the cell went on
       paying out water it no longer had and packed to 1.12 of full. And a
       cell past full pays out at its own share and not at 1, as every inner
-      face does on the way in: held to 1 the excess stays (PLAN 19ak-113,
-      1.1217 on main). Oil reaching a cell that had none when the step began
-      (s_o = 0 and b = 0, nothing shut) leaves at the share it has.
+      face does on the way in (PLAN 19ak-113): a press stands the cells inside
+      a per cent or two over full, two inner faces brought oil to the last cell
+      before the rim at 1.03 to 1.10 of the liquid crossing, and the rim let it
+      out at 1, so the excess stayed and \`npm run oilkept\` read 1.1217 of full
+      there. So every bound here is the liquid crossing times the share of the
+      cell it comes from, where that is past 1, and both ways, because the
+      glass comes back up: let out at its share and drawn back at 1, the liquid
+      left its excess in the trough a little more each beat (1.0989 after one
+      beat on a dish all of oil, line 6 of \`oilkept\`). Oil reaching a cell
+      that had none when the step began (s_o = 0 and b = 0, nothing shut)
+      leaves at the share it has.
 
       The sealed bottle (A.a.x > 0.5) has glass for a rim, and the one line
       that says so stays lipShare's (carry.ts), which gives its faces 0. This
@@ -705,7 +723,7 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       (0 cells over 1.01). On outflow, superbee/lipNet could also put more oil
       across a rim face than wFlux carried liquid (clamping rf into [0, wf]
       alone lowered the peak to 1.23006). So when ctRaw >= 1.0, inflow carries
-      pure oil (rf = wf) and outward oil on the counter-current branch is
+      pure oil at the trough's own share (rf = wf·c_t) and outward oil on the counter-current branch is
       capped at max(sOut·wf, 0.0), times the dish cell's share where that is
       past 1. The lipShare fallback keeps 53-21m's same-sign clamp with the
       same bound; the counter-current branch does not when c_t < 1.0, because
@@ -723,16 +741,18 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let thin = A.a.z > 0.5;
   var wf = 0.0;
   var ctRaw = 0.0;
+  var over = 1.0;
   if (thin) {
     wf = wFlux(a, e, n);
     ctRaw = mx(t, n).r;
-    if (!sealed && sOut * wf < 0.0 && ctRaw >= 1.0) { return wf; }
+    over = max(select(ctRaw, mx(d, n).r, sOut * wf > 0.0), 1.0);
+    if (!sealed && sOut * wf < 0.0 && ctRaw >= 1.0) { return wf * over; }
   }
   let nn = n * n;
   if (sealed || !thin || arrayLength(&mob) < u32(6 * nn)) {
     var rf = rFlux * lipShare(a, e, lipC, n);
     if (thin) {
-      let most = wf * select(1.0, max(mx(d, n).r, 1.0), sOut * wf > 0.0);
+      let most = wf * over;
       rf = select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
     }
     return rf;
@@ -743,7 +763,7 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let mt = abs(mob[kt]);
   if (md < 0.0 || mob[kt] >= 0.0) {
     let rf = rFlux * lipShare(a, e, lipC, n);
-    let most = wf * select(1.0, max(mx(d, n).r, 1.0), sOut * wf > 0.0);
+    let most = wf * over;
     return select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
   }
   let bd = clamp(mob[nn + kd], 0.0, 1.0);

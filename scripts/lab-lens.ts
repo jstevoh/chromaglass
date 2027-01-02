@@ -47,6 +47,8 @@ interface LensDraw {
   dials?: boolean;
   /** Draw the lab's clock lens (below): the control that a pair of draws changed the clock, the sound and the colours. */
   clock?: boolean;
+  /** Draw the lab's waves lens (below): a cartridge of somebody's own that reads the shaken dish. */
+  waves?: boolean;
   /** Draw the lab's noise cartridge (below): what a person's own shader finds in the noise's place. */
   noise?: boolean;
   /** Ask for a shader with a mistake in it, as a visitor's edit can be: the last good one goes on drawing, under this draw's dials. */
@@ -114,6 +116,8 @@ const shot = (name: string) => {
  */
 /** A lens with no last frame that reads the clock, the bass and the first colour: the control that a pair of draws did change all three. */
 const CLOCK_LENS = { id: 'lab-clock', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(fract(U.time * 0.1), U.bass, U.col0.b, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
+/** A lens with no last frame that shows the shaken dish's surface, a tenth of a millimetre from black to white, and whether it was told there is one. */
+const WAVES_LENS = { id: 'lab-waves', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { let told = (u32(U.flags) & 4u) != 0u; return vec4f(vec2f(0.5 + 1e4 * sampleFaradayEta(fluidUv(uv))), select(0.0, 1.0, told), 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
 /** A person's own cartridge that reads the noise, whose place a rebuilt lens may borrow (`ownPlaces`, wgsl/physicsCartridges.ts). */
 const NOISE_LENS = { id: 'lab-noise', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(textureSampleLevel(noiseTex, repeatSamp, uv * 3.0, 0.0).rgb, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
 const DIALS_LENS = { id: 'lab-dials', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(param(0u), param(1u), uv.x, 1.0); }', usesFeedback: false, defaultParams: [0.5, 0.5] };
@@ -171,8 +175,8 @@ const api = {
     }
     pass ??= new WebGPUCartridgePass(device, 'rgba16float');
     const kind = o.kind;
-    const rebuilt = o.formula || o.dials || o.clock || o.noise ? null : REBUILT_LENSES[kind];
-    const lens = o.noise ? NOISE_LENS : o.clock ? CLOCK_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
+    const rebuilt = o.formula || o.dials || o.clock || o.waves || o.noise ? null : REBUILT_LENSES[kind];
+    const lens = o.noise ? NOISE_LENS : o.clock ? CLOCK_LENS : o.waves ? WAVES_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
     device.pushErrorScope('validation');
     const view = { rotation: o.rotation ?? 0, zoom: o.zoom ?? 1, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5 }, surface = o.surface ?? !!rebuilt;
     const key = JSON.stringify([size, o.settings ?? {}, view, surface]);

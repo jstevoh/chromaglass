@@ -122,6 +122,11 @@ So what the rim held it still holds, and oil the glass squeezes out now leaves m
 The share before the fast press was counted (40ed274e9) read `rimflux` 0.999, pours 4.35 and 1.36, and the rest within a
 tenth of a point of these. `lavaround` crashed on main too until #2814.
 
+**With 19ak-113 merged in** (#2831, 87615a0f, the same bound found on `main`). Main's bound lets liquid past full cross at
+its own share both ways, where this branch had it only on the way out. `rimOilFlux` now holds it both ways in all three
+of its branches. Software WebGPU: `oilkept` 6/6, line 2 at 1.0253 and the new line 6 (the glass pressed and let up) at
+1.0332, both under 1.05; `rimflux` 4/4 unchanged at 0.974 and 1.643%; 442 shaders, none refused.
+
 **The lamp's seal had a check that could not fail.** The line `lavaround` lost here opens the lamp's lip on purpose, to see
 that its meter reads a leak: main's disc lost 13.02%, this branch's 0.00%. It opens the lip by taking out `lipShare`'s one
 line for a sealed dish, and `rimOilFlux` had a second such line above it, so nothing opened. The sealed rim now goes to

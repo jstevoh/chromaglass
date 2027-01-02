@@ -1046,6 +1046,42 @@
       "expect": [
         "A foam lasts a song, and a kick bursts a film now and then"
       ]
+    },
+    {
+      "id": "pool-dropped-by-its-clock",
+      "plan": "47g-21",
+      "fixed": "#2809",
+      "file": "src/gpu/fluid/layer.ts",
+      "find": "    } else {\n      this.layerDepthM = h0;\n      if (++this.layerCheckSteps >= LAYER_CHECK_EVERY) {\n        if (this.askLayerCheck()) this.layerCheckSteps = 0;\n      }\n    }\n",
+      "replace": "    } else {\n      const lim = Math.max(2, Math.min(120, (15 * mu * 0.01 ** 2) / (WATER_DENSITY * 9.81 * h0 ** 3)));\n      const s = this as unknown as { _clock?: number; _wake?: number };\n      if (s._wake !== this.layerWake) { s._wake = this.layerWake; s._clock = lim; }\n      s._clock = (s._clock ?? lim) - seconds;\n      if (s._clock <= 0) { this.dropLayerState(); return false; }\n      this.layerDepthM = h0;\n    }\n",
+      "fault": "A shallow pool lives on a clock, so the heap a pour left on it, and the water in it, go in one frame when the clock runs out.",
+      "expect": [
+        "A shallow pool keeps what was poured on it when its levelling clock runs out"
+      ]
+    },
+    {
+      "id": "air-tile-border-unmarked",
+      "plan": "52-13a-9",
+      "fixed": "#2827",
+      "file": "src/gpu/fluid/airDonor.ts",
+      "find": "  if (!hit && l.x == 0u) { hit = cellHasAir(p - vec2i(1, 0), n); }\n  if (!hit && l.x == 7u) { hit = cellHasAir(p + vec2i(1, 0), n); }\n  if (!hit && l.y == 0u) { hit = cellHasAir(p - vec2i(0, 1), n); }\n  if (!hit && l.y == 7u) { hit = cellHasAir(p + vec2i(0, 1), n); }\n",
+      "replace": "",
+      "fault": "The mark of which tiles hold air forgets the tile next door, so liquid beside a bubble that lies on a tile's edge never hands its colour over.",
+      "expect": [
+        "The air's bookkeeping costs nothing where there is no air"
+      ]
+    },
+    {
+      "id": "air-all-tiles-read-once",
+      "plan": "52-13a-9",
+      "fixed": "#2827",
+      "file": "src/gpu/fluid/airDonor.ts",
+      "find": "this.arg4('air tile mark', this.airAllTiles ? 1 : 0, 0, 0, 0);",
+      "replace": "this.arg4('air tile mark', ((this as unknown as { _all?: boolean })._all ??= this.airAllTiles) ? 1 : 0, 0, 0, 0);",
+      "fault": "The switch that works every tile is read on the first step only, so a comparison against the whole plate compares the skipping plate with itself.",
+      "expect": [
+        "The air's bookkeeping costs nothing where there is no air"
+      ]
     }
   ]
 }

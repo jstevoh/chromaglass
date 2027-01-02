@@ -1034,6 +1034,8 @@ export class FluidFields extends FluidCore {
       nematicQ: this.nematicPlate?.field ?? null,
       /** The elastic liquid's stretch (Cxx, Cxy, Cyy, and the share that holds no threads) (`rgba32float`, PLAN 34a-22-polymer), or null when its lens is off. */
       polymerC: this.polymerPlate?.field ?? null,
+      /** The walking drops: (radius, how many, the dish's width, 1) then (x, y, vx, vy) each, metres (PLAN 34a-22-pilotwave), or null when their lens or the shaker is off. */
+      walkers: this.faradayPlate?.drops ?? null,
       /** The bubbles' light and its glow in the liquid (`r16float`, `rgba16float`, PLAN 34a-22-sonoluminescence), or null when their lens is off. */
       sonoLight: this.sonoPlate?.light ?? null,
       sonoGlow: this.sonoPlate?.glow ?? null,

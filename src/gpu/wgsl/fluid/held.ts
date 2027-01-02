@@ -87,7 +87,7 @@ import { HEAD, PACKED, W } from './shared';
   room, its own bound, and airGive counts a full neighbour at its held share.
 */
 export const HELD_DONOR_ANY = 'fn heldDonor(q: vec2i, n: i32) -> bool { return true; }';
-export const HELD_DONOR_LIQUID = 'fn heldDonor(q: vec2i, n: i32) -> bool { return liquidAt(q, n) >= 1.0; }';
+export const HELD_DONOR_LIQUID = 'fn heldDonor(q: vec2i, n: i32) -> bool { if (!airTileOn(q, n)) { return true; } return liquidAt(q, n) >= 1.0; }';
 
 /*
   A step past the clamp (PLAN 19ak-38d-2g). carryCourant's sum is of the

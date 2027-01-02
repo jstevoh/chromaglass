@@ -56,6 +56,16 @@ export const FARADAY_NU = 1e-6;
  * layer is most of the damping below 60 Hz, as in the references' dishes.
  */
 export const FARADAY_DEPTH = 3e-3;
+/** Surface tension over density, m³/s²: what a ripple's restoring force is made of. */
+export const FARADAY_SURFACE = FARADAY_SIGMA / FARADAY_RHO;
+/**
+ * A liquid in the dish, as the laws below take it: kinematic viscosity (m²/s)
+ * and surface tension over density (m³/s²). Water unless a step says
+ * otherwise; walking drops are kept on silicone oil (src/lib/walkers.ts),
+ * because on water they drown.
+ */
+export interface FaradayBath { readonly nu: number; readonly surface: number }
+export const FARADAY_WATER: FaradayBath = Object.freeze({ nu: FARADAY_NU, surface: FARADAY_SURFACE });
 /** The water's refractive index, for the light through it (wgsl/plateFaraday.ts). */
 export const FARADAY_INDEX = 1.333;
 /** The drive's range, Hz: below 10 a pattern is a few cells across the dish; above 150 its wavelength nears the grid's (src/gpu/faraday.ts). */
@@ -73,31 +83,31 @@ export const FARADAY_ROCK_MAX = 2;
 export const FARADAY_GAIN_MAX = 8;
 
 /** A surface wave's angular frequency, rad/s, at wavenumber k (1/m) on a layer h deep. */
-export function faradayOmega(k: number, h = FARADAY_DEPTH): number {
-  return Math.sqrt((FARADAY_G * k + (FARADAY_SIGMA / FARADAY_RHO) * k * k * k) * Math.tanh(k * h));
+export function faradayOmega(k: number, h = FARADAY_DEPTH, surface = FARADAY_SURFACE): number {
+  return Math.sqrt((FARADAY_G * k + surface * k * k * k) * Math.tanh(k * h));
 }
 
 /** The amplitude's damping rate, 1/s: the bulk under the surface and the floor's boundary layer. */
-export function faradayDamping(k: number, h = FARADAY_DEPTH, nu = FARADAY_NU): number {
-  const w = faradayOmega(k, h);
+export function faradayDamping(k: number, h = FARADAY_DEPTH, nu = FARADAY_NU, surface = FARADAY_SURFACE): number {
+  const w = faradayOmega(k, h, surface);
   return 2 * nu * k * k + (k * Math.sqrt((nu * w) / 2)) / Math.sinh(Math.min(80, 2 * k * h));
 }
 
 /** The wavenumber, 1/m, whose wave rings at half the drive: ω(k) = Ω/2 for a drive of `hz`. The pattern's, by the dispersion relation. */
-export function faradayK(hz: number, h = FARADAY_DEPTH): number {
+export function faradayK(hz: number, h = FARADAY_DEPTH, surface = FARADAY_SURFACE): number {
   const half = Math.PI * hz;
   let lo = 1e-3, hi = 1e6;
   for (let i = 0; i < 200; i++) {
     const m = Math.sqrt(lo * hi);
-    if (faradayOmega(m, h) < half) lo = m; else hi = m;
+    if (faradayOmega(m, h, surface) < half) lo = m; else hi = m;
   }
   return Math.sqrt(lo * hi);
 }
 
 /** The drive's threshold acceleration, m/s², at `hz`: where the resonant wave's growth just matches its damping. */
-export function faradayThreshold(hz: number, h = FARADAY_DEPTH, nu = FARADAY_NU): number {
-  const k = faradayK(hz, h);
-  return (4 * faradayDamping(k, h, nu) * faradayOmega(k, h)) / (k * Math.tanh(k * h));
+export function faradayThreshold(hz: number, h = FARADAY_DEPTH, nu = FARADAY_NU, surface = FARADAY_SURFACE): number {
+  const k = faradayK(hz, h, surface);
+  return (4 * faradayDamping(k, h, nu, surface) * faradayOmega(k, h, surface)) / (k * Math.tanh(k * h));
 }
 
 /**
@@ -105,13 +115,13 @@ export function faradayThreshold(hz: number, h = FARADAY_DEPTH, nu = FARADAY_NU)
  * `accel` m/s² at `hz`: the Mathieu equation's first tongue, the rate a
  * wave that rings at ω(k) grows (positive) or rings down (negative) at.
  */
-export function faradayGrowth(k: number, accel: number, hz: number, h = FARADAY_DEPTH, nu = FARADAY_NU): number {
-  const w = faradayOmega(k, h);
+export function faradayGrowth(k: number, accel: number, hz: number, h = FARADAY_DEPTH, nu = FARADAY_NU, surface = FARADAY_SURFACE): number {
+  const w = faradayOmega(k, h, surface);
   const eps = (Math.max(0, accel) * k * Math.tanh(k * h)) / (w * w);
   const pump = (eps * w) / 4;
   const detune = w - Math.PI * hz;
   const r = pump * pump - detune * detune;
-  return (r > 0 ? Math.sqrt(r) : 0) - faradayDamping(k, h, nu);
+  return (r > 0 ? Math.sqrt(r) : 0) - faradayDamping(k, h, nu, surface);
 }
 
 /**
@@ -120,8 +130,8 @@ export function faradayGrowth(k: number, accel: number, hz: number, h = FARADAY_
  * (src/gpu/faraday.ts) is the curvature's own for ripples and the swing's
  * for gravity waves, weighted by this (wgsl/faraday.ts says why).
  */
-export function faradayCapillaryShare(k: number): number {
-  const c = (FARADAY_SIGMA / FARADAY_RHO) * k * k;
+export function faradayCapillaryShare(k: number, surface = FARADAY_SURFACE): number {
+  const c = surface * k * k;
   return c / (FARADAY_G + c);
 }
 
@@ -139,8 +149,8 @@ export function faradayFloorFriction(h = FARADAY_DEPTH, nu = FARADAY_NU): number
  * streaming force F = −Γ ∇²u ∇u: bottom Stokes boundary-layer slip plus
  * free-surface tangential boundary-layer stress over the subharmonic period.
  */
-export function faradayStreamingGamma(kc: number, h = FARADAY_DEPTH, nu = FARADAY_NU): number {
-  const w = faradayOmega(kc, h);
+export function faradayStreamingGamma(kc: number, h = FARADAY_DEPTH, nu = FARADAY_NU, surface = FARADAY_SURFACE): number {
+  const w = faradayOmega(kc, h, surface);
   const r = faradayFloorFriction(h, nu);
   const kh = kc * h;
   // Time-average over the subharmonic period contributes 1/2: ζ = u cos(ωt) + v sin(ωt).
@@ -154,10 +164,10 @@ export function faradayStreamingGamma(kc: number, h = FARADAY_DEPTH, nu = FARADA
  * (1/(s·m²)) from wave breaking steepness limit, finite-depth hyperbolic
  * factor tanh(k_c h), and viscous damping, replacing the heuristic S0.
  */
-export function faradayCubicScale(kc: number, h = FARADAY_DEPTH, nu = FARADAY_NU): number {
-  const w = faradayOmega(kc, h);
-  const damp = faradayDamping(kc, h, nu);
-  const beta = faradayCapillaryShare(kc);
+export function faradayCubicScale(kc: number, h = FARADAY_DEPTH, nu = FARADAY_NU, surface = FARADAY_SURFACE): number {
+  const w = faradayOmega(kc, h, surface);
+  const damp = faradayDamping(kc, h, nu, surface);
+  const beta = faradayCapillaryShare(kc, surface);
   const t1 = Math.tanh(kc * h);
   const finite = (1 - beta) / (8 * t1 * t1);
   return w * kc * kc * (0.5 + (2 * damp) / w + finite);
@@ -168,9 +178,9 @@ export function faradayCubicScale(kc: number, h = FARADAY_DEPTH, nu = FARADAY_NU
  * Keller (1960) for finite-depth gravity waves and Concus (1962) / Crapper
  * for capillary ripples, blended by capillary share `faradayCapillaryShare`.
  */
-export function faradayDetuneNL(kc: number, h = FARADAY_DEPTH): number {
-  const w = faradayOmega(kc, h);
-  const beta = faradayCapillaryShare(kc);
+export function faradayDetuneNL(kc: number, h = FARADAY_DEPTH, surface = FARADAY_SURFACE): number {
+  const w = faradayOmega(kc, h, surface);
+  const beta = faradayCapillaryShare(kc, surface);
   const t1 = Math.tanh(kc * h);
   const t2 = t1 * t1;
   const grav = (9 - 12 * t2 - 3 * t2 * t2 - 2 * t2 * t2 * t1) / (64 * t2 * t2);
@@ -193,8 +203,9 @@ export function faradayGrowth2(
   hz2: number,
   h = FARADAY_DEPTH,
   nu = FARADAY_NU,
+  surface = FARADAY_SURFACE,
 ): number {
-  const w = faradayOmega(k, h);
+  const w = faradayOmega(k, h, surface);
   const scale = (k * Math.tanh(k * h)) / (4 * w);
   const p1 = Math.max(0, accel1) * scale;
   const d1 = w - Math.PI * hz1;
@@ -205,7 +216,7 @@ export function faradayGrowth2(
     const d2 = w - Math.PI * hz2;
     r2 = Math.max(0, p2 * p2 - d2 * d2);
   }
-  return Math.sqrt(r1 + r2) - faradayDamping(k, h, nu);
+  return Math.sqrt(r1 + r2) - faradayDamping(k, h, nu, surface);
 }
 
 /**
