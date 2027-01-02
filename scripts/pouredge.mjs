@@ -47,6 +47,20 @@
  *           and the next one dropped. A pour that reads a cell's whole square does not have the
  *           fault. No bar: every cell.
  *
+ *   `box`   (37x-12e-l) A poured still is laid twice: as dye here, and as the sharp picture drawn
+ *           over the dye, whose box `seedPourImage` (src/lib/pourMapBridge.ts) works out. They are
+ *           one picture, so one box. Today the dye goes into the same 0.62 by 0.38 of the grid
+ *           whatever the picture's shape, and the sharp picture keeps its shape inside 0.62 by 0.56:
+ *           a square logo's dye is 1.6 times as wide as it is high under a square picture. Held for
+ *           pictures of four shapes: every edge of the dye's box within a cell of the sharp one's.
+ *
+ *   `logobox` (37x-12e-l) The same for Logo Reveal: the pad and inks `logoRevealInks` lays against
+ *           the box `seedPourLogo` gives the sharp mark. They agree for a wide wordmark and part for
+ *           a square or a tall logo.
+ *
+ * The other lines here pour pictures shaped as today's box (158 by 98), so a pour that follows the
+ * picture's shape lays them where they lie today and they do not move.
+ *
  * Round them, true today and to stay true: a flat picture on a dish at rest fills the box and only
  * the box with one pixel's pour in its colour; a clear picture pours nothing; and a turned pour
  * lays the same dye in all as a level one, within two percent.
@@ -68,8 +82,10 @@
  * pixel's pour (`edge`, `fine`), every wrong cell its left or upper neighbour's pixel (`own`).
  */
 import { pourPictureCpu } from '../src/lib/videoFlow.ts';
+import { seedPourImage, seedPourLogo, readPourMapState, clearPourMap } from '../src/lib/pourMapBridge.ts';
+import { logoRevealInks } from '../src/lib/logoReveal.ts';
 
-const IDS = ['edge', 'fine', 'own'];
+const IDS = ['edge', 'fine', 'own', 'box', 'logobox'];
 const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
 for (const id of owed) if (!IDS.includes(id)) { console.error(`--owed=${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
 let passed = 0, failed = 0, waiting = 0;
@@ -328,6 +344,71 @@ const ownOk = (r) => r.off === 0 && r.colour === 0 && r.outside === 0;
   const o = readOwn(APP);
   owing('own', 'one pixel to a cell on a dish at rest: every cell pours its own pixel', ownOk(o), sayOwn(o),
     o.off > 0 && o.neighbour === o.off && o.outside === 0);
+}
+
+// ── The dye's box and the sharp picture's (37x-12e-l) ─────────────────────────
+// A poured still is laid twice: as dye, by `pourPictureCpu`, and as the sharp picture drawn over the
+// dye until the liquid carries it off, whose box `seedPourImage` works out. They are one picture, so
+// the two boxes are one box. Read here as the cells the dye lands in against the box the sharp pass
+// is handed, for pictures of four shapes, edge by edge, in cells of this grid.
+const BOX_BAR = 1; // cells: the dye's box is whole cells and the sharp one is not, so half a cell is owed to rounding alone
+const SHAPES = [['1:1', 400, 400], ['2:1', 400, 200], ['1:2', 200, 400], ['1.63:1', 326, 200]];
+const flat = (w, h) => picture(w, h, () => [255, 255, 255, 255]);
+/** The box of the cells a field is laid in, as fractions of the plate: [x0, y0, x1, y1]. */
+const laidBox = (field, over = 0) => {
+  let x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (field[y * S + x] > over) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return x1 < 0 ? null : [x0 / S, y0 / S, (x1 + 1) / S, (y1 + 1) / S];
+};
+const sharpBox = () => { const seed = readPourMapState().seed; return seed ? [seed.boxMin[0], seed.boxMin[1], seed.boxMin[0] + seed.boxSize[0], seed.boxMin[1] + seed.boxSize[1]] : null; };
+/** How far apart two boxes' edges stand at the worst, in cells. */
+const apart = (a, b) => (a && b ? Math.max(...a.map((v, i) => Math.abs(v - b[i]))) * S : Infinity);
+const size = (b) => (b ? `${(b[2] - b[0]).toFixed(2)} by ${(b[3] - b[1]).toFixed(2)}` : 'nothing');
+function readBoxes(pour) {
+  return SHAPES.map(([name, w, h]) => {
+    const img = flat(w, h), t = plate();
+    pour(t, img, 0);
+    clearPourMap(); seedPourImage(img, 0);
+    const dye = laidBox(t.amt), sharp = sharpBox();
+    clearPourMap();
+    return { name, dye, sharp, off: apart(dye, sharp) };
+  });
+}
+const sayBoxes = (rs) => rs.map((r) => `${r.name}: dye ${size(r.dye)} of the plate, sharp ${size(r.sharp)}, ${r.off.toFixed(1)} cells apart`).join('; ');
+const boxesOk = (rs) => rs.every((r) => r.off <= BOX_BAR);
+/** This file's own pour for the control: every cell whose middle is in the picture's fitted box, the shape kept inside 0.62 by 0.56. */
+function pourFitted(target, img) {
+  const a = img.width / img.height;
+  let w = 0.62, h = w / a;
+  if (h > 0.56) { h = 0.56; w = h * a; }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = (x + 0.5) / S, v = (y + 0.5) / S;
+    if (Math.abs(u - 0.5) <= w / 2 && Math.abs(v - 0.5) <= h / 2) target.addDensity(x, y, FULL);
+  }
+}
+// The same for a logo: `logoRevealInks` lays the pad and the inks, `seedPourLogo` boxes the sharp mark.
+const LOGOS = [['2:1', 400, 200], ['1:1', 400, 400], ['1:2', 200, 400]];
+const LOGO_WIDTH = 0.56; // the reveal's own width
+function readLogoBoxes() {
+  return LOGOS.map(([name, w, h]) => {
+    const art = { source: null, aspect: w / h, pixels: flat(w, h) };
+    const { union } = logoRevealInks(art, LOGO_WIDTH, S, 0);
+    clearPourMap(); seedPourLogo(art, LOGO_WIDTH, 0);
+    const dye = laidBox(union, 0.5), sharp = sharpBox();
+    clearPourMap();
+    return { name, dye, sharp, off: apart(dye, sharp) };
+  });
+}
+{
+  check('control: the old pour, one box for every shape, fails the box line', !boxesOk(readBoxes(pourOnePixel)), sayBoxes(readBoxes(pourOnePixel)));
+  check('control: a pour into the picture\'s own fitted box passes the box line', boxesOk(readBoxes(pourFitted)), sayBoxes(readBoxes(pourFitted)));
+  const b = readBoxes(APP);
+  const today = [GX0 / S, GY0 / S, GX1 / S, GY1 / S];
+  owing('box', `a poured still's dye lies in the box its sharp picture is drawn in, whatever its shape (within ${BOX_BAR} cell)`, boxesOk(b), sayBoxes(b),
+    b.every((r) => apart(r.dye, today) === 0) && b[3].off <= BOX_BAR);
+  const l = readLogoBoxes();
+  owing('logobox', `a revealed logo's inks lie in the box its sharp mark is drawn in, whatever its shape (within ${BOX_BAR} cell)`, boxesOk(l), sayBoxes(l),
+    l[0].off <= BOX_BAR && l[1].off > BOX_BAR && l[2].off > BOX_BAR);
 }
 
 console.log(`\n${passed} passed, ${failed} failed${waiting ? `, ${waiting} owed` : ''}`);

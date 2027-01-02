@@ -305,14 +305,18 @@
     {
       "name": "A poured still lays each cell the picture's share of it",
       "shard": "logic",
-      "run": "npm run pouredge -- --owed=edge,fine,own",
+      "run": "npm run pouredge -- --owed=edge,fine,own,box,logobox",
       "why": [
         "A logo poured on a turned dish had saw-toothed edges, and a picture",
         "finer than the grid came out speckled (PLAN 37x-12l, 37x-12m, 37x-12n):",
         "`pourPictureCpu` gives each cell the one pixel under a point of it. This",
         "pours made pictures through the app's own function with no GPU and holds",
         "each cell against the share of the picture its square covers, worked out",
-        "from the geometry. Owed until the pour reads a cell's whole square."
+        "from the geometry. Owed until the pour reads a cell's whole square.",
+        "Two more lines (PLAN 37x-12e-l) hold the dye's box to the box the sharp",
+        "picture is drawn in, for a still and for a revealed logo: today they",
+        "part for any picture not shaped 1.63 to 1, so a square logo's dye shows",
+        "smeared beside its sharp copy."
       ]
     },
     {
