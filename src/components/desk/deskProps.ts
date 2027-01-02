@@ -3,6 +3,7 @@ import type { ReactNode, Ref } from 'react';
 import type { MixTakes } from '../../lib/mixFade';
 import type { GoOn, LiquidType, VisualizerSettings } from '../../types';
 import type { DeskLayout } from '../../lib/deskLayout';
+import type { RollKind } from '../../lib/mashup';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import type { DeskDots } from './DeskHeader';
 import type { SongScoreProps } from '../SongScore';
@@ -184,7 +185,8 @@ export interface DeskProps {
   onRideKeys: (keys: (keyof VisualizerSettings)[]) => void;
   recipeKeys: (keyof VisualizerSettings)[];
   onRecipeKeys: (keys: (keyof VisualizerSettings)[]) => void;
-  onRandomise: () => void;
+  /** Randomise; with a kind, a mash-up with another look or the colours alone (lib/mashup.ts). */
+  onRandomise: (kind?: RollKind) => void;
   /** Show an Undo toast when a panel is closed with × (PLAN 49a / H5-04). */
   onPanelClosed?: (panelTitle: string, restore: () => void) => void;
   hasFilm: boolean;

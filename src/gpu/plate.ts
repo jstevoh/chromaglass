@@ -22,7 +22,7 @@ import { UniformPack } from './uniforms';
 import { copyPicture, type PictureSource } from './pixels';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { DERIVE_WGSL, DISPLAY_MAIN, plateWgsl } from './wgsl/plate';
-import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl } from './displayLean';
+import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl, maskOr, wholeDisplayTooBig } from './displayLean';
 import { PACK_KERNELS, PACKED_DYE_FORMAT, PACKED_VEL_FORMAT, OIL_PACK_WORDS } from './wgsl/pack';
 import { FerroDrop } from './ferroDrop';
 import { groupOf, viewOf } from './groupCache';
@@ -267,13 +267,40 @@ function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: b
  * harness's control only, which draws lean whatever the draw wants (`npm run leandisplay`).
  */
 type LeanMode = 'behind' | 'asked' | 'forced';
-interface Lean { mask: number; mode: LeanMode }
+interface Lean {
+  mask: number;
+  mode: LeanMode;
+  /** `mask` and every gate a draw has needed since, on a device that cannot build the whole display (`widerLean`). */
+  wide: number;
+}
 const leans = new WeakMap<GPUDevice, Lean>();
+
+/**
+ * The display to draw a frame needing `needs` with on a device whose compiler
+ * cannot build the whole one (SwiftShader, `wholeDisplayTooBig` in
+ * displayLean.ts: the draw would end the GPU process), or null everywhere
+ * else and for a harness's forced lean display.
+ *
+ * It is the opening's lean mask with every gate a draw has needed since
+ * added to it, and it only grows until the next opening sets a new one: a
+ * control moved back and forth builds one wider display, not one for each
+ * place it stops. Where nothing past the opening has been needed it is the
+ * opening's own mask, so the display the opening built is the one that
+ * draws. A display this names that is not built yet is built on the frame,
+ * in a third of the whole one's time; on this renderer the frame is already
+ * seconds long, and the other choice is no GPU at all. Every gate needed at
+ * once is the whole display by another name, and is left to be named so.
+ */
+function widerLean(device: GPUDevice, lean: Lean, needs: number): number | null {
+  if (lean.mode === 'forced' || !wholeDisplayTooBig(device)) return null;
+  if (!leanCovers(lean.wide, needs)) lean.wide = maskOr(lean.wide, needs);
+  return lean.wide === WHOLE_DISPLAY ? null : lean.wide;
+}
 
 /** Which lean display this device draws with (`WebGPUPlate.prepare` sets it; the lab sets its own). Null: always whole. */
 export function setLeanDisplay(device: GPUDevice, _format: GPUTextureFormat, mask: number | null, mode: LeanMode = 'asked'): void {
   if (mask === null || (mask === WHOLE_DISPLAY && mode !== 'forced')) { leans.delete(device); return; }
-  leans.set(device, { mask, mode });
+  leans.set(device, { mask, mode, wide: mask });
 }
 
 /** The display the plate last drew with, by name, for a harness (`npm run leandisplay`). */
@@ -501,8 +528,8 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share, spec), displayRecipe(device, f, toTexture, aux, mask, share, spec), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass, a slit-scan camera, Living Matter and the optics (post.ts), the seven that hold a chain from the first frame.
-    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics;
+    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass, a slit-scan camera, Living Matter, the optics and a Physics Lens (post.ts), the eight that hold a chain from the first frame.
+    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics || open.physicsLens >= 0;
     const targetFormat = open.camera ? camFormat : chain ? picture : format;
     const targetTex = open.camera || chain;
     const targetAux = open.camera;
@@ -533,12 +560,15 @@ export class WebGPUPlate {
       if (open.display !== WHOLE_DISPLAY) pushDisplay(FOCUS_SCENE_FORMAT, true, true, open.display, true, true);
       push(...PlateFocus.prepare(cache, device, format, picture));
     }
-    if (open.display !== WHOLE_DISPLAY) pushDisplay(targetFormat, targetTex, targetAux, WHOLE_DISPLAY, false, true);
-    pushDisplay(format, false, false, WHOLE_DISPLAY, false, true);
-    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, WHOLE_DISPLAY, false, true, true);
-    pushDisplay(FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true, true);
-    for (const f of [...new Set([format, picture])]) pushDisplay(f, true, false, WHOLE_DISPLAY, false, true);
-    pushDisplay(format, true, true, WHOLE_DISPLAY, false, true);
+    // The display for the looks and controls past the opening: the whole one, or on a device that cannot build it (`widerLean`) the opening's own lean one,
+    // into the targets those draw to. Queued whole there, it took a processor's time ahead of the lens for a display that is never drawn.
+    const rest = wholeDisplayTooBig(device) ? open.display : WHOLE_DISPLAY;
+    if (open.display !== rest) pushDisplay(targetFormat, targetTex, targetAux, rest, false, true);
+    pushDisplay(format, false, false, rest, false, true);
+    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, rest, false, true, true);
+    pushDisplay(FOCUS_SCENE_FORMAT, true, true, rest, true, true);
+    for (const f of [...new Set([format, picture])]) pushDisplay(f, true, false, rest, false, true);
+    pushDisplay(format, true, true, rest, false, true);
     if (!open.lens) push(...PlateGlint.prepare(cache, device, format, picture));
     if (!open.focus) push(...PlateFocus.prepare(cache, device, format, picture));
     // The projector's head lens and prism (PLAN 31f-2): never on Classic, so always behind the show.
@@ -816,6 +846,8 @@ export class WebGPUPlate {
      * with an error behind it.
      */
     format = this.format,
+    /** Stage profiler allocator for passes encoded here ('bubble caustic', 'bubble shade', and 'plate' when `timestamps` is omitted). */
+    timing?: (label: string) => GPURenderPassTimestampWrites | undefined,
   ): void {
     if (!fields.length) return;
     const grid = fields[0].dye.width;
@@ -1108,8 +1140,10 @@ export class WebGPUPlate {
     // The dye round each bubble, for the film it leaves (PLAN 38h-16cf, gpu/filmRing.ts): before the pass below, which copies the list it is laid in.
     if (this.pack.scalar('bubbleStrength') > 0.001) layFilmRings(this.device, this.pipelines, encoder, fields[0].airGeo, this.layers[0].dye, this.pack.scalar('bubbleWet'));
     // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
+    // Timed on the stage's profiler (PLAN 38h-16bs) before asking for 'plate' so query indices stay in encode order.
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
-      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));
+      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'), timing);
+    const plateTs = timestamps ?? timing?.('plate');
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1126,17 +1160,17 @@ export class WebGPUPlate {
     const aux = this.aux ? viewOf(this.aux) : null;
 
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
-    if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
+    if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, plateTs, toTexture, format, this.trackBuf)) return;
     const downstreamTarget = projLensOn ? this.projLens.sceneView(size.width, size.height) : target;
     if (lensOn && aux && this.aux) {
-      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
+      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
       this.glint.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank, runSpec);
       if (projLensOn) this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
     if (focusOn && aux) {
       const into = this.focus.targets(size.width, size.height, two);
-      this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
+      this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
       const glints = satsOnly && this.focus.scene
         ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, fields[0].air ?? this.blank, this.focus.scene, size.width, size.height)
         : null;
@@ -1148,7 +1182,7 @@ export class WebGPUPlate {
       this.keptMissStreak = 0;
       this.releaseKept();
       // The display chosen at the head (projSceneFor), which was named for this branch's aux: the camera's alone.
-      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, PROJECTOR_LENS_FORMAT,
+      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, PROJECTOR_LENS_FORMAT,
         projScene && !!aux === this.pack.scalar('cameraOn') > 0.5 ? { pipe: projScene } : undefined);
       this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
@@ -1167,7 +1201,7 @@ export class WebGPUPlate {
         if (texMatches && this.keptState?.valid) {
           lastDisplay = pipeName;
           this.fieldRate.kept++;
-          this.blitKept(encoder, target, blitPipe, timestamps);
+          this.blitKept(encoder, target, blitPipe, plateTs);
           return;
         }
       } else {
@@ -1184,7 +1218,7 @@ export class WebGPUPlate {
           this.keptFormat = format;
           if (this.keptState) this.keptState.valid = false;
         }
-        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, timestamps, false, format)) {
+        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, plateTs, false, format)) {
           if (this.keptState) this.keptState.valid = true;
           this.blitKept(encoder, target, blitPipe);
           return;
@@ -1196,7 +1230,7 @@ export class WebGPUPlate {
       this.keptMissStreak = 0;
       this.releaseKept();
     }
-    this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
+    this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, toTexture, format);
   }
 
   /**
@@ -1497,6 +1531,14 @@ export class WebGPUPlate {
    */
   private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean, spec = false): GPURenderPipeline | null {
     const lean = leans.get(this.device);
+    const wide = lean ? widerLean(this.device, lean, displayNeeds(bytes)) : null;
+    if (wide !== null) {
+      // Built here if it is not: nothing prepares a widened display, and the whole one this would fall to cannot be drawn.
+      const name = nameOf(wide);
+      const pipe = this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, wide, share, spec));
+      if (pipe) lastDisplay = name;
+      return pipe;
+    }
     const behind = this.pipelines.isBehind || lean?.mode === 'behind';
     const get = (mask: number) => {
       const name = nameOf(mask);
@@ -1521,6 +1563,8 @@ export class WebGPUPlate {
     const lean = leans.get(this.device);
     const wholeName = displayName(format, toTexture, aux);
     if (!lean) return { name: wholeName, recipe: displayRecipe(this.device, format, toTexture, aux) };
+    const wide = widerLean(this.device, lean, displayNeeds(bytes));
+    if (wide !== null) return { name: displayName(format, toTexture, aux, wide), recipe: displayRecipe(this.device, format, toTexture, aux, wide) };
     const leanName = displayName(format, toTexture, aux, lean.mask);
     if (lean.mode === 'behind') {
       const hasLean = lean.mask !== WHOLE_DISPLAY && this.pipelines.hasRender(leanName);

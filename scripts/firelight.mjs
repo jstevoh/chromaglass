@@ -25,6 +25,11 @@
  *      second, and next to none of its movement is at 8 to 12 times a second.
  *      A drum is light at ONE place, and another place the next time.
  *
+ *      And it is slow enough to sit with. The look was "very fast" (the owner,
+ *      2027-01-02, from a film in the dark): each flame swells at most twice in
+ *      a second, a coal takes longer than a beat to go out, no place in the
+ *      picture leaps, and the dish turns at under half the speed it had.
+ *
  *   D. The same fire at 30, 60 and 120 frames a second.
  *
  *   E. The plate (the lab, the real shaders). Both dials at 0 is the plate to
@@ -34,7 +39,8 @@
  *
  * `--fault=strobe` (the hearth on the kick), `--fault=deaf` (a fire on a
  * timer), `--fault=buzz` (its puffs at ten a second), `--fault=painted` (one
- * orange at every heat) must each go red. `--node` stops before the lab.
+ * orange at every heat), `--fault=quick` (the hearth's fire and coals of
+ * December, and that look's clock) must each go red. `--node` stops before the lab.
  */
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
@@ -43,10 +49,25 @@ const FAULT = process.argv.find((a) => a.startsWith('--fault='))?.slice(8) ?? ''
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 
+/** December's numbers put back, in memory: a hearth of half a metre, coals gone in half a second, the liquid at its first speed. */
+const QUICK = {
+  name: 'quick',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/](lib[\\/]fireLamp|presetsNight)\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      let s = readFileSync(a.path, 'utf8');
+      const swap = (re, to) => { if (!re.test(s)) throw new Error(`firelight: the quick control found no ${re} in ${a.path}`); s = s.replace(re, to); };
+      if (/fireLamp/.test(a.path)) {
+        for (const [re, to] of [[/base: 2\.0,/, 'base: 0.51,'], [/base: 1\.3,/, 'base: 0.33,'], [/base: 0\.85,/, 'base: 0.21,'], [/WANDER_S = [\d.]+/, 'WANDER_S = 0.7'], [/COAL_UP_S = [\d.]+, COAL_DOWN_S = [\d.]+/, 'COAL_UP_S = 0.1, COAL_DOWN_S = 0.45'], [/COAL_SPENT = [\d.]+/, 'COAL_SPENT = 9']]) swap(re, to);
+      } else swap(/(id: 'embers'[\s\S]*?globalSpeed: )[\d.]+/, '$10.012');
+      return { contents: s, loader: 'ts' };
+    });
+  },
+};
 const lawsOut = 'node_modules/.cache/firelight-laws.mjs';
 await build({
-  stdin: { contents: "export * from './src/lib/fireLamp.ts'; export { INK_ABS, INK_THIN } from './src/gpu/wgsl/plateFireLight.ts'; export { cie, planck } from './src/lib/filmTable.ts';", resolveDir: process.cwd(), loader: 'ts' },
-  bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning',
+  stdin: { contents: "export * from './src/lib/fireLamp.ts'; export { INK_ABS, INK_THIN } from './src/gpu/wgsl/plateFireLight.ts'; export { cie, planck } from './src/lib/filmTable.ts'; export { EMBERS } from './src/presetsNight.ts'; export { lookSpeed } from './src/lib/tempoPace.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning', plugins: FAULT === 'quick' ? [QUICK] : [],
 });
 const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
 const encode = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
@@ -176,6 +197,48 @@ const song = play(60), half = play(60, { gain: 0.5 }), still = play(60, { flicke
   const apart = Math.hypot((spots[0].at[0] - spots[1].at[0]) * 16 / 9, spots[0].at[1] - spots[1].at[1]);
   check('a drum wakes one ember where it lands, and the next one another', spots.every((s) => s.peak > 0.12) && apart > 0.3 && part > 0.85 && whole < 0.03,
     `each brightens by ${spots.map((s) => (100 * s.peak).toFixed(0) + '%').join(' and ')} of white over under ${(100 * (1 - part)).toFixed(0)}% of the picture, ${apart.toFixed(2)} apart; the whole picture moves ${(100 * whole).toFixed(1)}%`);
+}
+
+// ── C, the second half. It is slow ─────────────────────────────────
+{
+  /*
+    Swells a second of each flame by itself in the chorus, the song, the puffs of
+    air and all: a swell is a rise of a fiftieth of its light and a fall of as
+    much. Then the fastest any one place in the picture changes in a tenth of a
+    second, and how long a coal takes to lose two thirds of its light. The bars
+    lie between December's fire (the `quick` control) and this one.
+  */
+  const f = L.fireLamp(), fps = 60, swells = [0, 0, 0], low = [9, 9, 9], high = [0, 0, 0], up = [true, true, true], seen = [];
+  let leap = 0;
+  for (let i = 0; i < 55 * fps; i++) {
+    const t = i / fps;
+    puffs(f, t, true); L.stepFire(f, 1 / fps, songAt(t, 1), 1, 1);
+    if (t < 35) continue;
+    for (let q = 0; q < 3; q++) {
+      const h = f.heat[q];
+      if (up[q]) { high[q] = Math.max(high[q], h); if (h < high[q] * 0.98) { swells[q]++; up[q] = false; low[q] = h; } }
+      else { low[q] = Math.min(low[q], h); if (h > low[q] * 1.02) { up[q] = true; high[q] = h; } }
+    }
+    if (i % 3) continue;
+    const now = new Float64Array(NX * NY); pictureOf(f, now); seen.push(now);
+    const was = seen[seen.length - 3];
+    if (was) for (let k = 0; k < now.length; k++) leap = Math.max(leap, Math.abs(now[k] - was[k]));
+  }
+  const rate = swells.map((n) => n / 20);
+  check('each flame swells at most twice in a second, as a big fire does', Math.max(...rate) <= 2 && Math.min(...rate) > 0.3, `${rate.map((r) => r.toFixed(2)).join(', ')} a second (December's fire 2.40, 3.00 and 3.20)`);
+  check('no place in the picture leaps', leap < 0.125, `at most ${(100 * leap).toFixed(0)}% of white in a tenth of a second, drums and all (December's 14%)`);
+  const g = L.fireLamp();
+  for (let i = 0; i < 120; i++) L.stepFire(g, 1 / 120, null, 1, 0);
+  let top = 0, at = 0, gone = 0;
+  for (let i = 0; i < 720 && !gone; i++) {
+    if (i < 22) L.windOnFire(g, 0.5, 0.5, 1, 0, 0.5);
+    L.stepFire(g, 1 / 120, null, 1, 0);
+    const c = Math.max(...g.coal);
+    if (c > top) { top = c; at = i; } else if (c < top / Math.E) gone = (i - at) / 120;
+  }
+  check('a coal takes longer than a beat to go out', gone > 0.7, `${gone.toFixed(2)} s to a third, from ${(at / 120).toFixed(2)} s after the puff`);
+  const pace = L.lookSpeed(L.EMBERS.settings), first = L.lookSpeed({ ...L.EMBERS.settings, globalSpeed: 0.012 });
+  check("and the liquid's own clock is under half December's", pace < 0.5 * first, `${(100 * pace / first).toFixed(0)}% of it`);
 }
 
 // ── D. The same at any frame rate ──────────────────────────────────

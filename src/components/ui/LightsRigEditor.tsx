@@ -10,7 +10,7 @@ import {
   ACCENT_TRIGGERS, CAPTURE_CLUB_RIG, DIMMER_CURVES, LIGHTS_ROLES, RIG_FILE_EXT, RIG_TEMPLATES,
   formatSlotList, groupFromTemplate, nextFreeChannel, normalizeRigGroup, normalizeVenueRig,
   parseRigFile, parseSlotList, serializeRigFile,
-  type AccentTrigger, type DimmerCurve, type LightsRole, type RigFixtureGroup, type VenueRig,
+  type AccentTrigger, type DimmerCurve, type LightsRole, type RigFixtureGroup, type RigGroupOverflow, type VenueRig,
 } from '../../lib/lightsRig';
 import {
   CLUB_FIXTURE_PRESETS, FIXTURE_FILE_ACCEPT, parseFixtureBytes,
@@ -22,6 +22,7 @@ import { fileText } from '../../lib/strangerFile';
 
 function GroupRow({
   group,
+  overflow,
   locating,
   canLocate,
   touch,
@@ -31,6 +32,7 @@ function GroupRow({
   onLocate,
 }: {
   group: RigFixtureGroup;
+  overflow?: RigGroupOverflow;
   locating: boolean;
   canLocate: boolean;
   touch: boolean;
@@ -255,12 +257,12 @@ function GroupRow({
       {group.role === 'hold' && (
         <Slider
           label="Hold level (survives blackout)"
-          value={group.hold ?? 0.3}
+          value={group.hold ?? 0}
           min={0}
           max={1}
           step={0.01}
           onChange={(v) => setField({ hold: v })}
-          display={`${Math.round((group.hold ?? 0.3) * 100)}%`}
+          display={`${Math.round((group.hold ?? 0) * 100)}%`}
           touch={touch}
           testId={`${testId}-group-hold-${group.id}`}
         />
@@ -341,6 +343,15 @@ function GroupRow({
           className={`${field} w-full border border-white/10 bg-white/5 px-2 font-mono text-[11px] text-text-2 outline-none focus:border-accent-border`}
         />
       </label>
+      {overflow && (
+        <p
+          className="text-[11px] leading-snug text-amber-300"
+          role="status"
+          data-testid={`${testId}-group-overflow-${group.id}`}
+        >
+          {overflow.fits} of {overflow.count} fit in channels 1–512
+        </p>
+      )}
     </div>
   );
 }
@@ -379,6 +390,7 @@ export function LightsRigEditor({
   const [fileError, setFileError] = useState<string | null>(null);
   const [importedProfile, setImportedProfile] = useState<ParsedFixtureProfile | null>(null);
   const current: VenueRig = rig ?? { name: 'Club Rig', ceiling, energy, flashLimit, vivid: true, fixtures: [] };
+  const overflowById = new Map((rig?.overflow ?? []).map((entry) => [entry.id, entry]));
 
   const commitRig = (next: VenueRig) => {
     setFileError(null);
@@ -637,6 +649,7 @@ export function LightsRigEditor({
             <GroupRow
               key={g.id}
               group={g}
+              overflow={overflowById.get(g.id)}
               locating={locating && locatingGroupId === g.id}
               canLocate={canLocate}
               touch={touch}

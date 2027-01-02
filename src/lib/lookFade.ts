@@ -50,6 +50,8 @@ import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
  */
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  // Shuffle is how the show is run (lib/shuffle.ts): a look that carried it would switch it on or off for every look after.
+  'lookShuffle', 'lookShuffleEvery',
   'dimmer', 'stageMode',
   // When a Go lands (PLAN 10-go, lib/goOnMusic.ts): how the operator plays
   // the room, like the fade's length. A look that carried it would make the
@@ -188,9 +190,10 @@ export function keepRoom(step: VisualizerSettings, now: VisualizerSettings): Vis
  * arguments the wrong way round (a Go that fades to nothing) passed.
  */
 export function lookStep(
-  from: VisualizerSettings, to: VisualizerSettings, t: number, now: VisualizerSettings, held: Iterable<string> = [],
+  from: VisualizerSettings, to: VisualizerSettings, t: number, now: VisualizerSettings, held: Iterable<string> = [], past?: boolean,
 ): VisualizerSettings {
-  const out = keepRoom(t >= 1 ? to : blendLooks(from, to, t), now) as unknown as Record<string, unknown>;
+  // A hand that brings a look back out ends on the old look itself: a blend none of the way along is not it, letter for letter (a colour comes out of one rewritten).
+  const out = keepRoom(t >= 1 ? to : t <= 0 && past === false ? from : blendLooks(from, to, t, past), now) as unknown as Record<string, unknown>;
   const live = now as unknown as Record<string, unknown>;
   for (const key of held) if (key in live) out[key] = live[key];
   return out as unknown as VisualizerSettings;
@@ -208,6 +211,7 @@ export function lookStep(
  */
 export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  'lookShuffle', 'lookShuffleEvery',
   'pacing', 'songFollow',
   // Where the chairs are (lib/viewers.ts): a Back to the last look must not
   // move the front row.
@@ -337,9 +341,9 @@ export function ringDip(
 export const lookFadeStep = (back: boolean, swapsRing = false): typeof lookStep => {
   const base = back ? backStep : lookStep;
   if (!swapsRing) return base;
-  return (from, to, t, now, held = []) => {
+  return (from, to, t, now, held = [], past) => {
     const taken = [...held];
-    const out = base(from, to, t, now, taken);
+    const out = base(from, to, t, now, taken, past);
     return taken.includes('phaseAmount') ? out : ringDip(out, from, to, t);
   };
 };
@@ -425,14 +429,20 @@ const SWITCH_AT = 0.5;
 /**
  * `from` and `to`, mixed.
  *
+ * `past` is which side of the middle the things with no halfway are on. Left
+ * out, it is read off `t`, which is right for a fade on a timer: it goes
+ * through the middle once. A fade in a hand can rest on the middle, where a
+ * finger's tremble would switch the layer count and the kaleidoscope back and
+ * forth thirty times a second, so it says which side it is on itself
+ * (lib/handFade.ts, `sideOf`).
+ *
  * Every key of the settings is visited, so a setting added later is faded
  * without this file being told about it: numbers travel, everything else
  * switches. The one exception is `simResolution`, which is a property of the
  * machine rather than of the look and never travels at all.
  */
-export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: number): VisualizerSettings {
+export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: number, past = ease(t) >= SWITCH_AT): VisualizerSettings {
   const k = ease(t);
-  const past = k >= SWITCH_AT;
   const out = {} as Record<string, unknown>;
 
   for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof VisualizerSettings)[]) {

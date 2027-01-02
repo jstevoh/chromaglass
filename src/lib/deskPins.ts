@@ -218,6 +218,7 @@ const SECTION_OF: Record<string, string> = {
   rasterSmooth: 'signal',
   beatLead: 'audio-input',
   inputDelay: 'audio-input',
+  lookShuffleEvery: 'audio-input',
   filmDrive: 'film',
   // The video's framing (PLAN 14ag), learnable in midi.ts, drawn in Video.
   filmZoom: 'film', filmX: 'film', filmY: 'film', filmRing: 'film',

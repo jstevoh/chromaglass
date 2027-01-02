@@ -38,6 +38,7 @@ export const CONTROL_HELP: Record<string, string> = {
   bassBoost: 'Gives the low end extra weight, so kicks and bass notes land harder.',
   beatPrediction: 'Fires kicks from the tempo clock a hair early rather than waiting to hear each one. Zero listens only.',
   inputDelay: 'How long after a pad hit or controller gesture begins it lands: a steady lag the hands learn. 0 lands it on arrival.',
+  lookShuffleEvery: 'How long a shuffled look stays. On a Drop, the look changes on the first drop heard after this long.',
   beatLead: 'How far ahead of a heard beat a predicted kick fires, to make up for the sound\'s trip through the room and the mic.',
 
   // Look
@@ -347,7 +348,7 @@ export const CONTROL_HELP: Record<string, string> = {
   oddViscosity: 'Twists pressure-driven flow without extra drag: positive spirals counter-clockwise, negative clockwise. 0 is achiral.',
   oilPartition: 'Blocks dye from crossing oil/water rims and sharpens combed marbling bands without ringing. 0 is standard mixing.',
   stickSlip: 'Adds static glass-on-liquid adhesion: slow drags hold fast then snap free into kinetic slip. 0 is smooth glide.',
-  activeNematic: 'Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off.',
+  activeNematic: 'Fills the liquid with tiny self-driven rods that buckle, tear and stir the dye. Under 0.15 they lie still. 0 is off.',
   wind: 'Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it.',
   windFlutter: 'The wind\'s quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it.',
   brushwork: 'How often a fresh stroke of the look\'s own colors is painted over the plate, so the paint keeps its marks and never muddies.',

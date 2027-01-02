@@ -77,7 +77,10 @@
  *           a word. `rigOverflow` says which group and how many fit, so the
  *           rig editor can say it. It counts the channels a fixture takes,
  *           as the engine does, so a head patched wide apart that ends on
- *           channel 508 is lit and is not named.
+ *           channel 508 is lit and is not named. The words are then followed the
+ *           whole way: from the show server's answer, over the wire as JSON, to
+ *           the group's row in the rig editor as the desk and the phone draw it.
+ *           `rigOverflow` can be right and nobody told, if the answer leaves it out.
  *  oscroot  OSCQuery's path is the OSC address: `GET /chromaglass/setting/dimmer`
  *           is the node for that address. The answer came only under
  *           `/oscquery`, a prefix no OSCQuery client knows to add. The server
@@ -101,7 +104,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
-import { encodeArtPollReply } from '../server/artnet.js';
+import { createLightsOut, encodeArtPollReply } from '../server/artnet.js';
 import * as lightsEngine from '../server/lightsEngine.js';
 import { oscQueryRespond } from '../server/oscquery.js';
 
@@ -132,16 +135,19 @@ const bundle = await esbuild({
   stdin: {
     contents: `
       export { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS } from './src/lib/fixtureLibrary.ts';
-      export { normalizeRigGroup, groupFromTemplate, parseRigFile, serializeRigFile, RIG_TEMPLATES, CAPTURE_CLUB_RIG } from './src/lib/lightsRig.ts';
+      export { normalizeRigGroup, groupFromTemplate, parseRigFile, serializeRigFile, rigFromEcho, RIG_TEMPLATES, CAPTURE_CLUB_RIG } from './src/lib/lightsRig.ts';
       export { pickLook, forgetPicks, RECENT } from './src/lib/lookPick.ts';
       export { LEARNABLE_SETTINGS } from './src/lib/midi.ts';
+      export { LightsRigEditor } from './src/components/ui/LightsRigEditor.tsx';
+      export { createElement } from 'react';
+      export { renderToStaticMarkup } from 'react-dom/server.browser';
     `,
     resolveDir: ROOT,
     loader: 'ts',
   },
-  bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
+  bundle: true, format: 'esm', platform: 'node', jsx: 'automatic', write: false, logLevel: 'silent',
 });
-const { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS, normalizeRigGroup, groupFromTemplate, parseRigFile, serializeRigFile, RIG_TEMPLATES, CAPTURE_CLUB_RIG, pickLook, forgetPicks, RECENT, LEARNABLE_SETTINGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS, normalizeRigGroup, groupFromTemplate, parseRigFile, serializeRigFile, rigFromEcho, LightsRigEditor, createElement, renderToStaticMarkup, RIG_TEMPLATES, CAPTURE_CLUB_RIG, pickLook, forgetPicks, RECENT, LEARNABLE_SETTINGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 /** One universe's first bytes after one step of a fresh engine on a one-group rig. */
 const stepBytes = (group, colour, master, n) => {
@@ -346,6 +352,26 @@ console.log('\nFixtures with repeated pixels');
   check('the same bar written flat reads as four cells of r g b', !!flat && flat.stride === 12 && flat.cells === 4 && same(flat.slots, ['r', 'g', 'b']), flat ? `stride ${flat.stride}, cells ${flat.cells}, slots ${flat.slots.join(' ')}` : 'no group');
   const one = attempt(() => parseGdtfXml(gdtf('<Geometry Name="Base"><Beam Name="Pixel"/></Geometry>', rgb('Pixel'))).modes[0].group).value;
   check('a GDTF fixture with no repeated geometry is still three channels', !!one && one.stride === 3 && same(one.slots, ['r', 'g', 'b']), one ? `stride ${one.stride}, slots ${one.slots.join(' ')}` : 'no group');
+
+  // How a reference's `Break`s are read (the GDTF specification's Geometry Type Reference and
+  // DMXAddress). The first draft of the fix passed the lines above and still put these on the
+  // wrong channels or lost them, three of them files main had read. Each is compared channel
+  // by channel, with the importer's fold of like pixels undone.
+  const overwrite = (x) => x.replaceAll('<DMXChannel ', '<DMXChannel DMXBreak="Overwrite" ');
+  const broken = (lists) => lists.map((breaks, i) => `<GeometryReference Name="P${i}" Geometry="Pixel">${breaks.map(([n, o]) => `<Break DMXBreak="${n}" DMXOffset="${o}"/>`).join('')}</GeometryReference>`).join('');
+  const reads = (lists, channels, pixel = '<Beam Name="Pixel"/>') => {
+    const r = attempt(() => parseGdtfXml(gdtf(`${pixel}<Geometry Name="Base">${broken(lists)}</Geometry>`, channels)).modes[0].group);
+    if (r.error) return r.error;
+    return (r.value.slots.length === r.value.stride ? r.value.slots : Array.from({ length: r.value.cells ?? 1 }, () => r.value.slots).flat()).join(' ');
+  };
+  const pixels = (n) => Array(n).fill('r g b').join(' ');
+  const line = (name, got, want) => check(name, got === want, got.length > 80 ? `${got.split(' ').length} channels, ${got.slice(0, 30)}…` : got);
+  const dimmerAndColour = channel(1, 'Dimmer', 'Pixel') + overwrite(rgb('Pixel'));
+  line("an Overwrite channel takes the reference's last Break, a break 1 channel its first", reads([0, 1, 2, 3].map((i) => [[1, 1 + i], [1, 5 + 3 * i]]), dimmerAndColour), `d d d d ${pixels(4)}`);
+  line('Overwrite channels whose last Break is on break 2 are left out with it', reads([0, 1, 2, 3].map((i) => [[1, 1 + i], [2, 1 + 3 * i]]), dimmerAndColour), 'd d d d');
+  line('a DMXOffset written Universe.Address is read as one (1.10 is address 10)', reads(['1.1', '1.4', '1.7', '1.10'].map((o) => [[1, o]]), rgb('Pixel')), pixels(4));
+  line('a reference with no Break sits at offset 1', reads([[]], channel(4, 'Dimmer', 'Base') + rgb('Pixel')), 'r g b d');
+  line('170 pixels of 30 parts each are not too many', reads(Array.from({ length: 170 }, (_, i) => [[1, 1 + 3 * i]]), rgb('Pixel'), `<Geometry Name="Pixel">${'<Geometry Name="x"/>'.repeat(30)}</Geometry>`), pixels(170));
 }
 
 // ── order, past512 ───────────────────────────────────────────────────────
@@ -376,6 +402,29 @@ console.log('\nA rig as it is patched');
   check('a four-channel head patched 24 apart at 505 fits and is lit', wideLit.some((v) => v === 255), `channels 505 to 508 are ${wideLit.join(' ')}`);
   const tail = Array.from(createLightsEngine().step(rig, { layers: [{ colour: '#ffffff', fill: 1 }], master: 1 }, 1 / 30).get(0).slice(507, 512));
   check('the fixtures that do fit are still lit to the last channel', same(tail.slice(0, 3), [255, 255, 255]) && tail[3] === 0 && tail[4] === 0, `channels 508 to 512 are ${tail.join(' ')}`);
+
+  // What the operator reads, by the road it takes at a show: the server is given the rig, its
+  // answer goes over the wire, and the editor draws the rig that answer carries. Each row's
+  // words are taken from the page's own markup, for the desk's copy and the phone's.
+  const server = createLightsOut({ initial: null, proLinks: () => true, getPlate: () => null, createUdp: () => { throw new Error('no socket is wanted here'); } });
+  const answer = (r) => { server.configure({ rig: r }); return rigFromEcho(JSON.parse(JSON.stringify(server.state().rig)), null); };
+  const rows = (r, testId, touch) => {
+    const html = renderToStaticMarkup(createElement(LightsRigEditor, {
+      rig: r, ceiling: 1, energy: 0, flashLimit: true, defaultUniverse: 0, canLocate: false, locating: false, locatingGroupId: null,
+      touch, testId, onRigChange() {}, onFlashLimitChange() {}, onLocateGroup() {},
+    }));
+    return [...html.matchAll(new RegExp(`data-testid="${testId}-group-overflow-([^"]+)"[^>]*>([^<]*)<`, 'g'))].map(([, id, words]) => `${id}: ${words}`);
+  };
+  const long = attempt(() => answer(rig));
+  const drawn = [['lights-out', false], ['phone-lights-out', true]].map(([id, touch]) => attempt(() => rows(long.value, id, touch)));
+  check('the rig editor says it on that group alone, on the desk and on the phone', drawn.every((d) => same(d.value, ['edge: 1 of 3 fit in channels 1–512'])),
+    long.error ?? drawn.map((d) => d.error ?? JSON.stringify(d.value)).join(' and '));
+  // The words are the server's, about the rig it holds. They go when the group is shortened to
+  // what fits, and they are no part of the rig a venue file keeps.
+  const cut = attempt(() => rows(answer({ ...rig, fixtures: rig.fixtures.map((g) => (g.id === 'edge' ? { ...g, count: 1 } : g)) }), 'lights-out', false));
+  check('the words go once the group is cut to what fits', same(cut.value, []), cut.error ?? JSON.stringify(cut.value));
+  const kept = attempt(() => serializeRigFile(long.value));
+  check('a saved rig file does not carry them', typeof kept.value === 'string' && !/overflow/.test(kept.value), kept.error ?? (/overflow/.test(kept.value) ? 'the file has an overflow entry' : 'no overflow entry in the file'));
 }
 
 // ── oscroot, oscrange ────────────────────────────────────────────────────

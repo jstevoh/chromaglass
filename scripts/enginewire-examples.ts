@@ -56,6 +56,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     applyPreset: { op: 'applyPreset', presetId: 'classic', extras, phase },
     adoptPreset: { op: 'adoptPreset', presetId: 'lava', extras: { contract: null, injectStyles: null, liquids: null } },
     handoff: { op: 'handoff', seconds: 8, phase },
+    handBlend: { op: 'handBlend', blend: { at: 0.02, side: 0, start: { from: phase, to: { id: 'mike-kills', phase } } } },
     rack: { op: 'rack', seconds: 4, back: true, two: false },
     deck: { op: 'deck', seconds: 2, to: 1 },
     pinBack: { op: 'pinBack', presetId: 'night-sea', name: 'Night Sea' },

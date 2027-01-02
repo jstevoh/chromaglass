@@ -379,8 +379,8 @@
       "plan": "19ak-30e",
       "fixed": "#2733",
       "file": "src/gpu/plate.ts",
-      "find": "open.gels || open.slit || open.living || open.optics;\n    const targetFormat",
-      "replace": "open.gels || open.slit;\n    const targetFormat",
+      "find": "open.gels || open.slit || open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
+      "replace": "open.gels || open.slit || open.physicsLens >= 0;\n    const targetFormat",
       "fault": "A look that opens on Living Matter or the optics has its chain's passes waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
       "expect": [
         "The effects a look turns on are built before they are drawn"
@@ -423,6 +423,174 @@
       ]
     },
     {
+      "id": "lens-on-no-prepare-list",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "      ...WebGPUCartridgePass.prepare(device, PICTURE_FORMAT, open.physicsLens < 0 ? -1 : builtInLensKind(open.physicsLens)),\n",
+      "replace": "",
+      "fault": "The built-in lenses are on no prepare list, so a look change onto a lens in the middle of a show compiles it then: the plate runs bare until the compile comes back, and the lens cuts in some frames late.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-opening-display-onto-the-canvas",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/plate.ts",
+      "find": "open.living || open.optics || open.physicsLens >= 0;\n    const targetFormat",
+      "replace": "open.living || open.optics;\n    const targetFormat",
+      "fault": "A look that opens on a Physics Lens has its lens waited for but the plate waits for the display onto the canvas, so the first frame builds the display that draws into the chain's picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-opening-finish-behind",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "open.living || open.optics || open.physicsLens >= 0),",
+      "replace": "open.living || open.optics),",
+      "fault": "A look that opens on a Physics Lens waits for its lens but leaves the chain's finish onto the canvas behind the show, so the first frame builds the finish.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-list-builds-another-lens",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open)",
+      "replace": "cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, BUILT_IN_LENSES[0].wgsl, picture), kind !== open)",
+      "fault": "The prepare list builds the first lens's shader under every lens's name. The cache knows a render pipeline by name alone, so each lens is found at once and drawn as Rheoscopic Mica: every lens look shows the same lens.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-first-one-kept",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "        this.pipeline = pipe;\n        reportCartridgeCompile(",
+      "replace": "        this.pipeline ??= pipe;\n        reportCartridgeCompile(",
+      "fault": "The pass keeps the first built-in lens it was handed and says \"compiled\" for each one picked after it: a look change from one lens to another goes on drawing the first.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "lens-refused-once-is-dark",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      if (!this.disposed && revision === this.compilingRevision) void this.compile(wgslBody, revision, id);",
+      "replace": "      reportCartridgeCompile(revision, id, false, 'The lens did not compile.');",
+      "fault": "A built-in lens the driver refused once (out of memory, a compiler that fell over) while the cache built it is never asked for again: the cache remembers the failure for the page, and the plate plays the rest of the show without that lens.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "tv-ear-lets-the-screen-go-at-opening",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "    clientRef.current = client;\n    const unsub = client.subscribe(",
+      "replace": "    clientRef.current = client;\n    void client.releaseAwake();\n    const unsub = client.subscribe(",
+      "fault": "One visit to the phone's TV page and the app no longer keeps its own screen on: the plate and the remote can go dark in the middle of a show until the app is started again.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-late-answer-stops-the-newer-listener",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (!listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {\n            void client.stopNativeListening();",
+      "replace": "if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {\n            void client.stopNativeListening();",
+      "fault": "Listen, Stop, Listen quickly and the first tap's late answer stops the only listener there is: the page shows Stop while the phone hears nothing and the TV gets no beat.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-says-screen-off-on-the-web-view",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "{!clientRef.current?.hasNativeListening()\n                    ? TV_NEAR_MESSAGES.keepOpen",
+      "replace": "{false\n                    ? TV_NEAR_MESSAGES.keepOpen",
+      "fault": "Listening through the web view, whose microphone ends when the screen sleeps, the page says it keeps listening with the screen off: the person locks the phone and the TV goes deaf.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-listener-starts-without-the-room-profile",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "void client.startNativeListening(snap.linkedTv?.name, calibRunRef.current.active ? null : calibRef.current)",
+      "replace": "void client.startNativeListening(snap.linkedTv?.name, null)",
+      "fault": "The saved room calibration does not go to the app's own listener with Listen, so the first measures the TV is sent are unshaped: the room's noise and the speaker's colour reach the plate.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-listener-never-told-the-profile",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "    clientRef.current?.setNativeCalibration(calibState.active ? null : calib);\n",
+      "replace": "",
+      "fault": "Calibrate runs with the old profile still on the listener and the new one never reaches it, nor does Reset: what the TV is sent does not follow what the page says is saved.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-run-made-of-shaped-readings",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (reading.raw) addCalibSample(reading.raw);",
+      "replace": "if (reading.raw) addCalibSample(reading);",
+      "fault": "A calibration run is built from readings the last profile had already gated and boosted, so it measures that profile and not the room, and each recalibration drifts further.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-run-hears-nothing-from-the-listener",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "      if (reading.raw) addCalibSample(reading.raw);\n",
+      "replace": "",
+      "fault": "In the phone apps the run gathers no readings at all (the page's own ear is not the one listening), so Calibrate measures nothing.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-saves-an-empty-run",
+      "plan": "#2640",
+      "fixed": "d74cd3e",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (quiet.length === 0 || music.length === 0) {",
+      "replace": "if (false) {",
+      "fault": "A run that heard nothing saves a floor of 2% and a flat EQ over the profile the person had, and says nothing.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
       "id": "rolling-hand-keeps-its-walk",
       "plan": "19ak-30j",
       "fixed": "4b29949",
@@ -444,6 +612,330 @@
       "fault": "A check with the engine in its worker stops at its job's timeout with nothing printed, where its own 20-second wait should have ended: the worker took a question and never answered, and the wait only looks at its clock between asks.",
       "expect": [
         "A question the engine's worker never answers ends, and says which it was"
+      ]
+    },
+    {
+      "id": "lens-list-keeps-the-old-formula",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "BUILTIN_PHYSICS_CARTRIDGES.map((formula, kind) => REBUILT_LENSES[kind]?.lens ?? formula);",
+      "replace": "BUILTIN_PHYSICS_CARTRIDGES;",
+      "fault": "The list the painter and the prepare list read holds the formulas alone, so a lens rebuilt on the plate's real surface is never drawn: every look that wears it goes back to the old picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
+    },
+    {
+      "id": "pour-sharp-pass-left-out",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/draw.ts",
+      "find": "          if (wantPourMap) {",
+      "replace": "          if (wantPourMap && !wantPost) {",
+      "fault": "The frame never asks for the sharp picture, so a poured logo or still is the solver's dye alone, a blur at the show's size. Logo Reveal still changes the plate, so the helper's own reveal check passes.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-still-never-sharp",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/acts.ts",
+      "find": "        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);\n",
+      "replace": "",
+      "fault": "A poured photograph reaches the dye and never the sharp picture over it.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-still-turned-with-dish",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/acts.ts",
+      "find": "seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0)",
+      "replace": "seedPourImage(imageData, 0)",
+      "fault": "The sharp picture is not told the angle the dish stands at, so a still poured on a turned dish lands askew over its own dye.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-never-sharp",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "      seedPourLogo(markRef.current, LOGO_REVEAL_WIDTH, rotationAnglesRef.current[0] ?? 0);\n",
+      "replace": "",
+      "fault": "Logo Reveal pours the dye and never asks for the sharp logo over it.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-upside-down",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/pourMapBridge.ts",
+      "find": "    flipY: true,",
+      "replace": "    flipY: false,",
+      "fault": "The sharp logo is laid upside down over the dye of the right way up.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-never-let-go",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(true);",
+      "fault": "The sharp logo is held for good: the rods stir the dye away underneath it and the logo stays on the plate like a sticker.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-logo-hold-not-told",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/step.ts",
+      "find": "setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');",
+      "replace": "setPourLogoHolding(false);",
+      "fault": "The sharp logo is never told it is held, so with Logo keep on it fades off the wall by itself eighteen seconds after the press, between two songs.",
+      "expect": [
+        "A kept logo stays sharp until the next look"
+      ]
+    },
+    {
+      "id": "pour-stays-through-new-look",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/lay.ts",
+      "find": "    clearPourMap();\n    bubblesRef.current.clear();",
+      "replace": "    bubblesRef.current.clear();",
+      "fault": "A new look clears the dish and leaves the last song's sharp logo over it for up to half a minute.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-stays-through-clear",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/drain.ts",
+      "find": "        bubblesRef.current.clear();\n        clearPourMap();\n",
+      "replace": "        bubblesRef.current.clear();\n",
+      "fault": "Clear empties the dish and leaves the sharp picture on the wall.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "pour-stays-through-drain",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/drain.ts",
+      "find": "        clearPourMap();\n        beadsRef.current.clear();\n        drainFrameRef.current = 0;\n",
+      "replace": "        beadsRef.current.clear();\n        drainFrameRef.current = 0;\n",
+      "fault": "The drain empties the dish and leaves the sharp picture on the wall.",
+      "expect": [
+        "A poured logo or picture is sharp, and goes when it should"
+      ]
+    },
+    {
+      "id": "stencil-not-given-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/post.ts",
+      "find": "count, this.markTexture ?? this.blankMark, this.sampler",
+      "replace": "count, this.blankMark, this.sampler",
+      "fault": "The card's own pass is handed the empty logo, so with a logo loaded the stencil still cuts its star.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-camera-not-given-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/engine/frame/draw.ts",
+      "find": "cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0, post?.mark);",
+      "replace": "cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0);",
+      "fault": "With the camera on the gels are laid by another path, which is not told of the logo: the stencil turns into a star when the camera comes on.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-logo-upside-down",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "0.5 - q.y / (2.0 * halfH)",
+      "replace": "0.5 + q.y / (2.0 * halfH)",
+      "fault": "The card is cut to the logo upside down.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-white-ground-one-hole",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "let opaqueBg = corner.a > 0.95;",
+      "replace": "let opaqueBg = corner.a > 1.95;",
+      "fault": "A logo sent on a white ground with no transparency, as most clients send one, cuts one plain rectangle out of the card.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-colour-not-a-gel",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/gpu/wgsl/cutGels.ts",
+      "find": "* spread * 0.82;",
+      "replace": "* spread * 0.0;",
+      "fault": "The coloured parts of the logo let plain light through instead of colouring it.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "stencil-look-cuts-plain-card",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/presetsCut.ts",
+      "find": "cutGels: 1, glassSmear: 0, cutKind: 'logo'",
+      "replace": "cutGels: 1, glassSmear: 0, cutKind: 'card'",
+      "fault": "The Logo Stencil look lays the ordinary black card of round and triangular holes, and the loaded logo is nowhere.",
+      "expect": [
+        "The black card is cut to the logo that is loaded"
+      ]
+    },
+    {
+      "id": "shelf-keeps-nothing",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/app/useCastFeed.ts",
+      "find": "          else void saveLogoDataUrl(effectiveFile.name, url);\n",
+      "replace": "",
+      "fault": "A loaded logo goes on the wall and is never put on the shelf, so the client's logo is gone when the app is started again.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-same-logo-twice",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "existing.find((item) => item.src === dataUrl)",
+      "replace": "existing.find((item) => item.src === dataUrl && item.name !== name)",
+      "fault": "Every load of the same file puts another copy of it on the shelf.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-same-name-is-same-logo",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "existing.find((item) => item.src === dataUrl)",
+      "replace": "existing.find((item) => item.name === name)",
+      "fault": "A client's new version of a logo, under the old file's name, is taken for the one already kept and thrown away.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-click-saves-again",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "  return tagLibraryFile(file, logo.id);",
+      "replace": "  return file;",
+      "fault": "A logo picked from the shelf is taken for a new file, so ChromaGlass's own mark is kept a second time as one of the performer's.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-remove-comes-back",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "tx.objectStore(STORE_NAME).delete(id);",
+      "replace": "tx.objectStore(STORE_NAME).get(id);",
+      "fault": "A removed logo is back on the shelf the next time it is read.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-no-database-keeps-nothing",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "    saveFallback([entry, ...existing]);\n",
+      "replace": "",
+      "fault": "In a browser with no database the second store is never written, and the shelf is empty at the next start.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "shelf-database-never-used",
+      "plan": "50l-4f",
+      "fixed": "#2716",
+      "file": "src/lib/logoLibrary.ts",
+      "find": "      req.onsuccess = () => resolve(req.result);",
+      "replace": "      req.onsuccess = () => resolve(null);",
+      "fault": "The browser's database is never used and every logo goes to the small second store, which is a few megabytes for everything the app keeps and says nothing when it is full.",
+      "expect": [
+        "A logo loaded once stays on the shelf"
+      ]
+    },
+    {
+      "id": "lens-off-keeps-its-last-frame",
+      "plan": "34a-rev-3",
+      "fixed": "#2767",
+      "file": "src/gpu/post.ts",
+      "find": "      if (this.cartridgePass) { this.cartridgePass.dispose(); this.cartridgePass = null; }\n",
+      "replace": "",
+      "fault": "The first idea for keeping a lens between two looks: the pass is simply never let go. Its copy of the last frame, 66 MB at 4K, stays on the graphics card for as long as the chain does, and the lens that comes back trails a picture from before it went.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-back-compiles-again",
+      "plan": "34a-rev-3",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "replace": "      if (lensId !== undefined || lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "fault": "A built-in lens is compiled again each time a look brings it back, though its shader was built ahead of the show: the plate runs bare until the compile returns.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-hides-the-plate-too-soon",
+      "plan": "34a-rev-6",
+      "fixed": "",
+      "file": "src/engine/frame/draw.ts",
+      "find": "        plate.draw(\n          encoder,\n          plateTarget,",
+      "replace": "        if (!(wantPhysicsLens && builtInLensKind(view.settings.physicsLensType) === 10 && (view.settings.physicsLens ?? 0) >= 1)) plate.draw(\n          encoder,\n          plateTarget,",
+      "fault": "The first idea for not drawing the plate under Fractal Tunnel: skip its draw whenever the tunnel is asked for at full strength. The frames before the tunnel's shader is built show nothing, slit-scan and feedback remember nothing, and the liquid's own passes stop, so the plate that comes back is old.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
       ]
     }
   ]

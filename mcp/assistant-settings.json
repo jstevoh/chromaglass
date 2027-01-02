@@ -5,7 +5,7 @@
   "max": 1,
   "section": "squish",
   "learnable": true,
-  "help": "Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off."
+  "help": "Fills the liquid with tiny self-driven rods that buckle, tear and stir the dye. Under 0.15 they lie still. 0 is off."
  },
  "advection": {
   "label": "Advection",
@@ -1860,6 +1860,14 @@
   "section": "mark",
   "learnable": true,
   "help": "How many beats a revealed logo is held still to be read before rods drawn through it on the next kick tear it into streaks."
+ },
+ "lookShuffleEvery": {
+  "label": "Shuffle Every (s)",
+  "min": 10,
+  "max": 600,
+  "section": "audio-input",
+  "learnable": true,
+  "help": "How long a shuffled look stays. On a Drop, the look changes on the first drop heard after this long."
  },
  "lumia": {
   "label": "Lumia",

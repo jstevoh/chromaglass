@@ -76,6 +76,8 @@ import { showSeed, stream } from './lib/rng';
 import { blendKey, nextBlend, raiseInMix, type MixMover, type MixSource } from './lib/mixer';
 import { RowFades, LOOK_LEVEL_KEYS, FADE_ROWS, type FadeWay } from './lib/mixFade';
 import { clearShowInterval, showInterval, showNow, type ShowIntervalHandle } from './lib/showClock';
+import { callOffGo } from './lib/goWait';
+import { handFadeNow } from './lib/handFadeStore';
 import { onProfilePath, profileHref, showHref } from './lib/showPath';
 
 /** How often Evolve listens and steps its glides (lib/slowEvolve.ts). */
@@ -914,12 +916,12 @@ export default function App() {
   /**
    * An empty plate.
    *
-   * Clear rather than drain: draining is a performance move that swirls what
-   * is there down a hole over a second and a half, which is lovely and is not
-   * what "new" means. The palette is unpinned too — a look begun from nothing
-   * should not inherit the last one's dyes.
+   * Clear rather than drain: draining is a performance move, a swirl down a
+   * hole, and not what "new" means. The palette is unpinned too — a look begun
+   * from nothing should not inherit the last one's dyes.
    */
   const newLook = () => {
+    callOffGo(); // or a look on its way would land on it
     // An empty plate: no take left walking over the defaults, none lit, and
     // no level remembered from the plate before to bring a row back to.
     rowFades.clear();
@@ -1082,8 +1084,8 @@ export default function App() {
   */
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
-    // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
-    if (lookFadeRef.current) return;
+    // A timed fade has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
+    if (lookFadeRef.current && !handFadeNow()) return;
     updateSettings({ phaseAmount: 0.6 });
   };
 
@@ -1104,13 +1106,11 @@ export default function App() {
     hole. It covers about a fifth of the plate in black drops round the
     middle, and at a big Ferrofluid Scale they run together across it.
 
-    So picking the Magnet does nothing to the plate. Picking a magnet up is
-    taking it in the hand. For a day (9x) the first hold over a bare plate
-    then laid a pool under the hand, and the owner: "Why does the magnet add
-    ferrofluid? It should only work on ferrofluid that is already there." So
-    the Magnet brings no ferrofluid at all, on any path: a magnet is a field,
-    and over a dish with none in it a real one moves nothing. The ferrofluid
-    comes from the bottle or the look.
+    So picking the Magnet does nothing to the plate. For a day (9x) the first
+    hold over a bare plate laid a pool under the hand, and the owner: "Why
+    does the magnet add ferrofluid? It should only work on ferrofluid that is
+    already there." So it brings none, on any path: a magnet is a field, and
+    over a dish with none in it a real one moves nothing.
 
     A hold asks only for what makes the magnet a magnet (onMagnetInHand): a
     magnet for the look, so it is set down where the hand lets go of it, as
@@ -1131,7 +1131,7 @@ export default function App() {
     if ((s.magnetStrength ?? 0) <= 0) patch.magnetStrength = 0.8;
     // Not while a look is fading: the fade takes the amount to nothing at the ring's swap
     // (lib/lookFade's ringDip), and this would read that as "turned down" and write 0.6 over it.
-    if (ferrofluid && (s.phaseAmount ?? 0) <= 0.002 && !lookFadeRef.current) patch.phaseAmount = 0.6;
+    if (ferrofluid && (s.phaseAmount ?? 0) <= 0.002 && (!lookFadeRef.current || handFadeNow())) patch.phaseAmount = 0.6;
     if (Object.keys(patch).length) updateSettings(patch);
   };
 
@@ -1318,7 +1318,7 @@ export default function App() {
   liveItemIdRef.current = liveItemId;
 
   const {
-    fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
@@ -1391,23 +1391,20 @@ export default function App() {
     sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
-  const { triggerLucky } = useLucky({
+  const { roll } = useLucky({
     settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
-    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
+    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront, paletteLock,
   });
   const { undoNotice, clearPlate, drainPlate, luckyPlate, newPlate, randomLookPlate, restorePlateUndo, showPanelClosedUndo } = usePlateUndo({
     visualizerRef, settingsRef, pinnedPresetId, docId, docDirty, cued, liveItemId,
     isAutomated, previousLook, setSettings, setPinnedPresetId, setDocId, setDocDirty,
-    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, triggerLucky,
-    rawNewLook: newLook, goLookNow, showToast,
+    setCued, setLiveItemId, setIsAutomated, setClearTrigger, setDrainTrigger, roll, rawNewLook: newLook, goLookNow, cutFade, showToast,
   });
 
-  const {
-    songChange,
-  } = useSongChangeFades({
+  const { songChange } = useSongChangeFades({
     ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
     followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
-    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset, wallRef, goLookNow,
   });
 
   const {
@@ -1600,9 +1597,7 @@ export default function App() {
     setDocDirty(true);
   };
 
-  const {
-    glidesRef, glideSetting,
-  } = useGlides({
+  const { glidesRef, glideSetting } = useGlides({
     handOnLevels, settingsRef, setSettings, laterWrites,
   });
 
@@ -1680,9 +1675,7 @@ export default function App() {
     runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,
   });
 
-  const {
-    songRuntime, songRuntimeRef, scoreProps,
-  } = useSongScore({
+  const { songRuntime, songRuntimeRef, scoreProps } = useSongScore({
     wallRef, goLookNow, runActionRef, setSettings, glideSetting, songShows, followSongs, designing,
     renderHold, musicIntel, isActive, currentSong, songShowsRef, setSongShows, activePresetId,
     pinnedPresetId, userPresets, tempoLabel,
@@ -1735,7 +1728,7 @@ export default function App() {
     blackout, toggleBlackout, newLook: newPlate, saveLook, docId, docName, replaceLook, setSeedCount,
     setClearTrigger, setDrainTrigger, clearPlate, drainPlate, isActive, setIsActive, isAutomated, setIsAutomated, settings,
     updateSettings, recordingAny, recordChoice, toggleRecording, perfLive, togglePerformance,
-    setShowRecordPanel, triggerLucky: luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
+    setShowRecordPanel, luckyPlate, hideOverlays, setSettingsSection, setShowSettings,
     setShowHelp, openAllSettings, setShowMidi, setShowSequencer, showActivity, setShowActivity,
     setShowSongs, startCast, deskTabs, setDeskTab, setShowStage, recorder, deskUp, sendToWallRef,
     setActiveTool, designing, cuesRef, cueAny, setShowTrackPanel,

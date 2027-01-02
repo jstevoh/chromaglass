@@ -145,3 +145,29 @@ export const statusDots = async (page) => {
 
 /** The widths "nothing covers a control" is asked at: the desk's, and the overlay's below 1024. */
 export const COVER_WIDTHS = [[1440, 900], [1280, 860], [1024, 860], [900, 860], [430, 932], [390, 844]];
+
+/**
+ * What is wrong with the Cues panel in the deck, or null. Run in the page.
+ *
+ * Reached is not the same as read: the set's list had 38px there, half a chip,
+ * and every chip still counted as within reach; the next row in the footer
+ * (PLAN 10-go) then took the list to 8px and all 97 looks out of reach. So a
+ * whole look, picture and name, has to fit in the list, with Go on the screen
+ * at the same time.
+ */
+export const cueListShows = () => {
+  const chip = document.querySelector('[data-testid="cue-chips"] > *'), go = document.querySelector('[data-testid="go-button"]');
+  const frame = chip?.closest('[data-panel]')?.getBoundingClientRect();
+  if (!chip || !go || !frame) return 'has no set list or no Go';
+  chip.scrollIntoView({ block: 'nearest' });
+  let top = frame.top, bottom = frame.bottom;
+  for (let a = chip.parentElement; a && !a.hasAttribute('data-panel'); a = a.parentElement) {
+    if (getComputedStyle(a).overflowY === 'visible') continue;
+    const b = a.getBoundingClientRect();
+    top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom);
+  }
+  const c = chip.getBoundingClientRect(), g = go.getBoundingClientRect();
+  const seen = Math.min(c.bottom, bottom) - Math.max(c.top, top);
+  if (seen < c.height - 1) return `shows ${Math.max(0, Math.round(seen))} of a look's ${Math.round(c.height)}px`;
+  return g.bottom <= frame.bottom + 1 ? null : 'has Go off its bottom edge';
+};

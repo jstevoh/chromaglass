@@ -12,7 +12,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DICE, mover, scripted, swirl, text } from './addonfiles.mjs';
+import { ASKS, DICE, mover, scripted, swirl, text } from './addonfiles.mjs';
 import { LOOP } from './addonscripts.mjs';
 import { SHOW_KEY, connect, startServer } from './addonshow.mjs';
 import { sleep } from './linkscript.mjs';
@@ -44,6 +44,8 @@ export async function openShow(browser, at, { phone = false, init = null, arg = 
     /** The show as another machine has it. */
     state: () => other.of('state').at(-1)?.state,
     get: (k) => s.state()?.settings?.[k],
+    /** The performer's own hand on a dial, from the phone in their pocket. */
+    hand: (settings) => other.send({ type: 'patch', settings }),
     comes: async (k, want, by) => { await until(() => near(s.get(k), want, by)); return near(s.get(k), want, by); },
     async load() {
       frames.length = 0;
@@ -115,6 +117,44 @@ const SWIRL = swirl().made.id;
 /** The rows of a group, and the one that ends it. */
 const list = (s) => { const rows = []; return { rows, row: (name, ok, detail) => rows.push([name, !!ok, String(detail)]), done: () => { rows.push(['nothing on the page threw', !s.faults.length, s.faults[0] ?? '0 errors']); return rows; } }; };
 
+/**
+ * A hand on a dial an add-on wants (61c-7). The guard keeps it for the performer for ten seconds and
+ * tells only the add-on, so until this line was there an add-on turned on just after a look change did
+ * nothing and looked broken. One hand, and three add-ons under it: one that goes on asking and is told
+ * yes about everything else meanwhile, which must not take the line away; one that asks once and never
+ * again, whose line has only a clock to end it; and one turned off while it waits.
+ */
+async function waitRows(s, row) {
+  const ASK = 'studio.asks', ONCE = 'studio.dice';
+  const line = (id) => s.inRow(id, 'addon-waiting').innerText({ timeout: 300 }).catch(() => '');
+  const words = async () => (await Promise.all([ASK, ONCE, SWIRL].map((id) => s.inRow(id, 'addon-words').count()))).reduce((a, b) => a + b, 0);
+  await s.add(scripted(ASK, 'Asks', ASKS));
+  await s.add(scripted(ONCE, 'Dice', DICE));
+  await s.turn(ASK);
+  await s.comes('spinRpm', 8);
+  row('one that nothing holds back says nothing of waiting', !await line(ASK), await line(ASK) || 'no line');
+  s.hand({ spinRpm: -5 });
+  const at = Date.now(), took = () => (Date.now() - at) / 1000;
+  const said = await until(() => line(ASK), 5000), from = took();
+  row('while the performer has a dial it wants, its row says it waits, and for which', /waiting for your hand/i.test(said || '') && /Spin Rate/.test(said || '') && await s.isOn(ASK) && !await words(), `"${said || 'nothing'}" after ${from.toFixed(1)} s, ${await words()} addon-words`);
+  await s.turn(ONCE);
+  const once = await until(() => line(ONCE), 4000), onceAt = took();
+  await s.turn(SWIRL);
+  const third = await until(() => line(SWIRL), 4000);
+  await s.turn(SWIRL, false);
+  const left = await until(async () => !await line(SWIRL), 2000);
+  row('one turned off while it waits stops saying so', !!third && !!left, `"${third || 'nothing'}", then ${left ? 'no line' : 'still there'}`);
+  let gaps = 0, looks = 0;
+  for (; took() < 8; await sleep(60)) { looks++; if (!await line(ASK)) gaps++; }
+  // The add-on's other dial goes through all this while, so a line that any yes takes away is caught here.
+  row('the line stands for as long as the hand does, whatever else it is told yes to', looks > 10 && !gaps && near(s.get('spinRpm'), -5), `missing in ${gaps} of ${looks} looks to ${took().toFixed(1)} s, spinRpm ${s.get('spinRpm')} where the hand left it`);
+  const [[gone, to], [over, onceTo]] = await Promise.all([ASK, ONCE].map(async (id) => [await until(async () => !await line(id), 20_000), took()]));
+  // Each refusal starts the ten seconds again, so a line that waited for the clock and not for the yes would stand for about twenty.
+  row('and goes when its dial is let through', !!gone && to < 15 && await s.comes('spinRpm', 8), `gone after ${to.toFixed(1)} s, spinRpm ${s.get('spinRpm')} for 8`);
+  row('one that asks only once says so too, and not for ever', !!once && !!over && onceTo - onceAt < 14 && await s.isOn(ONCE), `"${once || 'nothing'}" from ${onceAt.toFixed(1)} s to ${onceTo.toFixed(1)} s`);
+  for (const id of [ASK, ONCE]) { await s.turn(id, false); await s.inRow(id, 'addon-remove').click(); }
+}
+
 export async function deskRows(s) {
   const { row, done } = list(s);
   await s.load();
@@ -182,6 +222,7 @@ export async function deskRows(s) {
   await s.inRow('dye.works', 'addon-remove').click();
   await sleep(500);
   row('one taken out stops, and is gone', await s.running() === 0 && !(await s.rows()).includes('dye.works') && (await s.rows()).length === 5, `${(await s.rows()).length} rows, ${await s.running()} running`);
+  await waitRows(s, row);
   return done();
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -229,6 +270,9 @@ export async function phoneRows(s) {
   row('a tap turns it on', await s.turn(SWIRL) && await s.comes('spinRpm', 8), `spinRpm ${s.get('spinRpm')} for 8`);
   await s.move(SWIRL, 'amount', 1);
   row('and its dial moves the show', await s.comes('spinRpm', 20), `spinRpm ${s.get('spinRpm')} for 20`);
+  await s.turn(SWIRL, false);
+  await waitRows(s, row);
+  await s.turn(SWIRL);
   await s.close();
   const stop = await s.at('addons-stop-all').boundingBox().catch(() => null);
   row('with the sheet put away, what stops them is still at hand', !await s.seen('addons-panel') && stop?.height >= 44, stop ? `${stop.width.toFixed(0)} by ${stop.height.toFixed(0)}` : 'not there');

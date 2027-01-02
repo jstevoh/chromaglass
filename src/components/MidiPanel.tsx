@@ -76,6 +76,7 @@ function whyNotMusic(target: MidiTarget): string | null {
   if (target.kind === 'voices') return 'Notes as voices is played from a MIDI channel';
   if (target.kind === 'toolAmount') return 'Tool Amount is driven by a MIDI knob or fader';
   if (target.kind === 'addon') return 'An add-on dial is driven by a MIDI knob or fader';
+  if (target.kind === 'rig' && target.param === 'fade') return 'Fades the armed look in and back out, like the lever on a vision mixer: a knob or a fader';
   if (target.kind === 'rig') return 'Stage Lights rig faders are driven by a MIDI knob or fader';
   return null;
 }

@@ -93,7 +93,7 @@ import { physicsLensOn } from '../../lib/physicsLens';
 import { livingMatterOn } from '../../lib/livingMatter';
 import { opticsFxOn, falloffModeOf } from '../../lib/opticFX';
 import { pourMapActive, readPourMapState } from '../../lib/pourMapBridge';
-import type { CartridgeFrameInput } from '../../gpu/cartridgePass';
+import { BUILT_IN_LENSES, builtInLensKind, type CartridgeFrameInput } from '../../gpu/cartridgePass';
 import type { LivingMatterFrameInput } from '../../gpu/livingMatterPass';
 import type { OpticsFrameInput } from '../../gpu/opticsPass';
 import type { PourMapFrameInput } from '../../gpu/pourMapPass';
@@ -581,9 +581,10 @@ export function makeDraw(
           encoder,
           plateTarget,
           size, live,
-          gpu.stage?.profiler.renderPass('plate'),
+          undefined,
           !!cam || !!post || !!out,
           plateFormat,
+          splatTiming,
         );
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
         plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));
@@ -671,9 +672,9 @@ export function makeDraw(
               CARTRIDGE_FRAME.paletteRgb = cs.lookColours ? LENS_PALETTE_SCRATCH : cs.paletteRgb;
               CARTRIDGE_FRAME.params = cs.params;
             } else {
-              const kind = Math.max(0, Math.min(BUILTIN_PHYSICS_CARTRIDGES.length - 1, Math.round(view.settings.physicsLensType ?? 0)));
-              // A lens rebuilt on the plate's real surface where there is one (gpu/wgsl/lenses), its formula otherwise.
-              const builtIn = REBUILT_LENSES[kind]?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
+              const kind = builtInLensKind(view.settings.physicsLensType);
+              // A lens rebuilt on the plate's real surface where there is one (gpu/wgsl/lenses), its formula otherwise: the list the pass builds ahead from (cartridgePass.ts), so the source handed here is one it knows by name.
+              const builtIn = BUILT_IN_LENSES[kind];
               const detail = CARTRIDGE_SMOOTH.detail;
               const scale0 = 0.45 + detail * 1.1;
               const scale1 = 0.65 + detail * 0.7;

@@ -111,7 +111,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { reportMeasured, measuredSelftest } from './measured.mjs';
-import { prCommits, livePr } from './checkguard-api.mjs';
+import { prCommits, livePr, commitsSelftest } from './checkguard-api.mjs';
 import { waitsForMain } from './prchecks.mjs';
 
 // ─── Reading code ──────────────────────────────────────────────────────────
@@ -732,7 +732,7 @@ function hunksOf(a, b) {
   return [...parseDiff(d.replace(/^diff --git a\/a b\/b$/m, 'diff --git a/x b/x')).values()][0]?.hunks ?? [];
 }
 
-function selftest() {
+async function selftest() {
   let failed = 0;
   const t = (ok, what, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`); if (!ok) failed++; };
   const run = (file, a, b) => changesIn(file, a, b, b == null ? [{ removed: a.split('\n').map((_, i) => i + 1), added: [] }] : hunksOf(a, b));
@@ -941,6 +941,7 @@ function selftest() {
   t(manifestChanges('not json', base).length === 0 && manifestChanges(base, '{').length === 0, 'a manifest that does not parse is another check\'s to refuse');
 
   measuredSelftest(t);
+  await commitsSelftest(t);
   return failed;
 }
 
@@ -999,7 +1000,7 @@ if (!main) {
   const seen = new Set(net.map((c) => `${c.file}|${c.code}`));
   process.exit(report([...net, ...flipsIn(shas).filter((f) => !seen.has(`${f.file}|${f.code}`))], body) + reportMeasured(arg('--branch') ?? git('rev-parse', '--abbrev-ref', 'HEAD').trim(), body, base) ? 1 : 0);
 } else {
-  const failed = selftest();
+  const failed = await selftest();
   console.log(failed ? `\n${failed} FAILED` : '\nall ok');
   process.exit(failed ? 1 : 0);
 }

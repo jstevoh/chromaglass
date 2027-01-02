@@ -20,7 +20,7 @@
  */
 
 import {
-  ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig,
+  ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig, rigOverflow,
 } from './lightsEngine.js';
 import { releaseFrames, sendThenDone } from './lightsRelease.js';
 import {
@@ -133,8 +133,13 @@ export function encodeArtPollReply({
     out[186 + i] = Math.max(0, Math.min(32767, Math.round(Number(list[i]) || 0))) & 0x0f; // SwIn
   }
   out[200] = 0x01;                      // Style: StController
-  for (let i = 0; i < 4; i++) out[212 + i] = octets[i]; // BindIp
-  out[216] = 1;                         // BindIndex
+  // Bytes 201..206 are the MAC address (left zero: we do not report one).
+  // Art-Net 4 puts BindIp at 207..210 and BindIndex at 211, before Status2
+  // (212) and GoodOutputB (213..216); the old offsets landed BindIp in Status2
+  // and GoodOutputB, leaving BindIp zero on the wire. Status2 stays 0 because
+  // none of its capability bits are claimed here.
+  for (let i = 0; i < 4; i++) out[207 + i] = octets[i]; // BindIp
+  out[211] = 1;                         // BindIndex
   return out;
 }
 
@@ -411,7 +416,9 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     energy: cfg.energy,
     flashLimit: cfg.flashLimit,
     fadeMs: cfg.fadeMs,
-    rig: cfg.rig,
+    // Echo overflow beside the rig so the desk and phone patch editors report
+    // groups past channel 512 using the engine's own bounds check (PLAN 63-rev-past512).
+    rig: cfg.rig ? { ...cfg.rig, overflow: rigOverflow(cfg.rig) } : null,
     locating,
     locatingGroupId: locateGroupId,
     pro: Boolean(proLinks()),
