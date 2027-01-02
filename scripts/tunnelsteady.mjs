@@ -31,6 +31,11 @@
  * A line is owed per measure, not per input: the list of inputs that miss is
  * in the line's words, and the line holds only when every input holds.
  *
+ * The inputs are the seven levels, the spectrum strip, the beat's and the bar's
+ * phase (a tunnel that pulsed on the beat would break the rule just the same),
+ * and all of them at once, since music does not raise one at a time and two
+ * responses under the bar can add to one over it.
+ *
  * Controls, which hold on main: the lens drew (it is not the flat grey it was
  * given, and it has detail), two shots with the same inputs are the same
  * picture (so a difference is the input and not the clock or a random seed),
@@ -70,6 +75,20 @@ const MOST_MOVED = 0.25;
 /** The most the whole picture's mean brightness may change, as a share of itself. */
 const MOST_BRIGHTER = 0.05;
 const INPUTS = ['bass', 'mid', 'treble', 'level', 'hit', 'onset', 'energy'];
+/** The quiet shot's phases are 0.25 of a beat and 0.0625 of a bar; these are the same moment heard half a beat and half a bar on. */
+const PHASES = [['the beat\'s phase', { beatPhase: 0.75 }], ['the bar\'s phase', { barPhase: 0.5625 }]];
+const EVERYTHING = 'every input at once';
+/** The inputs an owed line may miss on: the ones main misses on. Any other input missing is a new fault, and fails. */
+const KNOWN_STILL = ['bass', 'mid', 'energy', EVERYTHING];
+const KNOWN_BRIGHT = ['bass', 'energy', EVERYTHING];
+/**
+ * What each input is called inside a lens, for the control that asks whether it arrives there at all: a lens
+ * of three lines that paints the whole picture with the one input. The least its brightness must rise, of 255,
+ * when the input goes from 0 to 1 (or the phase from 0.25 to 0.75).
+ */
+const IN_THE_LENS = { bass: 'U.bass', mid: 'U.mid', treble: 'U.treble', level: 'U.level', hit: 'U.hit', onset: 'U.onset', energy: 'U.energy', beatPhase: 'U.beatPos', barPhase: 'U.barPhase' };
+const ARRIVED = 40;
+const probeLens = (expr) => `fn cartridge(uv: vec2f) -> vec4f { let v = clamp(${expr}, 0.0, 1.0); return vec4f(v, v, v, 1.0); }`;
 
 /** The picture's pixels, its mean brightness and its spread. */
 function read(b64) {
@@ -98,8 +117,8 @@ const pct = (v) => `${(100 * v).toFixed(0)}%`;
 
 const lab = await openLab({ entry: 'scripts/tunnelsteady-entry.ts' });
 try {
-  const shot = async (sound = {}, spectrum = 0, seconds = SECONDS) => {
-    const r = await lab.page.evaluate((s) => window.tunnelSteady.shot(s), { id: LENS, width: W, height: H, seconds, sound, spectrum });
+  const shot = async (sound = {}, spectrum = 0, seconds = SECONDS, wgsl = undefined) => {
+    const r = await lab.page.evaluate((s) => window.tunnelSteady.shot(s), { id: wgsl ? 'tunnelsteady-probe' : LENS, width: W, height: H, seconds, sound, spectrum, wgsl });
     return { ...r, ...(r.drew ? read(r.rgba) : { px: null, mean: 0, spread: 0 }) };
   };
 
@@ -113,24 +132,38 @@ try {
     const later = await shot({}, 0, SECONDS + 2);
     check('the tunnel does move with time', later.drew && moved(quiet, later) > 0.5, `${pct(moved(quiet, later))} of the pixels moved over two seconds with no sound`);
 
-    const rows = [];
-    for (const name of INPUTS) {
-      const loud = await shot({ [name]: 1 });
-      rows.push({ name, drew: loud.drew, moved: loud.drew ? moved(quiet, loud) : 1, brighter: loud.drew ? loud.mean / quiet.mean - 1 : 0 });
+    // Does each input reach a lens at all? Without this, a pass that renamed `bass` would leave every
+    // picture below the same as the quiet one and both lines green on a tunnel that still pumps.
+    const deaf = [];
+    for (const [name, expr] of Object.entries(IN_THE_LENS)) {
+      const phase = name.endsWith('Phase');
+      const low = await shot({ [name]: phase ? 0.25 : 0 }, 0, SECONDS, probeLens(expr));
+      const high = await shot({ [name]: phase ? 0.75 : 1 }, 0, SECONDS, probeLens(expr));
+      if (!low.drew || !high.drew || low.errors.length || high.errors.length || high.mean - low.mean < ARRIVED) deaf.push(`${name} (${low.drew && high.drew ? `${low.mean.toFixed(0)} to ${high.mean.toFixed(0)} of 255` : (low.errors[0] ?? high.errors[0] ?? 'did not draw').slice(0, 100)})`);
     }
-    const strip = await shot({}, 255);
-    rows.push({ name: 'the spectrum strip', drew: strip.drew, moved: strip.drew ? moved(quiet, strip) : 1, brighter: strip.drew ? strip.mean / quiet.mean - 1 : 0 });
-    for (const r of rows) console.log(`    ${r.name.padEnd(18)} moves ${pct(r.moved).padStart(4)} of the picture, brightness ${r.brighter >= 0 ? '+' : ''}${(100 * r.brighter).toFixed(1)}%`);
+    const stripLens = probeLens('textureSampleLevel(audioTex, samp, vec2f(0.5, 0.25), 0.0).r');
+    const stripLow = await shot({}, 0, SECONDS, stripLens); const stripHigh = await shot({}, 255, SECONDS, stripLens);
+    if (!stripLow.drew || !stripHigh.drew || stripHigh.mean - stripLow.mean < ARRIVED) deaf.push(`the spectrum strip (${stripLow.mean.toFixed(0)} to ${stripHigh.mean.toFixed(0)} of 255)`);
+    check('every sound input reaches a lens', deaf.length === 0, deaf.length ? `a lens that paints with the input alone does not brighten by ${ARRIVED} of 255 for: ${deaf.join(', ')}` : `a lens that paints with one input brightens by more than ${ARRIVED} of 255 for each of the ${Object.keys(IN_THE_LENS).length} inputs and the strip`);
 
-    const allDrew = rows.every((r) => r.drew);
+    const rows = [];
+    const row = (name, loud) => rows.push({ name, drew: loud.drew, errors: loud.errors, moved: loud.drew ? moved(quiet, loud) : 1, brighter: loud.drew ? loud.mean / quiet.mean - 1 : 0 });
+    for (const name of INPUTS) row(name, await shot({ [name]: 1 }));
+    row('the spectrum strip', await shot({}, 255));
+    for (const [name, sound] of PHASES) row(name, await shot(sound));
+    row(EVERYTHING, await shot({ ...Object.fromEntries(INPUTS.map((n) => [n, 1])), beatPhase: 0.75, barPhase: 0.5625 }, 255));
+    for (const r of rows) console.log(`    ${r.name.padEnd(19)} moves ${pct(r.moved).padStart(4)} of the picture, brightness ${r.brighter >= 0 ? '+' : ''}${(100 * r.brighter).toFixed(1)}%`);
+
+    // A shot the GPU complained about is not a picture of anything: it fails the line outright, owed or not.
+    const allDrew = rows.every((r) => r.drew && r.errors.length === 0);
     const moving = rows.filter((r) => r.moved > MOST_MOVED);
     const flashing = rows.filter((r) => Math.abs(r.brighter) > MOST_BRIGHTER);
     owedCheck('still', `no sound input moves more than ${pct(MOST_MOVED)} of the picture`, allDrew && moving.length === 0,
-      allDrew && moving.some((r) => r.name === 'bass' || r.name === 'mid'),
-      moving.length ? `${moving.map((r) => `${r.name} moves ${pct(r.moved)}`).join(', ')}` : `the most any input moves is ${pct(Math.max(...rows.map((r) => r.moved)))}`);
+      allDrew && moving.length > 0 && moving.every((r) => KNOWN_STILL.includes(r.name)),
+      !allDrew ? `a shot did not draw cleanly: ${rows.filter((r) => !r.drew || r.errors.length).map((r) => `${r.name}: ${(r.errors[0] ?? 'no picture').slice(0, 100)}`).join('; ')}` : moving.length ? `${moving.map((r) => `${r.name} moves ${pct(r.moved)}`).join(', ')}` : `the most any input moves is ${pct(Math.max(...rows.map((r) => r.moved)))}`);
     owedCheck('bright', `no sound input changes the whole picture's brightness by more than ${pct(MOST_BRIGHTER)}`, allDrew && flashing.length === 0,
-      allDrew && flashing.some((r) => r.name === 'bass' || r.name === 'energy'),
-      flashing.length ? `${flashing.map((r) => `${r.name} ${r.brighter >= 0 ? '+' : ''}${(100 * r.brighter).toFixed(0)}%`).join(', ')}` : `the most any input changes it is ${(100 * Math.max(...rows.map((r) => Math.abs(r.brighter)))).toFixed(1)}%`);
+      allDrew && flashing.length > 0 && flashing.every((r) => KNOWN_BRIGHT.includes(r.name)),
+      !allDrew ? 'a shot did not draw cleanly (see the line above)' : flashing.length ? `${flashing.map((r) => `${r.name} ${r.brighter >= 0 ? '+' : ''}${(100 * r.brighter).toFixed(0)}%`).join(', ')}` : `the most any input changes it is ${(100 * Math.max(...rows.map((r) => Math.abs(r.brighter)))).toFixed(1)}%`);
   }
 } finally {
   await lab.close();

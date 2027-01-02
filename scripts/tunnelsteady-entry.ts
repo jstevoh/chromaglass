@@ -14,6 +14,11 @@
  * purpose. The pass's inputs are growing this week (the dish's size for the
  * rebuilt lenses), and a lens that reads none of the new fields should not make
  * this page fail to build when they arrive.
+ *
+ * That looseness has a price: were the pass to rename `bass`, this page would
+ * go on setting a field nobody reads and every picture would match. So the
+ * caller can also hand in a lens of its own (`wgsl`), a few words that paint
+ * the whole picture with one input, and ask whether the input arrived.
  */
 import { WebGPUCartridgePass, type CartridgeFrameInput } from '../src/gpu/cartridgePass';
 import { findBuiltInPhysicsCartridge } from '../src/gpu/wgsl/physicsCartridges';
@@ -24,8 +29,10 @@ export interface SteadyShot {
   width: number;
   height: number;
   seconds: number;
-  /** The sound inputs by the pass's own names (bass, mid, treble, level, hit, onset, energy), each 0 to 1. */
-  sound: Record<string, number>;
+  /** The caller's own lens in place of the built-in one: the source of a `fn cartridge(uv: vec2f) -> vec4f`. */
+  wgsl?: string;
+  /** The sound inputs by the pass's own names (bass, mid, treble, level, hit, onset, energy, beatPhase, barPhase), each 0 to 1. */
+  sound: Partial<Pick<CartridgeFrameInput, 'bass' | 'mid' | 'treble' | 'level' | 'hit' | 'onset' | 'energy' | 'beatPhase' | 'barPhase'>>;
   /** Every byte of the spectrum strip, 0 to 255. */
   spectrum: number;
 }
@@ -63,8 +70,10 @@ const api = {
     const errors: string[] = [];
     const onErr = (e: GPUUncapturedErrorEvent) => errors.push(e.error.message);
     dev.addEventListener('uncapturederror', onErr);
-    const lens = findBuiltInPhysicsCartridge(spec.id);
-    if (!lens) return { drew: false, rgba: '', errors: [`no built-in lens is called ${spec.id}`] };
+    const lens = spec.wgsl
+      ? { id: spec.id, wgsl: spec.wgsl, palette: [] as string[], defaultParams: [] as number[] }
+      : findBuiltInPhysicsCartridge(spec.id);
+    if (!lens) { dev.removeEventListener('uncapturederror', onErr); return { drew: false, rgba: '', errors: [`no built-in lens is called ${spec.id}`] }; }
 
     const { width: w, height: h } = spec;
     const pair = [0, 1].map((i) => dev.createTexture({
@@ -83,7 +92,7 @@ const api = {
     const params = new Float32Array(CARTRIDGE_MAX_PARAMS);
     lens.defaultParams.forEach((v, i) => { params[i] = v; });
     const frame = {
-      revision: 424242, id: lens.id, wgsl: lens.wgsl, usesFeedback: false,
+      revision: spec.wgsl ? 434343 : 424242, id: lens.id, wgsl: lens.wgsl, usesFeedback: false,
       time: spec.seconds, frame: Math.round(spec.seconds * 60),
       bpm: 120, beatPhase: 0.25, barPhase: 0.0625,
       onset: 0, energy: 0, bass: 0, mid: 0, treble: 0, level: 0, hit: 0,
