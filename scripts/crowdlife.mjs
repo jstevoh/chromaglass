@@ -128,7 +128,7 @@ const srcPlugin = (SRCOVER) => ({ name: 'crowdlife-srcover', setup(b) {
 } });
 /** The lab for one list of changes: none is the plain lab, and a list has its own bundle, named by what it changes. */
 const labFor = (src) => (src.length ? { plugins: [srcPlugin(src)], tag: 'crowdlife-' + createHash('sha1').update(JSON.stringify(src)).digest('hex').slice(0, 10) } : {});
-const AT = (flag('at') ?? (CHECK ? '0,180' : RIMS ? '10,30,60' : '0,5,10,20,30,60')).split(',').map(Number);
+const AT = (flag('at') ?? (CHECK ? '0,180' : RIMS ? '0,10,30,60' : '0,5,10,20,30,60')).split(',').map(Number);
 const OUT = flag('out') ?? 'scratch/crowd';
 mkdirSync(OUT, { recursive: true });
 /** One plate laid and worked by its hand, its oil read at every time asked. */
@@ -189,25 +189,37 @@ async function runArm(label, over, { n = N, src = SRCOVER } = {}) {
  * that builds it takes its name out.
  */
 async function rimsCheck() {
-  const BAR = 1.4, LEAST = 40, IDS = ['film', 'fine'];
+  // The check takes no input but its owed names and where its pictures go: every other flag or change to the step is a probe's.
+  const odd = [...args.filter((a) => a !== '--rims' && !/^--(owed|out)=/.test(a)), ...['POVER', 'SRCOVER', 'N'].filter((k) => process.env[k])];
+  if (odd.length) throw new Error(`crowdrims takes only --owed= and --out=: ${odd.join(', ')}`);
+  const BAR = 1.4, EACH = 2, KEPT = 0.7, WIDEST = 20, CEILING = 3, NEAR = 0.5, APART = 1.5, IDS = ['fine'];
   const owed = new Set((flag('owed') ?? '').split(',').filter(Boolean)), unknown = [...owed].filter((id) => !IDS.includes(id));
   let bad = 0;
   const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) bad++; };
   if (unknown.length) line(false, `every name in --owed is a line of this check: unknown ${unknown.join(', ')} (known: ${IDS.join(', ')})`);
-  const ask = (read) => { const wavy = read.reduce((a, r) => a + 100 * r.rim.wavy.p90, 0) / read.length, least = Math.min(...read.map((r) => r.rim.n)); return { wavy, least, ok: wavy <= BAR && least >= LEAST }; };
-  const say = (r) => `the ninth rim in ten stands ${r.wavy.toFixed(2)}% of its radius wavy, the mean of the readings at ${AT.join(', ')} s (at most ${BAR}), with ${r.least} rims read at the fewest (at least ${LEAST})`;
-  const owes = (id, r, text) => {
-    if (!owed.has(id)) return line(r.ok, `${text}: ${say(r)}`);
-    if (r.ok) return line(false, `${text}: ${say(r)}; it passes, so it is no longer owed: take "${id}" out of --owed`);
-    if (r.least < LEAST) return line(false, `${text}: ${say(r)}; owed for wavy rims, and this is too few rims to read`);
-    return console.log(`owed ${text}: ${say(r)}`);
+  // The first reading is the lay's, before a step (its rims overlap and read 20% and more, so a plate that never stepped fails): it
+  // says how many rims there are to read. The rest are the plate's: the mean of their ninth rims in ten, the worst of them, the fewest
+  // rims read, and the widest body, so a plate run to slabs, or one that lost its drops, cannot pass for having few rims left to be wavy.
+  const ask = ([laid, ...read]) => {
+    const each = read.map((r) => 100 * r.rim.wavy.p90), wavy = each.reduce((a, v) => a + v, 0) / each.length;
+    const r = { wavy, worst: Math.max(...each), kept: Math.min(...read.map((v) => v.rim.n)) / laid.rim.n, widest: Math.max(...read.map((v) => v.widest)) };
+    r.whole = Number.isFinite(wavy) && r.kept >= KEPT && r.widest <= WIDEST;
+    r.ok = r.whole && wavy <= BAR && r.worst <= EACH;
+    return r;
   };
+  const say = (r) => `the ninth rim in ten stands ${r.wavy.toFixed(2)}% of its radius wavy on the mean of three readings (at most ${BAR}) and ${r.worst.toFixed(2)}% at the worst (at most ${EACH}), ${(100 * r.kept).toFixed(0)}% as many rims read as were laid (at least ${100 * KEPT}), the widest body ${r.widest.toFixed(1)}% of the dish (at most ${WIDEST})`;
   const film = ask(await runArm('film-512', {}, { n: 512 }));
   const fine = ask(await runArm('fine-768', {}, { n: 768 }));
   const bare = ask(await runArm('fine-768-no-facing', {}, { n: 768, src: [[CAPF, 'export const CAP_TIGHT = [1, 1.5];', 'export const CAP_TIGHT = [-2, -1];']] }));
-  owes('film', film, `Lava Pop's drops keep round rims on the films' grid, 512²`);
-  owes('fine', fine, `and on 768², where a strong GPU is taken`);
-  line(bare.least >= LEAST && bare.wavy > BAR, `the control, 768² with the facing share of the tension's spread taken out, misses it: ${say(bare)}`);
+  line(film.ok, `Lava Pop's drops keep round rims on the films' grid, 512²: ${say(film)}`);
+  const text = `and on 768², where a strong GPU is taken: ${say(fine)}`;
+  // An owed line is excused only for main's own way of missing: whole drops, wavy as the control is and no more than it was measured.
+  if (!owed.has('fine')) line(fine.ok, text);
+  else if (fine.ok) line(false, `${text}; it passes, so it is no longer owed: take "fine" out of --owed`);
+  else if (!fine.whole || fine.wavy > CEILING || Math.abs(fine.wavy - bare.wavy) > NEAR) line(false, `${text}; owed, but not as main misses it: whole drops, at most ${CEILING}%, within ${NEAR} of the control's ${bare.wavy.toFixed(2)}%`);
+  else console.log(`owed ${text}`);
+  // Once the fine plate is round the control must stand well apart from it, not just over the bar.
+  line(bare.whole && bare.wavy > BAR && (owed.has('fine') || bare.wavy >= APART * fine.wavy), `the control, 768² with the facing share of the tension's spread taken out, misses it${owed.has('fine') ? '' : ` and stands ${APART} times as wavy`}: ${say(bare)}`);
   return bad ? 1 : 0;
 }
 
