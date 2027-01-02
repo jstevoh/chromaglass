@@ -28,6 +28,11 @@ width (3.12 cells against 3.11). Both plates now move ferrofluid only where ther
 | the same on the thin plate, which every look runs (new line) | 26% | 46% | over 33% |
 | gaps lit with no magnet, deep plate | 31% | 62% | |
 
+`npm run fingers` passes whole on Metal, 8 of 8. Filmed in the Mac app, same song and seed: Magnet
+Garden's near-black share 33% to 24% and its brightness 0.32 to 0.42; Ferro Paint's 52% to 43% and
+0.23 to 0.33. Flicker 1.2 to 1.5 and 1.8 to 1.9 grey levels. What is less good: Magnet Garden now shows more
+small dark specks and threads in its clear areas, where the haze has gathered (9aa-15).
+
 **What else it moved, on Metal.** The same as before or better: maze 4/4 (grid 0.0076, bar 0.01),
 spikes 7/7, domes 4/4, ferrohold 5/5, ferrolook 10/10, ferrofront 12/12, ferrokick 2/2, ferroblack
 7/7, ferrofilter 21/21, thickwalls 6/6, bondmaze 5/5, ferrohands 4/4, ferrodroplook 7/7, magnetgain
@@ -51,6 +56,9 @@ spikes 7/7, domes 4/4, ferrohold 5/5, ferrolook 10/10, ferrofront 12/12, ferroki
 - **9aa-14** (S, open): `ferrodrop` takes its drop's radius in whole cells (6.5; read between cells it
   is about 7.2), so its height reads 5% to 6% low before anything is wrong. A larger drop, or a finer
   plate, would tell the law from the grid.
+- **9aa-15** (S, open): the gathered haze leaves small dark specks and threads over Magnet Garden's
+  clear areas. Real small drops merge or are drawn in by the magnet; how fast ours do has not been
+  measured against a real dish.
 
 ## Notes
 
