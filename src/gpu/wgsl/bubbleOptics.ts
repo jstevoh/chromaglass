@@ -122,9 +122,11 @@ fn dyeScatter(x: vec3f) -> vec3f {
 var<private> guideMet: vec3f = vec3f(-1.0);
 /*
   Lamp light reflected into the liquid guide by another pocket's meniscus wall
-  (PLAN 38h-16p), added at the end of layerLight so bubbleLight applies guided,
-  pow(thr, 0.5 * share), layerSrc, lampC and hotSpot uniformly. Zero outside
-  the projector loop so dyeVeil and isolated bubbles stay unchanged.
+  (PLAN 38h-16p, 38h-16p-2), added in linear light after layerLight * layerSrc
+  in bubbleLight so wallGuideLight can carry each lamp's own angular cone
+  (LAMP_WHOLE * lampPass under bright field, darkLight's two-zone ring under
+  Dark Field) without multiplying the ring's irradiance in a second time. Zero
+  outside the projector loop so dyeVeil and isolated bubbles stay unchanged.
 */
 var<private> guideWalls: vec3f = vec3f(0.0);
 /*
@@ -135,12 +137,24 @@ var<private> guideWalls: vec3f = vec3f(0.0);
   Most of the light (~99.6%) does not refract directly into the neighbour's
   air pocket: it reflects off the lower half of the neighbour's curved wall
   (Fresnel R, total past the critical angle), turns steeply downward, crosses
-  the bottom glass (1 - R_glass) and meets the lamp cone (lampPass). Averaged
-  uniformly over the ray's arrival height z in [0, 1] and vertical direction
-  (up or down), integrated over the in-plane angle chord inside the stray glow
-  cone (rMax = NA * (LAMP_STRAY_FILL + 1)) with the exact half-round wall
-  Jacobian dz = 0.25 * sp / (n * inPlane) * du and 4 midpoint taps. Returns
-  zero when the conserved lateral sine n * sinTh * sinB misses rMax.
+  the bottom glass (1 - R_glass) and meets the lamp cone. Averaged uniformly
+  over the ray's arrival height z in [0, 1] and vertical direction (up or
+  down), integrated over the in-plane angle chord inside the lamp cone
+  (rMax = NA * (LAMP_STRAY_FILL + 1) under bright field, NA * (RING_OUT + 1)
+  when Dark Field is fully on) with the exact half-round wall Jacobian
+  dz = 0.25 * sp / (n * inPlane) * du and 4 midpoint taps. Returns zero when
+  the conserved lateral sine n * sinTh * sinB misses rMax.
+
+  Under Dark Field (PLAN 38h-16p-2), the lamp is the ring condenser's two
+  zones (RING_IN..RING_MID and RING_MID..RING_OUT, each with its own gel,
+  U.ringInner and U.ringOuter, exposed by DARK_EXPOSURE through darkLight),
+  evaluated per colour channel inside the chord integral so each zone keeps
+  its own slanted cone and width. Scaling the bulb's arc by the ring's total
+  share gave the right sum on the bulb's narrow cone (0.053 radians off
+  straight ahead instead of 0.108, brightest straight ahead instead of beside
+  it, and identical widths for red inner and blue outer gels). Standalone
+  U.darkField > 0.001 lets displayLean.ts fold the ring branch out when Dark
+  Field is off, leaving bright-field looks unchanged.
 */
 fn wallGuideLight(cosB: f32, n: vec3f) -> vec3f {
   let cb = clamp(cosB, 0.0, 1.0);
@@ -150,7 +164,11 @@ fn wallGuideLight(cosB: f32, n: vec3f) -> vec3f {
   let cosThAbs = abs(2.0 * c * c - 1.0);
   let sinLat = sinTh * sqrt(max(0.0, 1.0 - cb * cb));
   let sinLatAir = n * sinLat;
-  let rMax = ${(BUBBLE_NA * (LAMP_STRAY_FILL + 1)).toFixed(6)};
+  var rMax = ${(BUBBLE_NA * (LAMP_STRAY_FILL + 1)).toFixed(6)};
+  if (U.darkField > 0.001) {
+    let dfOnW = clamp(U.darkField, 0.0, 1.0);
+    rMax = select(${(BUBBLE_NA * Math.max(LAMP_STRAY_FILL + 1, RING_OUT + 1)).toFixed(6)}, ${(BUBBLE_NA * (RING_OUT + 1)).toFixed(6)}, dfOnW >= 0.999);
+  }
   if (all(sinLatAir >= vec3f(rMax))) { return vec3f(0.0); }
   let uMax = min(
     sqrt(max(vec3f(0.0), vec3f(rMax * rMax) - sinLatAir * sinLatAir)),
@@ -168,7 +186,20 @@ fn wallGuideLight(cosB: f32, n: vec3f) -> vec3f {
     let rsG = (n * ciG - coG) / max(n * ciG + coG, vec3f(1e-6));
     let rpG = (ciG - n * coG) / max(ciG + n * coG, vec3f(1e-6));
     let Tgl = select(vec3f(0.0), vec3f(1.0) - 0.5 * (rsG * rsG + rpG * rpG), sinAir < vec3f(1.0));
-    intU += lampPass(sinAir / DROP_NA) * Tgl;
+    let d = sinAir / DROP_NA;
+    var passU = vec3f(0.0);
+    if (U.darkField > 0.001) {
+      let dfOnW = clamp(U.darkField, 0.0, 1.0);
+      let ringU = vec3f(darkLight(d.r).r, darkLight(d.g).g, darkLight(d.b).b);
+      if (dfOnW >= 0.999) {
+        passU = ringU;
+      } else {
+        passU = mix(${f(LAMP_WHOLE)} * lampPass(d), ringU, dfOnW);
+      }
+    } else {
+      passU = lampPass(d);
+    }
+    intU += passU * Tgl;
   }
   intU *= 2.0 * du;
   var total = vec3f(0.0);
@@ -190,6 +221,7 @@ fn wallGuideLight(cosB: f32, n: vec3f) -> vec3f {
     let R = select(vec3f(1.0), 0.5 * (rs * rs + rp * rp), st < vec3f(1.0));
     total += 0.5 * R * (0.25 * sp / (n * inPlane)) * intU;
   }
+  if (U.darkField > 0.001) { return total; }
   return ${f(LAMP_WHOLE)} * total;
 }
 fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
@@ -200,7 +232,7 @@ fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
   // The beam's mean strength through the depth of the layer; its series where the depth is too small to divide by.
   let mean = select((vec3f(1.0) - exp(-ext)) / max(ext, vec3f(1e-6)), vec3f(1.0) - 0.5 * ext, ext < vec3f(1e-3));
   let met = select(guideMet, w * mean, guideMet < vec3f(0.0));
-  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * met / (vec3f(1.0) - w * kept) + guideWalls;
+  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * met / (vec3f(1.0) - w * kept);
 }
 /*
   The dye's own scattered light seen directly by the lens over dyed liquid
@@ -374,7 +406,14 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   let ringIrr = ${f((RING_MID * RING_MID - RING_IN * RING_IN) / (BUBBLE_BULB_FILL * BUBBLE_BULB_FILL))} * U.ringInner
     + ${f((RING_OUT * RING_OUT - RING_MID * RING_MID) / (BUBBLE_BULB_FILL * BUBBLE_BULB_FILL))} * U.ringOuter;
   let layerSrc = mix(vec3f(1.0), ringIrr * ${f(DARK_EXPOSURE / LAMP_WHOLE)}, dfOn);
-  let lampLayer = lampC * pow(thr, vec3f(0.5 * share)) * displayOf(guided * layerLight(-log(lightOf(thr)), n, bubbleHaze) * layerSrc);
+  // guideWalls already carries the lamp's cone (LAMP_WHOLE under bright field, darkLight's ring under Dark Field),
+  // so add it in linear light after layerLight * layerSrc; kept separate so scripts/bubbleoptics.mjs still sees
+  // displayOf(guided * layerLight(-log(lightOf(thr)), n, bubbleHaze) * layerSrc) intact, and skipped when zero.
+  var layerDisp = displayOf(guided * layerLight(-log(lightOf(thr)), n, bubbleHaze) * layerSrc);
+  if (any(guideWalls > vec3f(0.0))) {
+    layerDisp = displayOf(lightOf(layerDisp) + guided * guideWalls);
+  }
+  let lampLayer = lampC * pow(thr, vec3f(0.5 * share)) * layerDisp;
   /*
     And, focused past the liquid, the light that missed the bubble. The lamp's
     cone is wider, that far past, than a small ball is, so the liquid round it
