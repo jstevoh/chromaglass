@@ -11,6 +11,14 @@
  * substep, which a graphics processor does in well under a tenth of a
  * millisecond.
  *
+ * A dent is laid at the place halfway along the drop's step, not at its end.
+ * The landings are spread over the whole substep while the drop moves, and
+ * the wave's own step (an exponential one) takes them as spread. Laid at the
+ * end, every dent sat a little too far forward, and the slope behind a drop
+ * was too steep: at 120 steps a second a drop left nearly still grew faster
+ * than one stepped 960 times a second did, 10.2 mm/s against 6.4 after a
+ * second, and began to walk at a shaking too weak to walk on. Halfway, 6.5.
+ *
  * The drop presses over its own width, a Gaussian of its radius (never under
  * 0.9 of a cell, below which the grid cannot hold one), and it feels the
  * slope over the same width. One width for both, so that two drops push each
@@ -128,7 +136,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dx = F.grid.y / f32(n);
   var h = vec2f(0.0);
   for (var i = 0u; i < u32(W.drop.x); i++) {
-    let a = dot(kv, drops[i + 1u].xy - 0.5 * dx);
+    let d = drops[i + 1u];
+    let a = dot(kv, d.xy - 0.5 * F.grid.z * d.zw - 0.5 * dx);
     h += vec2f(cos(a), -sin(a));
   }
   let th = tanh(k * F.drive.z);
