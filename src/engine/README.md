@@ -327,7 +327,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`readPixels` by default, the sixth argument for a check's stand-in), so the watermark is drawn, Reveal logo has a logo to
   pour and a still from the desk lands; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
   the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
-  sends each press as the command `logoReveal`.
+  sends each press as the command `logoReveal`. The cartridge slot crosses the same way (34a-10b): it registers
+  `lib/cartridgeBridge.ts` `carryCartridge`, sends each ask as the command `cartridge`, and the engine's event
+  `cartridge` (what the GPU said of the shader) reaches the page through `plateInbox.ts` `hearCartridgeReport`.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty

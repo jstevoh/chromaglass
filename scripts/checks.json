@@ -3022,14 +3022,31 @@
     {
       "name": "Fractal Tunnel keeps still when the music moves",
       "shard": "lab",
-      "run": "npm run tunnelsteady -- --owed=still,bright",
+      "run": "npm run tunnelsteady",
       "minutes": 0.3,
       "timeout": 6,
       "why": [
         "PLAN 34a-rev-10 (scripts/tunnelsteady.mjs). Sound never moves or flashes the whole picture. The tunnel's",
         "shader zooms, folds and brightens all of it with bass, mid and energy. It draws the lens with the app's",
         "own pass, each sound input at 0 and at 1 at one fixed moment, and counts the pixels that changed and the",
-        "change in mean brightness. Both lines are owed to the pull request that moves the tunnel into a cartridge."
+        "change in mean brightness. Both lines were owed until 34a-10b moved the tunnel into a cartridge and kept",
+        "sound at its portal: bass moved 86% of the picture and now moves 1%, every input at once 95% and now 2%."
+      ]
+    },
+    {
+      "name": "A cartridge opens, plays and keeps sound at one place",
+      "shard": "lab",
+      "run": "npm run cartridge",
+      "minutes": 0.5,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-10b (scripts/cartridge.mjs, scripts/cartridge-entry.ts). Fractal Tunnel is the first cartridge the",
+        "app plays. Five groups: a cartridge file is read through the stranger-file door and every bad one is",
+        "refused with a sentence; the manifest's nine dials rest where the saved look's constants were; the shelf's",
+        "asks reach the bridge; the tunnel is drawn with the app's own pass (each look is a picture, each dial",
+        "changes it, no pixel outside radius 0.9 moves by more than 1 of 255 with every sound at 1, and the old",
+        "bass zoom put back is caught); a build the driver refused is tried again; and the file in",
+        "public/cartridges/ is byte for byte what the app's own tunnel packs to. 96 rows, 1 control."
       ]
     },
     {
