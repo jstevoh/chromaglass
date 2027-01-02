@@ -322,8 +322,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
   `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark and a poured still are the other exceptions
   (PLAN 37x-12e, 13-native-6c-4): to such a thread each goes once, when it is given, as a `pixels` picture
-  read at no more than `MARK_PIXELS` (512×512 of area, in its own shape, never made larger) or
-  `POUR_PIXELS` (256×256, more than the pour's own cells) by a `PixelReader`
+  read at no more than `MARK_PIXELS` (1024×1024 of area, in its own shape, never made larger) or
+  `POUR_PIXELS` (1024×1024 of area too: the HD pour pass draws a still from its own pixels, PLAN 37x-12e-k) by a `PixelReader`
   (`readPixels` by default, the sixth argument for a check's stand-in), so the watermark is drawn, Reveal logo has a logo to
   pour and a still from the desk lands; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
   the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
