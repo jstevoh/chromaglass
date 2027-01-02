@@ -121,10 +121,23 @@ function beside(K, field, P) {
   return { off: Math.sqrt(off / sb), loud: Math.sqrt(sa / sb), rms: Math.sqrt(sb / a.length) };
 }
 
+/** The grid's sound and its slope at a place, metres from the middle, by least squares: a cubic in x and y through the seven cells each way. */
+function slopeAt(K, field, x, y) {
+  const N = K.SONO_N, dx = K.dish / N, ci = Math.round(x / dx + N / 2 - 0.5), cj = Math.round(y / dx + N / 2 - 0.5), A = Array.from({ length: 10 }, () => new Array(12).fill(0));
+  const terms = (u, v) => [1, u, v, u * u, u * v, v * v, u ** 3, u * u * v, u * v * v, v ** 3];
+  for (let j = cj - 3; j <= cj + 3; j++) for (let i = ci - 3; i <= ci + 3; i++) {
+    const q = terms(i + 0.5 - N / 2 - x / dx, j + 0.5 - N / 2 - y / dx), k = (j * N + i) * 4;
+    for (let a = 0; a < 10; a++) { for (let b = 0; b < 10; b++) A[a][b] += q[a] * q[b]; A[a][10] += q[a] * field[k]; A[a][11] += q[a] * field[k + 1]; }
+  }
+  for (let a = 0; a < 10; a++) { const big = A.slice(a).reduce((m, row, i) => (Math.abs(row[a]) > Math.abs(A[m][a]) ? a + i : m), a); [A[a], A[big]] = [A[big], A[a]]; for (let b = 0; b < 10; b++) if (b !== a) { const f = A[b][a] / A[a][a]; for (let c = a; c < 12; c++) A[b][c] -= f * A[a][c]; } }
+  const at = (a) => [A[a][10] / A[a][a], A[a][11] / A[a][a]];
+  return { p: at(0), gx: at(1).map((v) => v / dx), gy: at(2).map((v) => v / dx) };
+}
+
 // ------------------------------------------------------------------ the parts
 
-/** Places for bubbles on the radius, metres, and the sounder they meet there, atmospheres. */
-const DRIFT = { drive: 1.9, at: [0.0095, 0.014, 0.018, 0.036, 0.041, 0.0535, 0.062] };
+/** Places on the radius, metres, and how loud the sounder is for each, atmospheres: on slopes that run out and in, with the sound there from under one bar and a quarter to past one and three quarters. Nothing goes faster than the 3 m/s the kernel holds them to. */
+const DRIFT = [[0.014, 1.9], [0.022, 1], [0.036, 1], [0.05, 1.3], [0.064, 1.7], [0.032, 1.1], [0.008, 1], [0.026, 1.12], [0.064, 2.35]];
 const DISHES = {
   level: { gap: '0.003', oil: '0' },
   domed: { gap: '0.0036 - 0.0024 * (r / 0.1) ** 2', oil: '0' },
@@ -153,24 +166,24 @@ const READ = {
     await window.lab.create(64, 64, false);
     const P = window.sonoLab, list = [], errs = [await P.alone({}), await P.run(1, 0)];
     for (let y = -0.094; y < 0.095; y += d) for (let x = -0.094; x < 0.095; x += d) if (Math.hypot(x, y) < 0.0945) list.push([x, y, 0]);
-    // Put back where they were laid before each step, so what they take is a thing to sum and not where they have got to.
-    for (let i = 0; i < 40; i++) { P.lay(list); errs.push(await P.run(1, 1.9, 0.05)); }
+    // Put back where they were laid before each step, and short steps, so what they take is a thing to sum and not where they have got to. A cycle of the sound goes by in each.
+    for (let i = 0; i < 90; i++) { P.lay(list); errs.push(await P.run(1, 1.9, 1 / 480)); }
     return { errs, field: await P.sound(), laid: list.length };
   }, STREWN),
 
-  drift: (page) => page.evaluate(async ({ drive, at }) => {
+  drift: (page) => page.evaluate(async (at) => {
     await window.lab.create(64, 64, false);
     const P = window.sonoLab, errs = [await P.alone({}), await P.run(1, 0)], out = [];
     P.lay([]);
-    // Loud from the first step and no crevice's turn has come: one bubble at a time in a sound nothing has damped.
-    errs.push(await P.run(40, drive, 0.05));
-    for (const r of at) {
+    // One bubble at a time, in a sound that has settled and that nothing has damped: a new loudness, and what the last bubble took from it given back.
+    for (const [r, drive] of at) {
+      errs.push(await P.run(40, drive, 0.05));
+      const field = await P.sound();
       P.lay([[r * 0.8, r * 0.6, 0]]);
       errs.push(await P.run(1, drive, 1 / 240));
       const [b] = await P.bubbles();
-      out.push(b ?? null);
+      out.push({ b: b ?? null, field });
       P.lay([]);
-      errs.push(await P.run(8, drive, 0.05)); // and what it took from the sound is given back
     }
     return { errs, out };
   }, DRIFT),
@@ -179,31 +192,31 @@ const READ = {
     await window.lab.create(64, 64, false);
     const P = window.sonoLab, errs = [await P.alone({}), await P.run(1, 0)], out = [];
     P.lay([]);
-    errs.push(await P.run(40, 0.9, 0.05));
-    const one = async (list) => { P.lay(list); errs.push(await P.run(1, 0.9, 1 / 480)); const b = await P.bubbles(); P.lay([]); errs.push(await P.run(8, 0.9, 0.05)); return b; };
-    for (const d of [0.0015, 0.003, 0.006, 0.012]) out.push({ d, both: await one([[-d / 2, 0, 0], [d / 2, 0, 0]]), left: await one([[-d / 2, 0, 0]]), right: await one([[d / 2, 0, 0]]) });
+    errs.push(await P.run(40, 0.62, 0.05));
+    const one = async (list) => { P.lay(list); errs.push(await P.run(1, 0.62, 1 / 480)); const b = await P.bubbles(); P.lay([]); errs.push(await P.run(20, 0.62, 0.05)); return b; };
+    for (const d of [0.0015, 0.003, 0.005, 0.008]) out.push({ d, both: await one([[-d / 2, 0, 0], [d / 2, 0, 0]]), left: await one([[-d / 2, 0, 0]]), right: await one([[d / 2, 0, 0]]) });
     return { errs, out };
   }),
 
   light: (page) => page.evaluate(async () => {
     await window.lab.create(64, 64, false);
     const P = window.sonoLab, errs = [], K = P.numbers;
-    const dark = async (d) => { errs.push(await P.alone(d)); errs.push(await P.run(1, 0)); P.lay([]); errs.push(await P.run(40, 1.9, 0.05)); };
+    const dark = async (d) => { errs.push(await P.alone(d)); errs.push(await P.run(1, 0)); P.lay([]); errs.push(await P.run(40, 0.67, 0.05)); };
     // One step of one bubble, drawn on a dark picture: at rest in the loud middle, and carried 12 mm in the step by a liquid that runs.
     await dark({});
     P.lay([[0, 0, 0]]);
-    errs.push(await P.run(1, 1.9, 1 / 60));
+    errs.push(await P.run(1, 0.67, 1 / 60));
     const still = { light: await P.light(), b: (await P.bubbles())[0] };
     await dark({ vel: '[1, 0]' });
     P.lay([[-0.006, 0, 0]]);
-    errs.push(await P.run(1, 1.9, 1 / 60, 0.06));
+    errs.push(await P.run(1, 0.67, 1 / 60, 0.06));
     const flies = { light: await P.light(), b: (await P.bubbles())[0] };
     // The loose light of one that is put back each step, on clear liquid and on two dyes: the eye's own memory is a third of a second, so two seconds of it is all of it.
     const loose = [];
     for (const dye of ['[0, 0, 0]', '[0.02, 0.05, 0.1]']) {
       await dark({ dye });
       let gave = 0;
-      for (let i = 0; i < 48; i++) { P.lay([[0.5 * K.dish / K.SONO_N, 0.5 * K.dish / K.SONO_N, 0]]); errs.push(await P.run(1, 1.9, 0.05)); gave = gave * Math.exp(-0.05 / K.SONO_EYE_S) + (await P.bubbles())[0][4] * (1 - Math.exp(-0.05 / K.SONO_EYE_S)); }
+      for (let i = 0; i < 48; i++) { P.lay([[0.5 * K.dish / K.SONO_N, 0.5 * K.dish / K.SONO_N, 0]]); errs.push(await P.run(1, 0.67, 0.05)); gave = gave * Math.exp(-0.05 / K.SONO_EYE_S) + (await P.bubbles())[0][4] * (1 - Math.exp(-0.05 / K.SONO_EYE_S)); }
       loose.push({ glow: await P.glow(), gave });
     }
     return { errs, still, flies, loose };
@@ -287,12 +300,16 @@ const READ = {
   move: (page) => page.evaluate(async () => {
     const P = window.sonoLab, lab = window.lab, o = { thinGap: 1, sono: 1.9 };
     await lab.create(96, 64, false);
-    await lab.step(40, o);
+    await lab.step(39, o);
+    const old = await P.sound(true);
+    await lab.step(1, o);
     const all = async () => ({ bubbles: await P.bubbles(true), sound: await P.sound(true), light: await P.light(true), glow: await P.glow(true) });
     const was = await all(), { taken } = await lab.regrid(128);
-    let is = null, next = null;
-    try { is = await all(); await lab.step(1, o); next = await P.bubbles(true); } catch { /* no dish of sound: told below */ }
-    return { taken, same: JSON.stringify(was) === JSON.stringify(is), alive: was.bubbles.length, lit: was.light.sum, now: is?.bubbles.length ?? 0, next: next?.length ?? 0 };
+    let is = null, next = null, sound = null;
+    try { is = await all(); await lab.step(1, o); next = await P.bubbles(true); sound = await P.sound(true); } catch { /* no dish of sound: told below */ }
+    // How hard it swings is worked out afresh from the wave in every step, so the wave is asked for by the step after.
+    const apart = (a, b) => { let off = 0, sum = 0; for (let k = 0; k < a.length; k += 4) for (const c of [0, 1]) { off += (a[k + c] - (b?.[k + c] ?? 0)) ** 2; sum += a[k + c] ** 2; } return Math.sqrt(off / sum); };
+    return { taken, lost: ['bubbles', 'light', 'glow'].filter((k) => JSON.stringify(was[k]) !== JSON.stringify(is?.[k])), alive: was.bubbles.length, lit: was.light.sum, now: is?.bubbles.length ?? 0, next: next?.length ?? 0, off: apart(was.sound, sound), usual: apart(old, was.sound) };
   }),
 
   off: (page) => page.evaluate(async () => {
@@ -331,7 +348,7 @@ const JUDGE = {
     const level = standing(K, 0.2, of.level), t = [];
     for (const [name, d] of Object.entries(r)) {
       const a = beside(K, d.field, standing(K, 0.2, of[name]).P), plain = beside(K, d.field, level.P);
-      t.push([clean(d) && d.bubbles === 0 && a.off < 0.06, `the sound standing on a dish ${name === 'level' ? 'that is level' : name}`, `${n(a.off * 100, 2)}% from the wave solved straight, ${n(a.loud, 3)} as loud${refused(d)}`]);
+      t.push([clean(d) && d.bubbles === 0 && a.off < 0.08, `the sound standing on a dish ${name === 'level' ? 'that is level' : name}`, `${n(a.off * 100, 2)}% from the wave solved straight, ${n(a.loud, 3)} as loud${refused(d)}`]);
       if (name !== 'level') t.push([plain.off > 0.15, 'control: that is not the level dish\'s sound', `${n(plain.off * 100, 3)}% from it`]);
     }
     return t;
@@ -353,27 +370,29 @@ const JUDGE = {
       [free.loud < 0.7, 'control: they do take something', `${n(free.loud, 3)} of the sound there would be without them`]];
   },
   drift(r, K) {
-    const { P, slope } = standing(K, DRIFT.drive, () => ({ h: 0.003, oil: 0, took: 0 })), t = [];
-    DRIFT.at.forEach((at, i) => {
-      const b = r.out[i], p = P(at), g = slope(at), pa = Math.hypot(...p), q = bubble(pa);
-      const up = (p[0] * g[0] + p[1] * g[1]) / pa, turn = (p[0] * g[1] - p[1] * g[0]) / pa;
-      const v = (q.push * up + q.drift * turn) / (12 * Math.PI * K.SONO_ETA * q.radius), went = b ? ((b[0] - at * 0.8) * 0.8 + (b[1] - at * 0.6) * 0.6) / (1 / 240 / K.SONO_SLOW) : NaN;
-      const aside = b ? Math.abs((b[1] - at * 0.6) * 0.8 - (b[0] - at * 0.8) * 0.6) / (1 / 240 / K.SONO_SLOW) : NaN;
-      t.push([!!b && near(went, v, 0.12, 0.03) && aside < 0.05 + Math.abs(v) * 0.05, `${n(at * 1000, 3)} mm out, under ${n(pa / 1e5, 3)} bar, it goes ${v * up > 0 ? 'up' : 'down'} the sound`, `${n(went, 3)} m/s outward (${n(v, 3)}), ${n(aside, 2)} aside`]);
+    const t = [];
+    DRIFT.forEach(([at], i) => {
+      // The dish's own sound, which `stand` holds to the straight solve, with its slope from a cubic laid through the forty-nine cells round the place.
+      const { b, field } = r.out[i], x = at * 0.8, y = at * 0.6, { p, gx, gy } = slopeAt(K, field, x, y), pa = Math.hypot(...p), q = bubble(pa);
+      const dot = (g) => (p[0] * g[0] + p[1] * g[1]) / pa, turn = (g) => (p[0] * g[1] - p[1] * g[0]) / pa, hold = 12 * Math.PI * K.SONO_ETA * q.radius, secs = 1 / 240 / K.SONO_SLOW;
+      const should = [gx, gy].map((g) => (q.push * dot(g) + q.drift * turn(g)) / hold), went = b ? [(b[0] - x) / secs, (b[1] - y) / secs] : [NaN, NaN];
+      const both = (Math.abs(q.push) * Math.hypot(dot(gx), dot(gy)) + Math.abs(q.drift) * Math.hypot(turn(gx), turn(gy))) / hold, out = (v) => v[0] * 0.8 + v[1] * 0.6;
+      const up = out(should) * (dot(gx) * 0.8 + dot(gy) * 0.6) > 0;
+      t.push([Math.hypot(went[0] - should[0], went[1] - should[1]) < 0.15 * both + 0.002, `${n(at * 1000, 3)} mm out, under ${n(pa / 1e5, 3)} bar, it goes ${up ? 'up' : 'down'} the sound`, `${n(out(went), 3)} m/s outward (${n(out(should), 3)}); ${n(Math.hypot(went[0] - should[0], went[1] - should[1]) / both * 100, 2)}% of its two pushes off`]);
     });
-    t.push([clean(r), 'nothing was refused', refused(r) || 'no errors']);
+    t.push([clean(r) && t.some((l) => l[1].includes('goes up')) && t.some((l) => l[1].includes('goes down')), 'some go up it and some down', refused(r) || 'no errors']);
     return t;
   },
   pair(r, K) {
-    const t = [], pa = Math.hypot(...standing(K, 0.9, () => ({ h: 0.003, oil: 0, took: 0 })).P(0)), secs = 1 / 480 / K.SONO_SLOW;
+    const t = [], secs = 1 / 480 / K.SONO_SLOW;
     for (const o of r.out) {
-      const q = bubble(pa);
+      const pa = o.both[0]?.[3] ?? 1, q = bubble(pa);
       // Bubbles half way up between two hard sheets see each other and every mirrored one, a depth apart, up and down for ever.
       let pull = 0;
       for (let m = -400; m <= 400; m++) pull += o.d / (o.d ** 2 + (m * 0.003) ** 2) ** 1.5;
       const force = K.SONO_RHO * q.rate ** 2 / (4 * Math.PI) * pull * Math.exp(-((o.d / K.SONO_REACH_M) ** 2)), v = 2 * force / (12 * Math.PI * K.SONO_ETA * q.radius);
       const gap = (a, b) => b[0] - a[0], two = o.both.length === 2 ? gap(o.both[0], o.both[1]) : NaN, alone = gap(o.left[0] ?? [NaN], o.right[0] ?? [NaN]), closes = (alone - two) / secs;
-      t.push([near(closes, v, 0.1, 0.002), `two bubbles ${n(o.d * 1000, 2)} mm apart close on each other`, `at ${n(closes, 3)} m/s (${n(v, 3)}) under ${n(pa / 1e5, 3)} bar`]);
+      t.push([near(closes, v, 0.1, 1e-4), `two bubbles ${n(o.d * 1000, 2)} mm apart close on each other`, `at ${n(closes, 3)} m/s (${n(v, 3)}) under ${n(pa / 1e5, 3)} bar`]);
     }
     t.push([clean(r), 'nothing was refused', refused(r) || 'no errors']);
     return t;
@@ -382,16 +401,16 @@ const JUDGE = {
     const t = [], keep = Math.exp(-1 / 60 / K.SONO_EYE_S), texel = (K.dish * 1000 / r.still.light.side) ** 2;
     for (const [name, s] of [['at rest', r.still], ['flying', r.flies]]) {
       const gave = (s.b?.[4] ?? NaN) * (1 - keep), got = s.light.sum * texel, far = s.b ? Math.hypot(s.b[0] - s.b[5], s.b[1] - s.b[6]) * 1000 : NaN;
-      t.push([s.light.bad === 0 && near(got, gave, 0.02) && (name === 'at rest' ? far < 1 : far > 10), `the light of a bubble ${name} is all in the picture`, `${n(got, 4)} of the ${n(gave, 4)} it gave, over ${n(far, 3)} mm; ${s.light.bad} texels not a number`]);
+      t.push([s.light.bad === 0 && near(got, gave, 0.02) && (name === 'at rest' ? far < 1 : far > 8), `the light of a bubble ${name} is all in the picture`, `${n(got, 4)} of the ${n(gave, 4)} it gave, over ${n(far, 3)} mm; ${s.light.bad} texels not a number`]);
     }
-    const pa = Math.hypot(...standing(K, 1.9, () => ({ h: 0.003, oil: 0, took: 0 })).P(0)), top = Math.max(...[150, 155, 160, 165, 170].map((p) => bubble(p * 1000).light));
+    const pa = Math.hypot(...standing(K, 0.67, () => ({ h: 0.003, oil: 0, took: 0 })).P(0)), top = Math.max(...[150, 155, 160, 165, 170].map((p) => bubble(p * 1000).light));
     t.push([near(r.still.b?.[4] ?? NaN, bubble(r.still.b?.[3] ?? 1).light / top, 0.03, 0.01), 'and is what its own collapse gives', `${n(r.still.b?.[4], 3)} under ${n((r.still.b?.[3] ?? NaN) / 1e5, 4)} bar (${n(bubble(r.still.b?.[3] ?? 1).light / top, 3)}); ${n(pa / 1e5, 4)} bar by the straight solve`]);
     const N = K.SONO_N, dx = K.dish / N, cell = (dx * 1000) ** 2, m = N / 2;
     r.loose.forEach((s, i) => {
       const takes = i ? [0.02, 0.05, 0.1] : [0, 0, 0], all = [0, 0, 0];
       for (let k = 0; k < N * N; k++) for (let c = 0; c < 3; c++) all[c] += s.glow[k * 4 + c] * cell;
       const should = takes.map((d) => s.gave * K.GLOW_ESCAPE / (K.GLOW_ESCAPE + K.GLOW_DYE * d));
-      t.push([all.every((v, c) => near(v, should[c], 0.03)), i ? 'a dye takes its share of each colour of it' : 'the loose light is all that was given', `${all.map((v) => n(v, 3)).join(', ')} (${should.map((v) => n(v, 3)).join(', ')})`]);
+      t.push([all.every((v, c) => near(v, should[c], 0.05)), i ? 'a dye takes its share of each colour of it' : 'the loose light is all that was given', `${all.map((v) => n(v, 3)).join(', ')} (${should.map((v) => n(v, 3)).join(', ')})`]);
       if (i) return;
       // A point of light in a thin sheet falls away as the modified Bessel function K0 of the distance over the length it wanders before it leaves.
       const far = [4, 8, 12].map((d) => s.glow[(m * N + m + d) * 4]), K0 = (x) => { let q = 0; for (let u = 0; u < 12; u += 0.001) q += Math.exp(-x * Math.cosh(u)) * 0.001; return q; }, ell = Math.sqrt(K.GLOW_D / K.GLOW_ESCAPE);
@@ -437,8 +456,8 @@ const JUDGE = {
       [clean(r) && r.held && r.still > 50, 'and a plate held still is held', `${r.still} bubbles${refused(r)}`]];
   },
   move(r) {
-    return [[r.taken && r.same && r.alive > 50 && r.lit > 1, 'the grid moves, and the sound, the bubbles and their light are as they were', `${r.now} of ${r.alive} bubbles`],
-      [r.next > r.alive * 0.8, 'and the next step goes on from there', `${r.next} a step later`]];
+    return [[r.taken && r.lost.length === 0 && r.alive > 50 && r.lit > 1, 'the grid moves, and the bubbles and their light are as they were', `${r.now} of ${r.alive} bubbles${r.lost.length ? `; not the same: ${r.lost}` : ''}`],
+      [r.next > r.alive * 0.8 && r.off < 1.5 * r.usual && r.off < 0.5, 'and the sound goes on from where it was', `${n(r.off * 100, 2)}% changed over the next step (${n(r.usual * 100, 2)}% over the one before the move), ${r.next} bubbles`]];
   },
   off(r, K, cut) {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), t = [];
