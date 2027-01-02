@@ -47,6 +47,8 @@ interface LensDraw {
   dials?: boolean;
   /** Draw the lab's clock lens (below): the control that a pair of draws changed the clock, the sound and the colours. */
   clock?: boolean;
+  /** Draw the lab's waves lens (below): a cartridge of somebody's own that reads the shaken dish. */
+  waves?: boolean;
   /** Ask for a shader with a mistake in it, as a visitor's edit can be: the last good one goes on drawing, under this draw's dials. */
   broken?: boolean;
   lamp?: number;
@@ -56,6 +58,8 @@ interface LensDraw {
   surface?: boolean;
   /** The dish has not been touched since this check's last draw: where the plate is also seen the same way, keep its picture and draw the lens alone. */
   again?: boolean;
+  /** Fields put in place of the plate's own for this draw, null for one the solver does not carry. */
+  fields?: Partial<PlateFluidFields>;
   /** Draw at once, without waiting for this lens's shader: the frame the app draws while a newly picked lens still compiles. */
   hurry?: boolean;
   /** With `hurry`: a number this page has not asked with before, which makes the lens's text one that was never built. A text built once is kept (PLAN 34a-rev-3) and drawn the moment it is asked for, so a repeated one has no frame before its shader. */
@@ -110,6 +114,8 @@ const shot = (name: string) => {
  */
 /** A lens with no last frame that reads the clock, the bass and the first colour: the control that a pair of draws did change all three. */
 const CLOCK_LENS = { id: 'lab-clock', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(fract(U.time * 0.1), U.bass, U.col0.b, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
+/** A lens with no last frame that shows the shaken dish's surface, a tenth of a millimetre from black to white, and whether it was told there is one. */
+const WAVES_LENS = { id: 'lab-waves', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { let told = (u32(U.flags) & 4u) != 0u; return vec4f(vec2f(0.5 + 1e4 * sampleFaradayEta(fluidUv(uv))), select(0.0, 1.0, told), 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
 const DIALS_LENS = { id: 'lab-dials', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(param(0u), param(1u), uv.x, 1.0); }', usesFeedback: false, defaultParams: [0.5, 0.5] };
 
 /** A lab made again (`lab.create`) is another device: nothing built on the last one can be used on it. Asked before a plate is laid as well as before a draw, or the first draw after a new lab would throw away the plate just laid for it. */
@@ -165,8 +171,8 @@ const api = {
     }
     pass ??= new WebGPUCartridgePass(device, 'rgba16float');
     const kind = o.kind;
-    const rebuilt = o.formula || o.dials || o.clock ? null : REBUILT_LENSES[kind];
-    const lens = o.clock ? CLOCK_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
+    const rebuilt = o.formula || o.dials || o.clock || o.waves ? null : REBUILT_LENSES[kind];
+    const lens = o.clock ? CLOCK_LENS : o.waves ? WAVES_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
     device.pushErrorScope('validation');
     const view = { rotation: o.rotation ?? 0, zoom: o.zoom ?? 1, cx: o.cx ?? 0.5, cy: o.cy ?? 0.5 }, surface = o.surface ?? !!rebuilt;
     const key = JSON.stringify([size, o.settings ?? {}, view, surface]);
@@ -177,7 +183,7 @@ const api = {
     }
     const plate = lab.keptPlate();
     if (!plate) throw new Error('lensLab.draw: the lab kept no plate');
-    const fields: PlateFluidFields = laid ? { ...plate.leadFields, vel: laid.vel, dye: laid.dye, surface: laid.surface } : plate.leadFields;
+    const fields: PlateFluidFields = laid ? { ...plate.leadFields, vel: laid.vel, dye: laid.dye, surface: laid.surface, ...o.fields } : { ...plate.leadFields, ...o.fields };
     const sound = o.sound ?? 0;
     const params = new Float32Array(CARTRIDGE_MAX_PARAMS);
     (o.params ?? lens.defaultParams).forEach((v, i) => { params[i] = v; });

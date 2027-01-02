@@ -22,18 +22,22 @@
  *           their own dents pull together held apart, and one sent at the rim turned back
  *   light   the lens on a surface laid by hand, turned, dyed, curved and with
  *           the dial up: the open surface and a drop, pixel by pixel
+ *   share   the drops are handed to their lens where the shaken dish's waves
+ *           are handed to every other one, so with both live each gets its own:
+ *           by the lens that is drawn, not the one picked
  *   move    the grid moves under it, as the governor moves it in a show: the
  *           drops and the wave are where they were
  *   off     without the lens, a shaken dish asks the device for exactly what a
  *           build with the drops cut out asks for, and its surface, liquid and
- *           dye are equal to the bit, before the drops and after them
+ *           dye are equal to the bit before the drops come; once they have gone
+ *           it holds nothing of theirs and asks for no more than it did
  *
  * and each has a build with the fault it is there to find, which must fail
  * it: a landing that drags three times as hard, a dent laid at the end of a
  * drop's step and not its middle, the wave tuned to first order only, a dent
  * three times too deep, one laid fresh, a landing that knows no third harmonic,
- * no air film and no rim, a drop over a flat mirror, drops left behind by the grid, and
- * drops in every shaken dish. `--part=walk,light` runs some of them, `--keep`
+ * no air film and no rim, a drop over a flat mirror, the waves handed to the drops' lens and the drops
+ * to every lens, drops left behind by the grid, and drops in every shaken dish. `--part=walk,light` runs some of them, `--keep`
  * skips the faults.
  */
 import { readFileSync } from 'node:fs';
@@ -118,6 +122,22 @@ const READ = {
     }
     return { out, lens: P.numbers.lens, K: E.lenses().five };
   }, { LIT, SIZE, MIDDLE, TEXELS, HZ, views: LIT.map(view) }),
+  share: (page) => page.evaluate(async () => {
+    const P = window.walkerLab, lab = window.lab, E = window.lensLab, errs = [];
+    await lab.create(64, 64, false);
+    await lab.step(4, { faraday: 0.9, faradayHz: 32, walkers: true, magnetSeconds: 1 / 40 });
+    P.lay([[0.1, 0.1, 0, 0], [0.08, 0.11, 0, 0]], true);
+    await lab.step(1, { faraday: 0.9, faradayHz: 32, walkers: true, magnetSeconds: 1 / 40 });
+    const WAVES = { kind: 0, waves: true }, DROPS = { kind: 6 };
+    const shot = async (as, which, fields, hurry) => { const d = await E.draw(256, { ...which, as, fields, hurry, physical: true, zoom: 4, again: true }); if (d.error || (!hurry && !(d.own && d.drawn))) errs.push(`${as}: ${d.error ?? 'not drawn'}`); return d; };
+    // First, while the drops' lens has never been built: it is picked over the waves', and until its shader is there the frame is the waves' lens still.
+    await shot('waves both', WAVES);
+    const late = await shot('picked', DROPS, undefined, true);
+    await shot('drops both', DROPS); await shot('drops alone', DROPS, { faradayEta: null }); await shot('drops none', DROPS, { walkers: null });
+    await shot('waves alone', WAVES, { walkers: null }); await shot('waves none', WAVES, { faradayEta: null });
+    const f = lab.keptPlate().leadFields, diff = (a, b) => E.diff(`${a}.lens`, `${b}.lens`);
+    return { errs, live: [!!f.walkers, !!f.faradayEta], late: late.own, drops: diff('drops both', 'drops alone'), dropsNone: diff('drops both', 'drops none'), waves: diff('waves both', 'waves alone'), wavesNone: diff('waves both', 'waves none'), picked: diff('picked', 'waves both') };
+  }),
   move: (page) => page.evaluate(async () => {
     const P = window.walkerLab, lab = window.lab, out = [];
     for (const walkers of [true, undefined]) {
@@ -297,6 +317,14 @@ const JUDGE = {
     });
     return t;
   },
+  share(r) {
+    const t = [], told = (d) => `${d.count} of ${d.texels} pixels differ, by ${d.max.toFixed(3)} at most`, same = (d) => d.count === 0 && d.bad === 0;
+    t.push([r.errs.length === 0 && r.live.every(Boolean) && r.dropsNone.max > 0.05 && r.wavesNone.max > 0.05, 'the drops and the waves are both live, and a lens without its own draws another picture', `${told(r.dropsNone)}; ${told(r.wavesNone)}${r.errs.length ? `; ${r.errs.join('; ')}` : ''}`]);
+    t.push([same(r.drops), 'the drops\' lens is handed the drops, with the waves live or not', told(r.drops)]);
+    t.push([same(r.waves), 'a cartridge that reads the waves is handed them, with the drops live or not', told(r.waves)]);
+    t.push([!r.late && same(r.picked), 'and goes on being handed them while the drops\' lens, just picked, is still built', told(r.picked)]);
+    return t;
+  },
   move([on, water]) {
     const t = [];
     const same = on.after && on.before.drops.every((v, i) => v === on.after.drops[i]) && on.before.hash === on.after.hash;
@@ -332,6 +360,7 @@ const SMALL = patched('small', 'gpu/wgsl/faraday.ts', [['let nonlin = -gEff * (l
 const BARE = patched('bare-drops', KERNELS, [['if (F.more.w < 0.5) {', 'if (false) {']]);
 /** What a part is read on beside its own build, and the change its own build carries. */
 const BESIDE = { off: [CUT], walk: [] }, BASE = { walk: [SMALL, BARE] };
+const PASS = 'gpu/cartridgePass.ts', HANDED = "    const lensStore = ownField === 'walkers' ? fields?.walkers ?? null : faradayEta;";
 /** Each part's faults: what each is, the build that has it, and how many of the part's lines must go red. */
 const FAULT = {
   book: [['a landing that drags three times as hard', patched('drag', 'lib/walkers.ts', [['WALKER_SKID = 0.17', 'WALKER_SKID = 0.51']]), 3]],
@@ -346,6 +375,10 @@ const FAULT = {
   ],
   touch: [['no film of air and no rim', patched('bare', KERNELS, [['far < 2.2 * W.drop.y && far > 1e-9', 'far < 0.0'], ['if (r > W.air.w) {', 'if (false) {']]), 2]],
   light: [['a drop over a flat mirror', patched('flat', 'gpu/wgsl/lenses/pilotWave.ts', [['var dir = reflect(through.dir, n);', 'var dir = reflect(through.dir, vec3f(0.0, 0.0, 1.0));']]), 4]],
+  share: [
+    ['the waves handed to the drops\' lens', patched('handed', PASS, [[HANDED, '    const lensStore = fields?.faradayEta ?? null;']]), 1],
+    ['the drops handed to every lens', patched('everyone', PASS, [[HANDED, '    const lensStore = fields?.walkers ?? faradayEta;']]), 2],
+  ],
   move: [['a dish left behind by the grid', patched('behind', 'gpu/fluid/cover.ts', [['      this.faradayPlate.take(enc, carry.faraday);\n', '']]), 2]],
   off: [['drops in every shaken dish', patched('always', DISH, [['    this.hold(walking);\n', '    this.hold(true);\n']]), 3]],
 };

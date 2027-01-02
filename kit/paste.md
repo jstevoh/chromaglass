@@ -466,6 +466,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`clearFilmDye`|Film Dye|0 to 1|0|level|
 |`clearFilmPulse`|Film Pulse|0 to 1|0|level|
 |`clearFilmStars`|Film Stars|0 to 1|0|level|
+|`clockGlow`|Clock Glow|0 to 1|0|level|
 |`colorizer`|Colouriser|0 to 1|0|level|
 |`colorizerBands`|Colour Steps|2 to 16|7|steps (step 1)|
 |`colorizerTurn`|Colour Turn|-180 to 180|0|degrees|

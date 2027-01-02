@@ -305,7 +305,7 @@
     {
       "name": "A poured still lays each cell the picture's share of it",
       "shard": "logic",
-      "run": "npm run pouredge -- --owed=edge,fine,own,box,logobox",
+      "run": "npm run pouredge -- --owed=logobox",
       "why": [
         "A logo poured on a turned dish had saw-toothed edges, and a picture",
         "finer than the grid came out speckled (PLAN 37x-12l, 37x-12m, 37x-12n):",
@@ -1777,7 +1777,7 @@
     {
       "name": "The hands follow the kind of bar and beat",
       "shard": "sound2",
-      "run": "npm run grooveuses -- --owed=count,press,round,line,wired,swing,pace,level,strikes,hold",
+      "run": "npm run grooveuses -- --owed=count,press,round,line,lapse,wired,swing,pace,level,strikes,hold",
       "why": [
         "What the looks do with the groove (PLAN 57-95, 57-96, 57-97): fourteen",
         "made songs through the real analyser, bar grid, off-beat ear, accent",
@@ -1787,7 +1787,8 @@
         "from the first sound is wrong. A",
         "five and a seven, each grouped both ways: counted, the one named, the",
         "one pressed hardest and the second group's start next, a Swirl once",
-        "round a bar, the phone's line saying in five. A shuffle with its chop",
+        "round a bar, the phone's line saying in five, and the count kept about",
+        "four bars once the ear stops saying it, then let go. A shuffle with its chop",
         "on the swung and: the off-beat hand there, 0.03 s before to 0.12 after.",
         "A two-beat rocked every beat, a house kick pressed alike four times a",
         "bar, a tresillo's strikes the hardest presses, the swing after a drop",
@@ -5238,7 +5239,7 @@
     {
       "name": "The clock by its own light is thin blue rings on black",
       "shard": "lab",
-      "run": "npm run nightrings -- --owed=look,plate,hit",
+      "run": "npm run nightrings",
       "minutes": 4,
       "timeout": 12,
       "why": [
@@ -12454,7 +12455,9 @@
         "step asks the device for exactly what a build with the feature cut out asks for and its",
         "liquid and dye are equal to the bit, before the lens is on and after. Beside a slanted drop of",
         "ferrofluid the water keeps its own colour up to the line. When the governor moves the grid",
-        "every thread stays as taut as it was. Nine faults put back, one a part, must each fail it."
+        "every thread stays as taut as it was. The lens's field stands where the nematic's does in a",
+        "cartridge's group: with both live each lens draws as it does alone, and the one drawn goes on",
+        "being handed its own while another is built. Ten faults put back, one a part, must each fail it."
       ]
     },
     {

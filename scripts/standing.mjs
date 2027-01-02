@@ -51,8 +51,8 @@
  *      near the magnet past 1.05 (the field's own heap, PLAN 38k-7), and
  *      the layer spreading
  *      back over the glass (covering 0.3 more of the plate near the magnet
- *      than under it), 0.8 of the onset's field after as long as the
- *      Magnet held them; sinking, not wiped: half a second in, a top still
+ *      than under it), 0.8 of the onset's field after twice as long
+ *      as the Magnet held them; sinking, not wiped: half a second in, a top still
  *      past full, and the film running throughout. Real domes stay a little under the
  *      field that raised them (the hysteresis), but by a few per cent of
  *      it, not a fifth; and here not at all: turned to 0.95 of the onset on
@@ -152,9 +152,22 @@ try {
 
   const fmt = (r) => `${r.domes} domes, spaced ${r.spacing.toFixed(4)}, cover ${r.cover.toFixed(2)}, peak ${r.peak.toFixed(2)}`;
   // The hand's magnet, read after RISE and as long again; then turned down
-  // under the onset for as long as it was held, read 32 steps in (half a
-  // second; legs step in fours) and at the end.
-  const DOWN = 2 * RISE;
+  // under the onset for twice as long as it was held, read 32 steps in (half
+  // a second; legs step in fours) and at the end.
+  //
+  // It was held down as long as it was held up, 480 steps, and read 1.03
+  // (f196e6d4). Since 29c-5 (91965fb5) the magnet's pull has no limit of
+  // 2.4 cells a step, and it stands the same liquid (depth 1.00 within 0.08,
+  // before and after) in fewer, taller domes drawn closer in: 7 over 0.35 of
+  // the circle where there were 15 over 0.42. Let go, they first have to run
+  // back out over it, and then sink just as they did, 480 steps late: depth
+  // 0.848, 0.777, 0.734 at 480, 960 and 1440 steps before it, 0.846, 0.776,
+  // 0.733 at 960, 1440 and 1920 after (Metal, 2027-01-02). So the wait is
+  // those 480 steps longer and 1.2 did not move. Later merges halved the
+  // delay and left the peak a little higher for the same depth: it now reads
+  // 1.24 at 480, 1.06 at 960, and 0.91 at 1920, which is what the same field
+  // reads on a pool that never stood a dome.
+  const DOWN = 4 * RISE;
   const hand = await run([[at(0.8), RISE], [at(0.8), RISE], [at(of(0.8)), 32], [at(of(0.8)), DOWN - 32]]);
   // Part way past the onset.
   const weak = await run([[at(of(0.35 / 0.18)), RISE * 1.5]]);
@@ -266,7 +279,7 @@ try {
   */
   check('turned down under the onset, they lie back down',
     e.ran + d.ran === DOWN && e.peak > 1.1 && d.domes === 0 && d.peak < 1.2 && (d.bumps === 0 || d.bumpOff <= 0.02) && d.cover > h2.cover + 0.3 && h2.domes >= 8,
-    `${h2.domes} domes at the Magnet's field; at 0.8 of the onset's, peak ${e.peak.toFixed(2)} half a second in, ${d.domes} domes and peak ${d.peak.toFixed(2)} after as long as the Magnet held them (past 1.05 near it: ${e.over} cells, then ${d.over} in ${d.bumps} top${d.bumps === 1 ? '' : 's'}, at most ${d.bumpOff.toFixed(3)} from the axis, limit every top on the axis within 0.02; the same field on a pool that never stood domes: ${u.over} cells past 1.05 in ${u.bumps}, peak ${u.peak.toFixed(2)}), the plate near it ${d.cover.toFixed(2)} covered (${h2.cover.toFixed(2)} under the Magnet); the film running ${e.ran + d.ran} of ${DOWN} steps`);
+    `${h2.domes} domes at the Magnet's field; at 0.8 of the onset's, peak ${e.peak.toFixed(2)} half a second in, ${d.domes} domes and peak ${d.peak.toFixed(2)} after twice as long as the Magnet held them (past 1.05 near it: ${e.over} cells, then ${d.over} in ${d.bumps} top${d.bumps === 1 ? '' : 's'}, at most ${d.bumpOff.toFixed(3)} from the axis, limit every top on the axis within 0.02; the same field on a pool that never stood domes: ${u.over} cells past 1.05 in ${u.bumps}, peak ${u.peak.toFixed(2)}), the plate near it ${d.cover.toFixed(2)} covered (${h2.cover.toFixed(2)} under the Magnet); the film running ${e.ran + d.ran} of ${DOWN} steps`);
   const drift = Math.max(...[hand, weak, under].map((r) => Math.abs(r[r.length - 1].mass / r[0].mass - 1)));
   check('and none of the ferrofluid is made or lost', drift < 0.001,
     `the most any run changed it: ${(drift * 100).toFixed(3)}%`);

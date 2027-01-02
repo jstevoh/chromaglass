@@ -182,6 +182,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['uvFade', 0.01],
   ['fireLamp', 0.05],
   ['edgeLamp', 0.05],
+  ['clockGlow', 0.05],
   ['fireFlicker', 0.05],
   ['inkWater', 0.05],
   ['foamOptics', 0.05],

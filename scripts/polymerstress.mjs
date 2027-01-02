@@ -28,6 +28,10 @@
  *           sin^2(pi lag / wavelength) summed over the lamp's spectrum
  *   move    the grid moves under it, as the governor moves it in a show: every
  *           thread is as taut after as before
+ *   share   the lens's field stands where the nematic's does in a cartridge's
+ *           group (a shader may read sixteen textures, and a cartridge's own
+ *           passes and pictures need the rest), so with both live each lens is
+ *           handed its own: by the one drawn, not the one picked
  *   off     with the lens off, the app's step asks the device for exactly what
  *           a build with the feature cut out asks for, and its liquid and its
  *           dye are equal to the bit, before the lens is ever on and after
@@ -37,7 +41,7 @@
  * liquid alike, a seam where a
  * drop's rest is read into the water, a push that is never laid, a spring
  * answered forward, plane sheets for round ones, a stretch left behind by the
- * grid, and a stress carried whatever the lens. `--part=flow,light` runs some of them,
+ * grid, the nematic's field handed to every lens, and a stress carried whatever the lens. `--part=flow,light` runs some of them,
  * `--keep` skips the faults.
  */
 import { readFileSync } from 'node:fs';
@@ -261,6 +265,22 @@ const READ = {
     return { taken, before, after, next: await P.at(pts, true) };
   }),
 
+  // Both fields live at once, as a look with Active Nematic up and this lens on has them. Each lens is drawn with both and then with the other's taken away.
+  share: (page) => page.evaluate(async () => {
+    const P = window.polymerLab, lab = window.lab, E = window.lensLab, errs = [];
+    await lab.create(64, 64, false);
+    await lab.step(8, { thinGap: 1, polymer: true, nematicSeen: true, activeNematic: 0.9 });
+    P.lay('[3 + 6 * x, 2 * y, 2 + y, 1]', true);
+    const shot = async (as, kind, fields, over = {}) => { const d = await E.draw(128, { kind, again: true, as, fields, ...over }); if (d.error || (!over.hurry && !(d.own && d.drawn))) errs.push(`${as}: ${d.error ?? 'not drawn'}`); return d; };
+    // First, while the threads' lens has never been built: it is picked over the rods', and until its shader is there the frame is the rods' lens still, which must be handed the rods still.
+    await shot('rods both', 4);
+    const late = await shot('picked', 2, undefined, { hurry: true });
+    await shot('threads both', 2); await shot('threads alone', 2, { nematicQ: null }); await shot('threads none', 2, { polymerC: null });
+    await shot('rods alone', 4, { polymerC: null }); await shot('rods none', 4, { nematicQ: null });
+    const f = lab.keptPlate().leadFields;
+    return { errs, live: [!!f.polymerC, !!f.nematicQ], late: late.own, threads: E.diff('threads both.lens', 'threads alone.lens'), threadsNone: E.diff('threads both.lens', 'threads none.lens'), rods: E.diff('rods both.lens', 'rods alone.lens'), rodsNone: E.diff('rods both.lens', 'rods none.lens'), picked: E.diff('picked.lens', 'rods both.lens') };
+  }),
+
   off: (page) => page.evaluate(async () => {
     const P = window.polymerLab, lab = window.lab, L = 64;
     const over = (polymer) => ({ thinGap: 1, polymer });
@@ -380,6 +400,14 @@ const JUDGE = {
     t.push([kept.length === 3 && kept.every((v) => v < 1 && v > 0.9), 'and the next step goes on from there', `${kept.map((v) => n(v, 3)).join(', ') || 'nothing'} of it left a step later`]);
     return t;
   },
+  share(r) {
+    const t = [], told = (d) => `${d.count} of ${d.texels} pixels differ, by ${n(d.max, 2)} at most`, same = (d) => d.count === 0 && d.bad === 0;
+    t.push([r.errs.length === 0 && r.live.every(Boolean) && r.threadsNone.max > 0.1 && r.rodsNone.max > 0.1, 'control: both fields are live, and without its own each lens is another picture', `${told(r.threadsNone)}; ${told(r.rodsNone)}${r.errs.length ? `; ${r.errs.join('; ')}` : ''}`]);
+    t.push([same(r.threads), 'this lens is handed the threads, with the rods live or not', told(r.threads)]);
+    t.push([same(r.rods), 'the nematic lens is handed the rods, with the threads live or not', told(r.rods)]);
+    t.push([!r.late && same(r.picked), 'and goes on being handed them while this one, just picked, is still built', told(r.picked)]);
+    return t;
+  },
   off(r, K, cut) {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), t = [];
     const c = (q) => `${q.textures} textures, ${q.buffers} buffers, ${q.passes} passes, ${q.dispatches} dispatches`;
@@ -398,7 +426,7 @@ function spectrum(lag, K) { return K.colourOf(lag); }
 
 // ------------------------------------------------------------------- the runs
 
-const KERNELS = 'gpu/wgsl/polymer.ts', COVER = 'gpu/fluid/cover.ts', LENS = 'gpu/wgsl/lenses/polymer.ts';
+const KERNELS = 'gpu/wgsl/polymer.ts', COVER = 'gpu/fluid/cover.ts', LENS = 'gpu/wgsl/lenses/polymer.ts', PASS = 'gpu/cartridgePass.ts';
 /** The feature cut out of the step: what `off` is compared with. */
 const CUT = patched('cut', COVER, [['    this.stepPolymer(enc, p);\n', ''], ['    if (this.polymerPlate && this.thinLive) {', '    if (false) {']]);
 /** Each part's fault, and how many of its lines must go red. */
@@ -413,6 +441,7 @@ const FAULT = {
   light: ['plane sheets for round ones', patched('plane', LENS, [['apart = length(vec2f(c.x - c.z, 2.0 * c.y));', 'apart = abs(2.0 * c.y);']])],
   edge: ['the rest inside a drop spread over the water beside it', patched('seam', LENS, [['if (c.w <= 0.5) {', 'if (true) {']])],
   move: ['a stretch left behind by the grid', patched('behind', COVER, [['this.polymerPlate.take(enc, carry.polymer);', 'this.polymerPlate.reset();']])],
+  share: ['the nematic\'s field handed to every lens', patched('handed', PASS, [['    const lensField = ownField === \'polymerC\' ? fields?.polymerC ?? null : nematicQ;', '    const lensField = fields?.nematicQ ?? null;']])],
   off: ['a stress carried whatever the lens', patched('always', COVER, [['    if (!p.polymer) {', '    if (false) {']])],
 };
 

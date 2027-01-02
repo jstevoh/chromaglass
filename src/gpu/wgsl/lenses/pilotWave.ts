@@ -183,23 +183,25 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   // The open surface: the ray straight down, mirrored in the real slope.
   let n = normalize(vec3f(-cell.slope * lift, 1.0));
-  let drops = (u32(U.flags) & 256u) != 0u && cg_walkers[0].w > 0.5;
+  // faradayEta is the drops here: this lens's own field stands in that place while it is drawn (ownField), four floats each.
+  let drops = (u32(U.flags) & 128u) != 0u && arrayLength(&faradayEta) >= 8u && faradayEta[3] > 0.5;
   let index = select(cell.ior, PILOT_INDEX, drops);
   let mirror = optFresnel(n.z, 1.0, index);
   var shade = mirror * pilotLamps(reflect(vec3f(0.0, 0.0, -1.0), n), 2.0 * lift * abs(cell.kappa) * pixelM) + (1.0 - mirror) * pilotBody(fuv, cell);
 
   if (drops) {
-    let radius = cg_walkers[0].x;
-    let dish = cg_walkers[0].z;
+    let radius = faradayEta[0];
+    let dish = faradayEta[2];
     let here = fuv * dish;
-    let count = min(u32(cg_walkers[0].y), arrayLength(&cg_walkers) - 1u);
+    let count = min(u32(faradayEta[1]), arrayLength(&faradayEta) / 4u - 1u);
     for (var i = 1u; i <= count; i++) {
-      let o = here - cg_walkers[i].xy;
+      let at = vec2f(faradayEta[4u * i], faradayEta[4u * i + 1u]);
+      let o = here - at;
       let r = length(o);
       // The share of this pixel the ball covers, from an edge one pixel wide.
       let cover = clamp(0.5 + (radius - r) / pixelM, 0.0, 1.0);
       if (cover > 0.0) {
-        shade = mix(shade, pilotDrop(o / max(radius, r), cg_walkers[i].xy / dish, radius / dish, lift, pixelM / radius), cover);
+        shade = mix(shade, pilotDrop(o / max(radius, r), at / dish, radius / dish, lift, pixelM / radius), cover);
       }
     }
   }
@@ -213,6 +215,7 @@ export const PILOT_WAVE_LENS: BuiltInPhysicsCartridge = {
   description: 'Drops of silicone oil bouncing on a shaken dish, each pushed by the waves its own landings left, seen straight down under three coloured lamps mirrored in the real surface.',
   usesFeedback: false,
   defaultParams: [1],
+  ownField: 'walkers',
   palette: ['#ff9a1f', '#f21b8c', '#1b6cff'],
   wgsl: `${LENS_SURFACE_WGSL}\n${PILOT_WAVE_BODY_WGSL}`,
 };

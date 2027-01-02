@@ -571,11 +571,11 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       ],
     },
   },
-  // 17. Discovery: Magneto-Acoustic Ferrofluid × Dual-Tone Faraday Superlattice
+  // 17. Discovery: Magneto-Acoustic Ferrofluid × Faraday Lattice, with drops walking on it
   {
     id: 'magnetic-lattice',
     name: 'Magnetic Lattice',
-    description: 'Magneto-acoustic ferrofluid × Faraday superlattice: dual-frequency Faraday quasi-crystal waves interlock with a Rosensweig ferrofluid labyrinth in vibrant teal, hot pink, gold, ultramarine, and purple with zero white glare.',
+    description: 'Magneto-acoustic ferrofluid × Faraday lattice: drops walk the standing waves of a shaken dish over a Rosensweig ferrofluid labyrinth, in vibrant teal, hot pink, gold, ultramarine, and purple with zero white glare.',
     settings: {
       ...BASE_DARK_PLATE,
       phaseAmount: 0.56,
@@ -587,11 +587,10 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       magnetWalk: 0.24,
       ferroLabyrinth: 0.98,
       mazeDetail: 0.92,
-      // Two tones a fifth apart, each a little past the shaking the walking drops' oil stands up at by itself (0.67 g at 20 a second, 1.06 g at 30: lib/faraday.ts), so the lattice stands and the drops ride it.
+      // One tone, a twentieth past the shaking the walking drops' oil stands up at by itself (0.67 g at 20 a second: lib/faraday.ts), so the lattice stands
+      // and the drops walk over it at 8 to 10 mm/s. It had a second tone at 30: the two together pinned every drop where it was (0.5 mm/s).
       faradayHz: 20,
       faraday: 0.7,
-      faradayHz2: 30,
-      faraday2: 1.1,
       oilTension: 0.52,
       oilBodies: 0.60,
       oilPartition: 0.60,

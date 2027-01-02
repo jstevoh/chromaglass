@@ -42,6 +42,29 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     front curls into a spiral, the patterns a dish of BZ is famous for.
     u is the activator (HBrO₂), v the oxidised catalyst (ferroin's blue).
 
+    Two things about how it is stepped, both seen when the plate was first lit
+    by the activator alone (Night Rings, 62-5, where the lamp no longer hides
+    them).
+
+    Behind a wave the bromide holds u near q, and there the last term is
+    hundreds of times stiffer than the rest: a plain step of 0.01 overshot to
+    below 0, was clamped there, and was thrown back up past 0.02 on the next,
+    for ever. Neighbours fell out of step, and the wake, which should be dark,
+    was covered in contour lines a cell apart (up to 48 of 255 in the blue). So
+    where the step times that term's own slope is over 1, where a plain step
+    would hop, the step is divided by it, which is Newton's step to the term's
+    rest: it settles there instead. Everywhere else the step is the plain one.
+    (Divided by one plus it, the usual linearly implicit step, the wake is as
+    clean, but a dish at rest then winds up to fire by itself 12% slower than
+    the chemistry says, `npm run rxntheory`.) The front is where it was to half
+    a cell over 30 s.
+
+    And the front is thinner than it is resolved (√(Dε) is a fifth of a cell),
+    so it feels the grid: with the four neighbours alone a ring ran 8% slower
+    on the diagonals and came out a rounded diamond. A wave in a dish is round.
+    The nine-cell Laplacian has the same error in every direction to leading
+    order, and the diagonals come within 3% of the axes, the axes as they were.
+
     A.a.x = the step, A.a.z = the grid, A.a.w = D for u, in cells² per unit
     time.
   */
@@ -54,16 +77,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(n) || id.y >= u32(n)) { return; }
   let p = vec2i(id.xy);
   let m = r4(p, n);
-  let lap = r4(p + vec2i(1, 0), n) + r4(p - vec2i(1, 0), n) + r4(p + vec2i(0, 1), n) + r4(p - vec2i(0, 1), n) - 4.0 * m;
+  let side = r4(p + vec2i(1, 0), n).r + r4(p - vec2i(1, 0), n).r + r4(p + vec2i(0, 1), n).r + r4(p - vec2i(0, 1), n).r;
+  let corner = r4(p + vec2i(1, 1), n).r + r4(p - vec2i(1, 1), n).r + r4(p + vec2i(1, -1), n).r + r4(p - vec2i(1, -1), n).r;
+  let lap = (4.0 * side + corner - 20.0 * m.r) / 6.0;
   let dt = A.a.x;
   let u = m.r;
   let v = m.g;
   let eps = 0.05;
   let q = 0.002;
   let f = 1.4;
-  let du = (u - u * u - f * v * (u - q) / (u + q)) / eps + A.a.w * lap.r;
+  let du = (u - u * u - f * v * (u - q) / (u + q)) / eps + A.a.w * lap;
+  let slope = f * v * 2.0 * q / ((u + q) * (u + q) * eps);
   let dv = u - v;
-  textureStore(dst, p, vec4f(clamp(u + dt * du, 0.0, 1.0), clamp(v + dt * dv, 0.0, 1.0), m.b, m.a));
+  textureStore(dst, p, vec4f(clamp(u + dt * du / max(1.0, dt * slope), 0.0, 1.0), clamp(v + dt * dv, 0.0, 1.0), m.b, m.a));
 }`,
 
   /*
