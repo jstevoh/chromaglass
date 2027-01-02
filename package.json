@@ -541,6 +541,7 @@
     "blackmirror": "node scripts/blackmirror.mjs",
     "nightlamp": "node scripts/nightlamp.mjs",
     "foamlight": "node scripts/foamlight.mjs",
+    "foamlife": "esbuild scripts/foamlife.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/foamlife.mjs && node node_modules/.cache/foamlife.mjs",
     "foamoptics": "node scripts/foamoptics.mjs",
     "satellites": "node scripts/satellites.mjs",
     "ringlight": "node scripts/ringlight.mjs",
