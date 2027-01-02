@@ -14,6 +14,7 @@
  * confidence falls away and the clock hands back to plain detection.
  */
 
+import { StillPlaying } from './beatFollow.ts';
 import { PlateKick } from './plateKick.ts';
 
 export interface BeatTick {
@@ -26,6 +27,15 @@ export interface BeatTick {
 const MIN_PERIOD = 300;    // 200 bpm
 const MAX_PERIOD = 1000;   // 60 bpm
 const ONSET = 0.45;
+/**
+ * How far from the followed beat, in beats, an onset is no longer that beat
+ * played early or late (`follow`), and how far before it is the half beat's
+ * neighbourhood. A swung "and" falls two thirds of the way through the beat,
+ * 0.33 from the next one, and a straight one at 0.5, so a drum from 0.3 on is
+ * an "and", and what falls between the two is nobody's place in the bar.
+ */
+const OFF_BEAT = 0.15;
+const AND_FROM = 0.3;
 /**
  * An onset from a level crossing a line, for a caller that has only a level.
  *
@@ -100,7 +110,59 @@ export class BeatClock {
     return now < this.externalUntil;
   }
 
+  /** Whether the band it would follow is still playing; here for the same reason `plate` is: a new clock starts a new song. */
+  readonly playing = new StillPlaying();
+  /** Until when the clock is following a beat worked out from the whole song (`follow`). */
+  private followUntil = -Infinity;
+  /** The moment the last press was for, ms: the onset heard, or the beat run ahead of. */
+  private pressedFor = -Infinity;
+
+  /** True while the beat is the one `follow` hands over, and nothing outside the room is setting it. */
+  following(now: number, trust = 1): boolean {
+    return trust > 0 && now < this.followUntil && !this.driven(now);
+  }
+
+  /**
+   * Keep to a beat worked out from the whole song: `beatAt`, when one of its
+   * beats fell or will fall, and its period, both in this clock's ms. Called
+   * every frame while that beat is sure (`lib/beatFollow.ts` says when), and a
+   * quarter of a second after the last call the clock is on its own again.
+   *
+   * On its own this clock times a beat from the last onset and the gaps
+   * between the last few, which a record's four on the floor fits and a band
+   * in a room does not: with a live band it held a beat for a quarter of the
+   * song, and half of what it pressed fell between the beats.
+   *
+   * Less than `setExternal`, which is a cable telling the truth: a drum on
+   * the half beat still presses the plate (`update`), and an outside tempo wins.
+   */
+  follow(now: number, period: number, beatAt: number): void {
+    if (!(period > 0) || this.driven(now)) return;
+    const was = this.following(now);
+    this.followUntil = now + 250;
+    this.period = fold(period);
+    // Sure enough to press on, and not so sure that it goes on by itself: each
+    // beat missed takes 0.2, and from 1 a band that stopped dead was still
+    // being pressed for three beats after. From here it is one.
+    this.confidence = 0.8;
+    // The beat of that grid nearest the one already expected, so a beat fired
+    // ahead stays fired while its time is refined.
+    const near = was ? this.predictedAt : now;
+    this.predictedAt = beatAt + Math.round((near - beatAt) / this.period) * this.period;
+    // Taking the grid up, that is the beat nearest now: done with if the plate
+    // has had it (the "and" before it is not it) or if it is already gone.
+    if (!was) {
+      this.firedPrediction = Math.abs(this.predictedAt - this.pressedFor) < this.period * AND_FROM
+        || now > this.predictedAt + this.period * OFF_BEAT;
+    }
+    // Kept for when the following stops: the next onset is judged from here,
+    // and from a beat minutes old it was taken for whatever beat it fell on.
+    this.lastBeat = this.predictedAt > now ? this.predictedAt - this.period : this.predictedAt;
+  }
+
   reset(): void {
+    this.followUntil = -Infinity;
+    this.pressedFor = -Infinity;
     this.period = 0;
     this.confidence = 0;
     this.onsetHead = 0;
@@ -162,14 +224,14 @@ export class BeatClock {
    * Whether the clock is sure enough of its beat to run ahead of the
    * microphone: it has a period, and either something outside is setting the
    * tempo or its confidence, scaled by how far the show trusts it (Beat
-   * Prediction), is at least a half.
+   * Prediction), is at least a half, or it is following the song's own beat.
    *
    * Public because sound learn's triggers (`soundLearn.ts`) fire ahead of the
    * sound on exactly the beats this clock fires ahead on, and two copies of
    * the rule would be two answers to "is the beat locked" on the same frame.
    */
   isLocked(now: number, trust: number): boolean {
-    return this.period > 0 && (this.driven(now) || this.confidence * trust >= 0.5);
+    return this.period > 0 && (this.driven(now) || this.following(now, trust) || this.confidence * trust >= 0.5);
   }
 
   /** The next beat the clock expects, in ms, or 0 while it has no beat. */
@@ -196,8 +258,13 @@ export class BeatClock {
    * An onset is taken once: the same reading seen on two frames (the loop
    * and the ear do not tick together) carries the same time, and the second
    * is not a second kick.
+   *
+   * `drum` is whether that onset was a bass drum's. The ear's beat is the kick
+   * where a kick keeps time and the band's attacks where none does
+   * (`hitSource.ts` `beatAt`), and only a drum is pressed between the beats of
+   * a song the clock is following.
    */
-  update(now: number, heardAt: number | null, trust: number, leadMs: number): BeatTick {
+  update(now: number, heardAt: number | null, trust: number, leadMs: number, drum = true): BeatTick {
     const onset = heardAt !== null && heardAt > this.lastHeard;
     if (onset) this.lastHeard = heardAt;
     const at = onset ? Math.min(now, heardAt) : now;
@@ -215,6 +282,7 @@ export class BeatClock {
     // from the desk or a hand on a tap button.
     const driven = this.driven(now);
     const locked = this.isLocked(now, trust);
+    const following = this.following(now, trust);
 
     if (onset) {
       this.lastOnsetAt = at;
@@ -230,11 +298,20 @@ export class BeatClock {
       }
       // A heard beat the clock already fired for is the same beat: absorb it.
       // (Judged before the onset re-times the clock.)
-      const sameBeat = locked && this.firedPrediction && Math.abs(at - this.predictedAt) < this.period * 0.3;
+      let sameBeat = locked && this.firedPrediction && Math.abs(at - this.predictedAt) < this.period * 0.3;
+      if (following) {
+        // On the song's own beat an onset is that beat, heard before the clock
+        // got to it or after; the "and" if a drum played it; and otherwise a
+        // guitar, an echo or the crowd, which is not a hand on the glass.
+        const beats = (at - this.predictedAt) / this.period, off = Math.abs(beats - Math.round(beats));
+        if (off > OFF_BEAT) sameBeat = !(drum && off > AND_FROM);
+        else if (!sameBeat && Math.round(beats) === 0) this.firedPrediction = true;
+      }
       // Driven from outside, an onset is only ever a thing to absorb. Letting
       // `hear` run would let a loud crowd or a bass note off the grid pull the
-      // period away from the clock that is telling the truth.
-      if (!driven) this.hear(at);
+      // period away from the clock that is telling the truth. Following, the
+      // song's beat is likewise the better answer than its last onset.
+      if (!driven && !following) this.hear(at);
       if (!sameBeat) kick = true;
     }
 
@@ -242,7 +319,7 @@ export class BeatClock {
       // Missed: the prediction came and went with no onset near it. Not while
       // driven — a clock is right about the beat whether or not anything in
       // the room happened to be loud on it.
-      if (!driven && this.firedPrediction && now > this.predictedAt + this.period * 0.35) {
+      if (!driven && !following && this.firedPrediction && now > this.predictedAt + this.period * 0.35) {
         this.confidence = Math.max(0, this.confidence - 0.2);
         this.lastBeat = this.predictedAt;               // coast on the clock's own time
         this.predictedAt += this.period;
@@ -259,6 +336,7 @@ export class BeatClock {
       }
     }
 
+    if (kick) this.pressedFor = predicted ? this.predictedAt : at;
     this.tick.kick = kick;
     this.tick.predicted = predicted;
     return this.tick;

@@ -1666,6 +1666,24 @@
       ]
     },
     {
+      "name": "The plate keeps a live band's beat",
+      "shard": "sound2",
+      "pr": "own",
+      "run": "npm run livebeat",
+      "why": [
+        "A live band's beat (PLAN 14z-15). Ten recordings of bar bands said the",
+        "beat clock pressed about half the beats and put about half its",
+        "presses between them; where the bar grid is sure the clock now keeps",
+        "to the grid's beat (src/lib/beatFollow.ts). Six made styles with a",
+        "wandering tempo, from the mixer and in a hall with a crowd, a feed 30",
+        "dB quiet and one clipped, a bass drum between beats still pressed,",
+        "talking after a song pressing no more than before, and Beat Prediction",
+        "at nothing the show it was. The clock alone is the control and must",
+        "fail most of the bars. About half a minute, and it is about the ear, so a",
+        "PR that touches neither does not wait for it."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",
