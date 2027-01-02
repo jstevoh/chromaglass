@@ -64,6 +64,16 @@ function AddonRow({ row, touch }: { row: AddonShelfRow; touch: boolean }) {
         </p>
       )}
 
+      {row.waiting && (
+        <p
+          role="status"
+          data-testid="addon-waiting"
+          className="break-words rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[12px] leading-snug text-muted"
+        >
+          {row.waiting}
+        </p>
+      )}
+
       {row.dials.length > 0 && (
         <div className="flex flex-col pt-1">
           {row.dials.map(({ dial, value }) => (

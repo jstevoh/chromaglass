@@ -53,7 +53,7 @@ export interface RigFixtureGroup {
   stride: number;
   ceiling?: number;
   shutterOpen?: number;
-  /** Steady 0..1 level for `hold` fixtures (e.g. hazer at 0.30) that survives blackout. */
+  /** Steady 0..1 level for `hold` fixtures (starts at 0 so hazers never fire unasked) that survives blackout. */
   hold?: number;
   panBounds?: [number, number];
   tiltBounds?: [number, number];
@@ -160,9 +160,11 @@ export const RIG_TEMPLATES: readonly RigTemplate[] = [
   },
   {
     id: 'hazer-hold',
-    label: 'Hazer Hold (30%)',
+    label: 'Hazer Hold',
     shortLabel: 'Hazer',
-    group: { name: 'Hazer', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0.3 },
+    // Start at 0 so placing a hazer never pumps unasked or holds haze through a blackout;
+    // the operator raises the hold level by hand (PLAN 63-rev-holdzero).
+    group: { name: 'Hazer', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0 },
   },
 ];
 
@@ -191,7 +193,7 @@ export const CAPTURE_CLUB_RIG: VenueRig = {
       shutterOpen: 255,
     },
     { id: 'accent-1', name: 'Blinders', role: 'accent', universe: 0, start: 117, count: 2, slots: ['d'], stride: 1, trigger: 'any' },
-    { id: 'hold-1', name: 'Smoke Box Hazer', role: 'hold', universe: 0, start: 119, count: 1, slots: ['d', 'd'], stride: 2, hold: 0.3 },
+    { id: 'hold-1', name: 'Smoke Box Hazer', role: 'hold', universe: 0, start: 119, count: 1, slots: ['d', 'd'], stride: 2, hold: 0 },
   ],
 };
 
@@ -264,7 +266,9 @@ export function normalizeRigGroup(raw: unknown, index = 0): RigFixtureGroup | nu
   if (role === 'bar') group.cells = cells;
   if (o.ceiling !== undefined) group.ceiling = clampUnit(o.ceiling, 1);
   if (o.shutterOpen !== undefined) group.shutterOpen = clampInt(o.shutterOpen, 255, 0, 255);
-  if (role === 'hold' || o.hold !== undefined) group.hold = clampUnit(o.hold, 0.3);
+  // Default missing or unreadable hold levels to 0 so hazers never fire unasked,
+  // while keeping any level written in a saved rig file as written (PLAN 63-rev-holdzero).
+  if (role === 'hold' || o.hold !== undefined) group.hold = clampUnit(o.hold, 0);
   if (role === 'mover') {
     group.panBounds = cleanBounds(o.panBounds, [0.25, 0.75]);
     group.tiltBounds = cleanBounds(o.tiltBounds, [0.2, 0.65]);

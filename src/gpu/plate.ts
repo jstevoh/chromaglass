@@ -816,6 +816,8 @@ export class WebGPUPlate {
      * with an error behind it.
      */
     format = this.format,
+    /** Stage profiler allocator for passes encoded here ('bubble caustic', 'bubble shade', and 'plate' when `timestamps` is omitted). */
+    timing?: (label: string) => GPURenderPassTimestampWrites | undefined,
   ): void {
     if (!fields.length) return;
     const grid = fields[0].dye.width;
@@ -1108,8 +1110,10 @@ export class WebGPUPlate {
     // The dye round each bubble, for the film it leaves (PLAN 38h-16cf, gpu/filmRing.ts): before the pass below, which copies the list it is laid in.
     if (this.pack.scalar('bubbleStrength') > 0.001) layFilmRings(this.device, this.pipelines, encoder, fields[0].airGeo, this.layers[0].dye, this.pack.scalar('bubbleWet'));
     // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
+    // Timed on the stage's profiler (PLAN 38h-16bs) before asking for 'plate' so query indices stay in encode order.
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
-      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));
+      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'), timing);
+    const plateTs = timestamps ?? timing?.('plate');
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1126,17 +1130,17 @@ export class WebGPUPlate {
     const aux = this.aux ? viewOf(this.aux) : null;
 
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
-    if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
+    if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, plateTs, toTexture, format, this.trackBuf)) return;
     const downstreamTarget = projLensOn ? this.projLens.sceneView(size.width, size.height) : target;
     if (lensOn && aux && this.aux) {
-      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
+      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
       this.glint.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank, runSpec);
       if (projLensOn) this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
     if (focusOn && aux) {
       const into = this.focus.targets(size.width, size.height, two);
-      this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
+      this.display(encoder, into.scene, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, FOCUS_SCENE_FORMAT, { view: into.share, pipe: focusPipe });
       const glints = satsOnly && this.focus.scene
         ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, fields[0].air ?? this.blank, this.focus.scene, size.width, size.height)
         : null;
@@ -1148,7 +1152,7 @@ export class WebGPUPlate {
       this.keptMissStreak = 0;
       this.releaseKept();
       // The display chosen at the head (projSceneFor), which was named for this branch's aux: the camera's alone.
-      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, PROJECTOR_LENS_FORMAT,
+      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, true, PROJECTOR_LENS_FORMAT,
         projScene && !!aux === this.pack.scalar('cameraOn') > 0.5 ? { pipe: projScene } : undefined);
       this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
@@ -1167,7 +1171,7 @@ export class WebGPUPlate {
         if (texMatches && this.keptState?.valid) {
           lastDisplay = pipeName;
           this.fieldRate.kept++;
-          this.blitKept(encoder, target, blitPipe, timestamps);
+          this.blitKept(encoder, target, blitPipe, plateTs);
           return;
         }
       } else {
@@ -1184,7 +1188,7 @@ export class WebGPUPlate {
           this.keptFormat = format;
           if (this.keptState) this.keptState.valid = false;
         }
-        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, timestamps, false, format)) {
+        if (this.display(encoder, viewOf(this.keptFrame!), null, this.uniformBuffer, this.pack.bytes, fields, plateTs, false, format)) {
           if (this.keptState) this.keptState.valid = true;
           this.blitKept(encoder, target, blitPipe);
           return;
@@ -1196,7 +1200,7 @@ export class WebGPUPlate {
       this.keptMissStreak = 0;
       this.releaseKept();
     }
-    this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, toTexture, format);
+    this.display(encoder, target, aux, this.uniformBuffer, this.pack.bytes, fields, plateTs, toTexture, format);
   }
 
   /**

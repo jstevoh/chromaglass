@@ -1,3 +1,4 @@
+import { FavPickToggle } from './PhoneFavorites';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { VisualizerSettings } from '../../types';
@@ -185,6 +186,8 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           )}
         </div>
       )}
+      {/* Starring looks for Shuffle (PLAN 14z-7), right above the looks it stars. */}
+      <FavPickToggle />
     </>
   );
 }

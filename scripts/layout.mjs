@@ -25,7 +25,7 @@ import { deskOwedLines } from './layoutOwed.mjs';
 import { dockWindowLines } from './layoutDock.mjs';
 import { plateBarRead } from './layoutPlateBar.mjs';
 import { showGroupLines } from './layoutShowGroup.mjs';
-import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
+import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, cueListShows, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
 // The plate's resolution does not change a layout, and every millisecond the
@@ -1595,6 +1595,10 @@ try {
       const asked = run.layout ? run.layout.left.length + run.layout.right.length + run.layout.deck.length + run.layout.floating.length : 1;
       if (run.layout ? r.panels !== asked : r.panels === 0) out.push(`${run.w}×${run.h} ${run.label}: ${r.panels} panels drawn${run.layout ? ` of ${asked}` : ''}`);
       if (r.bad.length) out.push(`${run.w}×${run.h} ${run.label}: ${r.bad.slice(0, 4).join(', ')}${r.bad.length > 4 ? ` +${r.bad.length - 4}` : ''}`);
+      if (run.label === 'every panel in the deck') {
+        const cue = await pg.evaluate(cueListShows);
+        if (cue) out.push(`${run.w}×${run.h} ${run.label}: the Cues panel ${cue}`);
+      }
       // The palette list opens where it can be read to its end, wherever its button is.
       if (run.name === 'perform' && !run.layout) {
         const btn = pg.getByTestId('palette-button');

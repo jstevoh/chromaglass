@@ -581,9 +581,10 @@ export function makeDraw(
           encoder,
           plateTarget,
           size, live,
-          gpu.stage?.profiler.renderPass('plate'),
+          undefined,
           !!cam || !!post || !!out,
           plateFormat,
+          splatTiming,
         );
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
         plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));

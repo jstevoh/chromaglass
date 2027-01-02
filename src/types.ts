@@ -36,6 +36,9 @@ export type AudioFeature = (typeof AUDIO_FEATURES)[number];
 
 export const ON_NEW_SONG_MODES = ['off', 'preset', 'random'] as const;
 export type OnNewSongMode = (typeof ON_NEW_SONG_MODES)[number];
+/** Shuffle (lib/shuffle.ts, PLAN 14z-8): the look moves on by itself, on a timer or on a drop. */
+export const LOOK_SHUFFLE_MODES = ['off', 'timer', 'drop'] as const;
+export type LookShuffle = (typeof LOOK_SHUFFLE_MODES)[number];
 
 /**
  * When a Go lands (PLAN 10-go, lib/goOnMusic.ts): at once, on the next bar
@@ -189,6 +192,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   feedbackGlassTurn: number;  // that view's own turn, degrees
   feedbackEdge: number;       // how far the screen falls away round towards its edge: 0 a sharp frame
   onNewSong: OnNewSongMode;
+  lookShuffle: LookShuffle;
+  /** Seconds a shuffled look stays; on a drop, at least. */
+  lookShuffleEvery: number;
   /*
     When a Go lands (PLAN 10-go): the room's, like the fade's length, and no
     look carries it (RIG_KEYS). `now` runs none of lib/goOnMusic.ts.
@@ -1227,6 +1233,9 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     keeps the look unless someone asks for more. `npm run music` holds this.
   */
   onNewSong: 'off',
+  // Off, so no show changes its look by itself until someone asks (lib/shuffle.ts).
+  lookShuffle: 'off',
+  lookShuffleEvery: 60,
   // Now: a Go is immediate, as it was before there was a choice (PLAN 10-go). `npm run goland` holds the default to it.
   goOn: 'now',
   // Off: no song is titled until Settings > Logo & Titles or the phone's Title switch turns it on (PLAN 37x-10).

@@ -194,6 +194,9 @@ export function settingDisabledReason(
       if (!live(settings, 'clearFilm', 0.001)) return 'needs Clear Film above 0';
       return !live(settings, 'clearFilmArms', 0.001) && 'needs Film Arms above 0';
     // The lumia's kernel is not run under `lumia ≤ 0.001` (gpu/lumia.ts throwLumia), so its metal's pace moves nothing then.
+    // With Shuffle off no clock is armed (app/useShuffle.ts), so a look's stay counts down to nothing.
+    case 'lookShuffleEvery':
+      return (settings.lookShuffle ?? 'off') === 'off' && 'needs Shuffle on a Timer or on a Drop';
     case 'lumiaSpeed':
       return !live(settings, 'lumia', 0.001) && 'needs Lumia above 0';
     case 'feedbackGlassTurn':
