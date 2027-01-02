@@ -30,7 +30,7 @@
  * Separate label (`cartridge mix`) so `npm run lenspass` and the profiler see
  * the lens's own pass (`cartridge`) at half size and this composite separately.
  */
-import { Disposer, PipelineCache, layoutFromWgsl, type PassTiming, type RenderRecipe } from './kit';
+import { Disposer, PipelineCache, layoutFromWgsl, type PassTiming, type Prep, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 
 const LENS_MIX_SCOPE = 'lensMix';
@@ -163,6 +163,15 @@ export class WebGPULensMix {
       size: 16,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     }));
+  }
+
+  /**
+   * Queue the detail-restore pipeline ahead of the show (called from
+   * `WebGPUCartridgePass.prepare`) so a look opening on a built-in lens at 4K
+   * does not compile this shader on its first frame.
+   */
+  static prepare(device: GPUDevice, picture: GPUTextureFormat, later: boolean): Prep[] {
+    return [PipelineCache.for(device, LENS_MIX_SCOPE).renderPrep(`lensMix ${picture}`, lensMixRecipe(device, picture), later)];
   }
 
   private pipeline(): GPURenderPipeline | null {

@@ -3190,19 +3190,19 @@
     {
       "name": "The lens pass makes, shades and draws no more than it must",
       "shard": "lab",
-      "run": "npm run lenspass -- --owed=kept,own,half,noplate",
+      "run": "npm run lenspass",
       "minutes": 1.2,
       "timeout": 8,
       "why": [
         "PLAN 34a-rev-3, 34a-rev-5, 34a-rev-6 (scripts/lenspass.mjs). Three costs of the Physics Lens that land on a",
         "projector in the middle of a show. The app's own painter draws frames in the lab with a watch on the device,",
-        "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
-        "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
-        "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
-        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other fifteen lines hold today and keep a fix",
-        "honest: the plate is there on every frame that shows or remembers it, a mistake in a cartridge is told, no",
-        "place in the profiler is asked for and left out of the frame (that number would stand still and Auto quality",
-        "would add it up), the plate's kept picture is let go under a lens, and every lens at 4K is built ahead."
+        "and the lines count what was compiled, made and drawn, and how wide. All nineteen lines hold today: a lens",
+        "turned off and on reuses its shared 256 by 256 noise (kept), a person's own cartridge reuses its pipeline",
+        "from the same text (own), a 4K picture's lens is shaded at half size (half), and the plate is skipped under",
+        "Fractal Tunnel, which covers it (noplate). The other fifteen lines keep a fix honest: the plate is there on",
+        "every frame that shows or remembers it, a mistake in a cartridge is told, no place in the profiler is asked",
+        "for and left out of the frame (that number would stand still and Auto quality would add it up), the plate's",
+        "kept picture is let go under a lens, and every lens at 4K is built ahead."
       ]
     },
     {

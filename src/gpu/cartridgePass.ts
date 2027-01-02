@@ -369,7 +369,11 @@ export class WebGPUCartridgePass {
    */
   static prepare(device: GPUDevice, picture: GPUTextureFormat, open: number): Prep[] {
     const cache = PipelineCache.for(device, LENS_SCOPE);
-    return BUILT_IN_LENSES.map((lens, kind) => cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open));
+    return [
+      ...BUILT_IN_LENSES.map((lens, kind) => cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open)),
+      // Detail-restore pass for half-size built-in lenses above 1920 wide: waited for when a look opens on a lens, built behind otherwise.
+      ...WebGPULensMix.prepare(device, picture, open < 0),
+    ];
   }
 
   /** Whether a built-in lens's pipeline is already in the device cache (does not record a ledger ask). */
@@ -527,6 +531,24 @@ export class WebGPUCartridgePass {
   }
 
   /*
+    A person's own cartridge: reuse the cached pipeline for this device,
+    picture format and full source immediately on reload, or compile it off
+    the frame when absent (failures are never cached; see OWN_PIPELINES).
+  */
+  private loadOwn(wgslBody: string, revision: number, id: string): void {
+    const kept = takeOwnPipeline(this.device, this.pictureFormat, wgslBody);
+    if (kept) {
+      this.pipeline = kept;
+      this.pipelineRevision = revision;
+      this.pipelineBuiltIn = false;
+      this.pipelineRebuilt = false;
+      reportCartridgeCompile(revision, id, true, '');
+      return;
+    }
+    void this.compile(wgslBody, revision, id);
+  }
+
+  /*
     A built-in lens, taken from the cache (PLAN 19ak-30h). Built ahead
     (`prepare`), it is found and drawn in the frame that picks it. Not built
     yet (the show still preparing behind itself, or a page that never asked
@@ -547,19 +569,6 @@ export class WebGPUCartridgePass {
     the fault was the driver's, and reports the shader's own message when it
     was not.
   */
-  private loadOwn(wgslBody: string, revision: number, id: string): void {
-    const kept = takeOwnPipeline(this.device, this.pictureFormat, wgslBody);
-    if (kept) {
-      this.pipeline = kept;
-      this.pipelineRevision = revision;
-      this.pipelineBuiltIn = false;
-      this.pipelineRebuilt = false;
-      reportCartridgeCompile(revision, id, true, '');
-      return;
-    }
-    void this.compile(wgslBody, revision, id);
-  }
-
   private builtIn(lensId: string, wgslBody: string, revision: number, id: string): void {
     const cache = PipelineCache.for(this.device, LENS_SCOPE);
     const name = lensName(lensId, this.pictureFormat);

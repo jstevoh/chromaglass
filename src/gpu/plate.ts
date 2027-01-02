@@ -1151,17 +1151,22 @@ export class WebGPUPlate {
     // Timed on the stage's profiler (PLAN 38h-16bs) before asking for 'plate' so query indices stay in encode order.
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
       this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'), timing);
-    const plateTs = timestamps ?? timing?.('plate');
 
     // ── Display ─────────────────────────────────────────────────────
 
     // Fractal Tunnel alone covers the whole plate without reading it (the other
     // ten built-in lenses all read the plate; draw.ts sets skipDisplay). All
     // pre-display passes above still ran so the plate that returns is current.
+    // Release the kept picture and ask for no profiler slot here: a kept frame
+    // stays dead weight under the tunnel, and a query index reserved for a pass
+    // that never begins keeps its old time and is summed by Auto quality.
     if (this.skipDisplay) {
+      this.keptMissStreak = 0;
+      this.releaseKept();
       this.keepAux(size, false);
       return;
     }
+    const plateTs = timestamps ?? timing?.('plate');
 
     /*
       The second target holds what the camera pass reads: the normal, the
