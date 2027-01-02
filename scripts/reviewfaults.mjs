@@ -30,6 +30,27 @@
  *           one the operator can raise (the control holds it at a half), so
  *           an importer that drops the channel does not pass. The two hazers
  *           on the built-in shelf start at 0 as well.
+ *  holdzero The rule of `haze` reaches the hazers this app patches by itself,
+ *           which the importer's line does not see. A `hold` group that
+ *           gives no level was sent at 0.3 by the engine and by the page's
+ *           rig cleaner alike; the Hazer template in the rig editor, the club
+ *           rig on the page and the engine's own built-in rig each said 0.3
+ *           as well. So one press on "Hazer" in the rig editor, or loading
+ *           the club rig, started a real machine at 30%, and held it there
+ *           through a blackout. All five are asked, because mending the
+ *           fallback alone leaves the three written 0.3s, and mending those
+ *           alone leaves every held group that is patched by hand. The
+ *           placed group has to carry its 0 as a number: the rig editor reads
+ *           the level off the group, and a missing one is where a second
+ *           default would hide. (The editor's own `group.hold ?? 0.3` is not
+ *           read here, this being plain node: every group the editor shows
+ *           has been through the cleaner, so it is never reached, and the
+ *           brief asks for it to follow.) A level that cannot be read, a word
+ *           where the number goes, is no level too. A label may say 0% or no
+ *           level, not another one. A level somebody set is theirs: the controls
+ *           hold that a held channel raised to a half sends a half with the
+ *           show up and dark, that a rig saved at 0.3 still loads at 0.3,
+ *           and that the hazers are still there to be raised.
  *  bind     ArtPollReply's field widths (Art-Net 4) put Style at byte 200, the
  *           MAC at 201 to 206, BindIp at 207 to 210, BindIndex at 211 and
  *           Status2 at 212; the widths sum to the packet's 239 bytes only that
@@ -88,7 +109,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { createLightsEngine, normalizeFixtureGroup } = lightsEngine;
 
 const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
-const CAN_OWE = ['cmy', 'haze', 'bind', 'matrix', 'georef', 'order', 'past512', 'oscroot', 'oscrange', 'tour'];
+const CAN_OWE = ['cmy', 'haze', 'holdzero', 'bind', 'matrix', 'georef', 'order', 'past512', 'oscroot', 'oscrange', 'tour'];
 for (const id of owed) if (!CAN_OWE.includes(id)) { console.error(`no owed line is called "${id}" (${CAN_OWE.join(', ')})`); process.exit(2); }
 
 let passed = 0; let failed = 0; let waiting = 0;
@@ -111,6 +132,7 @@ const bundle = await esbuild({
   stdin: {
     contents: `
       export { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS } from './src/lib/fixtureLibrary.ts';
+      export { normalizeRigGroup, groupFromTemplate, parseRigFile, serializeRigFile, RIG_TEMPLATES, CAPTURE_CLUB_RIG } from './src/lib/lightsRig.ts';
       export { pickLook, forgetPicks, RECENT } from './src/lib/lookPick.ts';
       export { LEARNABLE_SETTINGS } from './src/lib/midi.ts';
     `,
@@ -119,7 +141,7 @@ const bundle = await esbuild({
   },
   bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent',
 });
-const { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS, pickLook, forgetPicks, RECENT, LEARNABLE_SETTINGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { parseGdtfXml, parseOflFixture, CLUB_FIXTURE_PRESETS, normalizeRigGroup, groupFromTemplate, parseRigFile, serializeRigFile, RIG_TEMPLATES, CAPTURE_CLUB_RIG, pickLook, forgetPicks, RECENT, LEARNABLE_SETTINGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 /** One universe's first bytes after one step of a fresh engine on a one-group rig. */
 const stepBytes = (group, colour, master, n) => {
@@ -185,6 +207,89 @@ console.log('\nAn imported hazer');
     modes: [{ name: '3ch', channels: ['Red', 'Green', 'Blue'] }],
   })).modes[0].group).value;
   check('a plain RGB par still imports as three colours', !!par && same(par.slots, ['r', 'g', 'b']) && par.stride === 3, par ? `slots ${par.slots.join(' ')}, stride ${par.stride}` : 'no group');
+}
+
+// ── holdzero ─────────────────────────────────────────────────────────────
+console.log('\nA held channel nobody gave a level, and the hazers the app patches itself');
+{
+  const { CAPTURE_REFERENCE_RIG } = lightsEngine;
+  const held = { role: 'hold', slots: ['d', 'd'], stride: 2 };
+  const isHazer = (group) => group?.role === 'hold';
+  /** The bytes every held group of a whole rig gets after one step, with the show up (1) or dark (0). */
+  const rigHeld = (rig, master) => {
+    const groups = (rig?.fixtures ?? []).filter(isHazer);
+    if (!groups.length) return [];
+    const frames = createLightsEngine().step(rig, { layers: [{ colour: '#ffffff', fill: 1 }], master, blackout: master === 0 }, 1 / 30);
+    return groups.flatMap((group) => Array.from(frames.get(group.universe).slice(group.start - 1, group.start - 1 + group.stride * group.count)));
+  };
+  const both = (read) => [read(1), read(0)];
+  const zero = (pair) => pair.every((bytes) => bytes.length >= 2 && bytes.every((b) => b === 0));
+  const thirty = (pair) => pair.every((bytes) => bytes.length >= 2 && bytes.every((b) => b === 77));
+  const say = (pair) => `${pair[0].join(' ')} up and ${pair[1].join(' ')} dark`;
+
+  // 1. The engine, given a held group with no level at all, and one whose level cannot be read
+  //    (a word where the number goes, as a rig file edited by hand can have). Both are "no
+  //    level": a fix that asks only whether the key is there would leave the second at 30%.
+  const unread = { ...held, hold: 'x' };
+  const engineBare = both((master) => [...stepBytes(held, '#ffffff', master, 2), ...stepBytes(unread, '#ffffff', master, 2)]);
+  // 2. The page's cleaner, which is what the rig editor and a loaded rig file go through.
+  const cleaned = attempt(() => [held, unread].map((group) => normalizeRigGroup({ ...group, universe: 0, start: 1, count: 1 })));
+  const c = cleaned.value ?? [];
+  const filed = c.map((group) => group?.hold);
+  const pageBare = both((master) => c.flatMap((group) => (group ? stepBytes(group, '#ffffff', master, 2) : [])));
+  // 3. One press in the rig editor on each template that places a held group, onto an empty
+  //    rig. There is one today, the Hazer; a second one added at 30% would be the same fault.
+  const templates = RIG_TEMPLATES.filter((t) => isHazer(t.group));
+  const placedTry = attempt(() => templates.map((t) => groupFromTemplate(t, [])));
+  const placed = placedTry.value ?? [];
+  const placedLevels = placed.map((group) => group?.hold);
+  const placedBytes = both((master) => placed.flatMap((group) => stepBytes(group, '#ffffff', master, group.stride)));
+  // 4 and 5. The club rig as the page has it and as the engine has it, each stepped whole, every
+  //    held group in it.
+  const club = both((master) => rigHeld(CAPTURE_CLUB_RIG, master));
+  const reference = both((master) => rigHeld(CAPTURE_REFERENCE_RIG, master));
+  // A label that still says 30% over a hazer that starts at 0 would be the old default, in
+  // words. A label may say no level, or say 0%; any other percentage is a level it does not start at.
+  const labels = templates.map((t) => t.label);
+  const labelLevel = labels.some((label) => [...String(label).matchAll(/(\d+(?:\.\d+)?)\s*%/g)].some((m) => Number(m[1]) !== 0));
+  const all = (list, value) => list.length >= 1 && list.every((v) => v === value);
+
+  owedCheck('holdzero', 'a held group with no level sends 0, and the Hazer template, the club rig and the engine\'s rig start their hazer at 0',
+    zero(engineBare) && zero(pageBare) && filed.length === 2 && all(filed, 0) && zero(placedBytes) && all(placedLevels, 0) && !labelLevel && zero(club) && zero(reference),
+    thirty(engineBare) && thirty(pageBare) && filed.length === 2 && all(filed, 0.3) && thirty(placedBytes) && all(placedLevels, 0.3) && labelLevel && thirty(club) && thirty(reference),
+    cleaned.error ?? placedTry.error ?? `no level, then a level that is a word: the engine sends ${say(engineBare)}, the page's cleaner files hold ${filed.join(' and ')} (${say(pageBare)}); the template ${labels.map((label) => `"${label}"`).join(', ')} places hold ${placedLevels.join(', ')} (${say(placedBytes)}); the club rig ${say(club)}; the engine's rig ${say(reference)}`);
+
+  // Deleting the hazers would read 0 as well. Each is still there, one held fixture of two channels.
+  const shape = (group) => (group ? `${group.role} x${group.count} ${Array.from(group.slots, (slot) => slot?.kind ?? slot).join(' ')} at ${group.start}` : 'none');
+  const clubGroup = CAPTURE_CLUB_RIG.fixtures.find(isHazer);
+  const referenceGroup = CAPTURE_REFERENCE_RIG.fixtures.find(isHazer);
+  const twoChannels = (group) => !!group && group.count === 1 && group.slots.length === 2;
+  check('the template, the club rig and the engine\'s rig still have their hazer, held, at the same address in both rigs',
+    placed.length >= 1 && twoChannels(placed[0]) && twoChannels(clubGroup) && twoChannels(referenceGroup) && clubGroup.start === 119 && referenceGroup.start === 119,
+    `template ${shape(placed[0])}; club rig ${shape(clubGroup)}; engine's rig ${shape(referenceGroup)}`);
+
+  // Following the master, or clamping every held level to 0, would read 0 too. A level somebody
+  // set is sent as set, with the show up and through a blackout, by the engine and by the page.
+  // The group is given a ceiling of its own as well (0.5): a held channel is not dimmed by any
+  // ceiling, the rig's (which `npm run lights` holds) or the group's, so it still reads a half.
+  const half = both((master) => stepBytes({ ...held, hold: 0.5, ceiling: 0.5 }, '#ffffff', master, 2));
+  const pageHalf = attempt(() => normalizeRigGroup({ ...held, universe: 0, start: 1, count: 1, hold: 0.5 })).value;
+  const isHalf = (bytes) => bytes.length === 2 && bytes.every((b) => b === 127 || b === 128);
+  check('a held channel raised to a half sends a half, with the show up and through a blackout', half.every(isHalf) && pageHalf?.hold === 0.5,
+    `the engine sends ${say(half)}; the page's cleaner files hold ${pageHalf?.hold}`);
+
+  // A rig saved while the default was 0.3 has 0.3 written in it, and nothing says whether a hand
+  // or the template put it there: it is the file's, so it loads as written.
+  const savedRig = { ...CAPTURE_CLUB_RIG, fixtures: CAPTURE_CLUB_RIG.fixtures.map((group) => (isHazer(group) ? { ...group, hold: 0.3 } : group)) };
+  const reloaded = attempt(() => parseRigFile(serializeRigFile(savedRig)));
+  const reloadedBytes = reloaded.value ? both((master) => rigHeld(reloaded.value, master)) : [[], []];
+  check('a rig saved with its hazer at 30% loads at 30%', thirty(reloadedBytes) && reloaded.value?.fixtures.find(isHazer)?.hold === 0.3,
+    reloaded.error ?? `hold ${reloaded.value?.fixtures.find(isHazer)?.hold}, ${say(reloadedBytes)}`);
+
+  // A held group can give each channel a byte of its own (`holdValues`, read by the engine; the
+  // page's cleaner does not carry them). A channel with a byte of its own never used the level.
+  const own = both((master) => stepBytes({ ...held, holdValues: [10, 200] }, '#ffffff', master, 2));
+  check('a held group with a byte of its own for each channel sends those, level or no level', own.every((bytes) => same(bytes, [10, 200])), `holdValues 10 200 gives ${say(own)}`);
 }
 
 // ── bind ─────────────────────────────────────────────────────────────────

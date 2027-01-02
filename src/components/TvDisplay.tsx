@@ -3,10 +3,10 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { showKeyFromUrl, type RemoteMessage, type TvSignal } from '../lib/remoteProtocol';
 import { forgetTvKey, keepTvKey, keptTvKey } from '../lib/tvKey';
-import type { TvLook } from '../lib/tvLooks';
+import { tvEmberStep, TV_EMBER_OFF, type TvEmber, type TvLook } from '../lib/tvLooks';
 import { TV_FILMS, tvFilmUrl } from '../lib/tvFilms';
 import { NIGHT_MAX, NIGHT_STEP, nightReadout } from '../lib/nightLamp';
-import { nowPlayingFromSearch, parseTvNowPlaying, type TvNowPlaying } from '../lib/tvNowPlaying';
+import { nowPlayingFromSearch, parseTvNowPlaying, tvMessageIsOurs, type TvNowPlaying } from '../lib/tvNowPlaying';
 import TvNowPlayingOverlay from './TvNowPlayingOverlay';
 import TvRemote from './TvRemote';
 import { at } from '../lib/basePath';
@@ -104,7 +104,10 @@ export default function TvDisplay() {
   /** Films that failed one after another; at TV_FILMS.length there is no internet, and the logo stands in. */
   const [filmFailed, setFilmFailed] = useState(0);
   const [code, setCode] = useState<string | null>(null);
-  const [looks, setLooks] = useState<{ presets: TvLook[]; active: string | null }>({ presets: [], active: null });
+  const [looks, setLooks] = useState<{ presets: TvLook[]; active: string | null; dark?: boolean }>({ presets: [], active: null });
+  /** The laptop's word that the plate is dark on purpose, for the ember's timer to read (`tvEmberStep`). */
+  const darkMeantRef = useRef<boolean | undefined>(undefined);
+  darkMeantRef.current = looks.dark;
   // A URL's key wins; else the one kept from pairing; else this TV pairs.
   const [kept] = useState(() => (showKeyFromUrl() ? null : keptTvKey()));
   const liveRef = useRef<HTMLVideoElement>(null);
@@ -209,7 +212,7 @@ export default function TvDisplay() {
       } else if (m.type === 'tv-signal') {
         onSignal(m.signal);
       } else if (m.type === 'tv-looks') {
-        setLooks({ presets: Array.isArray(m.presets) ? m.presets : [], active: m.active ?? null });
+        setLooks({ presets: Array.isArray(m.presets) ? m.presets : [], active: m.active ?? null, dark: typeof m.dark === 'boolean' ? m.dark : undefined });
       }
     },
   });
@@ -266,7 +269,9 @@ export default function TvDisplay() {
   // Idle Ember silence breathing on Google TV / `/tv`: when a live WebRTC plate settles
   // into dark silence (an LP side ended or playlist paused) for >= 4.5 s, crossfade a dim,
   // ultra-slow warm tube ember glow over `#000` black instead of leaving a dead black screen,
-  // and snap back to the live picture the moment luminance rises again.
+  // and snap back to the live picture the moment luminance rises again. Never over a dark the
+  // performer asked for (Blackout, the master dimmer at nothing): the laptop says which it is
+  // (`tv-looks`' `dark`), and the rule is `tvEmberStep` in lib/tvLooks.ts, where the check reads it.
   const [idleEmber, setIdleEmber] = useState(false);
   useEffect(() => {
     if (state !== 'live') {
@@ -279,32 +284,26 @@ export default function TvDisplay() {
     const pctx = probe.getContext('2d', { willReadFrequently: true });
     if (!pctx) return;
 
-    let darkMs = 0;
+    let ember: TvEmber = TV_EMBER_OFF;
     const timer = setInterval(() => {
       const v = liveRef.current;
-      if (!v || v.readyState < 2 || !v.videoWidth) {
-        darkMs = 0;
-        setIdleEmber(false);
-        return;
-      }
-      try {
-        pctx.drawImage(v, 0, 0, 16, 9);
-        const data = pctx.getImageData(0, 0, 16, 9).data;
-        let lumaSum = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          lumaSum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+      let luma: number | null = null;
+      if (v && v.readyState >= 2 && v.videoWidth) {
+        try {
+          pctx.drawImage(v, 0, 0, 16, 9);
+          const data = pctx.getImageData(0, 0, 16, 9).data;
+          let lumaSum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            lumaSum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+          }
+          luma = lumaSum / ((data.length / 4) * 255);
+        } catch {
+          /* video frame not readable: the count stands, as it did */
+          return;
         }
-        const meanLuma = lumaSum / ((data.length / 4) * 255);
-        if (meanLuma < 0.03) {
-          darkMs = Math.min(30_000, darkMs + 500);
-          if (darkMs >= 4500) setIdleEmber(true);
-        } else if (meanLuma >= 0.05) {
-          darkMs = 0;
-          setIdleEmber(false);
-        }
-      } catch {
-        /* video frame not readable */
       }
+      ember = tvEmberStep(ember, luma, darkMeantRef.current, 500);
+      setIdleEmber(ember.on);
     }, 500);
     return () => clearInterval(timer);
   }, [state]);
@@ -336,6 +335,8 @@ export default function TvDisplay() {
       });
     };
     const onMessage = (e: MessageEvent) => {
+      // Only this show's own windows set the placard and the night level (PLAN 63-rev-tvmsg, `tvMessageIsOurs`).
+      if (!tvMessageIsOurs(e.origin, window.location.origin)) return;
       if (!e.data || typeof e.data !== 'object') return;
       const d = e.data as Record<string, unknown>;
       if (d.type === 'cg-now-playing') {
@@ -357,7 +358,9 @@ export default function TvDisplay() {
 
   const live = state === 'live';
   const films = !live;
-  const showEmber = (live && idleEmber) || (films && filmFailed >= TV_FILMS.length);
+  // `looks.dark` is asked here as well as in the timer: a Blackout pressed while the ember is up
+  // takes it down with the message, not at the timer's next half second.
+  const showEmber = (live && idleEmber && looks.dark === false) || (films && filmFailed >= TV_FILMS.length);
   const nightDark = night > 0 ? Math.min(0.84, 1 - NIGHT_STEP ** night) : 0;
   const nightWarm = night > 0 ? Math.min(0.46, night * 0.22) : 0;
   return (

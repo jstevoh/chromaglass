@@ -16,6 +16,7 @@ import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { ReadyPanel } from '../ReadyPanel';
 import { AddonsPanel } from '../AddonsPanel';
+import { CartridgesPanel } from '../CartridgesPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
 import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
@@ -1383,7 +1384,15 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
     case 'phone': return <PhoneBody p={p} />;
     case 'live': return <LiveShowPanel />;
     case 'ready': return <ReadyPanel />;
-    case 'addons': return <AddonsPanel />;
+    // Cartridges share the Add-ons panel for now: both are what other makers bring, and a panel of their own needs its line in the layout check (34a-10h).
+    case 'addons': return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-dim">Cartridges</div>
+        <CartridgesPanel />
+        <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-dim">Add-ons</div>
+        <AddonsPanel />
+      </div>
+    );
     case 'score': return p.score ? <SongScore {...p.score} onOpenSound={p.onSound} /> : null;
     case 'songs': return p.screens.songs;
     case 'sequences': return p.screens.sequences;

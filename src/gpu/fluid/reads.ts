@@ -792,6 +792,12 @@ export class FluidReads extends FluidInputs {
         this.collectRead();
       }
     }
+    return this.takeRead();
+  }
+
+  /** Whatever has come back and not been handed out yet, into the two mirrors; whether there was any. */
+  private takeRead(): boolean {
+    const rings = this.rbRings;
     let fresh = false;
     const rowFloats = this.L * 4;
     const stride = this.rbRow / 4;
@@ -1051,9 +1057,20 @@ export class FluidReads extends FluidInputs {
    * plate across a resolution change, and detaching — would rather have the
    * frame-old copy the ring already holds than stall the show for a fresh
    * one. Call `readbackAsync` first if the age matters.
+   *
+   * It takes what has landed and asks for nothing (PLAN 13-native-9e-5). It
+   * used to start a read of its own first, and its one caller, the plate
+   * being carried off a solver that is disposed of in the same call, could
+   * never have that read: the ring's two buffers were destroyed a few lines
+   * on with their maps still waiting. That cost two downsamples and two
+   * 590 KB copies at every grid move for nothing, and it was the engine's own
+   * way into the fault in Dawn's Node binding that ended the Mac app's helper
+   * with exit 11 (a buffer destroyed while its map waits, 13-native-9e): in
+   * 240 frames with nine grid moves the helper let go of 14 such buffers,
+   * every one of them here, and now lets go of none (`npm run mapsheld`).
    */
   readback(): { dye: Float32Array; vel: Float32Array } {
-    this.askRead(false);
+    this.takeRead();
     return { dye: this.rbDye, vel: this.rbVel };
   }
 

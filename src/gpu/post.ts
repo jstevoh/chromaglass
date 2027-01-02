@@ -19,7 +19,7 @@
  * Both went with the WebGL renderer (P7); `npm run fx` covers this now.
  */
 
-import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
+import { Disposer, type PassTiming, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { Opening } from './opening';
 import { GelPass, prepareGels } from './gelPass';
@@ -193,10 +193,14 @@ export class WebGPUPostChain {
       ...VideoSignal.prepare(device, PICTURE_FORMAT, open.videoSignal),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics),
       ...prepareGels(device, cache, PICTURE_FORMAT, open.gels),
       ...SlitCamera.prepare(device, PICTURE_FORMAT, open.slit),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
+      // Living Matter and the optics, which the chain makes on the first frame a look wants them (see their `prepare`).
+      ...WebGPULivingMatterPass.prepare(device, PICTURE_FORMAT, open.living),
+      ...WebGPUOpticsPass.prepare(device, PICTURE_FORMAT, open.optics),
+      ...WebGPUPourMapPass.prepare(device, PICTURE_FORMAT),
     ];
   }
 
@@ -351,15 +355,21 @@ export class WebGPUPostChain {
    * High-resolution Reference-Map pass for pixel-accurate poured images & Logo
    * Reveals: runs right after the plate draws (before Cut Gels, Stock, Finish)
    * and allocates nothing while idle.
+   *
+   * `timing`, here and on `cartridge`, `livingMatter` and `optics`, is the
+   * frame's way of giving each pass these begin a place in the stage's
+   * profiler (kit.ts `PassTiming`). The chain hands it on untouched: which of
+   * a file's passes run is decided in that file, so only it can ask for the
+   * places it will really write.
    */
-  pourMap(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, state: Readonly<PourMapState> | null, frame: PourMapFrameInput | null): void {
+  pourMap(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, state: Readonly<PourMapState> | null, frame: PourMapFrameInput | null, timing?: PassTiming): void {
     if (!state?.active || !frame) {
       if (this.pourMapPass) { this.pourMapPass.dispose(); this.pourMapPass = null; }
       return;
     }
     if (this.targets.length !== 2) return;
     this.pourMapPass ??= new WebGPUPourMapPass(this.device, PICTURE_FORMAT);
-    this.cur = this.pourMapPass.draw(encoder, this.targets, this.cur, fields, state, frame);
+    this.cur = this.pourMapPass.draw(encoder, this.targets, this.cur, fields, state, frame, timing);
   }
 
   /**
@@ -419,14 +429,14 @@ export class WebGPUPostChain {
    * reading the real fluid plate and Layer-0 velocity/dye/derived textures
    * right before `stock` and `finish`. Allocates nothing while inactive.
    */
-  cartridge(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: CartridgeFrameInput | null): void {
+  cartridge(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: CartridgeFrameInput | null, timing?: PassTiming): void {
     if (!frame) {
       if (this.cartridgePass) { this.cartridgePass.dispose(); this.cartridgePass = null; }
       return;
     }
     if (this.targets.length !== 2) return;
     this.cartridgePass ??= new WebGPUCartridgePass(this.device, PICTURE_FORMAT);
-    this.cur = this.cartridgePass.draw(encoder, this.targets, this.cur, fields, frame);
+    this.cur = this.cartridgePass.draw(encoder, this.targets, this.cur, fields, frame, timing);
   }
 
   /**
@@ -434,14 +444,14 @@ export class WebGPUPostChain {
    * 65,536 Lagrangian RK2 tracers + Jeffery mica glint, 32,768 Physarum chemotaxis
    * agents, and 32,768 DLA crystal walkers. Allocates nothing while inactive.
    */
-  livingMatter(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: LivingMatterFrameInput | null): void {
+  livingMatter(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: LivingMatterFrameInput | null, timing?: PassTiming): void {
     if (!frame) {
       if (this.livingMatterPass) { this.livingMatterPass.dispose(); this.livingMatterPass = null; }
       return;
     }
     if (this.targets.length !== 2) return;
     this.livingMatterPass ??= new WebGPULivingMatterPass(this.device, PICTURE_FORMAT);
-    this.cur = this.livingMatterPass.draw(encoder, this.targets, this.cur, fields, frame);
+    this.cur = this.livingMatterPass.draw(encoder, this.targets, this.cur, fields, frame, timing);
   }
 
   /**
@@ -449,14 +459,14 @@ export class WebGPUPostChain {
    * 3D droplets, forward chromatic photon-splatted caustics, spectral dipole SSS,
    * and optical bench spatial falloffs. Allocates nothing while inactive.
    */
-  optics(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: OpticsFrameInput | null): void {
+  optics(encoder: GPUCommandEncoder, fields: PlateFluidFields | null, frame: OpticsFrameInput | null, timing?: PassTiming): void {
     if (!frame) {
       if (this.opticsPass) { this.opticsPass.dispose(); this.opticsPass = null; }
       return;
     }
     if (this.targets.length !== 2) return;
     this.opticsPass ??= new WebGPUOpticsPass(this.device, PICTURE_FORMAT);
-    this.cur = this.opticsPass.draw(encoder, this.targets, this.cur, fields, frame);
+    this.cur = this.opticsPass.draw(encoder, this.targets, this.cur, fields, frame, timing);
   }
 
   effects(encoder: GPUCommandEncoder, frame: number, seed: number, test: PostTest | null): void {

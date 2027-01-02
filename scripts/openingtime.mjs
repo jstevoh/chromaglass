@@ -160,9 +160,12 @@ async function openOnce(variant) {
       let first = null;
       // Kept as it is seen: on software WebGPU the device is lost every few
       // seconds, and with it, for a moment, the debug hooks that hold the log.
-      let p = null, openings = [];
+      let p = null, openings = [], onFrame = null;
       while (performance.now() - t0 < 90000) {
         const all = window.chromaglassDebug?.()?.pipelines?.()?.prepares?.filter((x) => x.stage === 'opening') ?? [];
+        // The builds the app's own ledger saw on a frame (`PipelineCache.onFrame`), kept the same way.
+        const led = window.chromaglassDebug?.()?.pipelines?.()?.ledger?.onFrame;
+        if (led && led.length >= (onFrame?.length ?? 0)) onFrame = led.map((e) => [e.name, e.at]);
         if (all.length >= openings.length) openings = all.map((x) => ({ asked: x.asked, timedOut: x.timedOut }));
         p ??= all[0] ?? null;
         if (first === null && step() > 0) first = performance.now();
@@ -204,6 +207,10 @@ async function openOnce(variant) {
         created: first == null ? null : (window.__otPipes ?? []).filter(([t, st, sync]) => t <= first && (sync || st <= 0)).length,
         onStep: first == null ? null : (window.__otPipes ?? []).filter(([t, st, sync]) => t <= first && sync).length,
         capped: openings.some((x) => x.timedOut), useWait: p?.useWait ?? null,
+        // By name, up to where the frames above are read to; null when the ledger was never seen.
+        onFrame: onFrame ? onFrame.filter(([, at]) => at <= until).map(([name]) => name) : null,
+        // Frames drawn past the first step: with none, "nothing built past it" would say nothing.
+        after: first == null ? 0 : f.filter((t) => t > first).length,
         raw: (p?.raw ?? []).map(([k, at, c]) => [k, at, c]),
       };
     }, cache);
@@ -279,6 +286,25 @@ if (BAR) {
   const created = Math.max(...rs.map((r) => Math.max(r.created ?? Infinity, r.ledger)));
   line('count', `Classic's opening asks WebGPU for at most ${OPENING_MOST} pipelines before its first step`, seen.length > 0 && created <= OPENING_MOST,
     `${created} (WebGPU was asked for ${Math.max(...rs.map((r) => r.created ?? Infinity))}, ${Math.max(...rs.map((r) => r.onStep ?? Infinity))} of them holding a frame; the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
+  /*
+    And none of them on a frame. The count above is what the opening waits
+    for; this is what it forgot to wait for and so compiled while a frame
+    was being drawn, which is a held frame the audience sees. `npm run startup`
+    reads the same ledger across every look, but only a real GPU can run it
+    (the app loses a software device within seconds of its first step), so
+    a build on Classic's own opening frames went unseen by every cloud run:
+    on 2027-01-01 the Mac read `plate/beadRings` there, and had since
+    2026-12-28. It was the first frame drawn before the first step, whose
+    bead field had not yet been told the look wants drops and so drew the
+    rings' mask, which a look of drops builds behind the show. Two seconds
+    past the first step, as the frames above are read; a ledger never seen
+    is a failure, not a pass, and so is an opening with no first step or
+    with no frame drawn after it (a device lost at the first step draws
+    nothing, so it builds nothing, and would read as clean).
+  */
+  const held = [...new Set(rs.flatMap((r) => r.onFrame ?? []))];
+  line('frame', "Classic's opening builds no pipeline on a frame", rs.length > 0 && rs.every((r) => r.onFrame !== null && r.after > 0) && held.length === 0,
+    rs.some((r) => r.onFrame === null) ? 'the ledger was never seen' : rs.some((r) => !(r.after > 0)) ? 'an opening drew no frame past its first step' : held.length ? `${held.length} built on a frame: ${held.join(', ')}` : `0 built on a frame in ${rs.length} opening${rs.length === 1 ? '' : 's'}, to two seconds past the first step (${Math.min(...rs.map((r) => r.after))} frames drawn past it)`);
   process.exit(failed ? 1 : 0);
 }
 process.exit(0);

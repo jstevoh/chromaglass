@@ -18,6 +18,7 @@ import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
 import { standbyOn, subscribeStandby } from '../lib/liveStandby';
 import { extrasOf, isUserPresetId, loadUserPresets } from '../lib/userPresets';
 import { getLibraryFileId, saveLogoDataUrl, setActiveLogoId } from '../lib/logoLibrary';
+import type { RideLay } from '../lib/ride';
 
 /**
  * Keeping a receiver in step: the cast window, the mirror and the network
@@ -46,12 +47,11 @@ interface CastFeedDeps {
   shownOutput: OutputConfig;
   castSend: (msg: CastMessage) => void;
   mirrorCount: number;
-  ridePlate: { desk: (base: VisualizerSettings) => VisualizerSettings; wall: (base: VisualizerSettings) => VisualizerSettings; cast: (base: VisualizerSettings) => VisualizerSettings; };
+  ridePlate: { desk: (base: VisualizerSettings) => VisualizerSettings; wall: (base: VisualizerSettings) => VisualizerSettings; cast: RideLay<VisualizerSettings>; };
   markUrlRef: RefObject<string | null>;
   bothEngines: () => LiquidVisualizerHandle[];
   setToastRef: RefObject<(m: string) => void>;
   castReadyRef: RefObject<() => void>;
-  castNudgeRef: RefObject<() => void>;
   isCasting: boolean;
   ear: Ear;
   hear: () => AudioData | null;
@@ -71,7 +71,7 @@ const roomIsCalibrating = (a: AudioData | null) => a?.calibration?.calibrating ?
 export function useCastFeed({
   wallLook, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount,
   clearTrigger, drainTrigger, activePresetId, presetSeq, paletteLock, pictureDyes = null, shownOutput, castSend,
-  mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef, castNudgeRef,
+  mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef,
   isCasting, ear, hear, songChange, stageRef, settingsRef, renderAudioRef, renderAudio,
 }: CastFeedDeps) {
   // ── Cast: keep the receiver in step ─────────────────────────────
@@ -307,12 +307,37 @@ export function useCastFeed({
     does (the throttle just below), so a receiver hears a fader at the cast's
     own rate rather than at React's.
   */
+  const castNudgeRef = useRef<() => void>(() => {});
   castNudgeRef.current = () => {
     if (!castLinkRef.current || castTrailRef.current) return;
     const wait = CAST_STATE_MS - (performance.now() - castSentAtRef.current);
     if (wait <= 0) { sendCastState(false); return; }
     castTrailRef.current = setTimeout(() => { castTrailRef.current = null; sendCastState(false); }, wait);
   };
+  /*
+    Who nudges: the ride itself, for as long as a screen is joined.
+
+    The nudge used to be called from one place, the desk's handler for a
+    fader's write. Since the fades left React (a Go in 53-13-4b; a row's take,
+    a deck crossfade and a Send to wall in 53-13-4c) each tick of a fade is an
+    overlay laid on the ride, which is neither a change of `castState` nor a
+    fader's write, so nothing asked for a send between a fade's first tick and
+    its last. A cast window, a mirror and a network display showed the old
+    look for the whole fade and then cut to the new one; a four-second Go to
+    black was a cut to black four seconds late. The ride tells its listeners
+    of every write and of every change of an overlay (`news`, lib/ride.ts),
+    which is how a plate in a worker hears them, so the cast listens there
+    too and the throttle above turns thirty ticks a second into fifteen
+    sends. It listens only while somebody is joined: a listener makes the
+    ride read the clock on every write, which a desk with no audience screen
+    has no use for.
+  */
+  const castJoined = isCasting || mirrorCount > 0;
+  const rideNews = ridePlate.cast.news;
+  useEffect(() => {
+    if (!castJoined || !rideNews) return;
+    return rideNews(() => castNudgeRef.current());
+  }, [castJoined, rideNews]);
   const castLinkRef = useRef('');
   useEffect(() => {
     if (!isCasting && mirrorCount === 0) {

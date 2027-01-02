@@ -1,6 +1,6 @@
-# 19ak-30j: the same song and seed draw the same film twice
+# 19ak-30j, 19ak-30p: the same song and seed draw the same film twice, and a check that hung says where
 
-Ships: 19ak-30j
+Ships: 19ak-30j, 19ak-30p
 
 The Mac's `npm run render-app` renders the check's eight-second song twice from seed 7 and
 holds the two films equal. On 2027-01-01 (run 53175078089) they were not: "232 of 240 frames
@@ -43,6 +43,20 @@ Measured in the cloud:
 
 The Mac's own line is owed: `docs/plan/needs/19ak-30j-render-twice-mac.md`.
 
+**The black box check with the engine in its worker (19ak-30p).** It stopped at its 12-minute
+timeout on the Mac on 2026-12-27 and 2027-01-01, a line apart, with nothing printed for eleven
+minutes. Every step there puts a question to the worker with a timeout of 10 to 20 seconds
+beside it, and `scripts/engineside.mjs` read those timeouts only between asks: a worker that
+took a question and never answered held the run for the life of the job. An ask now ends at the
+time its wait has left, `crash.mjs` gives each of its questions a minute, and the error names
+the question and says whether the page was still answering. `npm run engineside`, new (a
+stand-in page and worker): before, 3 of 6 lines failed (`still waiting after 3000 ms of a 300 ms
+timeout`); after, 6 of 6 (`ended after 303 ms`). This does not say why the worker stops
+answering. A cloud session has no GPU that presents from a worker, so the hang does not happen
+here: the next Mac run names it (19ak-30q).
+
+Both faults are in `scripts/mutants.json`, and `npm run mutate` has both caught.
+
 ## Found
 - **19ak-30j** (S): a render's first kick lands where a new plate's does. `npm run
   glassroll` line 9 holds it in the cloud; `render-app`'s "the same seed twice draws the same
@@ -75,8 +89,14 @@ The Mac's own line is owed: `docs/plan/needs/19ak-30j-render-twice-mac.md`.
   (the 959th of 962 calls in frame 0). It is after the plate's own picture and the digests
   agree, so it is the display's, but a call that comes and goes by the wall clock inside a
   held render is one to name.
+- **19ak-30p** (S): a question the engine's worker never answers ends at its limit and is named.
+- **19ak-30q** (M, open): the engine's worker stops answering on the Mac in the black box check,
+  after the device has been lost and brought back for the sixth time or so (the line "a GPU
+  request that never answers times out and recovers" is the last one both runs share). Its cause
+  is not known. `docs/plan/needs/19ak-30q-black-box-worker-mac.md` is the run that will say which
+  question it was; a show whose GPU is lost that often is the case it stands for.
 
 ## Notes
 - **19ak-30** (group 4 of the 12-27 reds): the render-twice red is this. The black box with
-  the engine in its worker is BLACKBOXNOTE.
+  the engine in its worker is still red there, and now says where (19ak-30q).
 - **38w-36**: the rolling hand's `forget` is now whole; line 9 of its check says so.

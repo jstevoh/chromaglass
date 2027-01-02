@@ -1,5 +1,6 @@
 import type { SceneMapping, VisualizerSettings } from './types';
 import type { Preset } from './presets';
+import { stirForDials } from './lib/stir';
 
 /**
  * The looks with something lying on the glass, and the ones filmed through a
@@ -166,7 +167,18 @@ export const LOGO_STENCIL_LOOK: {
   from: 'soap-film',
   settings: {
     cutGels: 1, glassSmear: 0, cutKind: 'logo', cutSpeed: 0.25, cutCount: 0.5, cutSize: 0.72,
-    cutHue: 25, cutSpread: 0.8, cutLiquid: 1, cutLift: 0.02, markMix: 0,
+    // No `markMix` here. The look came with `markMix: 0`, meant to take the room's
+    // own logo (the watermark low on the frame) off while the card is cut to that
+    // same logo. It never did that, and it must not: the logo's level is the room's
+    // (`lib/lookFade.ts` RIG_KEYS), so the desk's look change (`targetLook`) leaves
+    // it where the performer set it, and a look that did move it would carry the
+    // hidden logo into every look played after it. All the key did was turn
+    // `npm run desk` red ("no built-in look says anything about the room",
+    // 66 of 67 lines passed; 67 of 67 without it). Whether the logo is in fact
+    // seen twice with this look up, and whether the plate should hold the
+    // watermark back while the card is cut to the logo, is 37x-12e-p: a reading on
+    // a real GPU first, then a rule in the draw, never a setting in a look.
+    cutHue: 25, cutSpread: 0.8, cutLiquid: 1, cutLift: 0.02,
     sceneMappings: parts(0.38, 0.32, 0.25),
   },
 };
@@ -204,6 +216,8 @@ export function laySlitLooks(looks: Preset[]): void {
     const from = looks.find(p => p.id === d.from);
     if (!filmed(d) || !from || looks.some(p => p.id === d.id)) continue;
     const kept = (from.settings.sceneMappings ?? []).filter(m => (m.source === 'sound' || m.role) && m.setting !== 'glassSmear' && m.setting !== 'melodyWalk');
-    looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...from.settings, ...d.settings, sceneMappings: [...kept, ...(d.settings.sceneMappings ?? [])] } });
+    const settings = { ...from.settings, ...d.settings };
+    // The house look's stir cord, at the depth this look's own Turbulence and Sound Drive call for (lib/stir.ts `stirForDials`).
+    looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...settings, sceneMappings: [...stirForDials(kept, settings), ...(d.settings.sceneMappings ?? [])] } });
   }
 }
