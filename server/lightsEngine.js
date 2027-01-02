@@ -258,6 +258,29 @@ export function normalizeRig(rig) {
 }
 
 /**
+ * Groups in `rig` whose fixtures run past channel 512 and are skipped by
+ * `synthesizeFrames` (PLAN 63-rev-past512). Counts the channels a fixture
+ * itself writes (`slots.length * cells`) rather than `stride`, matching the
+ * engine's bounds check: a four-channel head patched 24 apart at start 505
+ * ends on channel 508, is lit, and is not named.
+ */
+export function rigOverflow(rig) {
+  const normalized = normalizeRig(rig);
+  const out = [];
+  for (const group of normalized.fixtures) {
+    const width = group.slots.length * group.cells;
+    let fits = 0;
+    for (let f = 0; f < group.count; f++) {
+      const base = group.start - 1 + f * group.stride;
+      if (base < 0 || base + width > ENGINE_UNIVERSE_SIZE) break;
+      fits++;
+    }
+    if (fits < group.count) out.push({ id: group.id, fits, count: group.count });
+  }
+  return out;
+}
+
+/**
  * Map a legacy `ARTNET_*` / 63-1 flat configuration onto a single-group `wash`
  * rig. Because `wash` distributes layers round-robin with identical RGBW white
  * extraction and dimmer calculation, existing env launches produce the exact

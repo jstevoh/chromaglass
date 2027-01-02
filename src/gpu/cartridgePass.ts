@@ -13,6 +13,7 @@
  */
 import { Disposer, PipelineCache, type PassTiming, type Prep, type RenderRecipe } from './kit';
 import { viewOf } from './groupCache';
+import { WebGPULensMix } from './lensMix';
 import { CARTRIDGE_UNIFORM_FLOATS, wrapCartridgeWgsl } from './wgsl/cartridge';
 import { BUILTIN_PHYSICS_CARTRIDGES, type BuiltInPhysicsCartridge } from './wgsl/physicsCartridges';
 import { REBUILT_LENSES } from './wgsl/lenses';
@@ -69,6 +70,80 @@ export interface CartridgeFrameInput {
 }
 
 const NOISE_SIDE = 256;
+/*
+  The tileable noise texture is 65,536 texels computed on the page's thread
+  and identical for every lens and cartridge on a device. Making it per pass
+  forced every lens turned off and back on to rebuild and upload it again
+  (PLAN 34a-rev-3). Keeping it in a WeakMap lets it live with the GPUDevice
+  and drop automatically if the device is lost or collected; passes must NOT
+  register it with their disposer, or the first unload would destroy the
+  texture every later pass binds.
+*/
+const SHARED_NOISE = new WeakMap<GPUDevice, GPUTexture>();
+
+function cartridgeNoiseTexture(device: GPUDevice): GPUTexture {
+  let tex = SHARED_NOISE.get(device);
+  if (!tex) {
+    tex = device.createTexture({
+      label: 'cartridge noise',
+      size: [NOISE_SIDE, NOISE_SIDE],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    const noiseBytes = buildNoisePixels();
+    device.queue.writeTexture(
+      { texture: tex },
+      noiseBytes.buffer as ArrayBuffer,
+      { bytesPerRow: NOISE_SIDE * 4, rowsPerImage: NOISE_SIDE },
+      [NOISE_SIDE, NOISE_SIDE],
+    );
+    SHARED_NOISE.set(device, tex);
+  }
+  return tex;
+}
+
+/*
+  A person's own cartridge is kept per GPUDevice by its picture format and
+  full WGSL text so reloading the same cartridge draws on its very first
+  frame without recompiling (PLAN 34a-rev-3). Because the designer compiles
+  new text at every pause in typing, the cache is capped at the last 8
+  entries (LRU, dropping the oldest) so old drafts cannot accumulate
+  pipelines across a session. Only validated, successfully built pipelines
+  enter the cache: a broken shader must fail and report its error every time
+  it is loaded.
+*/
+const OWN_PIPELINE_CAP = 8;
+const OWN_PIPELINES = new WeakMap<GPUDevice, Map<string, GPURenderPipeline>>();
+
+function ownPipelineKey(picture: GPUTextureFormat, wgslBody: string): string {
+  return `${picture}\0${wgslBody}`;
+}
+
+function takeOwnPipeline(device: GPUDevice, picture: GPUTextureFormat, wgslBody: string): GPURenderPipeline | null {
+  const map = OWN_PIPELINES.get(device);
+  if (!map) return null;
+  const key = ownPipelineKey(picture, wgslBody);
+  const pipe = map.get(key);
+  if (!pipe) return null;
+  map.delete(key);
+  map.set(key, pipe);
+  return pipe;
+}
+
+function keepOwnPipeline(device: GPUDevice, picture: GPUTextureFormat, wgslBody: string, pipe: GPURenderPipeline): void {
+  let map = OWN_PIPELINES.get(device);
+  if (!map) {
+    map = new Map();
+    OWN_PIPELINES.set(device, map);
+  }
+  const key = ownPipelineKey(picture, wgslBody);
+  map.delete(key);
+  map.set(key, pipe);
+  while (map.size > OWN_PIPELINE_CAP) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
 
 function buildNoisePixels(): Uint8Array {
   const raw = new Uint8Array(NOISE_SIDE * NOISE_SIDE);
@@ -129,7 +204,21 @@ const LENS_SCOPE = 'cartridge';
   cartridge have none, and keep the path they had.
 */
 const LENS_ID_BY_SOURCE: ReadonlyMap<string, string> = new Map(BUILT_IN_LENSES.map((lens) => [lens.wgsl, lens.id]));
+const REBUILT_BY_ID: ReadonlySet<string> = new Set(
+  REBUILT_LENSES.filter((r): r is NonNullable<typeof r> => r !== null).map((r) => r.lens.id),
+);
 const lensName = (id: string, picture: GPUTextureFormat) => `lens ${id} ${picture}`;
+
+/*
+  Built-in lenses shade at half width and height when the picture is wider
+  than HD (1920): 4K is four times the pixels for optics that are mostly smooth
+  (PLAN 34a-rev-5). HD and below stay whole, and a person's own cartridge
+  stays whole at every size.
+*/
+const HALF_SIZE_MIN_WIDTH = 1920;
+
+/** Test switch read by `scripts/lenspass.mjs` to compare half-size shading against whole-size shading at 4K. */
+export const lensSizeTest = { whole: false };
 
 interface CartridgeLayouts { bind: GPUBindGroupLayout; pipeline: GPUPipelineLayout }
 const LAYOUTS = new WeakMap<GPUDevice, CartridgeLayouts>();
@@ -202,11 +291,17 @@ export class WebGPUCartridgePass {
   private readonly blankSurface: GPUTexture;
   private readonly blankNematic: GPUTexture;
   private readonly blankPlateSurface: GPUBuffer;
+  private readonly lensMix: WebGPULensMix;
 
+  private halfTex: GPUTexture | null = null;
+  private halfW = 0;
+  private halfH = 0;
   private prevTex: GPUTexture | null = null;
   private prevW = 0;
   private prevH = 0;
   private pipeline: GPURenderPipeline | null = null;
+  private pipelineBuiltIn = false;
+  private pipelineRebuilt = false;
   private compilingRevision = -1;
   /*
     Which revision the pipeline in hand was compiled from, and whether that
@@ -274,7 +369,23 @@ export class WebGPUCartridgePass {
    */
   static prepare(device: GPUDevice, picture: GPUTextureFormat, open: number): Prep[] {
     const cache = PipelineCache.for(device, LENS_SCOPE);
-    return BUILT_IN_LENSES.map((lens, kind) => cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open));
+    return [
+      ...BUILT_IN_LENSES.map((lens, kind) => cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open)),
+      // Detail-restore pass for half-size built-in lenses above 1920 wide: waited for when a look opens on a lens, built behind otherwise.
+      ...WebGPULensMix.prepare(device, picture, open < 0),
+    ];
+  }
+
+  /** Whether a built-in lens's pipeline is already in the device cache (does not record a ledger ask). */
+  static builtInReady(device: GPUDevice, picture: GPUTextureFormat, wgsl: string): boolean {
+    const lensId = LENS_ID_BY_SOURCE.get(wgsl);
+    if (lensId === undefined) return false;
+    return PipelineCache.for(device, LENS_SCOPE).hasRender(lensName(lensId, picture));
+  }
+
+  /** Whether this pass already holds a built pipeline for `revision` (covers a fallback compile outside the cache). */
+  hasDrawnRevision(revision: number): boolean {
+    return this.pipeline !== null && this.pipelineRevision === revision;
   }
 
   constructor(private readonly device: GPUDevice, private readonly pictureFormat: GPUTextureFormat) {
@@ -293,19 +404,8 @@ export class WebGPUCartridgePass {
 
     this.bindGroupLayout = cartridgeLayouts(device).bind;
 
-    this.noiseTex = this.disposer.track(device.createTexture({
-      label: 'cartridge noise',
-      size: [NOISE_SIDE, NOISE_SIDE],
-      format: 'rgba8unorm',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-    }));
-    const noiseBytes = buildNoisePixels();
-    device.queue.writeTexture(
-      { texture: this.noiseTex },
-      noiseBytes.buffer as ArrayBuffer,
-      { bytesPerRow: NOISE_SIDE * 4, rowsPerImage: NOISE_SIDE },
-      [NOISE_SIDE, NOISE_SIDE],
-    );
+    // Shared per device (see SHARED_NOISE above); intentionally not tracked by this.disposer.
+    this.noiseTex = cartridgeNoiseTexture(device);
 
     this.audioTex = this.disposer.track(device.createTexture({
       label: 'cartridge audio',
@@ -367,6 +467,8 @@ export class WebGPUCartridgePass {
       { bytesPerRow: 16, rowsPerImage: 1 },
       [1, 1],
     );
+
+    this.lensMix = new WebGPULensMix(device, pictureFormat);
   }
 
   /** Compile a Cartridge WGSL shader safely inside a validation error scope so bad user code never breaks the device. */
@@ -408,6 +510,9 @@ export class WebGPUCartridgePass {
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
+    if (!this.deviceLost && !this.disposed && LENS_ID_BY_SOURCE.get(wgslBody) === undefined) {
+      keepOwnPipeline(this.device, this.pictureFormat, wgslBody, pipe);
+    }
     /*
       Only the revision asked for last is taken. This read "at or after":
       with lens 3 still compiling and lens 1 picked, 3's pipeline arrived
@@ -415,11 +520,32 @@ export class WebGPUCartridgePass {
       until the next pick.
     */
     if (!this.disposed && revision === this.compilingRevision) {
+      const builtInId = LENS_ID_BY_SOURCE.get(wgslBody);
       this.pipeline = pipe;
       this.pipelineRevision = revision;
+      this.pipelineBuiltIn = builtInId !== undefined;
+      this.pipelineRebuilt = builtInId !== undefined && REBUILT_BY_ID.has(builtInId);
       reportCartridgeCompile(revision, id, true, '');
     }
     return { ok: true, error: '' };
+  }
+
+  /*
+    A person's own cartridge: reuse the cached pipeline for this device,
+    picture format and full source immediately on reload, or compile it off
+    the frame when absent (failures are never cached; see OWN_PIPELINES).
+  */
+  private loadOwn(wgslBody: string, revision: number, id: string): void {
+    const kept = takeOwnPipeline(this.device, this.pictureFormat, wgslBody);
+    if (kept) {
+      this.pipeline = kept;
+      this.pipelineRevision = revision;
+      this.pipelineBuiltIn = false;
+      this.pipelineRebuilt = false;
+      reportCartridgeCompile(revision, id, true, '');
+      return;
+    }
+    void this.compile(wgslBody, revision, id);
   }
 
   /*
@@ -452,6 +578,8 @@ export class WebGPUCartridgePass {
       if (!pipe) return false;
       if (!this.disposed && revision === this.compilingRevision) {
         this.pipelineRevision = revision;
+        this.pipelineBuiltIn = true;
+        this.pipelineRebuilt = REBUILT_BY_ID.has(lensId);
         this.pipeline = pipe;
         reportCartridgeCompile(revision, id, true, '');
       }
@@ -462,6 +590,28 @@ export class WebGPUCartridgePass {
       if (ok && take()) return;
       if (!this.disposed && revision === this.compilingRevision) void this.compile(wgslBody, revision, id);
     });
+  }
+
+  private ensureHalfTexture(w: number, h: number): GPUTexture {
+    if (this.halfTex && this.halfW === w && this.halfH === h) return this.halfTex;
+    this.releaseHalfTexture();
+    this.halfTex = this.device.createTexture({
+      label: 'cartridge half',
+      size: [w, h],
+      format: this.pictureFormat,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+    });
+    this.halfW = w;
+    this.halfH = h;
+    return this.halfTex;
+  }
+
+  private releaseHalfTexture(): void {
+    if (!this.halfTex) return;
+    this.halfTex.destroy();
+    this.halfTex = null;
+    this.halfW = 0;
+    this.halfH = 0;
   }
 
   private ensurePrevTexture(w: number, h: number): GPUTexture {
@@ -557,8 +707,15 @@ export class WebGPUCartridgePass {
       this.tryAgain = false;
       this.compilingRevision = frame.revision;
       const lensId = LENS_ID_BY_SOURCE.get(frame.wgsl);
-      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);
+      if (lensId === undefined) this.loadOwn(frame.wgsl, frame.revision, frame.id);
       else this.builtIn(lensId, frame.wgsl, frame.revision, frame.id);
+    } else if (this.pipelineRevision !== frame.revision) {
+      // Pick up a cached built-in synchronously if prepareRender resolved between frames before its .then() ran,
+      // keeping draw() in lockstep with builtInReady() when draw.ts skips the hidden plate under Fractal Tunnel.
+      const lensId = LENS_ID_BY_SOURCE.get(frame.wgsl);
+      if (lensId !== undefined && WebGPUCartridgePass.builtInReady(this.device, this.pictureFormat, frame.wgsl)) {
+        this.builtIn(lensId, frame.wgsl, frame.revision, frame.id);
+      }
     }
     if (!this.pipeline) return cur;
 
@@ -623,8 +780,14 @@ export class WebGPUCartridgePass {
       );
     }
 
+    const useHalf = !lensSizeTest.whole && this.pipelineBuiltIn && w > HALF_SIZE_MIN_WIDTH && this.lensMix.ready();
+    const tw = useHalf ? Math.ceil(w / 2) : w;
+    const th = useHalf ? Math.ceil(h / 2) : h;
+    if (!useHalf) this.releaseHalfTexture();
+    const lensTarget = useHalf ? this.ensureHalfTexture(tw, th) : dstTex;
+
     const feedback = this.pipelineFeedback;
-    const prev = feedback ? this.ensurePrevTexture(w, h) : this.blankTex;
+    const prev = feedback ? this.ensurePrevTexture(tw, th) : this.blankTex;
     const velTex = fields ? fields.vel : this.blankTex;
     const dyeTex = fields ? fields.dye : this.blankTex;
     const derivedTex = fields ? fields.derived : this.blankTex;
@@ -646,7 +809,7 @@ export class WebGPUCartridgePass {
       label: 'cartridge',
       timestampWrites: timing?.('cartridge'),
       colorAttachments: [{
-        view: viewOf(dstTex),
+        view: viewOf(lensTarget),
         loadOp: 'clear',
         storeOp: 'store',
         clearValue: { r: 0, g: 0, b: 0, a: 1 },
@@ -659,16 +822,24 @@ export class WebGPUCartridgePass {
 
     if (feedback && this.prevTex) {
       encoder.copyTextureToTexture(
-        { texture: dstTex },
+        { texture: lensTarget },
         { texture: this.prevTex },
-        [w, h, 1],
+        [tw, th, 1],
       );
+    }
+
+    // Put the plate's full-resolution detail back after a half-size lens pass,
+    // using the drawn lens's own mix (u[18]) and light-space rule.
+    if (useHalf) {
+      this.lensMix.draw(encoder, this.samp, srcTex, lensTarget, dstTex, u[18], this.pipelineRebuilt && !frame.physical, timing);
     }
     return outIdx;
   }
 
   dispose(): void {
     this.disposed = true;
+    this.releaseHalfTexture();
+    this.lensMix.dispose();
     this.prevTex?.destroy();
     this.prevTex = null;
     this.cachedBg = null;
