@@ -17,14 +17,29 @@
  * This steps the edge lens at 128² for 108 steps (the 18g-8e probe), reading
  * the solve's own mobility planes (m, b, J), faces (hsFlow), gap (squeeze)
  * and oil (mix and trough beads) every step to sum the oil the solve drove
- * across open rim faces against the oil the carry took out of the dish:
+ * across open rim faces against the oil the carry took out of the dish.
+ *
+ * What the solve drove is read from the shares of the face the solve itself
+ * opened (hsPrep): s_o to the oil (the mobility's fourth N²), b shut (the
+ * second). Its net face velocity is v = ((1 − b)·(star + N·G·p′) − N·G·J)/h
+ * with J = s_o·e_o, so the oil's part, s_o·(star + N·G·(p′ − e_o))/h, is
+ * s_o/(1 − b)·(v − v_J) + v_J, v_J = −N·G·J/h. Until 18g-8i every open face
+ * had s_o = c and b = 0, and this read c·v + (1 − c)·v_J, the same sum with
+ * those put in. But c of the face was more than the solve could be given: the
+ * cell held less oil than that in a step, and the trough less water than the
+ * 1 − c it drew in, so the solve now opens less, and a sum still written in c
+ * would count oil it no longer asks for.
+ *
  *
  *   1. No GPU validation errors.
  *   2. By step 108, the solve drives real oil out of the dish (driven > 0.5
  *      cells' worth) across counter-current open rim faces, and the oil the
  *      carry takes across the open rim is within 10% of the oil driven out
  *      (|carried / driven − 1| <= 0.10).
- *   3. The plate's total liquid is kept to 0.5%: total oil across dish and
+ *   3. And it is not by asking for less: at half the time step, over the same
+ *      time, where no cell is asked for near what it holds, the dish loses the
+ *      same oil within 5% (read at step 54 against 108 half steps).
+ *   4. The plate's total liquid is kept to 0.5%: total oil across dish and
  *      trough (including trough beads) and the dish's liquid column Σ h stay
  *      within 0.5% of their starting totals.
  */
@@ -133,6 +148,7 @@ try {
     let counterFaceSteps = 0;
     let maxFaceOilC = 0;
     let maxFaceNetC = 0;
+    let lostHalfway = 0;
 
     for (let k = 0; k < STEPS; k++) {
       await lab.step(1, T);
@@ -144,7 +160,6 @@ try {
 
       const gapNow = cur.gap;
       const hOf = (i) => gapNow ? Math.max(gapNow[i], 0.004) / REST_GAP : 1;
-      const mixBefore = prev.mix;
 
       // Every interior face (east and north) crossing the open rim.
       for (let y = 0; y < N; y++) {
@@ -162,18 +177,18 @@ try {
             const md = mob[d], mt = Math.abs(mob[t]);
             const bd = mob[nn + d];
             const jd = mob[2 * nn + d];
-            const c = Math.max(0, Math.min(1, mixBefore[d * 4]));
-            // Valve open on open dish iff bd == 0 and c > 0 (hsPrep sets bd = c when shut).
-            if (bd > 0 || c <= 0) continue;
+            // The oil's valve is open where the solve opened a share of the face to it (hsPrep).
+            const so = mob[3 * nn + d];
+            if (so <= 0) continue;
 
             const sOut = mi >= 0 ? 1 : -1;
             const vOut = sOut * flow[i * 4 + ax];
             const hf = 0.5 * (hOf(d) + hOf(t));
             const G = 2 * md * mt / Math.max(md + mt, 1e-20);
             const vJ = -N * G * jd / Math.max(hf, 1e-9);
-            const vOil = c * vOut + (1 - c) * vJ;
+            const vOil = so / Math.max(1 - bd, 1e-6) * (vOut - vJ) + vJ;
             const pd = flow[d * 4 + 2];
-            const vOilNoStar = N * G * (c * pd - jd) / Math.max(hf, 1e-9);
+            const vOilNoStar = N * G * (so * pd - jd) / Math.max(hf, 1e-9);
             const stepScale = hf * DISP * N;
 
             driven += vOil * stepScale;
@@ -189,12 +204,29 @@ try {
         }
       }
       prev = cur;
+      if (2 * (k + 1) === STEPS) lostHalfway = start.dishOil - cur.dishOil;
     }
 
     const end = prev;
+    // 3: the same lens over the first half of that time, at half the step (STEPS halves).
+    await lab.create(N, N);
+    lab.solver().addMix(lensX, 0.5, R, { oil: 1 });
+    const half = { ...T, dt: DT / 2, magnetSeconds: 1 / 120 };
+    await lab.step(0, half);
+    const dishOilNow = async () => {
+      const mix = (await lab.chemistry('mix')).data, sq = await lab.solver().readSqueeze();
+      let oil = 0;
+      for (let i = 0; i < nn; i++) if (!rimMask[i]) oil += mix[i * 4] * (sq ? Math.max(sq.gap[i], 0.004) / REST_GAP : 1);
+      return oil;
+    };
+    const halfStart = await dishOilNow();
+    await lab.step(STEPS, half);
+    const lostInHalves = halfStart - await dishOilNow();
     return {
       start: { dishOil: start.dishOil, troughOil: start.troughOil, beadOilSum: start.beadOilSum, totalOil: start.totalOil, dishH: start.dishH, totalLiquid: start.totalLiquid },
       end: { dishOil: end.dishOil, troughOil: end.troughOil, beadOilSum: end.beadOilSum, totalOil: end.totalOil, dishH: end.dishH, totalLiquid: end.totalLiquid, maxTroughC: end.maxTroughC, minDishC: end.minDishC },
+      lostHalfway,
+      lostInHalves,
       driven,
       drivenNoStar,
       netOut,
@@ -220,6 +252,9 @@ check('no GPU pass failed validation', gpuErrors.length === 0, gpuErrors.slice(0
 check('by step 108 on the 128² edge lens, the carry takes across the open rim within 10% of the oil the solve drives out there',
   r.driven > 0.5 && r.counterFaceSteps > 0 && Math.abs(ratio - 1) <= 0.10,
   `carried ${r.carried.toFixed(3)} against driven ${r.driven.toFixed(3)} (ratio ${ratio.toFixed(3)}; G·c·(p′ − e_o) alone ${r.drivenNoStar.toFixed(3)}, net outward ${r.netOut.toFixed(3)}, trough gain ${r.troughGain.toFixed(3)}); dish oil ${r.start.dishOil.toFixed(3)} → ${r.end.dishOil.toFixed(3)}; ${r.openFaceSteps} open face-steps (${r.counterFaceSteps} counter-current); peak face C oil ${r.maxFaceOilC.toFixed(4)} net ${r.maxFaceNetC.toFixed(4)}`);
+check('at half the time step the dish loses the same oil over the same time, within 5% (the solve asks for no less to agree)',
+  r.lostInHalves > 0.5 && Math.abs(r.lostHalfway / r.lostInHalves - 1) <= 0.05,
+  `${r.lostHalfway.toFixed(3)} in ${STEPS / 2} steps against ${r.lostInHalves.toFixed(3)} in ${STEPS} halves (${pct(r.lostHalfway / Math.max(r.lostInHalves, 1e-9) - 1)})`);
 check('total liquid and total oil on the plate are kept to 0.5%',
   Math.abs(oilDrift) <= 0.005 && Math.abs(dishHDrift) <= 0.005,
   `total oil ${r.start.totalOil.toFixed(3)} → ${r.end.totalOil.toFixed(3)} (${pct(oilDrift)}), dish Σh ${r.start.dishH.toFixed(1)} → ${r.end.dishH.toFixed(1)} (${pct(dishHDrift)}), plate liquid ${r.start.totalLiquid.toFixed(1)} → ${r.end.totalLiquid.toFixed(1)} (${pct(plateLiqDrift)}); min dish c ${r.end.minDishC.toFixed(4)}, max trough c ${r.end.maxTroughC.toFixed(4)}`);

@@ -965,11 +965,45 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let lastP = select(0.0, hsPLast[hsPacked(q.x, q.y, n)], arrayLength(&hsPLast) >= u32(nn) && R.b.y > 0.5);
   let sealed = R.b.x > 0.5;
   let oilOpen = !sealed && rimC > 0.0 && lastP > eo;
-  var shut = select(rimC, 0.0, oilOpen || (sealed && rimC >= 0.5));
-  var drive = select(0.0, rimC * eo, oilOpen);
-  if (pastOpenRim(q)) { shut = 0.0; drive = 0.0; }
+  /*
+    Each liquid's sub-face opens only on what stands behind it (PLAN 18g-8i). The solve drove
+    both as if the cell's shares held all step, so on the 128² edge lens it asked for liquid
+    nobody had and the carry could take 0.37 of the oil it asked for (\`npm run rimflux\`).
+
+    The oil, in the cell. A rim cell of 0.046 was asked for 0.055 in one step, 1.2 times all it
+    held, and the lens behind refilled it by the next. Water follows the oil in, so the oil's
+    share of the face falls as the cell empties, dc/dt = −C·c, C the cells of oil the face pulls a step:
+    the share through the step is c·(1 − e^−C)/C, and what leaves, 1 − e^−C of the cell, is
+    never more than it held. C is the last step's (the gradient's, in the fifth N²), as the valve's p′ is.
+
+    The water, in the trough. Drawn back in (p′ < 0) it came at 1 − c of the face however
+    little water the trough still had: beside a trough cell 0.96 oil, all but a twenty-fifth of
+    what the solve drew in was not there to draw. So that share is what is water of
+    the trough's cell beside it (the wetter of two at a corner).
+
+    With both, the oil driven and the oil carried agree to 0.2% at this step, and to 0.001% at a
+    half and a quarter of it, over which the oil lost moves by 1.8%.
+  */
+  let pulls = select(0.0, mob[4 * nn + kq], arrayLength(&mob) >= u32(5 * nn) && R.b.y > 0.5) * S.l * S.disp;
+  let gives = select(1.0, (1.0 - exp(-pulls)) / max(pulls, 1e-6), pulls > 1e-3);
+  var oilShare = select(0.0, rimC * gives, oilOpen);
+  if (sealed && rimC >= 0.5) { oilShare = rimC; }
+  var waterShare = 1.0 - rimC;
+  if (oilOpen && lastP < 0.0) {
+    var water = 0.0;
+    for (var wf = 0; wf < 4; wf++) {
+      let nb = q + select(vec2i(0, select(1, -1, wf == 3)), vec2i(select(1, -1, wf == 1), 0), wf < 2);
+      if (nb.x < 0 || nb.y < 0 || nb.x >= n || nb.y >= n || !pastOpenRim(nb)) { continue; }
+      water = max(water, 1.0 - clamp(textureLoad(mixT, min(nb * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0));
+    }
+    waterShare *= water;
+  }
+  var shut = clamp(1.0 - oilShare - waterShare, 0.0, 1.0);
+  var drive = select(0.0, oilShare * eo, oilOpen);
+  if (pastOpenRim(q)) { shut = 0.0; drive = 0.0; oilShare = 0.0; }
   if (arrayLength(&mob) >= u32(2 * nn)) { mob[nn + kq] = shut; }
   if (arrayLength(&mob) >= u32(3 * nn)) { mob[2 * nn + kq] = drive; }
+  if (arrayLength(&mob) >= u32(4 * nn)) { mob[3 * nn + kq] = oilShare; }
   /*
     Under a hand what is stored is u* + K·Δt·U, which the gradient takes
     back down by c, and at a brisk hand's speed it is past VEL_BOUND: the
@@ -1479,21 +1513,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   */
   seen[hsPacked(q.x, q.y, n)] = select(pi * mi / h, 0.0, mob[q.x + q.y * n] < 0.0);
   /*
-    What share of this dish cell's outflow over the open rim is the oil's own
-    drive (PLAN 18g-8e), for the carry's lip (fluid.ts mixVolumed): the rest
-    of that outflow leaves through the face's open share (1 − b), carrying
-    its oil, (c − b)/(1 − b) of it, and the drive carries oil alone. Each
-    face's drive is its G·J over the face's gap, as faceVel divides it.
+    How fast the open rim pulls on this dish cell's oil (PLAN 18g-8i), for the
+    next hsPrep to open no more of the face than the cell can fill: the
+    oil's own outward velocity, (v − v_J)/(1 − b) + v_J/s_o with v_J its drive
+    G·J over the face's gap, summed over the cell's rim faces, face gap over
+    cell gap. Times l·disp it is the cells of oil pulled a step.
     The faces are the four already read for u, not read again: faceVel
     inlined four more times in the loop made SwiftShader's compile of this
     kernel take twelve minutes against main's twenty seconds.
   */
   let nn = n * n;
-  if (arrayLength(&mob) >= u32(4 * nn)) {
-    var outAll = 0.0;
-    var oilOut = 0.0;
-    let mk = mob[q.x + q.y * n];
-    if (mk >= 0.0) {
+  if (arrayLength(&mob) >= u32(5 * nn)) {
+    let k0 = q.x + q.y * n;
+    let mk = mob[k0];
+    let so = mob[3 * nn + k0];
+    var pull = 0.0;
+    if (mk >= 0.0 && so > 0.0) {
       for (var fo = 0; fo < 4; fo++) {
         let d = RIM_FACES[fo];
         let nb = q + d;
@@ -1501,11 +1536,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
         // The four faces' velocities are the ones read above, outward: east, west, north, south as RIM_FACES.
         let vo = select(select(-south, north, fo == 2), select(-west, east, fo == 0), fo < 2);
         let hf = 0.5 * (h + hsGap(textureLoad(sq, nb, 0).r, A.a.x));
-        outAll += vo;
-        oilOut += -S.n * hsOilEdge(mk, mob[nb.x + nb.y * n], q.x + q.y * n, nb.x + nb.y * n, n) / max(hf, 1e-9);
+        let vj = -S.n * hsOilEdge(mk, mob[nb.x + nb.y * n], k0, nb.x + nb.y * n, n) / max(hf, 1e-9);
+        pull += max((vo - vj) / max(1.0 - mob[nn + k0], 1e-6) + vj / so, 0.0) * hf / h;
       }
     }
-    mob[3 * nn + q.x + q.y * n] = select(0.0, clamp(oilOut / outAll, -1.0, 1.0), outAll > 1e-12);
+    mob[4 * nn + k0] = pull;
   }
 }`,
   };
