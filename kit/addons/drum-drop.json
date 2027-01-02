@@ -1,0 +1,67 @@
+{
+  "format": "chromaglass-addon",
+  "version": 1,
+  "name": "Drum drop",
+  "description": "Drops one bead of dye at a chosen spot on the plate each time a drum hit lands.",
+  "dials": [
+    {
+      "key": "amount",
+      "name": "Drop size",
+      "min": 0.2,
+      "max": 1,
+      "value": 0.6,
+      "step": 0.05
+    },
+    {
+      "key": "x",
+      "name": "Spot left/right",
+      "min": 0.1,
+      "max": 0.9,
+      "value": 0.5,
+      "step": 0.05
+    },
+    {
+      "key": "y",
+      "name": "Spot bottom/top",
+      "min": 0.1,
+      "max": 0.9,
+      "value": 0.5,
+      "step": 0.05
+    }
+  ],
+  "script": [
+    "// Starter add-on: one drop of dye at one spot for each drum hit.",
+    "// A loud band keeps level and bass high, while kick jumps sharply only on hits.",
+    "const MIN_KICK = 0.35; // Minimum kick height so quiet wobble is ignored.",
+    "const MIN_JUMP = 0.2;  // Sharp rise above the previous report catches double hits.",
+    "const PACE_MS = 110;   // Gestures allow 10/s, so wait slightly over 100 ms.",
+    "",
+    "let prevKick = 0;",
+    "let lastDrop = -1e9;",
+    "",
+    "function tick(feed) {",
+    "  // During silence feed.sound is null; reset so the next hit starts clean.",
+    "  if (!feed.sound) {",
+    "    prevKick = 0;",
+    "    return;",
+    "  }",
+    "",
+    "  const kick = feed.sound.kick;",
+    "  const hit = kick >= MIN_KICK && kick - prevKick >= MIN_JUMP;",
+    "  prevKick = kick;",
+    "",
+    "  if (!hit || feed.t - lastDrop < PACE_MS) return;",
+    "  lastDrop = feed.t;",
+    "",
+    "  // Read dials fresh every hit so performer changes take effect right away.",
+    "  send({ type: 'drop', x: dials.x, y: dials.y, amount: dials.amount });",
+    "}"
+  ],
+  "made": {
+    "id": "chromaglass.drum-drop",
+    "version": "1.0",
+    "by": "ChromaGlass",
+    "about": "Starter add-on: one dye drop at one place on each drum hit.",
+    "terms": "MIT — copy, change, and share."
+  }
+}
