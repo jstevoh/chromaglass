@@ -7,6 +7,11 @@ the Logo Stencil look. The other half was still red: Fractal Tunnel and Logo Ste
 the Looks grid (`npm run looksgrid`). Both are rendered by `npm run lookstills -- --only
 fractal-tunnel,logo-stencil`, from the app's own looks. No logo or art was added by hand.
 
+Under the missing pictures the same check had a second red: Edge Light's still (#2604) read 16.1
+from Chemical Garden's, and it needs more than 20. Both are mostly black, and both were stale next
+to what the lab draws today. Re-rendered, the closest two of 97 looks are 22.4 apart and the check
+passes (2 ok, 1 owed, which is 34b-2's). The limit did not move.
+
 **The TV ear's faults.** #2640 taught the phone's TV page to listen with the screen off and with the
 room's calibration, and `npm run tvear` checks both. Neither had a planted fault in the weekly
 mutation run. Eight are in `scripts/mutants.json` now (ids `tv-ear-…`), each one rule taken out of
@@ -22,6 +27,10 @@ plan put back after both halves. The second is `carry plan #3` now, as its unifo
 
 ## Found
 
+- **34b-8** (S, open): the still pictures are drawn without the Physics Lens.
+  `scripts/lookstills-entry.ts` runs the plate, gels, slit scan, video loop, video signal and film
+  stock and no lens pass, so a lens look's card shows the liquid under the lens and not what the
+  look shows (Fractal Tunnel has no tunnel in its card).
 - **57-70g** (S, open): nothing checks the At the Drop hand at the liquid's 150 mL cap.
   `makeDropMove` (`src/engine/frame/dropMove.ts`) scales the hand by the liquid really added, so the
   cover glass does not lift for liquid the cap took away, and `npm run dropmoves` has no line for it.
