@@ -253,6 +253,19 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   straw from half full one way to more than half the other in a second, 0.055
   of a depth a tick against 0.03, which is a hand jumping. So a look's straw
   blows in, and outward is there for whoever turns the depth below nothing.
+
+  Harder, 57-32g. The owner, shown these with the air aimed by the rocking
+  beside the same looks without: "Honestly, I can barely tell the difference.
+  Make it a bigger change". A full depth went from 35 m/s to 56
+  (areaBreath.ts `PUFF_FULL`), so the rows that kept their number blow 1.6
+  times as fast and drag two and a half times as hard: Comet River and Solar
+  Flare 45 m/s where they were 28, Oil & Water and Fizz 28 for 17, Aurora
+  Borealis 24 for 15, and Comet River and Aurora Borealis let go more slowly.
+  Roy's row came down to hold its 21 m/s: turned outward at 34, as
+  `npm run airbeat` turns it, its puff carried the colour in its lee to the
+  dish's rim, where the solver loses it (27% of it in one snare, 57-32h), and
+  at 21 it stops short and none is lost. The other rows blow in, across the
+  middle, where Comet River's at 45 loses none.
 */
 const puff = (depth: number, release: number, size: number): SceneMapping =>
   ({ ...onHit('snareHit', 'areaBlow', depth, release), attack: PRESS_ATTACK_S, size, masters: ['audioImpact'], role: 'blow' });
@@ -314,6 +327,12 @@ const stone = (depth: number, size: number): SceneMapping =>
   a second after (`npm run nightair`, which keeps it so). At 0.15 it was
   smooth on the old build too, and that is the breath a night look wants: a
   third of the speed of the one that was filmed, a ninth of its push.
+
+  Louche's 0.22 is the 0.35 it was filmed at, and Night Sea's 0.09 the 0.15
+  in the paragraph above (5.0 m/s for its 5.25): a full depth is faster since
+  57-32g (areaBreath.ts `PUFF_FULL`, 2.5 firm breaths to 4), and a breath held
+  for a whole note was not what the owner asked to be bigger. Left at 0.15
+  Night Sea's would have been 8.4 m/s, which nobody has filmed.
 */
 const draught = (depth: number): SceneMapping =>
   ({ source: 'hits', feature: 'held', setting: 'areaBlow', depth, size: 1, masters: ['audioImpact'], role: 'blow' });
@@ -321,7 +340,7 @@ const draught = (depth: number): SceneMapping =>
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
-    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }, draught(0.15)],
+    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }, draught(0.09)],
   },
   /*
     The snare's lamp in place of its hats on Beads, so it keeps three answers
@@ -435,10 +454,10 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
   'oil-and-water': { add: [puff(0.45, 0.5, 1)] },
-  roy: { add: [puff(0.5, 0.4, 1)] },
-  louche: { add: [draught(0.35)] },
-  comet: { add: [puff(0.6, 0.45, 1)] },
-  'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
+  roy: { add: [puff(0.31, 0.4, 1)] },
+  louche: { add: [draught(0.22)] },
+  comet: { add: [puff(0.6, 0.65, 1)] },
+  'aurora-borealis': { add: [puff(0.32, 0.6, 1)] },
   'solar-flare': { add: [puff(0.6, 0.4, 1)] },
   'foam-cells': { add: [stone(0.5, 1)] },
   splodascope: { add: [stone(0.4, 0.8)] },

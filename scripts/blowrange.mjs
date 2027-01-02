@@ -141,6 +141,37 @@ const deg = (r) => r * 180 / Math.PI;
     far > 15 * R && far < (JET_REACH + 1) * R && back > -2.2 * R && mean > 10 * disc,
     `${(far / R).toFixed(1)} radii ahead (${(far * 200 / L).toFixed(0)} mm on the dish), ${(-back / R).toFixed(1)} behind; its whole force ${(mean / disc).toFixed(0)} times the disc's`);
   check('and it tells the uploader every row it wrote', runs.every((r) => r.outside === 0), `${runs.reduce((p, r) => p + r.outside, 0)} cells outside the rows it named`);
+
+  /*
+    layBreath passes a cell that is off the plume's side before working out
+    its share (PLAN 57-32g: a build's last gust and a drop's front are about
+    two straws wide, four times a straw's cells, and the plume is a wedge that
+    fills a fifth of the upright box round it). What it lays must still be what
+    a sum over every cell of the plate lays, to the bit, a straw and a jet
+    twice as wide, sixteen ways each,
+    none of them along the grid. The time is printed and has no bar: it is
+    this machine's, on the solver's largest grid.
+  */
+  let differ = 0, laid = 0;
+  for (const wide of [1, 2]) for (let k = 0; k < 16; k++) {
+    const a = k * Math.PI / 8 + 0.1, ux = Math.cos(a), uy = Math.sin(a), r = R * wide, x = 96.3 - ux * 40, y = 95.6 - uy * 40, tau = BREATH_STRESS * 1.7;
+    const out = new Float32Array(L * L * 4), ref = new Float32Array(L * L * 4);
+    laid += layBreath(out, L, x, y, r, ux * 2, uy * 2, 1.7);
+    for (let j = 1; j <= L - 2; j++) for (let i = 1; i <= L - 2; i++) {
+      const px = (i - x) / r, py = (j - y) / r, w = jetShare(px * ux + py * uy, py * ux - px * uy);
+      if (w <= 0) continue;
+      ref[(i + j * L) * 4] += tau * w * ux;
+      ref[(i + j * L) * 4 + 1] += tau * w * uy;
+    }
+    for (let i = 0; i < out.length; i++) if (out[i] !== ref[i]) differ++;
+  }
+  const big = 1024, field = new Float32Array(big * big * 4), ms = [1, 2].map((wide) => {
+    const t0 = performance.now();
+    for (let k = 0; k < 16; k++) layBreath(field, big, 512 - 300 * Math.cos(k * Math.PI / 8 + 0.1), 512 - 300 * Math.sin(k * Math.PI / 8 + 0.1), 32 * wide, Math.cos(k * Math.PI / 8 + 0.1), Math.sin(k * Math.PI / 8 + 0.1), 1);
+    return (performance.now() - t0) / 16;
+  });
+  check('passing the cells off its side changes nothing it lays: a straw and a jet twice as wide, to the bit, against a sum over every cell', differ === 0 && laid > 20000,
+    `${differ} values differ over ${laid} cells laid; on a ${big} grid a straw takes ${ms[0].toFixed(1)} ms a step here and one twice as wide ${ms[1].toFixed(1)}`);
 }
 
 // ── 4. and 5. A direction in mind, and the straw ────────────────────

@@ -145,6 +145,8 @@ export const JET_LANDING = 0.54;
 export const JET_FLOOR = 0.05;
 /** How far along the surface the plume is laid, in footprint radii: where its axis falls to JET_FLOOR. */
 export const JET_REACH = JET_CORE * Math.sqrt(1 / JET_FLOOR - 1);
+/** How far to the side the plume is laid, in half-widths, squared: where a stress that halves each half-width (as its square) is down to JET_FLOOR. */
+export const JET_EDGE = Math.log2(1 / JET_FLOOR);
 
 /**
  * How much of the middle's stress a breath landing at the origin and blowing
@@ -184,7 +186,22 @@ export function layBreath(out: Float32Array, L: number, x: number, y: number, r:
   for (let ny = y0; ny <= y1; ny++) {
     for (let nx = x0; nx <= x1; nx++) {
       const px = (nx - x) / r, py = (ny - y) / r;
-      const w = jetShare(px * ux + py * uy, py * ux - px * uy);
+      const s = px * ux + py * uy, t = py * ux - px * uy;
+      /*
+        Off the plume's side there is nothing to lay, and that is most of the
+        box: the plume is a wedge, narrow where it lands and wide at its far
+        end, and a wedge blown across the grid's diagonal fills a fifth of the
+        upright box round it. Past JET_EDGE half-widths to the side the stress
+        is under JET_FLOOR whatever the axis carries there, so the cell is
+        passed before its two exponentials are worked out. Laying a snare's
+        puff on a 1024 grid took 21 ms a step on a cloud machine without this
+        and 6 with it, and a jet twice as wide, four times the cells, as a
+        build's last gust is (57-32g), 11. `npm run blowrange` holds what is
+        laid to a sum over every cell, to the bit, and prints what it takes.
+      */
+      const half = JET_LANDING + (s > 0 ? JET_SPREAD * s : 0);
+      if (t * t >= JET_EDGE * half * half) continue;
+      const w = jetShare(s, t);
       if (w <= 0) continue;
       const k = (nx + ny * L) * 4;
       out[k] += tau * w * ux;
