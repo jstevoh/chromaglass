@@ -71,7 +71,7 @@ Changing a piece is a later PR, never the same one.
 | The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fifteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`; 57-70 added `realDt`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The fold before the steps | the frame's sound reading, the faders' ride, the patch bay's fold and `magnetFor` (221 lines) | `frame/fold.ts`, `frame/magnet.ts` | moved (50c-7d): `makeFold(refs)` and `makeMagnetFor(refs)`, made once per effect run; the frame calls `foldFrame(rendering)` and takes its five values back from one reused object, and hands the steps the one `magnetFor` |
 | The frame's clocks and step count | from `const now = showEpochS()` to the steps a second (233 lines): the frame's length, the beat clock's kick verdict, the song's shape, the bar, sound learn's triggers, the music's pace, the phrase and LFOs, the layers' per-frame values, the look's clock, the step count and its sixtieths | `frame/tick.ts` | moved (50c-7d-4): `makeTick(refs)`, made once per effect run; the frame calls `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`, `realDt`, `time`, `simSteps`, `sixtieths` back from one reused object; `frameS = realDt` and `stepsThisFrame = simSteps` stay in the component (two `renderFrame` lets the governor's sample reads), set right after the call |
-| The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer cleared) and the Clear press on the active layer (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
+| The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer and the oil beads cleared) and the Clear press on the active layer (bubbles, pour map and oil beads on layer 0) (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
 | The grid and the governor's rung | the rung's pixel ratio and grid, each layer's `attachSolver`, what a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's pour, the bottle's word) and the engine's status (118 lines) | `frame/grid.ts` | moved (50c-7d-6): `makeGrid(refs)`, made once per effect run beside the drain; the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back `leadGpu`, which the chemistry reads |
 | The chemistry | Boyle's bench on the lead plate: the reaction seeded, stepped and its product deposited as dye, the print's drift slewed on the plate's own clock (61 lines) | `frame/chem.ts` | moved (50c-7d-6b): `makeChem(refs)`, made once per effect run beside the grid; the frame calls `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back |
 | The room's and the film's readings | one verdict a frame on the room's and the film's sensor readings, the room's hands (drop, press, puff once per reading) and the Video Pour (87 lines) | `frame/room.ts` | moved (50c-7d-6b): `makeRoom(refs)`, made once per effect run beside the chemistry; the frame calls `roomFrame(currentSettings, realDt)` and takes `roomDrive`, `roomReading`, `filmDrive`, `filmReading` back from one reused object for the steps |
@@ -327,7 +327,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`readPixels` by default, the sixth argument for a check's stand-in), so the watermark is drawn, Reveal logo has a logo to
   pour and a still from the desk lands; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
   the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
-  sends each press as the command `logoReveal`.
+  sends each press as the command `logoReveal`. The cartridge slot crosses the same way (34a-10b): it registers
+  `lib/cartridgeBridge.ts` `carryCartridge`, sends each ask as the command `cartridge`, and the engine's event
+  `cartridge` (what the GPU said of the shader) reaches the page through `plateInbox.ts` `hearCartridgeReport`.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -588,8 +590,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   grid. A Drain press starts the run (macro camera reset, bubbles cleared, the next
   palette picked: the lock, else the look's contract, else a fresh harmony), each layer is
   handed how far through it is (`drainStep(t)`) and the run advances by the frame's
-  sixtieths, every layer cleared at its end; a Clear press clears the active layer, and the
-  bubbles with it on the lead plate. 5 KB.
+  sixtieths, every layer, the pour map and the oil beads cleared at its end (PLAN 37x-12o); a
+  Clear press clears the active layer, and the bubbles, pour map and oil beads with it on the
+  lead plate (layer 0). 6 KB.
 - `frame/grid.ts`: `makeGrid(refs)` (`GridRefs`, the steps' and the status publisher's ref
   shapes picked plus the effect's `gpu`, `publishStatus` and ten boxes of its own) returns
   `(rendering, currentSettings, stepRate, now) => leadGpu`: after the drain and before the

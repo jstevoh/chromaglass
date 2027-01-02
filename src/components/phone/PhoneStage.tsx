@@ -57,6 +57,7 @@ import { PhoneReady } from './PhoneReady';
 import { PhoneGadgets } from './PhoneGadgets';
 import { GadgetsStopAll } from '../GadgetsList';
 import { PhoneAddons } from './PhoneAddons';
+import { PhoneCartridges } from './PhoneCartridges';
 import { AddonsStopAll } from '../AddonsPanel';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
@@ -1650,6 +1651,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <SectionLabel>Ready for the show</SectionLabel>
           <PhoneReady />
           <PhoneGadgets />
+          <PhoneCartridges />
           <PhoneAddons />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">

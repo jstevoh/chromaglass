@@ -1489,6 +1489,18 @@ export function setOsc(port, host = '127.0.0.1') {
     const unixNow = Date.now();
     let msgs;
     try { msgs = readOsc(buf); } catch { return; }
+    // Collect every valid message in the datagram before asking the line for
+    // room (PLAN 54i-2e-straddle). Asking message by message split any bundle
+    // that arrived with fewer places left than it had messages: the first part
+    // waited for its tag while the rest went at arrival, so a drop could land
+    // before the colour change beside it in the same bundle. Asking once via
+    // `holdAll` keeps the whole bundle together: either all of its future-
+    // tagged messages wait (each at its own tag, so a nested bundle keeps its
+    // own time), or none do and the whole datagram goes at arrival in written
+    // order. Held items carry `receivedAt + lead` on a copy so a refused bundle
+    // keeps `e.out` clean for `oscHandAt` (which stamps future tags at arrival,
+    // never with the later time they could not wait for).
+    const ready = [];
     for (const m of msgs) {
       const out = oscToMessage(m, OSC_IN);
       if (!out) continue;
@@ -1496,18 +1508,22 @@ export function setOsc(port, host = '127.0.0.1') {
       // (PLAN 54i-2e, server/osc.js oscLeadOf): the message waits here for its
       // lead and its hand is stamped with the moment it was due, which is
       // when it goes. Every message is held, settings and cues too, so a
-      // bundle that sets a colour and then drops keeps its order. A full
-      // line takes no more, and the message goes at arrival, as before.
+      // bundle that sets a colour and then drops keeps its order.
       const lead = oscLeadOf(m.time, unixNow);
       // Hands and setting patches carry the sender's time on the server's clock
       // (PLAN 54i-2b, 54i-2d-osc); tilt stays unstamped as a held pose.
       const stamped = out.type === 'blow' || out.type === 'drop' || out.type === 'press' || out.type === 'patch';
-      if (lead > 0) {
-        if (stamped) out.at = receivedAt + lead;
-        if (oscLine.hold(m.time, receivedAt + lead, out)) continue;
-      }
-      if (stamped) out.at = oscHandAt(m.time, receivedAt, unixNow);
-      passOsc(out);
+      ready.push({ time: m.time, lead, out, stamped });
+    }
+    const toHold = ready.filter((e) => e.lead > 0);
+    const held = toHold.length > 0 && oscLine.holdAll(toHold.map((e) => {
+      const due = receivedAt + e.lead;
+      return { time: e.time, due, item: e.stamped ? { ...e.out, at: due } : e.out };
+    }));
+    for (const e of ready) {
+      if (held && e.lead > 0) continue;
+      if (e.stamped) e.out.at = oscHandAt(e.time, receivedAt, unixNow);
+      passOsc(e.out);
     }
   });
   return new Promise((done) => {

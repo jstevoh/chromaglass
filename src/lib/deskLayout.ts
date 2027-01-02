@@ -144,7 +144,7 @@ const OWN: PanelSpec[] = [
   */
   { id: 'songs',     name: 'Songs',         category: 'play', kind: 'own', deckWidth: 400, columnWidth: 320, terms: 'song tracks music setlist shows listen' },
   { id: 'sequences', name: 'Sequences',     category: 'play', kind: 'own', deckWidth: 400, columnWidth: 320, terms: 'sequencer sequence cues stages show timeline' },
-  { id: 'addons',    name: 'Add-ons',       category: 'play', kind: 'own', deckWidth: 340, columnWidth: 320, terms: 'add-on addon add-ons addons script plugin dials' },
+  { id: 'addons',    name: 'Add-ons',       category: 'play', kind: 'own', deckWidth: 340, columnWidth: 320, terms: 'add-on addon add-ons addons script plugin dials cartridge cartridges tunnel shader' },
 ];
 
 /**
