@@ -139,7 +139,7 @@ function lensMixRecipe(device: GPUDevice, picture: GPUTextureFormat): RenderReci
     return {
       layout: device.createPipelineLayout({
         label: 'cartridge mix layout',
-        bindGroupLayouts: [layoutFromWgsl(device, LENS_MIX_WGSL, 'cartridge mix')],
+        bindGroupLayouts: [layoutFromWgsl(device, LENS_MIX_WGSL, 'cartridge mix', GPUShaderStage.FRAGMENT)],
       }),
       vertex: { module, entryPoint: 'vs', constants: { FLIP_Y: -1 } },
       fragment: { module, entryPoint: 'fs', targets: [{ format: picture }] },

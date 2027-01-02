@@ -464,6 +464,14 @@ export class WebGPUPlate {
    * it before `draw`, and the surface is then written under Classic light too, for the lens alone (`leadFields.surface`).
    */
   lensSurface = false;
+  /**
+   * Skip only the display pass on this frame (PLAN 34a-rev-6): pack, derive,
+   * surface, caustics and the other pre-display passes still run so the plate
+   * that returns when the covering lens leaves is current. Set by the painter
+   * only when Fractal Tunnel covers the whole picture and nothing reads or
+   * remembers the plate.
+   */
+  skipDisplay = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
   private readonly bubbleCaustic: BubbleCausticHold = emptyBubbleCaustic();
   private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
@@ -1116,6 +1124,14 @@ export class WebGPUPlate {
     const plateTs = timestamps ?? timing?.('plate');
 
     // ── Display ─────────────────────────────────────────────────────
+
+    // Fractal Tunnel alone covers the whole plate without reading it (the other
+    // ten built-in lenses all read the plate; draw.ts sets skipDisplay). All
+    // pre-display passes above still ran so the plate that returns is current.
+    if (this.skipDisplay) {
+      this.keepAux(size, false);
+      return;
+    }
 
     /*
       The second target holds what the camera pass reads: the normal, the

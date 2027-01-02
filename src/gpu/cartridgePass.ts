@@ -372,6 +372,18 @@ export class WebGPUCartridgePass {
     return BUILT_IN_LENSES.map((lens, kind) => cache.renderPrep(lensName(lens.id, picture), cartridgeRecipe(device, lens.wgsl, picture), kind !== open));
   }
 
+  /** Whether a built-in lens's pipeline is already in the device cache (does not record a ledger ask). */
+  static builtInReady(device: GPUDevice, picture: GPUTextureFormat, wgsl: string): boolean {
+    const lensId = LENS_ID_BY_SOURCE.get(wgsl);
+    if (lensId === undefined) return false;
+    return PipelineCache.for(device, LENS_SCOPE).hasRender(lensName(lensId, picture));
+  }
+
+  /** Whether this pass already holds a built pipeline for `revision` (covers a fallback compile outside the cache). */
+  hasDrawnRevision(revision: number): boolean {
+    return this.pipeline !== null && this.pipelineRevision === revision;
+  }
+
   constructor(private readonly device: GPUDevice, private readonly pictureFormat: GPUTextureFormat) {
     void device.lost.then(() => { this.deviceLost = true; });
     this.ubo = this.disposer.track(device.createBuffer({
@@ -557,9 +569,9 @@ export class WebGPUCartridgePass {
       if (!pipe) return false;
       if (!this.disposed && revision === this.compilingRevision) {
         this.pipelineRevision = revision;
-        this.pipeline = pipe;
         this.pipelineBuiltIn = true;
         this.pipelineRebuilt = REBUILT_BY_ID.has(lensId);
+        this.pipeline = pipe;
         reportCartridgeCompile(revision, id, true, '');
       }
       return true;
@@ -688,6 +700,13 @@ export class WebGPUCartridgePass {
       const lensId = LENS_ID_BY_SOURCE.get(frame.wgsl);
       if (lensId === undefined) this.loadOwn(frame.wgsl, frame.revision, frame.id);
       else this.builtIn(lensId, frame.wgsl, frame.revision, frame.id);
+    } else if (this.pipelineRevision !== frame.revision) {
+      // Pick up a cached built-in synchronously if prepareRender resolved between frames before its .then() ran,
+      // keeping draw() in lockstep with builtInReady() when draw.ts skips the hidden plate under Fractal Tunnel.
+      const lensId = LENS_ID_BY_SOURCE.get(frame.wgsl);
+      if (lensId !== undefined && WebGPUCartridgePass.builtInReady(this.device, this.pictureFormat, frame.wgsl)) {
+        this.builtIn(lensId, frame.wgsl, frame.revision, frame.id);
+      }
     }
     if (!this.pipeline) return cur;
 
