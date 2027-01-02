@@ -421,8 +421,9 @@ blackout and ceiling transitions, and flash fixtures with **Locate**. Use the **
 Rig** patch editor there to add generic small-club templates, built-in club fixture
 presets (Chauvet, ADJ, Elation, Robe, Martin, Look Solutions), or import **GDTF**
 (`.gdtf` / `description.xml`) and **Open Fixture Library** (`.json`) files directly
-(a hazer imports at 0, and the built-in hazer presets start at 0 too, so patching one
-never fires haze unasked; raise its hold level when you want haze);
+(a hazer imports at 0, and the built-in hazer presets, the Hazer Hold template, the club
+rig and any held group with no level start at 0 too, so patching one never fires haze
+unasked; raise its hold level by hand when you want haze);
 tune per-group spatial wall zones, **Smooth (x²)** dimmer curves, and warm/cool **Tint**
 white balance; and save or load venue patches as `.chromaglass-rig.json` independently
 of looks. **Rig Ceiling** and **Rig Energy** can also be driven from the phone remote or
