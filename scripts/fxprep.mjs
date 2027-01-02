@@ -73,12 +73,14 @@
  *  (l) A driver that refuses a lens once does not leave it dark for the
  *      show: the cache remembers the failure for the page, so the pass
  *      asks again itself, as it does for a cartridge (19ak-a9d).
+ *  (m) A lens rebuilt on real physics (34a-22) is the one on the list, at
+ *      its own type, and not the formula it replaced.
  *
  * What it cannot see: a draw that asks for a pipeline its constructor did
  * not (none of the three has one today; the Mac's startup line would name
  * it), and a pass that draws wrongly with what was built ahead: of the
  * three nothing is drawn here, only built, and the lens is drawn but its
- * picture is not read. Nor a person's own
+ * picture is not read (`npm run lensreal` reads it). Nor a person's own
  * cartridge, which is compiled when it is loaded, as before.
  * About half a minute.
  */
@@ -94,7 +96,7 @@ const lab = await openLab({ entry: 'scripts/fxprep-entry.ts' });
 let r;
 try {
   r = await lab.page.evaluate(async () => {
-    const { PipelineCache, WebGPUPostChain, PICTURE_FORMAT, WebGPULivingMatterPass, WebGPUOpticsPass, WebGPUPourMapPass, WebGPUFluid, WebGPUPlate, openingOf, WebGPUCartridgePass, lensPictures, lensPick, lensWatch, lensIds, lensRefused } = window.fxPrep;
+    const { PipelineCache, WebGPUPostChain, PICTURE_FORMAT, WebGPULivingMatterPass, WebGPUOpticsPass, WebGPUPourMapPass, WebGPUFluid, WebGPUPlate, openingOf, WebGPUCartridgePass, lensPictures, lensPick, lensWatch, lensIds, lensRebuilt, lensRefused } = window.fxPrep;
     await lab.create(128); lab.flush(); await lab.step(1);
     const solver = lab.solver();
     const device = solver['device'];
@@ -204,6 +206,7 @@ try {
     ledger.asking = null;
     // (l), last and on a device of its own.
     out.refused = await lensRefused(3);
+    out.rebuilt = lensRebuilt;
     await device.queue.onSubmittedWorkDone();
     out.errors = errors;
     return out;
@@ -284,6 +287,10 @@ check("(k) what is built under a lens's name is that lens's own shader, turned a
 
 check('(l) a lens the driver refused once while the cache built it is asked for again by the pass, and drawn', r.refused.refused === 1 && r.refused.asks > 1 && r.refused.drew,
   `${r.refused.refused} refused, ${r.refused.asks} asks in all, ${r.refused.drew ? `drawn ${r.refused.frames} frames on` : `not drawn in ${r.refused.frames} frames`}`);
+
+const stale = r.rebuilt.filter((l) => !l.listed).map((l) => l.id);
+check('(m) every lens rebuilt on real physics is the one built ahead and drawn, not its old formula', r.rebuilt.length > 0 && stale.length === 0,
+  stale.length ? `still the formula: ${stale.join(', ')}` : `${r.rebuilt.length} rebuilt, ${r.rebuilt.length} on the list (${r.rebuilt.map((l) => l.id).join(', ')})`);
 
 check('control: the GPU raised no error', r.errors.length === 0, r.errors.length ? r.errors.slice(0, 2).join(' | ').slice(0, 300) : '0 errors');
 

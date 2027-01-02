@@ -15,6 +15,7 @@ import { Disposer, PipelineCache, type PassTiming, type Prep, type RenderRecipe 
 import { viewOf } from './groupCache';
 import { CARTRIDGE_UNIFORM_FLOATS, wrapCartridgeWgsl } from './wgsl/cartridge';
 import { BUILTIN_PHYSICS_CARTRIDGES, type BuiltInPhysicsCartridge } from './wgsl/physicsCartridges';
+import { REBUILT_LENSES } from './wgsl/lenses';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS, reportCartridgeCompile } from '../lib/cartridgeBridge';
 
 /** Layer-0 fluid textures & live auxiliary solver fields exposed read-only by `WebGPUPlate.leadFields`. */
@@ -28,6 +29,10 @@ export interface PlateFluidFields {
   readonly surfaceHeight?: GPUTexture | null;
   readonly mix?: GPUTexture | null;
   readonly nematicQ?: GPUTexture | null;
+  /** The plate's real surface this frame (gpu/surface.ts), or null when it wrote none: what a rebuilt lens reads (wgsl/lensSurface.ts). */
+  readonly surface?: GPUBuffer | null;
+  /** The plate's view as its display maps a pixel: cos and sin of the turn, the shot's zoom, the shot's centre x and y. */
+  readonly view?: Float32Array;
 }
 
 /** How many more times one revision is built after a failure that was not the shader's. */
@@ -100,13 +105,14 @@ function buildNoisePixels(): Uint8Array {
 }
 
 /*
-  The built-in lenses as they are drawn today, by `physicsLensType`. One
+  The built-in lenses as they are drawn today, by `physicsLensType`: the
+  rebuilt lens where one stands (wgsl/lenses), the formula otherwise. One
   list, read by the painter for the source it hands over each frame
   (engine/frame/draw.ts) and by `prepare` for what it builds ahead, so the
-  two cannot name different shaders: a lens given another source here is
-  built ahead from it with no other line changed.
+  two cannot name different shaders: a lens rebuilt tomorrow is built ahead
+  tomorrow, with no line changed here.
 */
-export const BUILT_IN_LENSES: readonly BuiltInPhysicsCartridge[] = BUILTIN_PHYSICS_CARTRIDGES;
+export const BUILT_IN_LENSES: readonly BuiltInPhysicsCartridge[] = BUILTIN_PHYSICS_CARTRIDGES.map((formula, kind) => REBUILT_LENSES[kind]?.lens ?? formula);
 
 /** A look's `physicsLensType` as an index into `BUILT_IN_LENSES`: rounded and held inside the list, 0 for no number at all. */
 export function builtInLensKind(type: number | undefined): number {
@@ -118,8 +124,9 @@ const LENS_SCOPE = 'cartridge';
 /*
   The cache knows a render pipeline by its name alone (kit.ts), so a name
   here stands for exactly one source: a built-in lens is known by its own
-  text, and only the texts in the list above have a name. A person's own
-  cartridge has none, and keeps the path it had.
+  text, and only the texts in the list above have a name. A formula drawn
+  where a rebuilt lens stands (the lab's comparison) and a person's own
+  cartridge have none, and keep the path they had.
 */
 const LENS_ID_BY_SOURCE: ReadonlyMap<string, string> = new Map(BUILT_IN_LENSES.map((lens) => [lens.wgsl, lens.id]));
 const lensName = (id: string, picture: GPUTextureFormat) => `lens ${id} ${picture}`;
@@ -130,7 +137,8 @@ const LAYOUTS = new WeakMap<GPUDevice, CartridgeLayouts>();
 /*
   What every cartridge binds, once per device: the pass's bind groups and
   every pipeline, built ahead or on a pick, are made against this one
-  layout, so a binding added to it is added in one place.
+  layout, so a binding added to it (the plate's surface at 14 was the last)
+  is added in one place.
 */
 function cartridgeLayouts(device: GPUDevice): CartridgeLayouts {
   let made = LAYOUTS.get(device);
@@ -152,6 +160,7 @@ function cartridgeLayouts(device: GPUDevice): CartridgeLayouts {
         { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 14, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       ],
     });
     made = { bind, pipeline: device.createPipelineLayout({ label: 'cartridge pipeline layout', bindGroupLayouts: [bind] }) };
@@ -192,12 +201,31 @@ export class WebGPUCartridgePass {
   private readonly blankStore: GPUBuffer;
   private readonly blankSurface: GPUTexture;
   private readonly blankNematic: GPUTexture;
+  private readonly blankPlateSurface: GPUBuffer;
 
   private prevTex: GPUTexture | null = null;
   private prevW = 0;
   private prevH = 0;
   private pipeline: GPURenderPipeline | null = null;
   private compilingRevision = -1;
+  /*
+    Which revision the pipeline in hand was compiled from, and whether that
+    one keeps a ring of its last frame. A lens picked while another draws
+    takes a few frames to compile, and until it is ready the old pipeline
+    goes on drawing: with the old lens's own dials and colours (held in the
+    scratch), not the new lens's laid over the old shader, which drew a
+    frame or more of one effect under another's numbers (the review of
+    2027-01-02, A10). `npm run lensreal` holds the dials; the ring's flag
+    follows the same rule and has no line of its own (PLAN 34a-22k).
+
+    A shader that did not compile is the other case: a visitor's edit with
+    a mistake in it leaves the last good pipeline drawing, and its dials,
+    colours and mix must go on answering, as they did before this rule. So
+    the revision that failed counts as the drawn one's.
+  */
+  private pipelineRevision = -1;
+  private failedRevision = -1;
+  private pipelineFeedback = false;
   /*
     A build that failed for a reason that is not the shader's is tried again
     (PLAN 19ak-a9d). `draw` started one build per revision with `void
@@ -227,6 +255,7 @@ export class WebGPUCartridgePass {
   private cachedSurface: GPUTexture | null = null;
   private cachedMix: GPUTexture | null = null;
   private cachedNematic: GPUTexture | null = null;
+  private cachedPlateSurface: GPUBuffer | null = null;
 
   /**
    * Every built-in lens, built before it is first drawn
@@ -306,6 +335,13 @@ export class WebGPUCartridgePass {
     }));
     device.queue.writeBuffer(this.blankStore, 0, new Float32Array([0]));
 
+    // Four words of zeros where the plate wrote no surface: its first word is not the surface's tag, so the reader says "none".
+    this.blankPlateSurface = this.disposer.track(device.createBuffer({
+      label: 'cartridge blank plate surface',
+      size: 16,
+      usage: GPUBufferUsage.STORAGE,
+    }));
+
     this.blankSurface = this.disposer.track(device.createTexture({
       label: 'cartridge blank surface',
       size: [1, 1],
@@ -344,6 +380,7 @@ export class WebGPUCartridgePass {
     if (errs.length > 0) {
       await this.device.popErrorScope().catch(() => null);
       const msg = errs.map((e) => `Line ${e.lineNum}:${e.linePos} ${e.message}`).join('\n');
+      if (revision === this.compilingRevision) this.failedRevision = revision;
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
@@ -359,17 +396,27 @@ export class WebGPUCartridgePass {
         this.tryAgain = true;
         return { ok: false, error: msg };
       }
+      // Tried and done with: only now is this revision the failed one, whose dials the last good pipeline goes on answering.
+      if (revision === this.compilingRevision) this.failedRevision = revision;
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
     const scopeErr = await this.device.popErrorScope().catch(() => null);
     if (scopeErr || !pipe) {
       const msg = scopeErr?.message || 'Cartridge pipeline validation failed.';
+      if (revision === this.compilingRevision) this.failedRevision = revision;
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
-    if (!this.disposed && revision >= this.compilingRevision) {
+    /*
+      Only the revision asked for last is taken. This read "at or after":
+      with lens 3 still compiling and lens 1 picked, 3's pipeline arrived
+      later, passed (100003 >= 100001) and was drawn under lens 1's name
+      until the next pick.
+    */
+    if (!this.disposed && revision === this.compilingRevision) {
       this.pipeline = pipe;
+      this.pipelineRevision = revision;
       reportCartridgeCompile(revision, id, true, '');
     }
     return { ok: true, error: '' };
@@ -404,6 +451,7 @@ export class WebGPUCartridgePass {
       const pipe = cache.hasRender(name, true) ? cache.renderPipeline(name, recipe) : null;
       if (!pipe) return false;
       if (!this.disposed && revision === this.compilingRevision) {
+        this.pipelineRevision = revision;
         this.pipeline = pipe;
         reportCartridgeCompile(revision, id, true, '');
       }
@@ -441,6 +489,7 @@ export class WebGPUCartridgePass {
     surfaceHeight: GPUTexture,
     mixTex: GPUTexture,
     nematicQ: GPUTexture,
+    plateSurface: GPUBuffer,
   ): GPUBindGroup {
     if (
       this.cachedBg
@@ -453,6 +502,7 @@ export class WebGPUCartridgePass {
       && this.cachedSurface === surfaceHeight
       && this.cachedMix === mixTex
       && this.cachedNematic === nematicQ
+      && this.cachedPlateSurface === plateSurface
     ) {
       return this.cachedBg;
     }
@@ -465,6 +515,7 @@ export class WebGPUCartridgePass {
     this.cachedSurface = surfaceHeight;
     this.cachedMix = mixTex;
     this.cachedNematic = nematicQ;
+    this.cachedPlateSurface = plateSurface;
     this.cachedBg = this.device.createBindGroup({
       label: 'cartridge bg',
       layout: this.bindGroupLayout,
@@ -483,6 +534,7 @@ export class WebGPUCartridgePass {
         { binding: 11, resource: viewOf(surfaceHeight) },
         { binding: 12, resource: viewOf(mixTex) },
         { binding: 13, resource: viewOf(nematicQ) },
+        { binding: 14, resource: { buffer: plateSurface } },
       ],
     });
     return this.cachedBg;
@@ -536,20 +588,29 @@ export class WebGPUCartridgePass {
     u[15] = frame.speed;
     u[16] = frame.lamp;
     u[17] = frame.night;
-    u[18] = frame.mix;
     const faradayEta = fields?.faradayEta ?? null;
     const surfaceHeight = fields?.surfaceHeight ?? null;
     const mixTex = fields?.mix ?? null;
     const nematicQ = fields?.nematicQ ?? null;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0);
-    // col0, col1, col2 (vec4f each)
-    u[20] = frame.paletteRgb[0]; u[21] = frame.paletteRgb[1]; u[22] = frame.paletteRgb[2]; u[23] = 1;
-    u[24] = frame.paletteRgb[3]; u[25] = frame.paletteRgb[4]; u[26] = frame.paletteRgb[5]; u[27] = 1;
-    u[28] = frame.paletteRgb[6]; u[29] = frame.paletteRgb[7]; u[30] = frame.paletteRgb[8]; u[31] = 1;
-    // 64 parameter floats (u[32..95])
-    for (let i = 0; i < CARTRIDGE_MAX_PARAMS; i++) {
-      u[32 + i] = frame.params[i] ?? 0;
+    const plateSurface = fields?.surface ?? null;
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0);
+    // The mix, dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
+    if (this.pipelineRevision === frame.revision || this.failedRevision === frame.revision) {
+      if (this.pipelineRevision === frame.revision) this.pipelineFeedback = frame.usesFeedback;
+      u[18] = frame.mix;
+      // col0, col1, col2 (vec4f each)
+      u[20] = frame.paletteRgb[0]; u[21] = frame.paletteRgb[1]; u[22] = frame.paletteRgb[2]; u[23] = 1;
+      u[24] = frame.paletteRgb[3]; u[25] = frame.paletteRgb[4]; u[26] = frame.paletteRgb[5]; u[27] = 1;
+      u[28] = frame.paletteRgb[6]; u[29] = frame.paletteRgb[7]; u[30] = frame.paletteRgb[8]; u[31] = 1;
+      // 64 parameter floats (u[32..95])
+      for (let i = 0; i < CARTRIDGE_MAX_PARAMS; i++) {
+        u[32 + i] = frame.params[i] ?? 0;
+      }
     }
+    // The plate's view (u[96..103]): at rest when no plate hands one, which is what fluidUv assumes.
+    const pv = fields?.view;
+    u[96] = pv ? pv[0] : 1; u[97] = pv ? pv[1] : 0; u[98] = pv ? pv[2] : 1; u[99] = 0;
+    u[100] = pv ? pv[3] : 0.5; u[101] = pv ? pv[4] : 0.5; u[102] = 0; u[103] = 0;
     this.device.queue.writeBuffer(this.ubo, 0, u.buffer, u.byteOffset, u.byteLength);
 
     if (frame.audioRevision !== this.uploadedAudioRev) {
@@ -562,7 +623,8 @@ export class WebGPUCartridgePass {
       );
     }
 
-    const prev = frame.usesFeedback ? this.ensurePrevTexture(w, h) : this.blankTex;
+    const feedback = this.pipelineFeedback;
+    const prev = feedback ? this.ensurePrevTexture(w, h) : this.blankTex;
     const velTex = fields ? fields.vel : this.blankTex;
     const dyeTex = fields ? fields.dye : this.blankTex;
     const derivedTex = fields ? fields.derived : this.blankTex;
@@ -576,6 +638,7 @@ export class WebGPUCartridgePass {
       surfaceHeight ?? this.blankSurface,
       mixTex ?? this.blankTex,
       nematicQ ?? this.blankNematic,
+      plateSurface ?? this.blankPlateSurface,
     );
 
     // Timed like the plate it is drawn over (kit.ts `PassTiming` says why): at full size the lens is the dearest pass of its frame.
@@ -594,7 +657,7 @@ export class WebGPUCartridgePass {
     pass.draw(6);
     pass.end();
 
-    if (frame.usesFeedback && this.prevTex) {
+    if (feedback && this.prevTex) {
       encoder.copyTextureToTexture(
         { texture: dstTex },
         { texture: this.prevTex },

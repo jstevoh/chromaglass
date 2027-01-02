@@ -16,6 +16,7 @@ import { openingOf } from '../src/gpu/opening';
 import { WebGPUCartridgePass, BUILT_IN_LENSES, type CartridgeFrameInput } from '../src/gpu/cartridgePass';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS } from '../src/lib/cartridgeBridge';
 import { wrapCartridgeWgsl } from '../src/gpu/wgsl/cartridge';
+import { REBUILT_LENSES } from '../src/gpu/wgsl/lenses';
 
 /*
   The lens pass asks for nothing when it is made: it asks when a frame hands
@@ -83,6 +84,8 @@ function lensWatch(device: GPUDevice): { made: LensMade[]; stop: () => void } {
   return { made, stop: () => { device.createRenderPipelineAsync = real; } };
 }
 const lensIds = BUILT_IN_LENSES.map((lens) => lens.id);
+// Every lens rebuilt on real physics, and whether the list the painter and `prepare` both read holds it at its own type. A list that fell back to the formulas would be built ahead and drawn without a fault in any line above, as the old pictures.
+const lensRebuilt = REBUILT_LENSES.flatMap((rebuilt, kind) => (rebuilt ? [{ id: rebuilt.lens.id, listed: BUILT_IN_LENSES[kind]?.wgsl === rebuilt.lens.wgsl }] : []));
 /*
   A driver that falls over once while it builds a lens (the error WebGPU
   calls 'internal', PLAN 19ak-a9d), on a device of its own so the cache here
@@ -116,4 +119,4 @@ async function lensRefused(kind: number): Promise<{ refused: number; asks: numbe
   return out;
 }
 
-(window as unknown as { fxPrep: unknown }).fxPrep = { PipelineCache, WebGPUPostChain, PICTURE_FORMAT, WebGPULivingMatterPass, WebGPUOpticsPass, WebGPUPourMapPass, WebGPUFluid, WebGPUPlate, openingOf, WebGPUCartridgePass, lensPictures, lensPick, lensWatch, lensIds, lensRefused };
+(window as unknown as { fxPrep: unknown }).fxPrep = { PipelineCache, WebGPUPostChain, PICTURE_FORMAT, WebGPULivingMatterPass, WebGPUOpticsPass, WebGPUPourMapPass, WebGPUFluid, WebGPUPlate, openingOf, WebGPUCartridgePass, lensPictures, lensPick, lensWatch, lensIds, lensRebuilt, lensRefused };

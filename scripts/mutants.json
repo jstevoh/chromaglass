@@ -517,6 +517,18 @@
       "expect": [
         "A question the engine's worker never answers ends, and says which it was"
       ]
+    },
+    {
+      "id": "lens-list-keeps-the-old-formula",
+      "plan": "19ak-30h",
+      "fixed": "#2767",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "BUILTIN_PHYSICS_CARTRIDGES.map((formula, kind) => REBUILT_LENSES[kind]?.lens ?? formula);",
+      "replace": "BUILTIN_PHYSICS_CARTRIDGES;",
+      "fault": "The list the painter and the prepare list read holds the formulas alone, so a lens rebuilt on the plate's real surface is never drawn: every look that wears it goes back to the old picture.",
+      "expect": [
+        "The effects a look turns on are built before they are drawn"
+      ]
     }
   ]
 }

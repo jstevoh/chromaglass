@@ -2,7 +2,7 @@
  * WebGPU Cartridge fragment shader preamble and solver-field bindings (PLAN 34a-10, 34a-16, 34a-18).
  *
  * Every Cartridge running inside ChromaGlass's live WebGPU render graph shares this
- * fixed 14-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
+ * fixed 15-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
  *   - `plateTex`         (@binding 3): the lit ChromaGlass liquid plate (Beer–Lambert, caustics, bubbles, ferrofluid)
  *   - `fluidVel`         (@binding 4): Layer-0 packed Hele-Shaw velocity `xy` + speed/heat `zw`
  *   - `fluidDye`         (@binding 5): Layer-0 packed liquid pigment RGBA
@@ -16,8 +16,13 @@
  *   - `nematicQTex`      (@binding 13): live 2D Beris–Edwards Q-tensor `(Q_xx, Q_xy, S, qCharge)` (`rgba32float`; 1×1 = off)
  */
 
-/** Number of f32 scalars in `CartridgeUniforms` (384 bytes, 16-byte aligned). */
-export const CARTRIDGE_UNIFORM_FLOATS = 96;
+/** Number of f32 scalars in `CartridgeUniforms` (416 bytes, 16-byte aligned). */
+/*
+  96 floats until 2027-01 (PLAN 34a-22): the last eight are the plate's own
+  view (its turn and its shot), laid after the 64 parameters so every offset
+  an effect already reads stays where it was.
+*/
+export const CARTRIDGE_UNIFORM_FLOATS = 104;
 
 /** Shared vertex shader and `@group(0)` bindings prepended to Cartridge WGSL snippets. */
 export const CARTRIDGE_PREAMBLE_WGSL = /* wgsl */ `
@@ -47,6 +52,9 @@ struct CartridgeUniforms {
   col1: vec4f,
   col2: vec4f,
   p: array<vec4f, 16>,
+  // The plate's view as its display maps a pixel (uvToFluid, wgsl/plate/lighting.ts): cos and sin of the turn, the shot's zoom; then the shot's centre.
+  plateView: vec4f,
+  plateCentre: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> U: CartridgeUniforms;
@@ -63,6 +71,8 @@ struct CartridgeUniforms {
 @group(0) @binding(11) var surfaceHeightTex: texture_2d<f32>;
 @group(0) @binding(12) var mixTex: texture_2d<f32>;
 @group(0) @binding(13) var nematicQTex: texture_2d<f32>;
+// The plate's real surface, layer 0 then layer 1 (wgsl/plateSurface.ts packs it; wgsl/lensSurface.ts reads it). 16 bytes of zeros when the plate wrote none.
+@group(0) @binding(14) var<storage, read> cg_plateSurface: array<u32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,

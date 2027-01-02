@@ -12138,6 +12138,28 @@
       ]
     },
     {
+      "name": "A rebuilt Physics Lens is the liquid, lit",
+      "shard": "lab",
+      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "minutes": 5,
+      "why": [
+        "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",
+        "clock, sound, music's colour, last frame or noise, and on a still, dyed, tilted plate",
+        "the clock, every sound value and the colours change no texel (a lab lens that reads",
+        "them must change, the control). The Oobleck lens on a level dish, plain, dyed, mixed",
+        "and on Physical, and on a known tilted plane at lift 1 and 14, is Kubelka-Munk,",
+        "Saunderson, Fresnel and Lambert worked by hand within 0.0005, and the room's dimmer",
+        "does not dim it (the finish does, once). A dye disc sits at the same place in the",
+        "plate's and the lens's pictures within 0.5 texels, at rest and turned, zoomed and",
+        "moved. Handing the surface leaves the Classic plate equal to the bit. A frame drawn",
+        "before a new lens's shader is built is the old lens with its old dials, and with its",
+        "surface when it is a rebuilt one (each fault put back must differ); a shader with a",
+        "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
+        "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
+        "types still drawn by formula; the session that rebuilds one takes its name out."
+      ]
+    },
+    {
       "name": "The air's bookkeeping costs nothing where there is no air",
       "shard": "lab8",
       "home": "software",
