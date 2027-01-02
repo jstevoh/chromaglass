@@ -1684,6 +1684,21 @@
       ]
     },
     {
+      "name": "A look faded in by hand",
+      "shard": "sound2",
+      "run": "npm run handfade",
+      "why": [
+        "The bar that fades the armed look in by hand (PLAN 10-go-t): the real",
+        "look fades, acts and step with a dish that counts whose dye is in it.",
+        "A MIDI fader picks it up from up to 3% away, or thrown right across,",
+        "with no step over 2% of the travel in any dial; out and back leaves",
+        "the old look whole; a hand resting on the middle switches nothing; Go",
+        "and Back finish it and land where they always did; and a night of Gos,",
+        "Backs, stacks and rolls that never touches the bar says nothing to the",
+        "plate of it. About eight seconds."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",
@@ -12404,7 +12419,13 @@
         "surface when it is a rebuilt one (each fault put back must differ); a shader with a",
         "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
         "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
-        "types still drawn by formula; the session that rebuilds one takes its name out."
+        "types still drawn by formula; the session that rebuilds one takes its name out.",
+        "34a-22l (group 9, scripts/lensbyhand.mjs, plates from scripts/lab-lay.ts): schlieren,",
+        "mica, pearls, odd viscosity and opal each against their own law worked by hand at",
+        "asked texels (level, tilted, capped, stirred, dyed, turned and zoomed, Physical), each",
+        "with the formula it replaces as the control that must miss. Group 10: one press on a",
+        "still dish is grey at odd viscosity 0, bright at 0.85 and as dark at -0.85. Each is",
+        "printed as owed, by name, until its lens is built."
       ]
     },
     {
