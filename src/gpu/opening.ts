@@ -31,6 +31,7 @@ import { livingMatterOn } from '../lib/livingMatter';
 import { opticsFxOn } from '../lib/opticFX';
 import { physicsLensOn } from '../lib/physicsLens';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
+import { cornOn } from '../lib/cornstarch';
 import { macroAmountOf } from '../sim/constants';
 import { closeupEdge, closeupFine } from './closeupWindow';
 import { WHOLE_DISPLAY, displayMayMask } from './displayLean';
@@ -211,6 +212,8 @@ export interface Opening {
    * (Shaker above nought Hz); every other look builds them behind the show.
    */
   faraday: boolean;
+  /** And with cornstarch in it, which stands in the water's place (PLAN 34a-22d, gpu/cornstarchPlate.ts). */
+  cornstarch: boolean;
   /** The lumia (PLAN 59-36, gpu/lumia.ts): its one kernel ahead when the look opens with the row up, behind the show otherwise. */
   lumia: boolean;
   /** The water's glow (PLAN 48c, gpu/glow.ts): its one pipeline ahead when the look opens glowing, behind the show otherwise. */
@@ -368,7 +371,8 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
     closeupEdges: closeupEdge(s) > 0.001 && closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
-    faraday: (s.faradayHz ?? 0) > 0,
+    faraday: (s.faradayHz ?? 0) > 0 && !((s.shearThickening ?? 0) > 0),
+    cornstarch: cornOn(s.shearThickening, s.faradayHz),
     lumia: (s.lumia ?? 0) > 0.001,
     glow: (s.glow ?? 0) > 0.001,
     lens: glintWanted(s.glitter ?? 0, s.sideLight ?? 0, s.satellites ?? 0),

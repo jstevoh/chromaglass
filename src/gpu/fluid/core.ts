@@ -18,6 +18,7 @@ import { SurfaceHeight } from '../surfaceHeight';
 import type { GlowPlate } from '../glow';
 import type { NematicPlate } from '../nematicPlate';
 import type { PolymerPlate } from '../polymerPlate';
+import type { CornstarchPlate } from '../cornstarchPlate';
 import { RimRead } from '../rimRead';
 import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
@@ -168,6 +169,10 @@ export class FluidCore {
   protected tankPlate: TankPlate | null = null;
   /** The shaken dish's standing waves (PLAN 48f), made while Shaker is up. */
   protected faradayPlate: FaradayPlate | null = null;
+  /** The same dish with cornstarch in it (PLAN 34a-22d, gpu/cornstarchPlate.ts), made in the water's place while Shear Thickening is up too. */
+  protected cornPlate: CornstarchPlate | null = null;
+  /** What the shaker shakes: one liquid or the other. */
+  protected get shaken(): FaradayPlate | CornstarchPlate | null { return this.cornPlate ?? this.faradayPlate; }
   /** Free-surface and oil-layer height field `h` in metres (PLAN 31s-1). */
   protected surfaceHeight: SurfaceHeight | null = null;
   /** The water's glow (PLAN 48c, gpu/glow.ts), made while Glow is up. */
@@ -1220,7 +1225,7 @@ export class FluidCore {
     // And the tank's water clear again (PLAN 47n): the performer's wipe is the tank emptied and refilled.
     this.tankPlate?.reset();
     // And the shaken dish's water still again (PLAN 48f).
-    this.faradayPlate?.reset();
+    this.shaken?.reset();
     this.glassFlow = [0, 0];
     this.filmDrainLive = false;
     this.liquidsLive = false;

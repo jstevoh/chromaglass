@@ -160,12 +160,12 @@ export class WebGPUFluid extends FluidAirCarry {
       ['gapReshape', [RGBA32], false],
       ['deltaFold', [dye], true],
       ['squeezeUpdate', [RGBA32], true],
-      // scaleDye:dye only runs on drain fade (behind the show).
+      // Only runs on drain fade (behind the show).
       ['scaleDye', [dye], false],
       // The slosh's flow over the dye's (18a-13): waited for when the look tips its dish.
       ['addSlosh', [VEL], open.slosh],
-      // The shaken dish's wave streaming onto the plate flow (48f-10).
-      ['addFaraday', [VEL], open.faraday || open.physicsLens === 2],
+      // The shaken dish's own flow onto the plate's (48f-10).
+      ['addFaraday', [VEL], open.faraday || open.cornstarch || open.physicsLens === 2],
       // Viscosity diffuses velocity only; no caller diffuses dye via jacobi.
       ['jacobi', [VEL], true],
       ['dyeDisperse', [dye], false],

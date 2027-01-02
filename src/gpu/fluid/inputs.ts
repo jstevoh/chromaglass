@@ -52,10 +52,10 @@ export class FluidInputs extends FluidPasses {
   */
   /** Add the Faraday dish's VKM streaming mean flow (`zu`, m/s) onto `src -> dst` as a force in solver units. */
   protected dispatchFaradayForce(pass: GPUComputePassEncoder, src: GPUTexture, dst: GPUTexture, p: GpuStepParams, perSecond: number): boolean {
-    if (!this.faradayPlate || !((p.faradayHz ?? 0) > 0)) return false;
+    if (!this.shaken || !((p.faradayHz ?? 0) > 0)) return false;
     const pipe = this.pipeline('addFaraday', VEL);
     if (!pipe) return false;
-    const { zu, n, id } = this.faradayPlate.meanFlow;
+    const { zu, n, id } = this.shaken.meanFlow;
     const args = this.arg('add faraday', [n, 0, 0, perSecond / this.dishMetres]);
     const key = `addFaraday:${src.label}:${dst.label}:${id}`;
     let group = this.groups.get(key);
@@ -76,7 +76,7 @@ export class FluidInputs extends FluidPasses {
       if (this.dispatchFaradayForce(pass, this.vel.read, this.vel.write, p, perSecond)) this.vel.swap();
       return;
     }
-    if (!this.faradayPlate || !((p.faradayHz ?? 0) > 0) || !this.pipeline('addFaraday', VEL)) return;
+    if (!this.shaken || !((p.faradayHz ?? 0) > 0) || !this.pipeline('addFaraday', VEL)) return;
     this.run(pass, 'scaleDye', this.vel.write, [this.velForced], this.arg('scale one', [1, 0, 0, 0]));
     this.dispatchFaradayForce(pass, this.vel.write, this.velForced, p, perSecond);
   }
