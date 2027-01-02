@@ -12366,7 +12366,7 @@
     {
       "name": "A neighbour's wall lights a bubble's ring where the lamp's rays land, whatever its size",
       "shard": "lab23",
-      "run": "npm run neighbourlight -- --owed=cone,ball",
+      "run": "npm run neighbourlight",
       "minutes": 1.5,
       "timeout": 8,
       "env": {

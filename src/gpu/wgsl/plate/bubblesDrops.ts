@@ -489,15 +489,19 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
             let pW = startW + outB * goneW;
             if (any(pW < vec2f(0.0)) || any(pW > vec2f(1.0))) { break; }
             let texW = textureLoad(air0, vec2i(clamp(pW * dimsW, vec2f(0.0), dimsW - vec2f(1.0))), 0);
-            if (texW.r > 0.4) {
-              let j = airIndex(texW.a);
-              if (j >= 0 && j < capW) {
-                let dj = airGeo[2 * j];
+            // Match any neighbour air or its name in air0 so balls under 0.4 of the column are not dropped (38h-16p-3).
+            let jW = airIndex(texW.a);
+            if (texW.r > 0.0 || jW >= 0) {
+              if (jW >= 0 && jW < capW) {
+                let dj = airGeo[2 * jW];
                 if (distance(dj.xy, centreB) <= 1e-6 || dj.z <= 0.0 || dj.w <= 0.0) { continue; }
                 let vJ = dj.xy - startW;
                 let proj = dot(vJ, outB);
                 let perp2 = dot(vJ, vJ) - proj * proj;
                 let inDisc = dj.z * dj.z > perp2 && proj > 0.0;
+                // A ball's name reaches AIR_SKIRT texels past its rim, and a grazing edge texel holds
+                // partial air while missing the disc: keep marching instead of lighting beside the ball.
+                if (!inDisc && !(texW.r > 0.4 && dj.z > rho)) { continue; }
                 let tRaw = proj - sqrt(max(0.0, dj.z * dj.z - perp2));
                 if (inDisc && tRaw <= 0.0) { break; }
                 let tHit = select(goneW, tRaw, inDisc);
@@ -510,8 +514,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
                   goneG += lostAt[wi] * select(min(into, stepG), into, wi == 6);
                 }
                 wallsG = wallGuideLight(cosB, bubbleIndex(bubbleOil)) * min(1.0, dj.z / max(rho, 1e-6)) * exp(-goneG);
+                break;
               }
-              break;
+              if (texW.r > 0.4) { break; }
             }
           }
         }
