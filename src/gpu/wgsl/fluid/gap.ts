@@ -574,8 +574,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     step before and the arithmetic above is what it always was. The dye's
     crossing itself keeps its total by moving amounts through faces
     (`airGiveKept`, `bodyAdvectAir`), as do the poured liquids and the
-    chemistry; those two never meet this stage, so what the flow leaves of
-    them under the air stays under it.
+    chemistry; all of them now meet this stage (`runAirExclude`,
+    fluid/airCarry.ts), reusing `airLevels`' buffer, so none stays under
+    the air or leaves a hole when a bubble pops (PLAN 38h-16aq, 38h-16aj).
 
     The dye is a half float on an adapter without float32-filterable
     (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the

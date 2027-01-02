@@ -22,6 +22,7 @@ import { FluidSimulation } from '../sim/fluidSimulation';
 import { GRID_SIZE } from '../sim/constants';
 import { doseLiquid } from '../sim/tools';
 import { DICE } from '../sim/dice';
+import { dropMoveReset } from '../lib/dropMoves';
 import type { VisualizerSettings } from '../types';
 import type { EngineState } from './state';
 import type { PlateHelpers } from './plate';
@@ -34,7 +35,7 @@ export const layersWanted = (settings: VisualizerSettings): number =>
 export function fitLayers(state: EngineState, noise2D: PlateHelpers['noise2D'], settings: VisualizerSettings): void {
   const {
     fluidsRef, harmonyRef, harmonyLockRef, presetContractRef, plateLiquidsRef, laidPresetRef,
-    rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, handedRef,
+    rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, dropMoveRef, handedRef,
   } = state;
   const currentCount = fluidsRef.current.length;
   const targetCount = layersWanted(settings);
@@ -64,12 +65,14 @@ export function fitLayers(state: EngineState, noise2D: PlateHelpers['noise2D'], 
       // the liquid, so a stale one turned a fresh plate).
       dishSpinRef.current[i] = 0;
       liquidSpinRef.current[i] = 0;
+      if (dropMoveRef.current[i]) dropMoveReset(dropMoveRef.current[i]);
     }
   } else if (currentCount > targetCount) {
     for (const dropped of fluidsRef.current.slice(targetCount)) { dropped.dropGpu(); dropped.forgetCarry(); }
     fluidsRef.current = fluidsRef.current.slice(0, targetCount);
     rotationAnglesRef.current = rotationAnglesRef.current.slice(0, targetCount);
     spinVelRef.current = spinVelRef.current.slice(0, targetCount);
+    if (dropMoveRef.current.length > targetCount) dropMoveRef.current.length = targetCount;
   }
   handedRef.current.layers.push(targetCount);
   handedRef.current.total.layers++;

@@ -467,7 +467,16 @@ check('the release job waits for the build job, check and all', jobAt('release')
 // Main only, since 2026-10-28: a pushed desktop-v tag no longer releases (its run
 // is the tag's own copy of the workflow, which no environment rule can trust;
 // `npm run cisecrets` holds the trigger).
-check('it publishes only when asked, from main', /\n    if: \$\{\{ inputs\.release && github\.ref == 'refs\/heads\/main' \}\}\n/.test(releaseJob));
+// And, since 2027-01-01 (PLAN.md 13-electron-off), only while the owner's switch is on:
+// new Electron builds were stopped by a third clause on this condition, the repository
+// variable ELECTRON_BUILDS, which is unset and so reads off. This line compared the old
+// condition whole, so it went red on the pull request that added the clause (the
+// workflow had changed; nothing published that should not have). The claim is the same
+// and a little stronger: the line is still compared whole, so the release still needs
+// the box ticked and a run on main, and the switch can only take releases away, never
+// add one (an `||` in place of any `&&` is a different line and reads red here).
+// `npm run macguard` holds the same line from the switch's side (scripts/macretry.mjs).
+check('it publishes only when asked, from main, and only while the owner\'s switch is on', /\n    if: \$\{\{ inputs\.release && github\.ref == 'refs\/heads\/main' && vars\.ELECTRON_BUILDS == 'on' \}\}\n/.test(releaseJob));
 // What each job's token may do: its own permissions block, or else the
 // workflow's, or else (neither) the repository's default, which can be write.
 const top = wf.slice(0, wf.indexOf('\njobs:\n'));
