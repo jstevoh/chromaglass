@@ -31,6 +31,7 @@
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import { AirDents, BREATH_FLAT, BREATH_SLANT, airDentShape, airPressure, airDentDepth, airDentSeconds, breathSlant } from '../src/lib/airDent.ts';
+import { AIR_DROP } from '../src/lib/airSong.ts';
 import { PRESETS as LOOKS } from '../src/presets.ts';
 import { play as playCord } from './puffplay.mjs';
 import { GAP_FLOOR, plateRest } from '../src/lib/sheet.ts';
@@ -47,8 +48,26 @@ const f = (x, d = 2) => Number(x).toFixed(d);
 const comet = LOOKS.find(p => p.id === 'comet');
 const PUFF = playCord(comet.settings.sceneMappings.find(m => m.setting === 'areaBlow'), comet).hits[0].map(a => a?.share ?? 0);
 const PEAK = Math.max(...PUFF);
-// How much more of a breath's drag a drop's 35 m/s is than that puff at its hardest.
-const HARD = (35 / 14) ** 2 / PEAK;
+/*
+  How much more of a breath's drag a drop's breath is than that puff at its
+  hardest: a quarter faster (airSong.ts `AIR_DROP`), which is what the show
+  blows at a drop. This was written as 35 m/s over the puff, when the puff was
+  28 and 35 was its drop. 57-32g made the puff 45 m/s, and 35 over it was then
+  0.61: the lines below that say "a drop's breath" were blowing softer than
+  the puff they are read against, and Comet River's drop is 56.
+*/
+const HARD = AIR_DROP ** 2;
+/*
+  The puff the fault was reported under, as a share of the look's puff now: 28
+  m/s, four firm breaths' drag. The bowl that was here is laid in the lab as a
+  control, to show that what is read would see it: "a dark round spot under
+  the straw". Laid under today's 45 m/s puff it is 2.56 times as deep, cuts
+  through the film (100% darker) and is a gouge 2.8 times as long as wide,
+  which is not the spot the owner was shown and is not round, so the control
+  read red the day the puff was made harder. The fault is gone from the app at
+  any speed; the control is what it was at the speed it was seen at.
+*/
+const WAS = Math.min(1, BREATH_FLAT / PEAK);
 
 // ── The numbers ───────────────────────────────────────────────────────
 {
@@ -59,8 +78,8 @@ const HARD = (35 / 14) ** 2 / PEAK;
   const wide = 1000 * airDentDepth(1, BREATH_SLANT, 1), straw = 1000 * airDentDepth(1, BREATH_SLANT, 0.006);
   check('that dents a wide pool 0.29 mm, and under a straw less, its skin holding part', Math.abs(wide - 0.293) < 0.003 && straw < wide && straw > 0.4 * wide, `${f(wide, 3)} mm, ${f(straw, 3)} under a 6 mm straw`);
   // A drop's breath (PLAN 57-31): 35 m/s is 6.25 firm breaths' drag to a puff's 4, so at one angle it would push half as much again.
-  const push = [4, 6.25, 16].map(s => airPressure(s, breathSlant(s))), fixed = airPressure(6.25, BREATH_SLANT) / push[0];
-  check('air harder than a look\'s hardest puff comes in flatter and pushes no harder: 28, 35 and 56 m/s', BREATH_FLAT === 4 && breathSlant(1) === BREATH_SLANT && breathSlant(4) === BREATH_SLANT && push.every(p => Math.abs(p - push[0]) < 1e-9), `${push.map(p => f(p, 1)).join(', ')} Pa at ${[4, 6.25, 16].map(s => f(breathSlant(s) * 180 / Math.PI, 1)).join(', ')}°; at 9° throughout 35 m/s would push ${f(fixed)} times as hard`);
+  const SHARES = [4, 6.25, 16, 25], push = SHARES.map(s => airPressure(s, breathSlant(s))), fixed = airPressure(6.25, BREATH_SLANT) / push[0];
+  check('air harder than a look\'s hardest puff comes in flatter and pushes no harder: 28, 35, 56 and the 70 m/s a cord can be turned up to', BREATH_FLAT === 4 && breathSlant(1) === BREATH_SLANT && breathSlant(4) === BREATH_SLANT && push.every(p => Math.abs(p - push[0]) < 1e-9), `${push.map(p => f(p, 1)).join(', ')} Pa at ${SHARES.map(s => f(breathSlant(s) * 180 / Math.PI, 1)).join(', ')}°; at 9° throughout 35 m/s would push ${f(fixed)} times as hard`);
 }
 
 // ── One dent, stepped ─────────────────────────────────────────────────
@@ -89,9 +108,12 @@ const deep = (gap) => -Math.min(...gap);
     was exactly that share until 57-32g made it 45 m/s, a share of 10: this
     line had the 9 degrees written in, asked 1.596 mm of a dent that was held
     at 0.394, and 0.394 is what the push at 5.6 degrees holds. For a puff at
-    or under BREATH_FLAT the two are the same number.
+    or under BREATH_FLAT the two are the same number. The angle is worked
+    out here by hand, 9 degrees and a share of 4 written in, and not asked of
+    `breathSlant`: asked of it, a slant that fell as one over the share and
+    not as its root passed this line at 0.084 mm.
   */
-  const lands = breathSlant(PEAK);
+  const lands = Math.asin(Math.sin(9 * Math.PI / 180) * Math.sqrt(Math.min(1, 4 / PEAK)));
   const half = blow({ on: 1 }), one = blow({ on: 2 }), full = 1000 * airDentDepth(PEAK, lands, R / L * 0.2);
   let peak = 0;
   for (let s = -1; s < 12; s += 0.02) peak = Math.max(peak, airDentShape(s, 0, lands));
@@ -102,6 +124,9 @@ const deep = (gap) => -Math.min(...gap);
   // Through the class as the app calls it, no angle given: a drop's breath is a longer, flatter furrow and no deeper one.
   const four = deep(blow({ on: 2, share: BREATH_FLAT }).gap) * MM, drops = deep(blow({ on: 2, share: 6.25 }).gap) * MM, steep = deep(blow({ on: 2, share: 6.25, slant: BREATH_SLANT }).gap) * MM;
   check('a drop\'s breath at 35 m/s dents the film no deeper than a puff at 28', drops > 0.5 * four && drops < 1.02 * four && steep > 1.3 * four, `${f(drops, 3)} mm to ${f(four, 3)}; ${f(steep, 3)} held at the puff's 9°`);
+  // 57-32g's speeds: Comet River's drop is 56 m/s, and a cord turned right up blows 70.
+  const harder = [16, 25].map(share => deep(blow({ on: 2, share }).gap) * MM), steeper = deep(blow({ on: 2, share: 25, slant: BREATH_SLANT }).gap) * MM;
+  check('nor does air at 56 or 70 m/s: each is a shallower furrow than the one before', harder[0] < drops && harder[1] < harder[0] && harder[1] > 0.2 * four && steeper > 2 * four, `${harder.map(v => f(v, 3)).join(' and ')} mm to ${f(four, 3)}; ${f(steeper, 3)} at 70 m/s held at the puff's 9°`);
   const slow = blow({ on: 0.1, rate: 30 }), fast = blow({ on: 0.1, rate: 120 }), mid = blow({ on: 0.1 });
   const a = [slow, mid, fast].map(r => deep(r.gap) * MM);
   check('a tenth of a second of air presses the same at 30, 60 and 120 steps a second', Math.max(...a) < 1.15 * Math.min(...a), `${a.map(v => f(v, 3)).join(', ')} mm`);
@@ -187,8 +212,8 @@ globalThis.GPUShaderStage = { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 // ── The lab's side: the picture ───────────────────────────────────────
 if (!process.argv.includes('--node')) {
   const { openLab } = await import('./lab.mjs');
-  // One plate to a page, side by side: five runs of a puff take as long as one.
-  const RUNS = [[null, 1], ['held', 1], ['bowl', 1], [null, HARD], ['held', HARD]];
+  // One plate to a page, side by side: six runs of a puff take as long as one.
+  const RUNS = [[null, 1], ['held', 1], ['bowl', WAS], [null, HARD], ['held', HARD], [null, WAS]];
   const labs = await Promise.all(RUNS.map(() => openLab()));
   try {
     /*
@@ -198,12 +223,12 @@ if (!process.argv.includes('--node')) {
       and the bowl that was here (0.004 a step at six films' weight of push).
       What is read is each picture less the drag's: how much darker it goes
       under the straw, and the shape of what differs, along the air and across.
-      Two runs more, drag and dent, with the air at 35 m/s: a drop's breath
+      Two runs more, drag and dent, with the air a quarter faster than the puff (56 m/s on Comet River): a drop's breath
       (PLAN 57-31), which is held flatter so that it digs no spot either.
     */
     const S = 384, L = 128, r = 4, at = [0.62 * L, 0.5 * L], q = S / L;
     const BLOWN = PUFF.findLastIndex(share => share > 0.01) + 1, DURING = 10, AFTER = BLOWN + 20;
-    const [drag, held, bowl, dragHard, heldHard] = await Promise.all(RUNS.map(([dent, more], n) => labs[n].page.evaluate(async ({ dent, PUFF, S, L, r, at, DURING, AFTER }) => {
+    const [drag, held, bowl, dragHard, heldHard, dragWas] = await Promise.all(RUNS.map(([dent, more], n) => labs[n].page.evaluate(async ({ dent, PUFF, S, L, r, at, DURING, AFTER }) => {
       const look = lab.look('comet').settings, DT = look.globalSpeed * 0.2, [x, y] = at, film = 1000 * 9.81 * 0.002;
       const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection, plateCurve: look.plateCurve ?? 0 };
       await lab.create(2 * L, L);
@@ -246,13 +271,13 @@ if (!process.argv.includes('--node')) {
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const v = w(i + j * S); sx += v * (i - mx) ** 2; sy += v * (j - my) ** 2; }
       return { dark, darkest, most, long: Math.sqrt(sx / sy), down: (cx - mx) / q };
     };
-    const m = { held: read(held[0], drag[0]), bowl: read(bowl[0], drag[0]), after: read(held[1], drag[1]), hard: read(heldHard[0], dragHard[0]) };
+    const m = { held: read(held[0], drag[0]), bowl: read(bowl[0], dragWas[0]), after: read(held[1], drag[1]), hard: read(heldHard[0], dragHard[0]) };
     console.log(`     Comet River's puff: ${f(14 * Math.sqrt(PEAK), 1)} m/s at its hardest, ${f(BLOWN / 60)} s of air`);
     const pc = (v) => `${f(100 * v, 1)}%`;
     check('in the picture, the bowl that was here is a dark round spot under the straw (the fault, seen)', m.bowl.dark < -0.3 && m.bowl.long < 1.6, `${pc(-m.bowl.dark)} darker, ${f(m.bowl.long, 1)} times as long as wide`);
     check('the dent there now is no such spot', m.held.dark > -0.18 && m.held.dark > 0.5 * m.bowl.dark, `${pc(-m.held.dark)} darker under the straw`);
     check('nor is it a hard dark line anywhere along the air', m.held.darkest > -0.25, `${pc(-m.held.darkest)} darker at its darkest`);
-    check('nor does a drop\'s breath at 35 m/s dig one', m.hard.dark > -0.18 && m.hard.dark > 0.5 * m.bowl.dark && m.hard.darkest > -0.25 && m.hard.most > 0.05, `${pc(-m.hard.dark)} darker under the straw at ${f(14 * Math.sqrt(PEAK * HARD), 1)} m/s, ${pc(-m.hard.darkest)} at its darkest, ${pc(m.hard.most)} different at its most`);
+    check('nor does a drop\'s breath, a quarter faster than the puff, dig one', m.hard.dark > -0.18 && m.hard.dark > 0.5 * m.bowl.dark && m.hard.darkest > -0.25 && m.hard.most > 0.05, `${pc(-m.hard.dark)} darker under the straw at ${f(14 * Math.sqrt(PEAK * HARD), 1)} m/s, ${pc(-m.hard.darkest)} at its darkest, ${pc(m.hard.most)} different at its most`);
     check('but a streak along the air, downwind of where it lands', m.held.long > 2 && m.held.down > 4 && m.held.most > 0.05, `${f(m.held.long, 1)} times as long as wide, its middle ${f(m.held.down, 1)} cells downwind, ${pc(m.held.most)} at its most`);
     check('and a third of a second after the air stops the plate is the one the drag alone leaves', m.after.most < 0.05 && m.after.most < 0.25 * m.held.most, `${pc(m.after.most)} at the most anywhere`);
   } finally { await Promise.all(labs.map(l => l.close())); }

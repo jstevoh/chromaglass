@@ -26,14 +26,15 @@
  *
  * Then the dish rocked under them (PLAN 57-32, lib/airLean.ts; the lines are in
  * airbeatLean.mjs): the same songs with the app's own rocking, played by hands
- * that feel the lean and by 57-31's, which do not.
+ * that feel the lean and by 57-31's, which do not. And the mouth and the drop's
+ * front, rocked and in the picture the show draws (57-32g, airbeatFront.mjs).
  *
  * What it does not see: how it looks, which is the film's to say, and that the
  * app's loop hands the breath to the solver, which is one call shared with the
  * Blow tool (`fluidSink`, read below from the source as well as run).
  */
 import { AREA_TARGETS, fluidSink } from '../src/lib/areaCords.ts';
-import { DRAUGHT_TURN_S, FRONT_WIDE, GOLDEN, GUST_WIDE, PUFF_ORBIT, PUFF_WIDE, RIM_ORBIT } from '../src/lib/areaBreath.ts';
+import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, RIM_ORBIT } from '../src/lib/areaBreath.ts';
 import { PLATE_SPAN } from '../src/lib/pointerPlate.ts';
 import { BLOW_STRENGTH } from '../src/lib/handCarry.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -45,6 +46,7 @@ import { arrange, SR } from './arrangement.mjs';
 import { playStyle } from './rhythmstyles.mjs';
 import { play, playSong, HZ, L, HITS, QUIET } from './puffplay.mjs';
 import { leanChecks, leanSolver } from './airbeatLean.mjs';
+import { frontChecks } from './airbeatFront.mjs';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -211,12 +213,12 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   */
   const strawR = blown(over(a, 4, 8, 2))[0].r, snareR = Math.max(...blown(over(a, 4, 8, 0)).map(p => p.r)), gustR = Math.max(...blown(over(a, 15.5, 15.95, 0)).map(p => p.r));
   const handR = blown(a.frames.map(f => f.air[2])).map(p => p.r);
-  check('a look\'s own snare is blown from the lips, a build opens the mouth, and a cord patched by hand keeps the straw', Math.abs(snareR / strawR - PUFF_WIDE) < 0.02 && gustR / strawR > 0.9 * GUST_WIDE && gustR / strawR <= GUST_WIDE + 0.02 && handR.length > 1000 && handR.every(r => r === strawR),
+  check('a look\'s own snare is blown from the lips, a build opens the mouth, and a cord patched by hand keeps the straw', Math.abs(snareR / strawR - 1.2) < 0.02 && gustR / strawR > 1.8 && gustR / strawR <= 2.02 && handR.length > 1000 && handR.every(r => r === strawR),
     `a snare ${(snareR / strawR).toFixed(2)} straws wide, the build's last beats ${(gustR / strawR).toFixed(2)}, the hand's ${Math.min(...handR) / strawR} to ${Math.max(...handR) / strawR} over ${handR.length} frames`);
   const front = drop.map(f => f.air[0]).filter(p => p.share > 0.9 * AIR_DROP ** 2 * full), ways = front.map(p => Math.atan2(p.dy, p.dx)), bent = Math.max(...ways.map(w => Math.abs(turn(w - ways[0]))));
   const side = front.map(p => (-(p.x - L / 2) * Math.sin(ways[0]) + (p.y - L / 2) * Math.cos(ways[0])) / (L / 2)), upwind = front.map(p => -((p.x - L / 2) * Math.cos(ways[0]) + (p.y - L / 2) * Math.sin(ways[0])) / (L / 2));
   const crossed = Math.max(...side) - Math.min(...side);
-  check('the drop is a front: wide, from by the rim, blown one way while the mouth is carried across it', front.length > 0.3 * drop.length && front.every(p => Math.abs(p.r / strawR - FRONT_WIDE) < 0.02 && Math.abs(out(p) - RIM_ORBIT) < 0.02) && bent < 0.01 && crossed > 0.6 && Math.min(...upwind) > 0.2,
+  check('the drop is a front: 1.8 straws wide, from by the rim of a bare dish, blown one way while the mouth is carried across it', front.length > 0.3 * drop.length && front.every(p => Math.abs(p.r / strawR - 1.8) < 0.02 && Math.abs(out(p) - 0.78) < 0.02) && bent < 0.01 && crossed > 0.6 && Math.min(...upwind) > 0.2,
     `${(front[0].r / strawR).toFixed(2)} straws wide, ${out(front[0]).toFixed(2)} of the way out, its way within ${(bent * 180 / Math.PI).toFixed(1)}° for ${(front.length / HZ).toFixed(2)} s, the mouth carried ${crossed.toFixed(2)} of the dish's radius across it and never less than ${Math.min(...upwind).toFixed(2)} upwind of the middle`);
   const still = [0, 1].map(c => mean(over(a, 27, 32, c))), went = mean(over(b, 27, 32, 1));
   check('a breakdown is still, a held breath too', Math.max(...still) < 1e-3 && went > 0.05, `${still.map(v => v.toFixed(4)).join(' and ')}; the held one untold ${went.toFixed(3)}`);
@@ -343,6 +345,7 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
 
 // ── 1c. The dish rocked under them: blown by its lean (PLAN 57-32) ──
 leanChecks({ check, straws });
+frontChecks({ check, straws });
 
 // ── 2. The same air on the real solver ──────────────────────────────
 if (!process.argv.includes('--node')) {

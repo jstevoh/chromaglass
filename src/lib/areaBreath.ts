@@ -134,7 +134,7 @@ export const fitView = (half: number, R: number, r: number): number =>
  * (lib/airSong.ts) and how wide it is blown, × the straw, and `view` the picture its places are kept inside, on a
  * dish of `size` cells; without one the dish is the picture.
  */
-export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: number, at: { angle: number; turn: number; orbit: number; wide?: number }, size = 0, view: PlateView | null = null): Puff {
+export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: number, at: { angle: number; turn: number; orbit: number; wide?: number; front?: boolean }, size = 0, view: PlateView | null = null): Puff {
   const b = at.angle + at.turn, way = amount < 0 ? -1 : 1, r = Math.max(PUFF_MIN_CELLS, PUFF_R * (at.wide ?? 1) * R);
   let x = Math.cos(at.angle) * at.orbit * R, y = Math.sin(at.angle) * at.orbit * R;
   let dx = way * Math.cos(b), dy = way * Math.sin(b);
@@ -142,7 +142,28 @@ export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: num
     const sx = fitView(view.viewHalfW * size, R, r), sy = fitView(view.viewHalfH * size, R, r);
     // On the wall, squeezed to it; then back by the dish's turn, as a finger on the wall is (pointerOnPlate).
     const c = Math.cos(view.plateAngle), s = Math.sin(view.plateAngle), long = hypot(sx * dx, sy * dy);
-    const wx = sx * x, wy = sy * y, ux = sx * dx / long, uy = sy * dy / long;
+    const ux = sx * dx / long, uy = sy * dy / long;
+    let wx = sx * x, wy = sy * y;
+    if (at.front) {
+      /*
+        The drop's front stands upwind of the middle of the picture, not of
+        the dish (57-32g). Squeezed like a puff, its place and its way were
+        each squeezed by themselves, and on a picture much longer than it is
+        high that parts them: the way is turned toward the long side and the
+        place is pressed against it. Measured on a 16:9 wall and a phone held
+        upright, over three songs, rocked, swayed, swirled and still: in six
+        of twenty-four drops the mouth began level with the middle or past it
+        (as far as 0.21 of the picture's half downwind), so for the front's
+        hardest half second the upwind half of the wall had no air on it. A
+        front is told by where it comes from, so it is placed by what the wall
+        shows: on the same squeezed ring, at the bearing that is straight
+        upwind of the way the air goes there, turned by as much of its carry
+        as the straw has been carried. On a round picture it is the same place.
+      */
+      const carried = at.angle - Math.atan2(dy, dx) - Math.PI, on = Math.atan2(uy, ux) + Math.PI + carried;
+      const ex = Math.cos(on), ey = Math.sin(on), reach = at.orbit * R / hypot(ex / sx, ey / sy);
+      wx = reach * ex; wy = reach * ey;
+    }
     x = c * wx + s * wy; y = c * wy - s * wx;
     dx = c * ux + s * uy; dy = c * uy - s * ux;
   }

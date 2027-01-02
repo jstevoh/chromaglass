@@ -44,6 +44,20 @@ it had, and the line is green on the same bar.
 | `npm run airbeat`, three new lines | the snare 1.20 straws wide, the build's last beats 2.00, a hand's cord 1 to 1 over 3,807 frames; the front 1.80 straws wide, 0.78 of the radius out, its way within 0.0 degrees for 0.87 s, carried 0.70 of the radius across |
 | `npm run blowrange`, one new line | passing the cells off a jet's side changes nothing laid: 0 values differ over 194,674 cells, at one straw and at two; 6.6 and 10.6 ms a step on a 1024 grid |
 | `npm run airdent` | its line "the depth the push can hold" had 9 degrees written in; it now asks the slant the puff lands at, which is the same number at or under four firm breaths. Comet River's puff went past that, and the line asked 1.596 mm of a dent held at 0.394 mm |
+A review of those lines (2027-01-01) found eight holes, and one of them was the product's. The new lines were read on
+a dish nobody rocked, which was the whole picture, against the product's own constants: three broken products passed
+them all (the gusts and the front one straw wide whenever the dish is rocked, the mouth not carried when it is rocked,
+a front that follows the lean all bar and turns right round mid-drop). And in the picture the show draws the front did
+not stand where the bare dish put it. A puff's place and its way are each squeezed to the picture by themselves, and on
+a 16:9 wall or a phone held upright that parted them: in six of twenty-four drops (three songs, rocked, swayed, swirled
+and still) the mouth began level with the middle of the picture or as far as 0.21 of its half downwind, so the upwind
+half of the wall had no air for the front's hardest half second. `puffAt` now places a front by what the wall shows:
+never less than 0.14 of the picture's half upwind over the same drops. The lines:
+
+| checks, after the review | |
+|---|---|
+| `npm run airbeat`, five lines more (scripts/airbeatFront.mjs) | rocked, swayed and still: a snare 1.20 straws, the build's fifth bar 1.20 to 1.29 and its last beats 2.00, the front 1.80, with the numbers written in; a snare cord patched by hand 1 straw over 1,817 frames; the front's way within 0.0 degrees, carried 0.70 of the radius across, over two songs; on a wall and a phone never less than 0.14 of the picture's half upwind and carried 0.27 of its half across at the least, over twelve drops. Seven broken products, each red on one of them |
+| `npm run airdent` | the held depth's angle is worked out by hand (asked of the product's own law, a wrong law passed at 0.084 mm); 70 m/s joins 28, 35 and 56 in the push line (11.5 Pa at each); a new line for 56 and 70 m/s, 0.300 and 0.222 mm to a puff's 0.623; and the lab's "drop's breath" is a quarter faster than the puff again (56 m/s), where the harder puff had left it softer than the puff (35 to 45). Its control, the old bowl laid in the lab, read red under the 45 m/s puff (100% darker, 2.8 times as long as wide, on a line that runs on main only) and is laid at the 28 m/s the fault was seen at |
 
 ## Found
 - **57-32g** (M): the air of 57-32 could barely be seen. Harder, wider, and a front at the drop (this entry).

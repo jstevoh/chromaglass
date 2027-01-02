@@ -325,6 +325,8 @@ export class Straw {
   orbit = 0.5;
   /** How wide it is blown, × the straw's own footprint (areaBreath.ts `puffAt`). */
   wide = 1;
+  /** That this step's air is the drop's front, which stands upwind in the picture whatever its shape (areaBreath.ts `puffAt`). */
+  front = false;
   /** Which way the pair turns the liquid this bar: 1 or −1. */
   spin = 1;
   private strikes = 0;
@@ -365,6 +367,7 @@ export class Straw {
       six snares in a build moved the straw for none of them.
     */
     if (struck) this.due = this.at;
+    this.front = false;
     if (own) {
       this.amount *= song.gain;
       const most = this.full * AIR_DROP * song.breath;
@@ -499,6 +502,7 @@ export class Straw {
     if (!this.thrown && song.lean.thrown && song.through * song.breathS < BREATH_RISE_S) { this.thrown = true; this.way = song.lean.coming; }
     this.orbit = RIM_ORBIT;
     this.wide = FRONT_WIDE;
+    this.front = true;
     this.angle = this.way + Math.PI + this.spin * FRONT_ARC * (song.through - 0.5);
     this.turn = this.way + (this.full < 0 ? Math.PI : 0) - this.angle;
   }
