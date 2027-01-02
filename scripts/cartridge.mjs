@@ -40,6 +40,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { validateCartridge } from '../public/cartridges/schema.mjs';
+import { WASM_URL } from './lab.mjs';
 
 const PACKED = 'public/cartridges/fractal-tunnel.cartridge.json';
 const GROUPS = ['file', 'manifest', 'shelf', 'drawn', 'packed'];
@@ -65,13 +66,13 @@ async function before() {
   const src = 'node_modules/.cache/cartridge-before/fractalTunnelCartridge.ts';
   writeFileSync(src, execFileSync('git', ['show', 'origin/main:src/gpu/wgsl/fractalTunnelCartridge.ts'], { encoding: 'utf8' }).replace(/^import .*$/gm, '').replace(/: BuiltInPhysicsCartridge/, ''));
   const out = 'node_modules/.cache/cartridge-before/old.mjs';
-  await build({ entryPoints: [src], bundle: true, format: 'esm', outfile: out, logLevel: 'warning' });
+  await build({ entryPoints: [src], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', plugins: [WASM_URL] });
   const old = (await import(`${pathToFileURL(out).href}?${Date.now()}`)).FRACTAL_TUNNEL_CARTRIDGE;
   return { wgsl: old.wgsl, params: [...(old.defaultParams ?? [])] };
 }
 
 const out = 'node_modules/.cache/cartridge-page.js';
-await build({ entryPoints: ['scripts/cartridge-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'warning' });
+await build({ entryPoints: ['scripts/cartridge-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', plugins: [WASM_URL] });
 const js = readFileSync(out, 'utf8');
 const server = createServer((req, res) => {
   if (req.url === '/page.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(js); return; }

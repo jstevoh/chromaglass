@@ -255,12 +255,12 @@ function GroupRow({
       {group.role === 'hold' && (
         <Slider
           label="Hold level (survives blackout)"
-          value={group.hold ?? 0.3}
+          value={group.hold ?? 0}
           min={0}
           max={1}
           step={0.01}
           onChange={(v) => setField({ hold: v })}
-          display={`${Math.round((group.hold ?? 0.3) * 100)}%`}
+          display={`${Math.round((group.hold ?? 0) * 100)}%`}
           touch={touch}
           testId={`${testId}-group-hold-${group.id}`}
         />

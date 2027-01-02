@@ -1,32 +1,26 @@
-# 34a-rev-5: the lens pass at half size, kept and warmed, with no plate drawn under it
-Need: check
-
+# 34a-rev-5: the lens pass at half size, kept, with no plate drawn under it
+Need: mac
+Mac: mbp
 Item: 34a-rev-5
-Run: none yet
-Waits: Antigravity's build of 34a-rev-5, 34a-rev-3 and 34a-rev-6. The checks wait on the lens looks' rebuild merging its first pull request (it adds the plate's surface as a new input of the lens pass and changes its preamble), and 34a-rev-3 also on the pull request that makes the show render the same twice (it owns the warm set's pattern)
+Run: npm run framecost -- --looks fractal-tunnel,schlieren-plume
+Waits: Antigravity's build of 34a-rev-3, 34a-rev-5 and 34a-rev-6 (brief 6640); the reading is taken once that has merged
 Added: 2027-01-02
 
-Three speed items from the review of the week of 2026-12-27, all in `src/gpu/cartridgePass.ts`
-and `src/gpu/post.ts`, held so two pull requests do not rewrite one file at once. The stale
-compile (a lens switched while its first compile is in flight keeps the old shader) is not
-here: the rebuild takes it.
+The check, `npm run lenspass`, is on main with four owed lines, and the pull request that builds each one takes
+its name out of `--owed` in `scripts/checks.json`:
 
-What each check has to say once the pass has settled:
+- **kept, own (34a-rev-3).** A lens turned off and on again works out its noise picture
+  again, and a person's own cartridge compiles again from the same text. The built-in
+  lenses' shaders are kept already (19ak-30h).
+- **half (34a-rev-5).** Above 1920 wide the lens is shaded at half the width and height and
+  looks as it does whole, with the plate under it sharp. The fix exports
+  `lensSizeTest = { whole: false }` from `src/gpu/cartridgePass.ts` so the check can take
+  both pictures.
+- **noplate (34a-rev-6).** Fractal Tunnel at full strength does not read the plate, and the
+  plate is not drawn under it.
 
-- **34a-rev-5, half size.** The lens draws into a target of half the picture's width and
-  height when the picture is wider than a bar to be set from a reading (a small plate keeps
-  full size), and the scaled picture differs from the full-size one by less than a bar read
-  on the real looks. The lab can hold the size and the difference; the time saved is a
-  MacBook Pro reading (`npm run framecost -- --looks fractal-tunnel,schlieren-plume`, once
-  with the lens on and once at 0, before and after), since software WebGPU returns no pass
-  times.
-- **34a-rev-3, kept and warmed.** Turning a lens look off and on again compiles nothing the
-  second time (count `createShaderModule` and `createRenderPipeline` calls in the lab), and
-  the built-in lenses are in the cold-open warm set by the pattern the render-twice work
-  lands: a static `prepare(device, picture, now)` on the pass, spread into the post chain's
-  own, later unless a look opens on a lens. Its proof is `npm run startup` on a Mac and, in
-  the cloud, the opening-time bar, which is never loosened.
-- **34a-rev-6, no hidden plate draw.** With a lens at full strength that does not read the
-  plate picture, the plate's draw is not encoded (count the passes in the frame); with one
-  that does read it, or at any strength below 1, it is. Which rebuilt lenses read the plate
-  picture is only known after the rebuild.
+What is left after the build is the time saved, which software WebGPU cannot read: at 4K,
+on the commit before the build and on main after it, once with each look's lens on and once
+with it at 0. And ten seconds of Fractal Tunnel filmed each way: its far end is finer than a
+pixel, the one place the half-size picture differs (4 of 255 on the average), and the
+owner's eyes are the judge of that.

@@ -3147,7 +3147,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,past512",
+      "run": "npm run reviewfaults -- --owed=past512",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3158,6 +3158,22 @@
         "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
         "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
         "still started at 30%."
+      ]
+    },
+    {
+      "name": "The lens pass makes, shades and draws no more than it must",
+      "shard": "lab",
+      "run": "npm run lenspass -- --owed=kept,own,half,noplate",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 34a-rev-3, 34a-rev-5, 34a-rev-6 (scripts/lenspass.mjs). Three costs of the Physics Lens that land on a",
+        "projector in the middle of a show. The app's own painter draws frames in the lab with a watch on the device,",
+        "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
+        "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
+        "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
+        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other twelve lines hold today and keep a fix",
+        "honest: the plate is there on every frame that shows or remembers it, and a mistake in a cartridge is told."
       ]
     },
     {
@@ -3208,6 +3224,27 @@
         "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
         "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
         "right builds written another way pass too, and 33 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge's script sets its own numbers and nothing else, and ends when it goes wrong",
+      "shard": "lab",
+      "run": "npm run cartridgescript -- --owed=file,studio,where,starts,hears,sets,late,ends,stops,shader,passes,swap,wired,sealed",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-31 (scripts/cartridgescript.mjs, scripts/cartridgescript-entry.ts). A shader sees one frame and",
+        "cannot count eight kicks. A cartridge may bring a small script that can: it hears the music about twenty",
+        "times a second and every kick, and sets up to sixteen numbers the shader reads as cg_values. It is a",
+        "stranger's script, so it runs behind the wall the add-ons run behind and the page believes nothing it",
+        "says. Held today: a cartridge with no script starts no worker, loads none of the wall, and is compiled",
+        "from the same text behind one group. The fourteen owed lines are the feature to build: the file, the",
+        "Studio keeping it, where it runs, when it starts, what it hears, what it may set, a second projector",
+        "told where the numbers stand, ten ways to go wrong that each end the script and not the picture, eight",
+        "ways to stop it, the numbers bit for bit in the shader and its passes, one cartridge's never in the next,",
+        "the frame, and the site's own rule for the worker's file. The app's half runs in Node with the real",
+        "shelf, bridge, wall and interpreter and a stand-in Worker. Each line is owed only for the miss it has",
+        "with nothing built. Proved against a trial build: 18 of 18 pass, and 56 planted faults each fail."
       ]
     },
     {
