@@ -1,4 +1,4 @@
-# The desk check green again: Logo Stencil no longer names the room's logo level
+# Two of main's reds: the Clear check's crash that held every pull request, and Logo Stencil naming the room's logo level
 
 Ships: none
 
@@ -27,6 +27,26 @@ with the line above; after, `67/67 checks passed`. `npm run lint` and `npm run s
 Where it showed: `Main checks` run 104 on 5ad400d (2027-01-02 05:04Z) named it new, green on run
 103 at 3d58be6, which is the last run before #2716. In that run the check took 11 min 17 s, and about as long in a cloud session.
 
+**The Clear check crashed, and `Measure` with it.**
+
+`npm run clearbeads -- --owed=clear,drain,wired` ("Clear and Drain take the oil beads with the
+liquid", shard `logic`, part of the required `Measure`) died on main with `TypeError: Cannot read
+properties of undefined (reading 'current')` at `dropMoveRef.current[activeLayerRef.current]`
+and printed no line, so every open pull request was red on a check none of them touched. Two
+merges crossed: #2646 made the stage put each plate's At the Drop move back at a Clear and at a
+drain's end, through a new ref (`dropMoveRef`, `src/engine/frame/drain.ts`), and #2731 added the
+check with a stand-in dish written before that ref existed. Each was green by itself.
+
+What changed: the stand-in dish in `scripts/clearbeads.mjs` carries `dropMoveRef: { current: [] }`,
+the list as the app has it before a drop has moved a plate (`src/engine/state.ts`). The stage finds
+no move to put back, so the beads are read as before. No line, bar or control of the check moved.
+
+Measured in a cloud session: before, the TypeError and exit 1; after, `6 passed, 0 failed, 3 owed`
+and exit 0. With the owed list left off, `6 passed, 3 failed`: the three owed lines still fail for
+the reason they were written (the stage is not handed the bead field), and both controls still
+read as they should. The thread making the rocking and blowing bigger had tried the same line and
+read the same result; it did not push.
+
 ## Found
 
 - **37x-12e-p** (S, open): with a logo loaded and its Mix above 0, Logo Stencil most likely shows
@@ -49,3 +69,21 @@ Where it showed: `Main checks` run 104 on 5ad400d (2027-01-02 05:04Z) named it n
   Wants its own diagnosis: which function is out of line in a red run (`--trace-opt`,
   `--trace-deopt` over a red and a green run), then a cure in the code or, if the cause is the
   harness's warm-up, a change to the check's input that is the owner's to approve.
+- **37x-12o-2** (S, open): `scripts/clearbeads.mjs` says its dish is "the same carpet every run"
+  (a seeded `makeRng`), and it is not: seven runs laid 55, 72, 69, 62, 65, 61 and 71 beads. The
+  verdicts do not hang on the count (every line compares with what that run laid), so nothing is
+  wrong today, but a check whose input moves from run to run will one day flicker and nobody will
+  know where to look. Something in `BeadField.populate` draws from outside the seeded rng.
+- **19ak-107** (S, open): two merges that were each green turned the required check red for
+  everyone for about two hours, because a pull request's `Measure` runs against the main it
+  branched from. The same crossing will happen again whenever a check with stand-in refs and a
+  change to what the stage is handed land close together. A cheap guard: a stand-in built from the
+  type (`DrainRefs`) fails the typecheck, not the run, when a ref is added; `clearbeads.mjs` is a
+  `.mjs` the typecheck never reads.
+
+## Notes
+
+- **37x-12o** the check that holds this item could not run on main between #2731 and this entry;
+  it runs again, still `3 owed`, and the build is unchanged: hand the bead field to the stage.
+- **57-70** Clear and a drain's end put the drop move back through `dropMoveRef`; any harness that
+  builds the stage by hand now has to carry that ref.
