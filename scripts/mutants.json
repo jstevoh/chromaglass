@@ -328,7 +328,7 @@
     },
     {
       "id": "spark-field-no-press-on-the-kick",
-      "plan": "#2717",
+      "plan": "#2739",
       "fixed": "",
       "file": "src/presetsKinds.ts",
       "find": "    beatSqueeze: 1,\n    kickGlass: true,\n    platePressure: 0.4,",
@@ -340,7 +340,7 @@
     },
     {
       "id": "slit-look-keeps-its-house-looks-stir",
-      "plan": "#2717",
+      "plan": "#2739",
       "fixed": "",
       "file": "src/presetsCut.ts",
       "find": "sceneMappings: [...stirForDials(kept, settings), ...(d.settings.sceneMappings ?? [])]",
@@ -352,7 +352,7 @@
     },
     {
       "id": "video-look-keeps-its-house-looks-stir",
-      "plan": "#2717",
+      "plan": "#2739",
       "fixed": "",
       "file": "src/presetsVideo.ts",
       "find": "sceneMappings: [...stirForDials(kept, settings), ...(v.settings.sceneMappings ?? [])]",
