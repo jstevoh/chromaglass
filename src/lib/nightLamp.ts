@@ -89,7 +89,7 @@ export function nightGlass(night: number, warmth = 0): [number, number, number] 
  * How much of the dial reaches a look: all of it, unless the look is lit by a
  * light of its own that is already a night's. Glow Ink's dyes shine by
  * themselves in the dark, Embers burns at a flame's colour at a night's
- * brightness, and Edge Light is rims on black, and Night Rings is luminol on
+ * brightness, Edge Light is rims on black, and Night Rings is luminol on
  * black; the glass over those would take a third of a picture that is nearly
  * black. A room left on Night all evening shows them as they are made.
  */

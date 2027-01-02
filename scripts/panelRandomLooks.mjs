@@ -94,6 +94,31 @@ export function randomLooks({ check }) {
     meanReached >= house.length * 0.9 && rarestShows >= LEAST_SHOWS,
     `${meanReached.toFixed(1)} of ${house.length} house looks in 200 picks, averaged over ${SHOWS} shows (${(meanReached / house.length * 100).toFixed(1)}%); the rarest, ${rarest}, in ${rarestShows} of them`);
 
+  /*
+    Looks that share a liquid take turns (62-5): no look comes round again until every other look
+    on its liquid has been. Read off the picks alone, not the picker's own list of who has played.
+    Drawn afresh each visit, the look a liquid last showed came straight back about one visit in
+    two or three, which is what left the line above a hair under nine in ten at 87 looks.
+  */
+  const onLiquid = new Map();
+  for (const p of house) onLiquid.set(liquidOf(p.id), (onLiquid.get(liquidOf(p.id)) ?? 0) + 1);
+  const sharedBy = [...onLiquid.values()].filter(n => n > 1);
+  forgetPicks();
+  const visits = new Map();
+  let out = 0, turns = 0;
+  for (let i = 0, current = 'classic'; i < 4000; i++) {
+    const next = pickLook(PRESETS, rand3, { currentId: current });
+    current = next.id;
+    const n = next.pack ? 1 : onLiquid.get(liquidOf(next.id));
+    if (n < 2) continue;
+    const had = visits.get(liquidOf(next.id)) ?? [];
+    if (had.slice(-(n - 1)).includes(next.id)) out++;
+    had.push(next.id); visits.set(liquidOf(next.id), had); turns++;
+  }
+  check('looks that share a liquid take turns at random: none comes back before the others on it have been',
+    sharedBy.length >= 5 && turns >= 400 && out === 0,
+    `${out} out of turn in ${turns} visits to the ${sharedBy.length} liquids with more than one house look`);
+
   const locked = run({ locked: (pack) => pack === 'moire' });
   check('a copy without the moiré pack is never handed one of its looks at random',
     locked.moire === 0, `${locked.moire} pack looks over ${N} locked picks`);

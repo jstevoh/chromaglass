@@ -101,13 +101,21 @@ const S = 192;
  * another cause. Level liquid sends a side lamp's light past the lens, so on flat dye it is black by
  * its own physics: 0 of 765. It is drawn on the pools with what it shows, a few drops of oil and some
  * bubbles, after the looks that stand on the pools alone, and the same question is asked of it first.
+ *
+ * A look lit by the chemical clock's own light (Clock Glow up: Night Rings, 62-5) is the third. The lamp
+ * is out and only the activator in the gel shines, so a dish nobody has touched is black by its own
+ * chemistry, whatever dye is in it: 0 of 765 on the pools. It is drawn on the pools with what it shows,
+ * three touches of activator, and the same question is asked of it first.
  */
 const litByFilm = (s) => (s.darkField ?? 0) > 0 && (s.clearFilm ?? 0) > 0;
 const litByRims = (s) => (s.edgeLamp ?? 0) > 0;
+const litByClock = (s) => (s.clockGlow ?? 0) > 0;
+/** Touches of activator for it, in the frame's middle two thirds: x, y and radius, of the dish. */
+const TOUCHES = [[0.34, 0.4, 0.08], [0.66, 0.58, 0.08], [0.5, 0.68, 0.08]];
 /** Drops of oil and bubbles for it, in the frame's middle two thirds: x, y and radius, of the dish. */
 const RIMS = { oil: [[0.38, 0.6, 0.06], [0.62, 0.56, 0.07], [0.5, 0.36, 0.05]], air: [[0.3, 0.42, 0.024], [0.5, 0.5, 0.02], [0.66, 0.4, 0.026], [0.44, 0.7, 0.018], [0.7, 0.68, 0.022]] };
 const everyLook = async (lab) => {
-  const pools = (film, rims = null) => lab.page.evaluate(async ([pools, film, rims]) => {
+  const pools = (film, rims = null, touches = null) => lab.page.evaluate(async ([pools, film, rims, touches]) => {
     await lab.create(128);
     for (const p of pools) lab.dye(...p);
     lab.flush(); await lab.step(2, film);
@@ -116,17 +124,21 @@ const everyLook = async (lab) => {
       lab.solver().setBubbles(new Float32Array(rims.air.flatMap((b) => [...b, 1])), rims.air.length, new Float32Array(rims.air.length * 4));
       lab.flush(); await lab.step(2, { oilTension: 0.9 });
     }
+    if (touches) {
+      for (const [x, y, r] of touches) lab.solver().addRxn(x, y, r, { bz: 0.9 });
+      lab.flush(); await lab.step(2, { bzReaction: 0.78 });
+    }
     return lab.lookIds().map((id) => [id, lab.look(id).settings]);
-  }, [POOLS, film, rims]);
+  }, [POOLS, film, rims, touches]);
   const all = await pools({});
-  const own = (s) => litByFilm(s) || litByRims(s);
+  const own = (s) => litByFilm(s) || litByRims(s) || litByClock(s);
   const ids = [...all.filter(([, s]) => !own(s)), ...all.filter(([, s]) => own(s))];
   for (const [id] of ids.filter(([, s]) => own(s))) {
     const lit = await lab.page.evaluate(async ([id, S]) => {
       const s = lab.look(id).settings, pics = [await lab.render(S, s), await lab.render(S, { ...s, lampGround: 0 })];
       return Math.max(...pics.map((px) => px.reduce((t, v, k) => (k % 4 < 3 ? t + v : t), 0) / (px.length / 4)));
     }, [id, S]);
-    if (lit >= 5) throw new Error(`${id}: lit ${lit.toFixed(1)} by the dye alone, so it is not a look its film or its rims light: draw it on the pools`);
+    if (lit >= 5) throw new Error(`${id}: lit ${lit.toFixed(1)} by the dye alone, so it is not a look its film, its rims or its clock light: draw it on the pools`);
   }
   const looks = [];
   for (const [id, set] of ids) {
@@ -139,6 +151,7 @@ const everyLook = async (lab) => {
       });
       if (!(span > 0.1)) throw new Error(`${id}: its clear film was not laid, or has no arms (it spans ${span})`);
     } else if (litByRims(set)) await pools({}, RIMS);
+    else if (litByClock(set)) await pools({}, null, TOUCHES);
     const [lg, ...pictures] = await lab.page.evaluate(async ([id, S, air]) => {
       const b64 = (px) => {
         const bytes = Uint8Array.from(px);
@@ -163,7 +176,7 @@ const everyLook = async (lab) => {
         dim ? await draw({ ...lit, lampGround: 0 }) : null, dim ? await draw(lit) : null];
     }, [id, S, !litByFilm(set) && litByRims(set) ? RIMS.air.length : 0]);
     const [zero, own, bareZero, bareOwn, litZero, litOwn] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
-    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set) ? 'film' : litByRims(set) ? 'rims' : null, litZero && [litZero, litOwn]]);
+    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set) ? 'film' : litByRims(set) ? 'rims' : litByClock(set) ? 'clock' : null, litZero && [litZero, litOwn]]);
   }
   return { drew: await lab.page.evaluate(() => lab.adapter()), looks };
 };
@@ -213,7 +226,7 @@ const off = rows.filter(r => !(r.worst === 0));
 const dark = rows.filter(r => r.lit < 5);
 check(`every look at Lamp Ground 0 draws the plate as it was before the lamp, byte for byte (${rows.length} looks)`,
   !off.length && !dark.length && rows.length >= 30,
-  `${off.length ? `different: ${off.map(r => `${r.id} ${r.worst}`).join(', ')}; ` : ''}${dark.length ? `black: ${dark.map(r => r.id).join(', ')}` : 'none different'}; on its own clear film: ${rows.filter(r => r.stood === 'film').map(r => r.id).join(', ') || 'none'}; with oil and bubbles: ${rows.filter(r => r.stood === 'rims').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}`);
+  `${off.length ? `different: ${off.map(r => `${r.id} ${r.worst}`).join(', ')}; ` : ''}${dark.length ? `black: ${dark.map(r => r.id).join(', ')}` : 'none different'}; on its own clear film: ${rows.filter(r => r.stood === 'film').map(r => r.id).join(', ') || 'none'}; with oil and bubbles: ${rows.filter(r => r.stood === 'rims').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}; with the clock touched: ${rows.filter(r => r.stood === 'clock').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}`);
 // A look turned up draws a different picture from the same look at 0, by
 // more than the 6% `npm run lampjudge` calls the ground not reaching it, and
 // not a black one. Not "brighter": a look whose own light already glows on
