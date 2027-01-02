@@ -52,10 +52,13 @@ line written back it is red: 14 let go of, seven of each buffer. `scripts/mutant
 fault as `readback-asks-a-read-it-destroys`.
 
 What is not shown. That this call is what killed the launches on the MacBook Pro. In the cloud the
-old helper let go of 16 buffers this way with a collection forced after each and lived: on Linux
-the freed record is read back intact and the binding returns. The deaths need the Mac's allocator,
-and the reading that pairs a dying launch with its last let-go is in
-`docs/plan/needs/13-native-9e-5-mbp.md`.
+old helper let go of 16 buffers this way with a collection forced after each and lived: each time
+Dawn's answer found the freed record not yet used again, read "rejected" in it and returned. The
+fault needs that record handed out again first, which a loop that maps its next buffers at once
+gets (`npm run dawnmaps`: the published package dies in 8 of 10 runs on the same machine, and in
+none when the loop keeps its promises). Whether the app's own timing on the Mac gives it that at
+a grid move is the reading in `docs/plan/needs/13-native-9e-5-mbp.md`, which pairs each dying
+launch with its last let-go.
 
 ## Found
 

@@ -10,4 +10,4 @@ In the cloud the engine let go of 14 buffers mid-map in `npm run mapsheld`'s run
 solver's dye and flow readback at a grid move, and lets go of none now. Software Vulkan answers a
 map within the turn it is asked in, so a buffer whose map is a frame old is never seen waiting
 there, and the old helper does not die there of what it does let go of. Both halves of this
-reading are what only Metal and the Mac's allocator can say.
+reading are what only Metal and the app's own timing on the Mac can say.
