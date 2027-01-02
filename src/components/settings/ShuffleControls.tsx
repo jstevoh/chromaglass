@@ -72,7 +72,7 @@ export function ShuffleControls({ settings, onUpdate, children }: {
       <Info>
         Moves the show on to another look by itself. On a timer, each look stays this long. On a drop, the look changes on the first drop heard after this long, so music with no drops keeps its look. <span data-testid="shuffle-pool">{stars >= SHUFFLE_MIN_STARS
           ? `It moves through your ${stars} starred looks.`
-          : 'It moves through every look until you star two or more: tap the star on a look.'}</span> Changing the look yourself starts the wait again. A running sequence and the Design desk hold it.
+          : 'It moves through every look until you star two or more: tap the star on a look.'}</span> Changing the look yourself starts the wait again. A running sequence and a plate in Preview hold it.
       </Info>
     </div>
   );

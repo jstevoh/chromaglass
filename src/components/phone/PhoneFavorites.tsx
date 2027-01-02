@@ -67,7 +67,7 @@ export function FavMark({ of: { id, name } }: { of: { id: string; name: string }
   const pick = usePicking();
   if (!pick && !on) return null;
   const star = (
-    <span className={`absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full border bg-black/75 ${on ? 'border-amber-200/70 text-amber-200' : 'border-white/30 text-white/70'}`}>
+    <span className={`absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full border ${on ? LIT : 'border-white/30 bg-black/75 text-white/70'}`}>
       <Star size={13} fill={on ? 'currentColor' : 'none'} />
     </span>
   );
