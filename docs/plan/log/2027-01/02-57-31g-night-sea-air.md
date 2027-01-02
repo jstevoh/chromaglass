@@ -44,7 +44,7 @@ ever drove it, its flow different from cell to cell: the stripes. After five sec
   read on a Mac today. A lab lay of the look's plankton would let a check read the picture.
 
 ## Notes
-- **57-32g** (PR 2645, open): it raises a full depth from 2.5 to 4 firm breaths. Night Sea's 0.15 is then 8.4 m/s, so
+- **57-32** (its piece 57-32g, PR 2645, open): that PR raises a full depth from 2.5 to 4 firm breaths. Night Sea's 0.15 is then 8.4 m/s, so
   that PR should turn the row down to 0.09 to keep the 5.25 m/s that was filmed smooth, as it does for Louche. The
   check here fixes its air as a share of a firm breath and does not move with `PUFF_FULL`.
 - **62-2f**: a second look it broke, and the reason `fastflow`'s whirls were not enough to see it.
