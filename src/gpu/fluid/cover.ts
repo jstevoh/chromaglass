@@ -22,7 +22,7 @@ import { carrierDensity } from '../../lib/liquidProps';
 import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheology';
 import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
 import { NematicPlate } from '../nematicPlate';
-import { PolymerPlate } from '../polymerPlate';
+import { type PolymerCarry, PolymerPlate } from '../polymerPlate';
 import { activeNematicStrength } from '../../lib/nematic';
 
 /**
@@ -173,7 +173,7 @@ export class FluidCover extends FluidReads {
    * that is 42a-9b.
    */
   handOver(at = 0): FieldCarry | null {
-    const carry = super.handOver(at);
+    const carry = this.handOverPolymer(super.handOver(at), at);
     if (!carry || at > 0 || this.lastCurve === null) return carry;
     const [w, h] = this.squeeze.size;
     const t = this.device.createTexture({
@@ -197,9 +197,26 @@ export class FluidCover extends FluidReads {
     return { ...carry, gap, destroy: () => { destroy(); t.destroy(); } } as FieldCarry;
   }
 
+  /** The elastic liquid's stretch goes with the plate too (PLAN 34a-22-polymer): threads do not let go because the grid moved. */
+  private handOverPolymer(carry: FieldCarry | null, at: number): FieldCarry | null {
+    if (!carry || at > 0 || !this.polymerPlate) return carry;
+    const enc = this.device.createCommandEncoder({ label: 'hand over polymer' });
+    const polymer = this.polymerPlate.keep(enc);
+    this.submit(enc);
+    if (!polymer) return carry;
+    const destroy = carry.destroy;
+    return { ...carry, polymer, destroy: () => { destroy(); polymer.plane.destroy(); polymer.glass.destroy(); } } as FieldCarry;
+  }
+
   /** Lay the carried gap first, so the mix's bead oil (mixBeadLay, in super) is laid back over the gap it was folded from. */
   takeOver(c: SolverCarry): boolean {
-    const carry = c as FieldCarry & { gap?: GapCarry };
+    const carry = c as FieldCarry & { gap?: GapCarry; polymer?: PolymerCarry };
+    if (carry.polymer && carry.device === this.device && !this.disposed) {
+      this.polymerPlate ??= new PolymerPlate(this.device, this.dishMetres);
+      const enc = this.device.createCommandEncoder({ label: 'take over polymer' });
+      this.polymerPlate.take(enc, carry.polymer);
+      this.submit(enc);
+    }
     const g = carry.gap;
     if (g && carry.device === this.device && !this.disposed) {
       this.simF[0] = this.N; this.simF[1] = this.L;
@@ -488,7 +505,7 @@ export class FluidCover extends FluidReads {
   protected besideForce(p: GpuStepParams, perSecond: number): void {
     if (this.nematicPlate?.pushes && this.nematicPlate.drive(this.stage('nematic force'), this.vel.read, this.vel.write)) this.vel.swap();
     // The elastic liquid's stress. On the old open plate there is no glass for that speed to be held against (a push is kept there, step on step), so the stress is carried and seen but does not push.
-    if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {
+    if (this.polymerPlate && this.thinLive) {
       // The shaken dish's kernel: it lays a field of metres a second over the flow, inside the rim, whose field it is.
       const pipe = this.pipeline('addFaraday', VEL);
       if (pipe) {

@@ -343,7 +343,7 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
       // it starts (0.47). Ferrofluid that keeps splitting and gathering drives the liquid beside it
       // by itself, and a fine maze at 0.9 round a magnet drove it at 10 mm a second for good: a third
       // of the middle was pulled past the last colours into grey. Broad slow arms leave the threads
-      // room to shine, 62% of the dish in colour and 1% past it, so the stir can be a real one
+      // room to shine, 62% of the liquid in colour and 1% past it, so the stir can be a real one
       // (npm run polymerlook, fourteen settings tried).
       globalSpeed: 0.03,
       surge: 0.50,
@@ -353,8 +353,6 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
       phaseAmount: 0.36,
       phaseSharp: 0.86,
       magnetStrength: 0,
-      magnetHeight: 0.10,
-      magnetWalk: 0.28,
       viscosity: 'thick',
       damping: 0.978,
       dyeBudget: 0.62,

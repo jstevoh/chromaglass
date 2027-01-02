@@ -48,8 +48,12 @@ const looks = opt('looks', 'polymer-whip,velvet-whip').split(',');
 const patches = JSON.parse(opt('patches', 'null')) ?? [JSON.parse(opt('patch', 'null'))];
 const settle = Number(opt('settle', 5)), samples = Number(opt('samples', 5)), shots = opt('shots', ''), music = process.argv.includes('--music');
 if (shots) mkdirSync(shots, { recursive: true });
-/** The least of the dish in colour, the most of it washed to grey, and the least change a second, in each look. */
-const BARS = { coloured: 0.45, washed: 0.15, moves: 0.03 };
+/**
+ * The least of the water in colour, the most of its middle washed to grey, and the least change a second, in each look; the
+ * most of the drawn picture that is a plain grey (Velvet Whip drew 9% when it was wrong, 0 to 2% since); and the most of
+ * the dish that may be ferrofluid or oil, or the rest would be said of a sliver.
+ */
+const BARS = { coloured: 0.45, washed: 0.15, moves: 0.03, grey: 0.06, other: 0.5 };
 
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
@@ -144,8 +148,10 @@ try {
     console.log(`  whole   ${tell(rows)} (the tenth, the middle, the ninetieth)`);
     console.log(`  middle  ${tell(rows.filter((c) => c.r < 0.18))}`);
     console.log(`  outer   ${tell(rows.filter((c) => c.r > 0.32))}`);
-    check(`${look}: the dish is in the colours of its stress`, coloured > BARS.coloured, `${(coloured * 100).toFixed(0)}% coloured (bar: over ${BARS.coloured * 100}%), ${(dark * 100).toFixed(0)}% dark, moves by second ${changes.map((v) => v.toFixed(3)).join(' ')}`);
+    check(`${look}: its water is in the colours of its stress`, coloured > BARS.coloured, `${(coloured * 100).toFixed(0)}% coloured (bar: over ${BARS.coloured * 100}%), ${(dark * 100).toFixed(0)}% dark, moves by second ${changes.map((v) => v.toFixed(3)).join(' ')}`);
     check(`${look}: and not past them, into grey`, washed < BARS.washed, `${(washed * 100).toFixed(0)}% of its middle past 1800 nm (bar: under ${BARS.washed * 100}%)`);
+    check(`${look}: and what is drawn is not grey either`, greys.length > 0 && mean(greys) < BARS.grey, greys.length ? `${(mean(greys) * 100).toFixed(0)}% of the picture a plain grey (bar: under ${BARS.grey * 100}%)` : 'no picture came back');
+    check(`${look}: and there is water to see it in`, other < BARS.other, `${(other * 100).toFixed(0)}% of the dish ferrofluid or oil (bar: under ${BARS.other * 100}%)`);
     check(`${look}: and the picture keeps moving`, moves > BARS.moves, `a cell's light changes ${moves.toFixed(3)} of full in a second (bar: over ${BARS.moves})`);
   }
 } finally { await browser.close(); stop(); }

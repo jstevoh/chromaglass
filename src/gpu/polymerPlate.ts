@@ -28,6 +28,9 @@ const under = <T extends object>(map: Over<T>, key: GPUTexture, make: () => T): 
   return v;
 };
 
+/** A copy of the threads' stretch on its way from one solver to the next. */
+export interface PolymerCarry { readonly plane: GPUTexture; readonly glass: GPUTexture }
+
 export class PolymerPlate {
   /** The speed the stress holds the liquid to, and which plate's it is (for the solver's kept bind groups). */
   readonly flow: { readonly zu: GPUBuffer; readonly n: number; readonly id: string };
@@ -81,11 +84,35 @@ export class PolymerPlate {
 
   /** The threads' stretch in the dish's plane, and the share of each cell that is ferrofluid or oil and holds none: (Cxx, Cxy, Cyy, other). */
   get field(): GPUTexture { return this.plane.read; }
-  /** Their lean from glass to glass, (Cxz, Cyz): for the check. */
+  /** Their stretch through the depth, (Cxz, Cyz, Czz): for the check. */
   get lean(): GPUTexture { return this.glass.read; }
 
   /** Let the liquid go: the next step starts with every thread at rest (a cleared plate). */
   reset(): void { this.rested = false; }
+
+  /**
+   * The stretch as it stands, copied for the solver that takes the plate over
+   * when the grid moves (`FluidCover.handOver`). Left behind, every thread
+   * started again from rest, and the picture went black and took the two
+   * seconds the liquid remembers to come back. The field is its own 192
+   * cells on any grid, so it is a copy and not a resample.
+   */
+  keep(enc: GPUCommandEncoder): PolymerCarry | null {
+    if (!this.rested) return null;
+    const copy = (from: GPUTexture, label: string) => {
+      const t = this.device.createTexture({ label, size: [POLYMER_N, POLYMER_N], format: FORMAT, usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
+      enc.copyTextureToTexture({ texture: from }, { texture: t }, [POLYMER_N, POLYMER_N]);
+      return t;
+    };
+    return { plane: copy(this.plane.read, 'carried polymer plane'), glass: copy(this.glass.read, 'carried polymer glass') };
+  }
+
+  /** Start from a stretch `keep` copied. The speed it asks for is worked out again by the first step. */
+  take(enc: GPUCommandEncoder, c: PolymerCarry): void {
+    this.rest();
+    enc.copyTextureToTexture({ texture: c.plane }, { texture: this.plane.read }, [POLYMER_N, POLYMER_N]);
+    enc.copyTextureToTexture({ texture: c.glass }, { texture: this.glass.read }, [POLYMER_N, POLYMER_N]);
+  }
 
   /** Every thread at rest. Written once, before the first step. */
   private rest(): void {

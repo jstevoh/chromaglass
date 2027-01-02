@@ -376,7 +376,7 @@ export class WebGPUPlate {
       readonly surfaceHeight: GPUTexture | null;
       readonly mix: GPUTexture | null;
       readonly nematicQ: GPUTexture | null;
-    readonly polymerC: GPUTexture | null;
+      readonly polymerC: GPUTexture | null;
       readonly surface: GPUBuffer | null;
       readonly view: Float32Array;
     };

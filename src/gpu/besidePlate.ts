@@ -18,7 +18,7 @@ import { POLYMER_LENS_TYPE } from '../lib/polymer';
 
 type GardenStepParams = { waterGlass?: number };
 type DryStepParams = { dryTime?: number; pourSweep?: number; shearThickening?: number; oddViscosity?: number; oilPartition?: number; stickSlip?: number; activeNematic?: number; nematicSeen?: boolean };
-/** The step's own flag, and the two settings it is read from. */
+/** The step's own flag, read from the lens's two settings (`BesideSettings`). */
 type PolymerStepParams = { polymer?: boolean };
 type BesideSettings = { physicsLens?: number; physicsLensType?: number } & { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & Omit<DryStepParams, 'nematicSeen'>;
 

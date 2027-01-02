@@ -25,7 +25,9 @@
  *   stir    a hard stir: no stretch real threads could not have, and the
  *           liquid left slower than it was, never faster
  *   light   the lens on known stretches, turned and mixed with dye, against
- *           sin^2(pi lag / wavelength) summed over the lamp's spectrum here
+ *           sin^2(pi lag / wavelength) summed over the lamp's spectrum
+ *   move    the grid moves under it, as the governor moves it in a show: every
+ *           thread is as taut after as before
  *   off     with the lens off, the app's step asks the device for exactly what
  *           a build with the feature cut out asks for, and its liquid and its
  *           dye are equal to the bit, before the lens is ever on and after
@@ -33,8 +35,9 @@
  * and each has a build with the fault it is there to find, which must fail
  * it: an unsplit step, liquid that leaves its stress behind, threads in every
  * liquid alike, a seam where a
- * drop's rest is read into the water, a push that is never laid, a spring answered forward, plane sheets for round ones, and a
- * stress carried whatever the lens. `--part=flow,light` runs some of them,
+ * drop's rest is read into the water, a push that is never laid, a spring
+ * answered forward, plane sheets for round ones, a stretch left behind by the
+ * grid, and a stress carried whatever the lens. `--part=flow,light` runs some of them,
  * `--keep` skips the faults.
  */
 import { readFileSync } from 'node:fs';
@@ -248,6 +251,16 @@ const READ = {
     return { out };
   }),
 
+  move: (page) => page.evaluate(async () => {
+    const P = window.polymerLab, lab = window.lab, pts = [[0.3, 0.3], [0.5, 0.62], [0.71, 0.44]];
+    await lab.create(96, 64, false);
+    await lab.step(2, { thinGap: 1, polymer: true });
+    P.lay('[9 + 6 * x, 4 * y, 3 + 2 * y, 1 + x]', true);
+    const before = await P.at(pts, true), { taken } = await lab.regrid(128), after = await P.at(pts, true);
+    await lab.step(1, { thinGap: 1, polymer: true });
+    return { taken, before, after, next: await P.at(pts, true) };
+  }),
+
   off: (page) => page.evaluate(async () => {
     const P = window.polymerLab, lab = window.lab, L = 64;
     const over = (polymer) => ({ thinGap: 1, polymer });
@@ -358,6 +371,15 @@ const JUDGE = {
     t.push([!err && leak < 0.02 && drop.length > 100, 'and the drop is black right up to it, along a line and not the cells', `brightest ${n(leak, 2)}, over ${drop.length} places`]);
     return t;
   },
+  move(r) {
+    const all = (q) => (q ?? []).flatMap((c) => [...c.c, ...c.lean]), was = all(r.before), is = all(r.after), t = [];
+    const worst = was.length === is.length ? Math.max(...was.map((v, i) => Math.abs(v - is[i]))) : Infinity;
+    t.push([r.taken && worst < 1e-5, 'the grid moves and every thread is as taut as it was', `worst ${n(worst, 2)} of a stretch of ${n(was[0], 3)}${r.after ? '' : '; the new solver has no stress field'}`]);
+    // One sixtieth of a second of a still liquid that remembers for two: a little less, and not much.
+    const kept = (r.next ?? []).map((c, i) => (c.c[0] - c.c[2]) / (r.before[i].c[0] - r.before[i].c[2]));
+    t.push([kept.length === 3 && kept.every((v) => v < 1 && v > 0.9), 'and the next step goes on from there', `${kept.map((v) => n(v, 3)).join(', ') || 'nothing'} of it left a step later`]);
+    return t;
+  },
   off(r, K, cut) {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), t = [];
     const c = (q) => `${q.textures} textures, ${q.buffers} buffers, ${q.passes} passes, ${q.dispatches} dispatches`;
@@ -371,14 +393,14 @@ const JUDGE = {
   },
 };
 
-/** sin^2(pi lag / wavelength) over the lamp and the eye, as linear screen light: summed here at 1 nm, where the lens reads a table of 20 nm of lag. */
+/** sin^2(pi lag / wavelength) over the lamp and the eye, as linear screen light: the app's own sum (lib/polar.ts, held by `npm run polar`), asked for at every nanometre of lag, where the lens reads a table of 20. */
 function spectrum(lag, K) { return K.colourOf(lag); }
 
 // ------------------------------------------------------------------- the runs
 
 const KERNELS = 'gpu/wgsl/polymer.ts', COVER = 'gpu/fluid/cover.ts', LENS = 'gpu/wgsl/lenses/polymer.ts';
 /** The feature cut out of the step: what `off` is compared with. */
-const CUT = patched('cut', COVER, [['    this.stepPolymer(enc, p);\n', ''], ['    if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {', '    if (false) {']]);
+const CUT = patched('cut', COVER, [['    this.stepPolymer(enc, p);\n', ''], ['    if (this.polymerPlate && this.thinLive) {', '    if (false) {']]);
 /** Each part's fault, and how many of its lines must go red. */
 const FAULT = {
   flow: ['the stretch taken whole, before the forgetting', patched('unsplit', KERNELS, [
@@ -386,10 +408,11 @@ const FAULT = {
     ['0.5 * lean.x, 0.5 * lean.y, 1.0 - 0.5 *', 'lean.x, lean.y, 1.0 -'], ['  C = F * C * Ft;\n\n  // A number', '\n  // A number']])],
   carry: ['a liquid that leaves its stress behind', patched('left', KERNELS, [['carried(uv - moved(uv - 0.5 * here))', 'carried(uv)']])],
   apart: ['threads in every liquid alike', patched('alike', KERNELS, [['  if (other > 0.5) { C = one; }\n', '']])],
-  push: ['a push that is never laid', patched('nopush', COVER, [['    if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {', '    if (false) {']])],
+  push: ['a push that is never laid', patched('nopush', COVER, [['    if (this.polymerPlate && this.thinLive) {', '    if (false) {']])],
   stir: ['the spring answered forward, in one step', patched('forward', KERNELS, [['* (held / max(stiff, 1e-9)), held, 0.0)', ', 0.0, 0.0)']])],
   light: ['plane sheets for round ones', patched('plane', LENS, [['apart = length(vec2f(c.x - c.z, 2.0 * c.y));', 'apart = abs(2.0 * c.y);']])],
   edge: ['the rest inside a drop spread over the water beside it', patched('seam', LENS, [['if (c.w <= 0.5) {', 'if (true) {']])],
+  move: ['a stretch left behind by the grid', patched('behind', COVER, [['this.polymerPlate.take(enc, carry.polymer);', 'this.polymerPlate.reset();']])],
   off: ['a stress carried whatever the lens', patched('always', COVER, [['    if (!p.polymer) {', '    if (false) {']])],
 };
 
