@@ -43,7 +43,7 @@ not a number on some cards. They are now drawn at the screen's edge.
 - **34a-22-polymer-c** (M, open): one layer stands for the depth. The shear from glass to glass is
   the root mean square of the real profile, not the profile, so a jet along the mid-plane, where the
   liquid is least stretched, is not seen.
-- **34a-22-polymer-d** (S, open): the stress is on a 192 grid, 0.8 mm a cell on a 150 mm dish, and
+- **34a-22-polymer-d** (S, open): the stress is on a 192 grid, 1 mm a cell on a 200 mm dish, and
   threads thinner than that are averaged. Real elastic turbulence has finer ones.
 - **34a-22-polymer-e** (S, open): past a stiffness of 16 the spring is answered slower than it is
   (`POLYMER_STIFF_MAX`), which holds the stir stable and softens the sharpest snap.
