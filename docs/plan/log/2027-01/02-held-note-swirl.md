@@ -50,7 +50,7 @@ No phone work: add-on files and checks only.
   inside the round dish only. If it has gone quiet there and the glass is then taken off, the step at the dish's
   edge stands until the next pour wakes the pool. Read in the code (`stepLayer`, `src/gpu/fluid/layer.ts`), not
   seen on a plate. The mend is to wake the layer when `thinGap` changes.
-- **38h-16cn-2. `npm run bubbleair` is red on main by a hair since #2660.** The line for a bubble shrinking in the oil asks that
+- **38h-16cn-3. `npm run bubbleair` is red on main by a hair since #2660.** The line for a bubble shrinking in the oil asks that
   the ring it frees is 0.98 to 1.02 of the pool. The same arm by itself: 0.9852 to 0.9951 at 2a29998, the commit before #2660;
   0.9941 to 1.0201 at d5773c4, #2660 itself, and the same digits on `main` since, with and without #2827. #2660 stopped
   Oil Bodies from counting cells under air as full of liquid. A little colour is now left over in the freed ring (its mean
