@@ -123,18 +123,25 @@ fn plicDistance(w: f32, nrm: vec2f) -> f32 {
   share of the face flows to e_o instead of 0, a ghost pressure on that
   share alone; shut, that share is closed (b = c).
 
-  hsPrep writes, per dish cell beside the rim, the shut share b into the
-  mobility buffer's second N² and the oil's drive J = c·e_o (0 when shut)
-  into its third; the gradient writes into its fourth what share of the
-  cell's outflow over the rim is that drive (the carry's lip reads it,
-  fluid.ts mixVolumed). The face's flux out is G·((1 − b)·p − J), G the
+  What each sub-face opens is what stands behind it to come through (PLAN
+  18g-8i, hsPrep): the oil's, s_o, is the cell's c held to the oil the cell
+  and what flows in behind it can give in a step; the water's, s_w, is 1 − c, and where the water is
+  drawn back in, only the trough's own share of water of that.
+
+  hsPrep writes, per dish cell beside the rim, the shut share b = 1 − s_o − s_w
+  into the mobility buffer's second N², the oil's drive J = s_o·e_o (0 when
+  shut) into its third and s_o itself into its fourth, since b alone no longer
+  says which liquid it shuts; the gradient writes into its fifth how fast the
+  face pulls on the cell's oil and into its sixth how fast the cell is filled
+  from behind, which the next hsPrep reads. The carry's rim
+  (fluid.ts rimOilFlux) takes s_o, b and J, so the oil it moves is the oil the
+  solve drove. The face's flux out is G·((1 − b)·p − J), G the
   open face's coefficient: (1 − b) in the operator (hsRim, in the smoother,
   the residual, the warm start, level 0's coarsening and the star flux),
   G·J in the right-hand side (hsDivergence) and in the face (hsGradient),
   so the volume that leaves is the volume the carry lets leave. The valve
   is decided on the last step's p: one step late, which the PR names.
-  Bodies under half a cell of oil (the carry's 18g-12 cut-off, lipShare)
-  keep their share shut, b = c. A buffer under 2·N² long (a coarse level's,
+  A buffer under 2·N² long (a coarse level's,
   or a plate with no thin gap) reads w = 1, the old face, and one under 3·N²
   no drive. The sealed bottle binds its old hold (b = c under half, else 0;
   the carry's lip shut): its rim is glass, a follow-up in PLAN.

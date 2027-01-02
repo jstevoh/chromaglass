@@ -602,16 +602,13 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
 }`)
     /*
       The lip's share of the oil's flux out over the open rim (thinFace.ts;
-      PLAN 18g-8e). The solve shut the share b of the face (hsRim) and drove
-      the oil's own share to its edge pressure (hsOilEdge), so of the volume
-      crossing, the part through the open share 1 − b carries oil at
-      φ0 = (c − b)/(1 − b), and the part the oil's drive moved, Ω of it (the
-      gradient wrote Ω into the mobility's fourth N²), is oil alone: the oil
-      out is φ = φ0 + Ω·(1 − φ0) of the volume, and the carry, which moves
-      c of it, is given φ / c. Read from the same b and drive the solve used,
-      so the two never disagree by a step. Without the second half (a plate
-      that has not built it) the lip passes s, as before; without the fourth,
-      no drive.
+      PLAN 18g-8e) on a face with no oil drive of its own (rimOilFlux below
+      takes the faces that have one: here the dish cell is the air's). The
+      solve opened s_o of the face to the oil (the mobility's fourth N²) and
+      shut b of it (hsRim), so of the volume crossing φ = s_o/(1 − b) is oil,
+      and the carry, which moves c of it, is given φ / c. Read from the same
+      shares the solve used, so the two never disagree by a step. Without the
+      second N² (a plate that has not built it) the lip passes s, as before.
     */
     .replace(/fn lipNet\(d: vec2i, n: i32\) -> f32 \{[^\n]*\}/, `fn lipNet(d: vec2i, n: i32) -> f32 {
   let nn = n * n;
@@ -619,26 +616,26 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let c = clamp(mx(d, n).r, 0.0, 1.0);
   let k = d.x + d.y * n;
   let b = clamp(mob[nn + k], 0.0, 1.0);
-  let om = select(0.0, mob[3 * nn + k], arrayLength(&mob) >= u32(4 * nn));
-  let phi0 = clamp((c - b) / max(1.0 - b, 1e-6), 0.0, 1.0);
-  let phi = clamp(phi0 + om * (1.0 - phi0), 0.0, 1.0);
+  let so = select(c - b, mob[3 * nn + k], arrayLength(&mob) >= u32(4 * nn));
+  let phi = clamp(so / max(1.0 - b, 1e-6), 0.0, 1.0);
   return clamp(phi / max(c, 1e-6), 0.0, 2.0);
 }
 fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let nn = n * n;
   if (arrayLength(&mob) < u32(2 * nn)) { return 1.0; }
-  let c = clamp(mx(d, n).r, 0.0, 1.0);
-  let b = clamp(mob[nn + d.x + d.y * n], 0.0, 1.0);
-  let phi = clamp((c - b) / max(1.0 - b, 1e-6), 0.0, 1.0);
+  let k = d.x + d.y * n;
+  let b = clamp(mob[nn + k], 0.0, 1.0);
+  let so = select(clamp(mx(d, n).r, 0.0, 1.0) - b, mob[3 * nn + k], arrayLength(&mob) >= u32(4 * nn));
+  let phi = clamp(so / max(1.0 - b, 1e-6), 0.0, 1.0);
   return clamp(phi / max(clamp(mx(t, n).r, 0.0, 1.0), 1e-6), 0.0, 1.0);
 }`)
     /*
       And back in over the rim (PLAN 18g-8e). The solve shut the oil's share
-      b of the face both ways, so what comes in through a shut share is the
+      of the face both ways, so what comes in through a shut share is the
       trough's water: the oil it carries in is the open share's oil,
-      φ = (c − b)/(1 − b) of the volume with c the dish cell's, at most the
+      φ = s_o/(1 − b) of the volume, at most the
       trough's own c (the carry moves the trough's c of it, so it is given
-      φ / c_t). Shut (b = c) or a cell of water beside a trough bead (c = 0),
+      φ / c_t). Shut (s_o = 0) or a cell of water beside a trough bead (c = 0),
       none comes in. Before, every inflowing face carried the trough's whole
       oil: \`npm run rimhold\` on Metal at 7f0de9e, a lens on the diagonal
       under the standard glass (past what its edge holds) was squeezed to
@@ -654,6 +651,150 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       its body rule (c ≥ ½, 18g-12).
     */
     .replace('  if (mx(dish, n).r < 0.5) { return 0.0; }', '  if (A.a.z < 0.5 && mx(dish, n).r < 0.5) { return 0.0; }')
+    /*
+      Counter-current two-phase flux across the open rim (PLAN 18g-8i).
+      Since 18g-8e an open rim face has two sub-faces: oil (share s_o, in
+      mob[3·nn + d]) driven to e_o = 2σ_o·sinθ/h − P (J = s_o·e_o in
+      mob[2·nn + d]) and water (share s_w) at p = 0, the rest b = 1 − s_o − s_w
+      shut (mob[nn + d]; hsPrep). When the glass outweighs the oil's edge (e_o < 0) and water is
+      drawn back in (p′ < 0), the two phases cross the face in opposite
+      directions, so carrying only the face's net velocity vOut moved about a
+      third to a half of the oil the solve drove out (128² edge lens by step
+      108: 64.272 against 210.417 on Metal, ratio 0.305; 1.06 against 2.15 on
+      SwiftShader, ratio 0.49; 3161 of 3167 open face-steps counter-current).
+
+      The face's exact oil velocity out of dish cell d into trough cell t is
+        vOil = s_o/(1 − b)·(vOut − vJ) + vJ,  with  vJ = −n·G·J / hf1
+      because vOut = ((1 − b)·(star_out + n·G·p′) − n·G·J) / hf1, so this is
+        s_o·(star_out + n·G·(p′ − e_o)) / hf1.
+      Adding the water sub-face s_w/(1 − b)·(vOut − vJ) recovers vOut
+      exactly, so total liquid across the face still matches the solve and the
+      trough bead's wFlux. Computed per face from mob (m, b, J) and carryFaces
+      (vOut), so a corner cell's two rim faces never mix and a face whose net
+      velocity is zero or inward still sends its oil out.
+
+      Scaled to the substep as rFlux is (hf1·disp·sub[0]·n; hf0 cancels) and
+      held so neither dish nor trough goes negative: outward oil takes at most
+      0.95/nRim of the dish cell's oil per substep (two rim faces on a corner
+      cell take at most 0.95 together), and inward oil (only possible when last
+      step's valve stayed open as p′ fell below e_o) takes at most min(c_d, c_t)
+      of the inward net flux and 0.45 of the trough cell's oil (reading src and
+      mixGap's read-only h0 plane so it never races trough writes to mixGap's
+      bead planes). Interior faces return immediately with zero extra reads; a
+      shut oil valve (s_o = 0 with b > 0) passes none.
+
+      What the solve took for s_o is one number for the whole step, and a
+      pressed plate sends oil into the rim's cell between two of the carry's
+      substeps (ten cells' worth crosses it in a step of \`npm run oilkept\`).
+      So two things are asked of the cell as it stands now. Once its water
+      has gone only oil is left to leave, so the oil out is at least the
+      volume out less the water still there; without that the cell went on
+      paying out water it no longer had and packed to 1.12 of full. And a
+      cell past full pays out at its own share and not at 1, as every inner
+      face does on the way in (PLAN 19ak-113): a press stands the cells inside
+      a per cent or two over full, two inner faces brought oil to the last cell
+      before the rim at 1.03 to 1.10 of the liquid crossing, and the rim let it
+      out at 1, so the excess stayed and \`npm run oilkept\` read 1.1217 of full
+      there. So every bound here is the liquid crossing times the share of the
+      cell it comes from, where that is past 1, and both ways, because the
+      glass comes back up: let out at its share and drawn back at 1, the liquid
+      left its excess in the trough a little more each beat (1.0989 after one
+      beat on a dish all of oil, line 6 of \`oilkept\`). Oil reaching a cell
+      that had none when the step began (s_o = 0 and b = 0, nothing shut)
+      leaves at the share it has.
+
+      The sealed bottle (A.a.x > 0.5) has glass for a rim, and the one line
+      that says so stays lipShare's (carry.ts), which gives its faces 0. This
+      function first returned 0 for it as well, which moved no oil either way
+      but left two locks on one door: \`npm run lavaround\` takes lipShare's
+      line out to see that its meter reads a leak, and on Metal the disc then
+      lost 0.00% where main lost 13.02%, so the lamp's seal had a check that
+      could not fail.
+
+      Pure-oil trough cells (PLAN 53-21m): on Foam Cells (384², Foam
+      Coarsening 0) the rim trough's share reached 1.28019 at 1.08 s
+      (1.17461 at 0.60 s, 1.15636 at 1.75 s) while every dish cell stayed in
+      -0.00029..1.00209. Every cell above 1.01 sat on the 1-cell grid edge
+      (x == 383 or y == 383) where OPEN_RIM = 0.5 meets the wall, driven by
+      hsOilEdge (disabling it dropped the peak to 0.48843). When water later
+      returned from a trough cell that had reached c >= 1.0 (no water left),
+      lipIn kept returning 0 (concentrating the bead to 1.2815 at step 36,
+      1.333 at step 65); opening inflow above 1.0 dropped the peak to 0.99740
+      (0 cells over 1.01). On outflow, superbee/lipNet could also put more oil
+      across a rim face than wFlux carried liquid (clamping rf into [0, wf]
+      alone lowered the peak to 1.23006). So when ctRaw >= 1.0, inflow carries
+      pure oil at the trough's own share (rf = wf·c_t) and outward oil on the counter-current branch is
+      capped at max(sOut·wf, 0.0), times the dish cell's share where that is
+      past 1. The lipShare fallback keeps 53-21m's same-sign clamp with the
+      same bound; the counter-current branch does not when c_t < 1.0, because
+      oil can leave while water enters.
+    */
+    .replace('fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {', `fn rimOilFlux(a: vec2i, e: vec2i, ve: f32, n: i32, rFlux: f32, lipC: f32) -> f32 {
+  let b = a + e;
+  let nf = f32(n);
+  let ra = rimSide(a, nf);
+  if (ra == rimSide(b, nf)) { return rFlux; }
+  let sealed = A.a.x > 0.5;
+  let d = select(a, b, ra);
+  let t = select(b, a, ra);
+  let sOut = select(1.0, -1.0, ra);
+  let thin = A.a.z > 0.5;
+  var wf = 0.0;
+  var ctRaw = 0.0;
+  var over = 1.0;
+  if (thin) {
+    wf = wFlux(a, e, n);
+    ctRaw = mx(t, n).r;
+    over = max(select(ctRaw, mx(d, n).r, sOut * wf > 0.0), 1.0);
+    if (!sealed && sOut * wf < 0.0 && ctRaw >= 1.0) { return wf * over; }
+  }
+  let nn = n * n;
+  if (sealed || !thin || arrayLength(&mob) < u32(6 * nn)) {
+    var rf = rFlux * lipShare(a, e, lipC, n);
+    if (thin) {
+      let most = wf * over;
+      rf = select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
+    }
+    return rf;
+  }
+  let kd = d.x + d.y * n;
+  let kt = t.x + t.y * n;
+  let md = mob[kd];
+  let mt = abs(mob[kt]);
+  if (md < 0.0 || mob[kt] >= 0.0) {
+    let rf = rFlux * lipShare(a, e, lipC, n);
+    let most = wf * over;
+    return select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
+  }
+  let bd = clamp(mob[nn + kd], 0.0, 1.0);
+  let so = mob[3 * nn + kd];
+  let cd = max(mx(d, n).r, 0.0);
+  if (cd <= 0.0) { return 0.0; }
+  let nRim = max(f32(select(0, 1, rimSide(d + vec2i(1, 0), nf)) + select(0, 1, rimSide(d - vec2i(1, 0), nf)) + select(0, 1, rimSide(d + vec2i(0, 1), nf)) + select(0, 1, rimSide(d - vec2i(0, 1), nf))), 1.0);
+  let hd0 = mixGapAt(d, n, A.a.y * sub[0]);
+  if (so <= 0.0) { return select(0.0, sOut * min(cd * max(sOut * wf, 0.0), 0.95 / nRim * cd * hd0), bd <= 1e-6); }
+  let vOut = sOut * ve;
+  let hf1 = 0.5 * (tfGap(d) + tfGap(t));
+  let G = 2.0 * md * mt / max(md + mt, 1e-20);
+  let jd = mob[2 * nn + kd];
+  let vJ = -nf * G * jd / max(hf1, 1e-9);
+  let vOil = so / max(1.0 - bd, 1e-6) * (vOut - vJ) + vJ;
+  let scale = hf1 * A.b.y * sub[0] * nf;
+  var qOut = vOil * scale;
+  if (qOut >= 0.0) {
+    qOut = max(qOut, sOut * wf - max(1.0 - cd, 0.0) * hd0 / nRim) * max(cd, 1.0);
+    qOut = min(qOut, (0.95 / nRim) * cd * hd0);
+    if (ctRaw >= 1.0) { qOut = min(qOut, max(sOut * wf, 0.0) * max(cd, 1.0)); }
+  } else {
+    let ct = clamp(ctRaw, 0.0, 1.0);
+    let ht0 = mixGapAt(t, n, A.a.y * sub[0]);
+    let phi = min(min(cd, 1.0), ct);
+    qOut = max(qOut, -max(0.0, -min(vOut, 0.0) * scale) * phi);
+    qOut = max(qOut, -0.45 * ct * ht0);
+  }
+  return sOut * qOut;
+}
+fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {`)
     .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;
   if (A.a.z > 0.5) {
@@ -670,67 +811,7 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
     }
     rFlux = hf0 * co * ro;
   }
-  /*
-    Keep rim oil flux inside the total liquid crossing, and stop pulling pure
-    water from a pure-oil trough cell (PLAN 53-21m).
-
-    On Foam Cells (384², Foam Coarsening 0) the control's share reached
-    1.28019 at 1.08 s (1.17461 at 0.60 s, 1.15636 at 1.75 s), with every cell
-    inside the dish staying within -0.00029..1.00209 throughout (1.00051 at
-    0.60 s, 1.00036 at 1.08 s). Every cell above 1.01 sat on the 1-cell grid
-    edge (x == 383 or y == 383) where OPEN_RIM = 0.5 meets the wall, squeezed
-    out by hsOilEdge (PLAN 18g-8e, #2055): disabling hsOilEdge dropped the rim
-    peak from 1.28019 to 0.48843. When water later flowed back from the trough
-    cell into the dish, lipIn kept returning 0 (shutting oil out) even after
-    the trough cell reached c >= 1.0 and held no water, concentrating the bead
-    past full (1.2815 in mixGap at step 36, 1.333 at step 65); opening lipIn
-    above 1.0 dropped the peak to 0.99740 (0 cells over 1.01). On outflow,
-    superbee/lipNet could also put more oil through a rim face than wFlux
-    carried liquid (clamping rf into [0, wf] alone lowered the peak from
-    1.28019 to 1.23006). Both fixes leave water-rich trough cells (c < 1.0)
-    untouched while keeping trough shares bounded.
-
-    But a dish cell already past full has to be let out at its own share
-    (PLAN 19ak-113). \`npm run oilkept\` on the domed dish read a column at
-    1.1217 of full, one cell inside the rim (208,227 at 256²), from 24 kicks
-    in, on the cloud's software GPU and on Metal alike. It was not the solve:
-    read step by step, the water crossing that cell's four faces matched its
-    gap's change to 0.0000 of a gap. The cells inside stand a per cent or two
-    over full under a press (the solve's residual, one V-cycle; mixVolumed's
-    note above), and an inner face carries that excess on with the oil, as
-    any upwind face does: two such faces brought oil in at 1.03 to 1.10 of
-    the liquid crossing. The two rim faces let it out at 1 and no more, so
-    what was over full stayed behind in the last cell before the rim, its gap
-    closing on it, and the cells behind it filled in turn (52 cells over
-    1.05 by step 24, none once this bound moved).
-
-    So the bound is the liquid crossing times the share of the cell it comes
-    from, where that is past 1: the rim passes what an inner face would, both
-    ways. It makes no oil (what one cell gives the other takes), a cell at or
-    under full keeps the bound above, unchanged, and a cell cannot be packed
-    past the fuller of itself and the cell that feeds it. Line 2 of
-    \`oilkept\` went 1.1217 to 1.0253, the excess the press itself makes
-    further in.
-
-    Both ways, and not only out, because the glass comes back up. Let out at
-    its share and drawn back at 1, the liquid leaves its excess in the trough
-    a little more each beat: on a dish all of oil, pressed for 8 steps and
-    let go for 22, the trough read 1.0989 when the glass had risen (1.1082
-    before any of this, and 1.38 inside the rim), and 1.0175 drawn back at
-    its own share (line 6 of \`oilkept\`).
-  */
-  var rf = rFlux * lipShare(a, e, c, n);
-  if (A.a.z > 0.5 && rimSide(a, f32(n)) != rimSide(b, f32(n))) {
-    let wf = wFlux(a, e, n);
-    let ra = rimSide(a, f32(n));
-    let over = max(mx(select(b, a, c >= 0.0), n).r, 1.0);
-    if (A.a.x < 0.5 && (c >= 0.0) == ra && mx(select(b, a, ra), n).r >= 1.0) {
-      rf = wf * over;
-    }
-    let most = wf * over;
-    rf = select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
-  }
-  return vec3f(rf, f.g, f.b);`)
+  return vec3f(rimOilFlux(a, e, ve, n, rFlux, c), f.g, f.b);`)
     .replace('  let m = here.rgb - d;',
       `  var m = here.rgb - d;
   if (A.a.z > 0.5) {
