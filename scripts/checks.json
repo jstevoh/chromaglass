@@ -12458,6 +12458,26 @@
       ]
     },
     {
+      "name": "A kick opens a hole in shaken cornstarch that stays, and a dish without it is as it was",
+      "shard": "lab",
+      "run": "npm run cornstarch",
+      "minutes": 5,
+      "why": [
+        "PLAN 34a-22d (scripts/cornstarch.mjs), in the lab on the solver's own kernels: the holes",
+        "Merkt and others saw in shaken cornstarch (PRL 92, 184501, 2004). A known wave on the",
+        "layer moves as the thin-film law says, worked here another way, and its hollow fills at",
+        "2 g and empties at 12. So a dent four fifths deep closes at 2 g and in a mix with too",
+        "little starch to lock, and opens to the glass at 12 g, where a layer nobody poked lies",
+        "flatter than it did. A push takes the share it says and the dish stays as full; the",
+        "plate's flow carries the dent at its own speed (it went at 0.4 of it when first built).",
+        "In the app's own step a kick opens a hole where it lands, open half a second later, and",
+        "the lens draws it there alone; a press dents it; the grid moves and every hole stays; the",
+        "wipe levels it. With the Shaker or Shear Thickening off a step asks the device for exactly",
+        "what a build with the feature cut out asks for, and its liquid and dye are equal to the",
+        "bit, before the cornstarch and after. Seven faults put back, one a part, must each fail it."
+      ]
+    },
+    {
       "name": "The two Polymer looks stir their threads into colour, not past it into grey",
       "shard": "open",
       "run": "npm run polymerlook",

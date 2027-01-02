@@ -1,6 +1,6 @@
 /**
  * Cornstarch in the shaken dish (PLAN 34a-22d): the numbers and the one law
- * behind the holes and the fingers. The field is gpu/cornstarchPlate.ts, the
+ * behind the holes in it. The field is gpu/cornstarchPlate.ts, the
  * kernels gpu/wgsl/cornstarch.ts, the check `npm run cornstarch`.
  *
  * What is seen. Merkt, Deegan, Goldman, Rericha & Swinney (PRL 92, 184501,
@@ -23,7 +23,7 @@
  * is locked and the way out runs. Deegan (PRE 81, 036319, 2010) finds the
  * same root, a stress that is not the same going up as coming down.
  *
- * So nothing here knows what a hole or a finger is. The layer's height moves
+ * So nothing here knows what a hole is. The layer's height moves
  * by the flow its own weight and its surface tension drive through a depth of
  * a liquid with Wyart and Cates's curve, worked at six moments of the shake
  * and averaged (gpu/wgsl/cornstarch.ts has the sum). Measured on a 5 mm layer
