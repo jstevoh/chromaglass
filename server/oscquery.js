@@ -182,3 +182,40 @@ export function oscQueryRespond(url, { name = 'ChromaGlass', oscIp = '127.0.0.1'
   }
   return { status: 200, body: cur };
 }
+
+/**
+ * Who the description is answered for (PLAN 63-rev-oscdoor). A review of the week
+ * found it was given to every caller, with a header that let any web page read
+ * it: the machine's name, its address on the network and the whole address
+ * space, whether or not OSC In was on, and through the tunnel as well, where
+ * `/remote-info.json` beside it withholds the same name. The programs this is
+ * for (VDMX, vvvv, TouchDesigner, Chataigne, a lighting desk's own software)
+ * are not web pages: they ask from this machine or from the show's network,
+ * by the address Bonjour gave them, and send no `Origin`. So the rule is the
+ * OSC door's own, and a program that could not send the show an OSC message
+ * is not told how to either.
+ *
+ * `door` is what the OSC In socket is doing for a Pro licence (`off`, `local`
+ * or `network`; the server passes `off` for any other tier, since the socket
+ * drops their packets). `loopback` and `near` say where the caller is (this
+ * machine; a private address, by the same test the socket puts to a packet).
+ * `forwarded` is set when the tunnel or a proxy carried the request, which
+ * arrives from loopback and is nobody local. `host` must be a name this
+ * machine goes by on its own network (`localhost`, an address, `<name>.local`
+ * or one of `names`), which is what tells a page that pointed its own name at
+ * this machine from a program that found it. `origin`, which only a web page
+ * sends, must be this server's own. Pure, so `npm run oscdoor` can put every
+ * caller to it without a network.
+ */
+export function oscQueryAnswers({ door, loopback = false, near = false, forwarded = false, host = '', origin, names = [] } = {}) {
+  if (door !== 'local' && door !== 'network') return false;
+  if (forwarded) return false;
+  if (!loopback && !(door === 'network' && near)) return false;
+  const bare = (h) => String(h ?? '').trim().toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const at = bare(host);
+  const own = at === '' || at === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(at) || at.includes(':') || at.endsWith('.local')
+    || names.some((n) => n && (bare(n) === at || bare(n).split('.')[0] === at));
+  if (!own) return false;
+  if (origin !== undefined && String(origin).toLowerCase().replace(/^https?:\/\//, '') !== String(host ?? '').trim().toLowerCase()) return false;
+  return true;
+}

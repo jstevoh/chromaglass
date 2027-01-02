@@ -56,6 +56,7 @@ import { WATER_DENSITY } from '../wgsl/spikes';
 import { OPEN_RIM } from '../../lib/turntable';
 import { ETHANOL_SIGMA, WATER_SIGMA } from '../../lib/alcohol';
 import { SOAP_DROP, soapStrength } from './soap';
+import { LAYER_H_STEPS } from '../wgsl/fluid/layer';
 import { FluidWet, POUR_FILM_DESORB_SECONDS } from './wet';
 
 /** Alcohol Bursts' top: twice the real mixture's pull (re-exported by alcohol.ts). */
@@ -98,6 +99,12 @@ interface LayerGrid {
 }
 /** Length scale of the levelling clock, metres: a bump the size of a poured drop's ring. */
 const LAYER_SETTLE_SCALE = 0.01;
+
+/** Quantise a depth to `1 / LAYER_H_STEPS` (2^-20, exact in f32 up to 16 pools; PLAN 47g-20). */
+function quantLayerH(raw: number): number {
+  const v = Number.isFinite(raw) && raw > 0 ? raw : 0;
+  return v >= 16 ? v : Math.round(v * LAYER_H_STEPS) / LAYER_H_STEPS;
+}
 
 /** Seconds the layer keeps levelling after its film is spent, for a resting depth `h0` (m) and viscosity `mu` (Pa·s). */
 export function layerSettleSeconds(h0: number, mu: number): number {
@@ -422,21 +429,18 @@ export class FluidLayer extends FluidWet {
       this.dropLayer = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'marangoni layer');
     }
     const n = this.N;
-    let data: Float32Array;
+    const data = new Float32Array(n * n);
     if (fill instanceof Float32Array) {
       if (fill.length !== n * n) throw new Error(`setLayer: expected ${n * n} floats, got ${fill.length}`);
-      data = fill;
+      for (let k = 0; k < n * n; k++) data[k] = quantLayerH(fill[k]);
+    } else if (typeof fill === 'number') {
+      data.fill(quantLayerH(Number.isFinite(fill) ? fill : 1));
     } else {
-      data = new Float32Array(n * n);
-      if (typeof fill === 'number') {
-        data.fill(Math.max(0, Number.isFinite(fill) ? fill : 1));
-      } else {
-        for (let j = 0; j < n; j++) {
-          const y = (j + 0.5) / n;
-          for (let i = 0; i < n; i++) {
-            const x = (i + 0.5) / n;
-            data[j * n + i] = Math.max(0, fill(x, y, n));
-          }
+      for (let j = 0; j < n; j++) {
+        const y = (j + 0.5) / n;
+        for (let i = 0; i < n; i++) {
+          const x = (i + 0.5) / n;
+          data[j * n + i] = quantLayerH(fill(x, y, n));
         }
       }
     }

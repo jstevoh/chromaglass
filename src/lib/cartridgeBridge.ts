@@ -1,13 +1,30 @@
 /**
- * Live Cartridge runtime bridge (PLAN 34a-10).
+ * Live Cartridge runtime bridge (PLAN 34a-10, 34a-10b).
  *
  * Pure typed-array / ref store (no React, no GPU imports) so `src/engine/frame/draw.ts`
  * can check `liveCartridgeActive()` at zero cost every frame and hand active WGSL
  * Cartridges straight to `WebGPUPostChain.cartridge(...)` with live solver fields.
  *
- * Also publishes `window.__cgCartridge` so Cartridge Studio, `?lamp` stage, LAN Lamp
- * daemons, and verification harnesses can hot-load WGSL Cartridges directly on top of
- * the live WebGPU fluid solver.
+ * When the plate is not in this realm. The state below belongs to whichever realm
+ * draws the frame. The week this was written it had no caller at all (read in the
+ * review of 2027-01-02, item A14), and a caller on the page would have reached
+ * nothing on two of the app's three hosts: with the engine in a worker, or in the
+ * Mac app's helper, the page's copy of this module is a different copy from the one
+ * the frame reads, exactly as the Logo Reveal's press was (lib/logoReveal.ts, 37x-12e).
+ * So the page never writes the state itself. It says what it wants as a
+ * `CartridgeAsk` (`askCartridge`), which is applied here and carried to every engine
+ * thread that is open (`carryCartridge`, registered by components/plateWorker.ts as
+ * the command `cartridge`), and applied again there (`applyCartridgeAsk`,
+ * engine/workerHost.ts). The ask is plain JSON, with no typed array and no undefined
+ * in it, because the Mac's wire is JSON. What is playing is remembered, so an engine
+ * thread that opens later (a plate reopened, a lost device's replacement) is told at
+ * once and does not come up bare. The shader's compile result goes the other way as
+ * the engine event `cartridge` (`carryCartridgeReport`, `hearCartridgeReport`).
+ *
+ * There was a `window.__cgCartridge` here that loaded any text handed to it. Nothing
+ * called it, it was not among the hooks declared in lib/checkHooks.ts, and it went
+ * round the one door a stranger's file comes through (lib/cartridgeFile.ts), so it is
+ * gone.
  */
 
 export const CARTRIDGE_MAX_PARAMS = 64;
@@ -20,6 +37,7 @@ export interface LiveCartridgeSpec {
   palette?: readonly [string, string, string];
   mix?: number;
   usesFeedback?: boolean;
+  lookColours?: boolean;
 }
 
 export interface LiveCartridgeCompileStatus {
@@ -36,6 +54,13 @@ export interface LiveCartridgeState {
   wgsl: string;
   mix: number;
   usesFeedback: boolean;
+  /**
+   * The cartridge is drawn in the colours of the look under it, as the tunnel is when a
+   * look uses it as a lens, and `palette` is only what it falls back to. Said by a
+   * built-in played from the shelf; a file keeps the colours its maker wrote.
+   */
+  lookColours: boolean;
+  palette: readonly [string, string, string];
   params: Float32Array;
   paletteRgb: Float32Array;
   audioPixels: Uint8Array;
@@ -64,6 +89,8 @@ const state: LiveCartridgeState = {
   wgsl: '',
   mix: 1,
   usesFeedback: false,
+  lookColours: false,
+  palette: ['#f59e0b', '#ec4899', '#38bdf8'],
   params: new Float32Array(CARTRIDGE_MAX_PARAMS),
   paletteRgb: new Float32Array([0.96, 0.62, 0.04, 0.93, 0.28, 0.6, 0.22, 0.74, 0.97]),
   audioPixels: new Uint8Array(CARTRIDGE_AUDIO_BINS * 2 * 4),
@@ -103,7 +130,9 @@ export function loadLiveCartridge(spec: LiveCartridgeSpec): number {
     const n = Math.min(CARTRIDGE_MAX_PARAMS, spec.params.length);
     for (let i = 0; i < n; i++) state.params[i] = Number(spec.params[i]) || 0;
   }
+  state.lookColours = spec.lookColours === true;
   if (spec.palette && spec.palette.length >= 3) {
+    state.palette = [spec.palette[0], spec.palette[1], spec.palette[2]];
     hexToRgbInto(spec.palette[0], state.paletteRgb, 0);
     hexToRgbInto(spec.palette[1], state.paletteRgb, 3);
     hexToRgbInto(spec.palette[2], state.paletteRgb, 6);
@@ -152,9 +181,42 @@ export function unloadLiveCartridge(): void {
   state.revision += 1;
 }
 
-/** Recorded by `WebGPUCartridgePass` when async shader compilation settles. */
+/**
+ * How much of a compile error is kept and sent. The text is the GPU's, about a
+ * stranger's shader, and one error per line of a half megabyte of code would be a
+ * message as long as the code.
+ */
+export const CARTRIDGE_ERROR_MOST = 600;
+
+/** What a shader's compile came to, as the page is told it: which cartridge, and the error's first lines when it failed. */
+export interface CartridgeReport { id: string; ok: boolean; error: string }
+
+let reportCarry: ((report: CartridgeReport) => void) | null = null;
+const reportListeners = new Set<(report: CartridgeReport) => void>();
+
+/** The engine's realm, when it is not the page's, gives the report its way home here (engine/workerHost.ts). */
+export function carryCartridgeReport(to: ((report: CartridgeReport) => void) | null): void {
+  reportCarry = to;
+}
+
+/** The page listens for what a compile came to (app/cartridgeShelf.ts). Returns the way to stop. */
+export function onCartridgeReport(listener: (report: CartridgeReport) => void): () => void {
+  reportListeners.add(listener);
+  return () => { reportListeners.delete(listener); };
+}
+
+/** The page's end of a carried report (components/plateInbox.ts, the engine event `cartridge`). */
+export function hearCartridgeReport(report: CartridgeReport): void {
+  for (const listener of reportListeners) listener(report);
+}
+
+/** Recorded by `WebGPUCartridgePass` when async shader compilation settles, and told to whoever is listening, here or on the page. */
 export function reportCartridgeCompile(revision: number, id: string, ok: boolean, error: string): void {
-  state.compileStatus = { revision, id, ok, error };
+  const cut = error.length > CARTRIDGE_ERROR_MOST ? `${error.slice(0, CARTRIDGE_ERROR_MOST)}…` : error;
+  state.compileStatus = { revision, id, ok, error: cut };
+  const report: CartridgeReport = { id, ok, error: cut };
+  hearCartridgeReport(report);
+  reportCarry?.(report);
 }
 
 export interface RegisteredBuiltInCartridge {
@@ -193,23 +255,61 @@ export function loadBuiltInCartridge(id: string, mix = 1): number {
   });
 }
 
-if (typeof window !== 'undefined') {
-  const w = window as unknown as Record<string, unknown>;
-  w.__cgCartridge = {
-    load: loadLiveCartridge,
-    loadBuiltIn: loadBuiltInCartridge,
-    listBuiltIns: listBuiltInCartridges,
-    setParams: setLiveCartridgeParams,
-    setMix: setLiveCartridgeMix,
-    setAudio: setLiveCartridgeAudio,
-    unload: unloadLiveCartridge,
-    status: () => ({
-      active: state.active,
-      id: state.id,
-      revision: state.revision,
-      mix: state.mix,
-      usesFeedback: state.usesFeedback,
-      compile: state.compileStatus,
-    }),
-  };
+/**
+ * What the page asks of the cartridge slot. `play` carries a file's own shader; `builtIn`
+ * names one the engine already holds (the page never imports shader text: it lives in
+ * `src/gpu/wgsl/`, registered by the frame). `set` moves the dials and the mix of what
+ * is playing without a recompile. `stop` takes it off. Every field is JSON.
+ */
+export type CartridgeAsk =
+  | { play: { id: string; wgsl: string; params: number[]; palette?: [string, string, string]; mix: number; usesFeedback: boolean } }
+  | { builtIn: { id: string; params: number[]; mix: number } }
+  | { set: { params?: number[]; mix?: number } }
+  | { stop: true };
+
+const carriers = new Set<(ask: CartridgeAsk) => void>();
+/** What is playing, as it was asked for, and the last dials sent after it: what a newly opened engine thread is told. */
+let playing: CartridgeAsk | null = null;
+let lastSet: CartridgeAsk | null = null;
+
+/**
+ * Do an ask in this realm. The engine's realm calls this for a carried ask; the page's
+ * `askCartridge` calls it for its own. `quiet` is the page's while another thread draws
+ * the plate: that thread's word on a built-in it does not hold is the one to believe,
+ * and the page's own copy of the list saying so first would be a second, wrong, answer.
+ */
+export function applyCartridgeAsk(ask: CartridgeAsk, quiet = false): void {
+  if ('play' in ask) {
+    loadLiveCartridge(ask.play);
+  } else if ('builtIn' in ask) {
+    const item = builtInRegistry.get(ask.builtIn.id);
+    // Not a throw: an engine one build behind the page would take the frame loop down over a name it has not got.
+    if (!item) { if (!quiet) reportCartridgeCompile(state.revision, ask.builtIn.id, false, 'This ChromaGlass does not have that cartridge built in.'); return; }
+    loadLiveCartridge({ id: item.id, wgsl: item.wgsl, params: ask.builtIn.params, palette: item.palette, mix: ask.builtIn.mix, usesFeedback: item.usesFeedback, lookColours: true });
+  } else if ('set' in ask) {
+    if (!state.active) return;
+    if (ask.set.params) setLiveCartridgeParams(ask.set.params);
+    if (ask.set.mix !== undefined) setLiveCartridgeMix(ask.set.mix);
+  } else {
+    unloadLiveCartridge();
+  }
+}
+
+/** The page's one way to the cartridge slot: done here, remembered, and carried to every engine thread that is open. */
+export function askCartridge(ask: CartridgeAsk): void {
+  if ('stop' in ask) { playing = null; lastSet = null; }
+  else if ('set' in ask) { if (playing) lastSet = lastSet && 'set' in lastSet ? { set: { ...lastSet.set, ...ask.set } } : ask; }
+  else { playing = ask; lastSet = null; }
+  applyCartridgeAsk(ask, carriers.size > 0);
+  for (const carry of carriers) carry(ask);
+}
+
+/**
+ * An engine thread that is not in this realm registers how to reach it. It is told
+ * what is playing at once, then every ask after. Returns the way to stop.
+ */
+export function carryCartridge(carry: (ask: CartridgeAsk) => void): () => void {
+  carriers.add(carry);
+  if (playing) { carry(playing); if (lastSet) carry(lastSet); }
+  return () => { carriers.delete(carry); };
 }

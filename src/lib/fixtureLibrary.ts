@@ -121,19 +121,21 @@ export const CLUB_FIXTURE_PRESETS: readonly ClubFixturePreset[] = [
       stride: 14, shutterOpen: 20, panBounds: [0.25, 0.75], tiltBounds: [0.2, 0.65], mirrorPair: true,
     },
   },
+  // Built-in hazers start at 0 rather than 0.3: hold channels survive blackout and ignore
+  // Rig Ceiling, so patching one should never pump haze or trip smoke detectors unasked.
   {
     id: 'chauvet-hurricane-haze-4d',
     manufacturer: 'Chauvet DJ',
     model: 'Hurricane Haze 4D',
     modeName: '2ch Fan+Haze',
-    group: { name: 'Hurricane Haze 4D', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0.3 },
+    group: { name: 'Hurricane Haze 4D', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0 },
   },
   {
     id: 'look-unique-21',
     manufacturer: 'Look Solutions',
     model: 'Unique 2.1 Hazer',
     modeName: '2ch Pump+Fan',
-    group: { name: 'Unique 2.1 Hazer', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0.3 },
+    group: { name: 'Unique 2.1 Hazer', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0 },
   },
 ];
 
@@ -191,7 +193,9 @@ function buildModeGroup(
     stride: channelCount,
     ...(pixel ? { cells: pixel.cells } : {}),
     ...(shutterOpen !== undefined ? { shutterOpen } : {}),
-    ...(role === 'hold' ? { hold: 0.3 } : {}),
+    // Imported fog, haze and fan channels stay a `hold` group the operator can raise,
+    // but start at 0 so patching never fires a hazer unasked (including through blackout).
+    ...(role === 'hold' ? { hold: 0 } : {}),
     ...(role === 'mover' ? { panBounds: [0.25, 0.75], tiltBounds: [0.2, 0.65], mirrorPair: true } : {}),
     ...(role === 'accent' ? { trigger: 'any' } : {}),
   };
@@ -297,6 +301,155 @@ function oflSlotForChannel(
   return { slot: 'skip', haze: false };
 }
 
+const MAX_DMX_CHANNELS = 512;
+
+interface OflMappedSlot {
+  slot: string;
+  haze: boolean;
+  shutterOpen?: number;
+}
+
+interface OflPixelCoord {
+  key: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+function oflOwn<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+function oflFineMap(channels: Record<string, Record<string, unknown>>): Map<string, string> {
+  const fineMap = new Map<string, string>();
+  for (const [chKey, def] of Object.entries(channels)) {
+    if (!def || !Array.isArray(def.fineChannelAliases) || def.fineChannelAliases.length === 0) continue;
+    const coarse = oflSlotForChannel(chKey, def, new Map()).slot;
+    const fineAlias = def.fineChannelAliases[0];
+    if (typeof fineAlias === 'string') fineMap.set(fineAlias, coarse);
+  }
+  return fineMap;
+}
+
+/** Collect pixel coordinates `[x, y, z]` from OFL `matrix.pixelKeys` or `matrix.pixelCount`. Returns `null` past 512 pixels. */
+function oflMatrixCoords(matrix: unknown): OflPixelCoord[] | null {
+  if (!matrix || typeof matrix !== 'object' || Array.isArray(matrix)) return [];
+  const mx = matrix as Record<string, unknown>;
+  const coords: OflPixelCoord[] = [];
+  if (Array.isArray(mx.pixelKeys)) {
+    // OFL stores `pixelKeys` in `[z][y][x]` order with `null` for physical holes.
+    for (let z = 0; z < mx.pixelKeys.length; z++) {
+      const plane = mx.pixelKeys[z];
+      if (!Array.isArray(plane)) continue;
+      for (let y = 0; y < plane.length; y++) {
+        const row = plane[y];
+        if (!Array.isArray(row)) continue;
+        for (let x = 0; x < row.length; x++) {
+          const key = row[x];
+          if (typeof key !== 'string') continue;
+          coords.push({ key, x, y, z });
+          if (coords.length > MAX_DMX_CHANNELS) return null;
+        }
+      }
+    }
+    return coords;
+  }
+  if (Array.isArray(mx.pixelCount) && mx.pixelCount.length === 3) {
+    const [nx, ny, nz] = mx.pixelCount;
+    if (
+      typeof nx !== 'number' || typeof ny !== 'number' || typeof nz !== 'number'
+      || !Number.isInteger(nx) || !Number.isInteger(ny) || !Number.isInteger(nz)
+      || nx < 1 || ny < 1 || nz < 1
+    ) {
+      return [];
+    }
+    if (nx * ny * nz > MAX_DMX_CHANNELS) return null;
+    const multiAxes = (nx > 1 ? 1 : 0) + (ny > 1 ? 1 : 0) + (nz > 1 ? 1 : 0);
+    let idx = 1;
+    for (let z = 0; z < nz; z++) {
+      for (let y = 0; y < ny; y++) {
+        for (let x = 0; x < nx; x++) {
+          const key = multiAxes <= 1
+            ? String(idx++)
+            : nz > 1 ? `${x + 1}-${y + 1}-${z + 1}` : `${x + 1}-${y + 1}`;
+          coords.push({ key, x, y, z });
+        }
+      }
+    }
+  }
+  return coords;
+}
+
+/**
+ * Resolve OFL `repeatFor` into an ordered list of pixel keys.
+ * Supports explicit string key lists and all six `eachPixel` XYZ axis permutations;
+ * other forms (e.g. `eachPixelABC`, `eachPixelGroup`) return `[]` rather than guess.
+ * Returns `null` when the pixel count exceeds 512 DMX channels.
+ */
+function oflRepeatKeys(repeatFor: unknown, matrix: unknown): string[] | null {
+  if (Array.isArray(repeatFor)) {
+    const keys = repeatFor.filter((k): k is string => typeof k === 'string');
+    return keys.length <= MAX_DMX_CHANNELS ? keys : null;
+  }
+  if (typeof repeatFor !== 'string') return [];
+  const axisMatch = /^eachPixel([XYZ]{3})$/.exec(repeatFor);
+  if (!axisMatch) return [];
+  const axes = axisMatch[1].toLowerCase().split('') as ('x' | 'y' | 'z')[];
+  if (new Set(axes).size !== 3) return [];
+  const coords = oflMatrixCoords(matrix);
+  if (coords === null) return null;
+  if (coords.length === 0) return [];
+  // In OFL `eachPixelXYZ` reads like text: first axis varies fastest, third slowest.
+  const [inner, mid, outer] = axes;
+  coords.sort((a, b) => (a[outer] - b[outer]) || (a[mid] - b[mid]) || (a[inner] - b[inner]));
+  return coords.map((p) => p.key);
+}
+
+/**
+ * Expand an OFL `{ insert: "matrixChannels", ... }` mode entry into mapped slots.
+ * Returns `null` when the expanded block exceeds 512 DMX channels so the caller
+ * drops the mode rather than silently truncating its footprint.
+ */
+function expandOflMatrixInsert(
+  entry: Record<string, unknown>,
+  matrix: unknown,
+  templates: Record<string, Record<string, unknown>>,
+  templateFineMap: Map<string, string>,
+): OflMappedSlot[] | null {
+  if (entry.insert !== 'matrixChannels') return [];
+  const order = entry.channelOrder;
+  if (order !== 'perPixel' && order !== 'perChannel') return [];
+  if (!Array.isArray(entry.templateChannels)) return [];
+  const repeatFor = entry.repeatFor;
+  const tplList = entry.templateChannels;
+  if (tplList.length === 0) return [];
+
+  const pixels = oflRepeatKeys(repeatFor, matrix);
+  if (pixels === null) return null;
+  if (pixels.length === 0) return [];
+  if (pixels.length * tplList.length > MAX_DMX_CHANNELS) return null;
+
+  // Map template names directly (keeping `$pixelKey` intact) so `templates` lookups
+  // and `templateFineMap` aliases match the fixture definition's keys.
+  const tplSlots: OflMappedSlot[] = tplList.map((ch) => (
+    typeof ch === 'string'
+      ? oflSlotForChannel(ch, oflOwn(templates, ch), templateFineMap)
+      : { slot: 'skip', haze: false }
+  ));
+
+  const out: OflMappedSlot[] = [];
+  if (order === 'perPixel') {
+    for (let i = 0; i < pixels.length; i++) {
+      for (const mapped of tplSlots) out.push(mapped);
+    }
+  } else {
+    for (const mapped of tplSlots) {
+      for (let i = 0; i < pixels.length; i++) out.push(mapped);
+    }
+  }
+  return out;
+}
+
 /** Parse an Open Fixture Library (`.json`) fixture definition into selectable modes. */
 export function parseOflFixture(text: string): ParsedFixtureProfile {
   if (text.length > MAX_TEXT_BYTES) throw new Error('Fixture file is too large (max 4 MB).');
@@ -317,32 +470,43 @@ export function parseOflFixture(text: string): ParsedFixtureProfile {
   const available = (o.availableChannels && typeof o.availableChannels === 'object' && !Array.isArray(o.availableChannels))
     ? (o.availableChannels as Record<string, Record<string, unknown>>)
     : {};
-  const fineMap = new Map<string, string>();
-  for (const [chKey, def] of Object.entries(available)) {
-    if (!def || !Array.isArray(def.fineChannelAliases) || def.fineChannelAliases.length === 0) continue;
-    const coarse = oflSlotForChannel(chKey, def, new Map()).slot;
-    const fineAlias = def.fineChannelAliases[0];
-    if (typeof fineAlias === 'string') fineMap.set(fineAlias, coarse);
-  }
+  const fineMap = oflFineMap(available);
+  const templates = (o.templateChannels && typeof o.templateChannels === 'object' && !Array.isArray(o.templateChannels))
+    ? (o.templateChannels as Record<string, Record<string, unknown>>)
+    : {};
+  const templateFineMap = oflFineMap(templates);
 
   const categories = Array.isArray(o.categories) ? o.categories.map(String).join(' ') : '';
   const modes: ParsedFixtureMode[] = [];
   for (const m of o.modes) {
     if (!m || typeof m !== 'object' || !Array.isArray((m as Record<string, unknown>).channels)) continue;
     const mo = m as Record<string, unknown>;
-    const channels = (mo.channels as unknown[]).filter((c): c is string | null => c === null || typeof c === 'string');
-    if (channels.length === 0 || channels.length > 512) continue;
+    const rawChannels = mo.channels as unknown[];
     const slots: string[] = [];
     let hasHaze = false;
     let shutterOpen: number | undefined;
-    for (const ch of channels) {
-      if (ch === null) { slots.push('skip'); continue; }
-      const mapped = oflSlotForChannel(ch, available[ch], fineMap);
+    let overflow = false;
+
+    const pushMapped = (mapped: OflMappedSlot) => {
       slots.push(mapped.slot);
       if (mapped.haze) hasHaze = true;
       if (mapped.shutterOpen !== undefined && shutterOpen === undefined) shutterOpen = mapped.shutterOpen;
+    };
+
+    for (const entry of rawChannels) {
+      if (entry === null) {
+        slots.push('skip');
+      } else if (typeof entry === 'string') {
+        pushMapped(oflSlotForChannel(entry, oflOwn(available, entry), fineMap));
+      } else if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        const expanded = expandOflMatrixInsert(entry as Record<string, unknown>, o.matrix, templates, templateFineMap);
+        if (expanded === null) { overflow = true; break; }
+        for (const mapped of expanded) pushMapped(mapped);
+      }
+      if (slots.length > MAX_DMX_CHANNELS) { overflow = true; break; }
     }
-    const modeName = words(mo.name, 80) ?? `${channels.length}ch`;
+    if (overflow || slots.length === 0 || slots.length > MAX_DMX_CHANNELS) continue;
+    const modeName = words(mo.name, 80) ?? `${slots.length}ch`;
     const built = buildModeGroup(name, slots, `${name} ${categories}`, hasHaze, shutterOpen);
     modes.push({ ...built, name: modeName });
   }

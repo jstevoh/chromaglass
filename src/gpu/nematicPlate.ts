@@ -9,7 +9,7 @@
  * exposed read-only via `fields.nematicQ` → `WebGPUPlate.leadFields.nematicQ` →
  * `WebGPUCartridgePass` `@binding(13) nematicQTex`.
  */
-import { Disposer, PingPong, PipelineCache, bindGroup } from './kit';
+import { Disposer, type PassTiming, PingPong, PipelineCache, bindGroup } from './kit';
 import { NEMATIC_KERNELS, NEMATIC_N } from './wgsl/nematic';
 import { nematicActivity } from '../lib/nematic';
 
@@ -69,6 +69,7 @@ export class NematicPlate {
     oilMix: GPUTexture | null,
     dial: number,
     travel: number,
+    timing?: PassTiming,
   ): void {
     const n = NEMATIC_N;
     const wg = Math.ceil(n / 8);
@@ -87,7 +88,7 @@ export class NematicPlate {
     this.device.queue.writeBuffer(this.uni, 0, this.args.buffer, this.args.byteOffset, this.args.byteLength);
 
     if (!this.seeded && this.initPipe) {
-      const pass = enc.beginComputePass({ label: 'nematic init' });
+      const pass = enc.beginComputePass({ label: 'nematic init', timestampWrites: timing?.('nematic init') });
       pass.setPipeline(this.initPipe);
       pass.setBindGroup(0, bindGroup(this.device, this.initPipe, [this.uni, this.q.read]));
       pass.dispatchWorkgroups(wg, wg);
@@ -96,7 +97,8 @@ export class NematicPlate {
     }
 
     if (!this.stepPipe) return;
-    const pass = enc.beginComputePass({ label: 'nematic step' });
+    // Timed into the solver's own profiler, as every other stage of a step is (kit.ts `PassTiming`): this runs once a step, so the governor's cost of a step was short by it on every look with the nematic field on.
+    const pass = enc.beginComputePass({ label: 'nematic step', timestampWrites: timing?.('nematic step') });
     pass.setPipeline(this.stepPipe);
     pass.setBindGroup(0, bindGroup(this.device, this.stepPipe, [
       this.uni,

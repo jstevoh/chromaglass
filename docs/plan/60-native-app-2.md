@@ -348,3 +348,118 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   still above the 13.6 of the unfixed app and inside the check's 500 ms bar. What this branch added
   after the first pair does not run in that drag (no wall is up), which leaves the newer main or a Mac
   busy with other work; neither was isolated. Next: the same drag at both commits, turn about.
+
+## Taking the Electron app out
+
+The owner, 2027-01-01: "yes" to stopping new Electron builds now and planning the removal for
+after the show. So this section is in two parts: what stopped that day (13-electron-off), and
+the order in which the Electron app leaves the repository afterwards. Nothing in the second
+part starts before its own "first" lines are true, and the deleting itself waits for the
+owner's word after the show on 01-19 (`docs/plan/needs/13-electron-out-owner.md`).
+
+**Where things stood when it stopped** (read on GitHub, 2027-01-01 evening, Pacific):
+
+- The last Electron release is `desktop-v1.3.4038`, and it is the release GitHub marks
+  "latest". Two things follow that mark through the public downloads repository: the site's
+  Download for Mac button (`MAC_DOWNLOAD_URL` in `src/lib/macApp.ts`, the Electron `.dmg`) and
+  the Electron app's updater (`latest-mac.yml`, `desktop/updates.js`). With no newer Electron
+  release both stay on 1.3.4038, which is what stopping means; neither breaks.
+- The native app does not use that mark. Sparkle reads the appcast on the fixed `native-feed`
+  release, and a native release is made with `--latest=false`, so it never takes the mark
+  from the Electron release. That flag stays as it is until 13-electron-out-3 decides what
+  the button offers: the button asks the latest release for `ChromaGlass-mac-arm64.dmg`, the
+  native release's file is `ChromaGlass-Native-mac-arm64.dmg`, so a native release marked
+  latest today would leave the button with nothing to download.
+- A native-only release run already skipped both Electron jobs and still updated the public
+  downloads (the run for native 1.3.4036, 2026-12-31: Electron build and release skipped,
+  native release and public downloads green), so the switch puts every release run in a
+  state that has been seen to work.
+- One held Electron draft is left, `desktop-v1.3.4026`. It is never promoted: it is older
+  than the live release and would take the "latest" mark.
+
+**Until the removal**: the Electron app takes no new work and gets no new build; its code,
+its checks (`npm run desktop` and the rest), its releases, its feed and the installed copies
+all stay exactly as they are. The copies on the owner's Macs are the show's spare.
+
+- **13-electron-off** (S, Claude, shipped 2027-01-01) `desktop.yml` no longer builds or
+  releases the Electron app: `build` and `release` run only while the repository variable
+  `ELECTRON_BUILDS` is `on` (unset, so off), and a run by hand that would have built it runs
+  `electron-stopped` instead, which builds nothing and warns. A switch and not a deletion,
+  so that one more Electron release (a fix the spare needs before the show, or a last release
+  for 13-electron-out-4) is the owner setting one variable, not a revert. The native jobs,
+  `promote` and `downloads` do not read it. Check: `npm run macguard` (macretry's self-test,
+  three lines). `docs/handoff.md` carries the rule for both tools.
+
+**The order afterwards.** Each step is its own PR; a step that deletes is a pure deletion
+with the checks it removes named in its body.
+
+- **13-electron-out-1** (XS, owner, open) the go. First: the Metal go on 01-13, and the show
+  on 01-19 played on the native app. A no-go on 01-13 ends this list where it stands: the
+  Electron app is then the show's fallback, the owner turns `ELECTRON_BUILDS` on and a fresh
+  Electron build is cut for the show. After the show, the owner's own word starts the steps
+  below; until then nobody deletes anything.
+- **13-electron-out-2** (S, Claude, open) read the Gate A list again, row by row, against the
+  live native release (54n-A in `54-gig-instrument-product-2.md`, `npm run gatelist`). Its
+  "Native today" column was written in November and most rows shipped since; the deletion is
+  decided on what is true that day. What this plan knows Electron still has and the native
+  app does not, each to be closed, moved after launch by the owner, or accepted as a loss
+  before `desktop/` goes:
+  - a Mac below macOS 26 cannot run the native app at all (13-electron-out-3 sends it to the
+    web version);
+  - stream keys do not come across, they are typed again (13-native-5a), and paired gadgets
+    are not carried (61a-12);
+  - system exclusive is refused (13-native-3c);
+  - a crash in the show server: Electron logs it and keeps serving, the native app logs it
+    and dies (54n-11h, undecided which is wanted);
+  - Syphon and NDI still go out by frame copies, not from the surface (13-native-8);
+  - the rows that read unproven, partly, owed or refused when the list was written (3, 6, 7,
+    9, 11, 13, 14 and 19 among its first nineteen), until each is read again.
+- **13-electron-out-3** (S, Claude, open; the owner's call first,
+  `docs/plan/needs/13-electron-out-download-owner.md`) the site's Download for Mac gives the
+  native app. Today it gives Electron 1.3.4038, and it must not point at a deleted thing.
+  The change is `MAC_DOWNLOAD_URL` and the words beside the button (`src/lib/macApp.ts`, the
+  help page), what `scripts/downloads.mjs` copies, and whether a native release takes
+  GitHub's "latest" mark. The button has to say macOS 26, and a Mac below it is sent to the
+  web version (chromaglass.art in Chrome) rather than to a download that will not open.
+- **13-electron-out-4** (S, owner then Claude, open) the installed Electron copies. The
+  owner's two Macs move by hand (`docs/plan/needs/54n-13-move-by-hand.md`, 54n-2c for the
+  carry on a real Mac) and keep the Electron app until this list reaches 13-electron-out-7.
+  Any other copy (the button has offered Electron to anyone, so there may be some, uncounted)
+  has three ways, and the choice is in the same needs file as the download: leave it as it
+  is, working and never updated again, with its feed kept in place (recommended: nothing
+  breaks and nothing is built); one last Electron release that only says the app has moved
+  and where to get it (needs `ELECTRON_BUILDS` on once; the owner said no hand-over release
+  on 2026-12-23); or the hand-over feed of 54n-1 (`scripts/handoverfeed.mjs`), which moves the
+  app but not what its page had stored (why the owner chose the move by hand that day).
+  Whichever it is, `latest-mac.yml` stays on the public downloads for as long as a copy may
+  read it.
+- **13-electron-out-5** (M, Claude, open) move what the native app shares out of `desktop/`
+  before anything there is deleted, as a pure move with a table of old paths to new. The
+  native build and its checks read these today: `desktop/electron-builder.config.cjs` (the
+  server's file list, `scripts/macpack.mjs`), `fetch-ndi.mjs` (the native job), `liveSession.js`,
+  `live.js` and `rtmp.js` (packed into the native app's live helper; `scripts/live.mjs`,
+  `livedrop.mjs`, `rtmpListener.mjs`, `nativesoak.mjs`, `soak.mjs`), `libndi.js`, `ndi.js` and
+  `ndiHelper.js` (`scripts/macshell-ndi.mjs`, `ndiout.mjs`, `ndiReceiver.mjs`), `keys.js`,
+  `updates.js` (`scripts/handover.mjs`), `preload.cjs` (`scripts/macshell.mjs` reads the
+  bridge's names from it) and `pickSource.js`, `main.js` (`scripts/assistant*.mjs`). With it:
+  13-native-6g-2 (the Mac checks play the Metal plate, "before the Electron app goes") and
+  13-native-4d-4.
+- **13-electron-out-6** (M, Claude, open) the checks. Each Electron check (`npm run desktop` and
+  `scripts/desktop*.mjs`) and each line about Electron in a script that names it
+  (`macshell-host`, `soak`, `updates`, `tiers`, `brand`, `reach`, `helppage`, `tv`,
+  `assistant*`, `handover`, `downloads`) is either a rule the native app has its own line for,
+  named line for line in the PR, or a rule that ends with the app and is deleted with the
+  owner's yes for that list. No check is dropped because its subject is gone without the
+  list being read: "never delete a check to get green" holds here too.
+- **13-electron-out-7** (M, Claude, open; needs the owner's typed word) delete `desktop/`
+  and what only it used: the `desktop` script in `package.json`, `desktop/native/` (the
+  Electron binding; the library it wraps, `native/metal`, is the native app's too and
+  stays), the Electron branches in `src/` and `server/` (about
+  three dozen files name it; each is read, not swept), `desktop.yml`'s `build`, `release` and
+  `electron-stopped` jobs, the `release` input and the `ELECTRON_BUILDS` variable, and the
+  docs that describe it (`desktop/README.md`, `docs/ci.md`, `docs/guide.md`, `mac/README.md`'s
+  "in place of Electron" lines). Sizes before and after in the PR.
+- **13-electron-out-8** (XS, owner, open) the releases. The `desktop-v*` releases and the
+  draft `desktop-v1.3.4026` are the only way back to a signed Electron app once the code is
+  gone, so they are kept for one more show after 13-electron-out-7 and deleted only by the
+  owner, last of all. The signing and notarizing secrets are the native app's too and stay.
