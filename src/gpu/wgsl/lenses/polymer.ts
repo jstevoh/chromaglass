@@ -22,7 +22,8 @@
  *   along them runs at another speed from light that swings across them. The
  *   lag between the two is the stress-optical law: the stress-optical
  *   coefficient, times the difference of the two principal stresses in the
- *   plane of the dish, times the depth of the liquid.
+ *   plane of the dish, times the depth of the liquid, and the light crosses
+ *   it twice (POLYMER_PASSES below).
  *
  *   The sheets each have a quarter-wave plate (a circular polariscope), so
  *   what comes through is sin^2(pi lag / wavelength) whichever way the
@@ -62,18 +63,29 @@ const f = (v: number) => {
 };
 
 /**
- * How much of a dye's colour the liquid takes, against the same dye on the
- * plain plate. Less than all of it: the colours here are the light's own, and
- * at the plate's full strength a poured dye left only its own band of them.
+ * How many times the light crosses the liquid. The sheets are laid out as in
+ * a reflection polariscope, with a mirror under the dish: the lamp's light
+ * goes down through the liquid and comes back up through it, which doubles
+ * the lag and is why laboratories do it to a liquid that shows little. Going
+ * through once, this one is grey up to a flow of a centimetre a second and
+ * only a hard stir reached a colour.
  */
-export const POLYMER_DYE_SHARE = 0.35;
-/** Nanometres of lag for each unit of stretch difference in each metre of depth. */
+export const POLYMER_PASSES = 2;
+/**
+ * How much of a dye's colour the liquid takes each time the light crosses
+ * it, against the same dye on the plain plate. Less than all of it: the
+ * colours here are the light's own, and at the plate's full strength a
+ * poured dye left only its own band of them.
+ */
+export const POLYMER_DYE_SHARE = 0.2;
+/** Nanometres of lag, one way, for each unit of stretch difference in each metre of depth. */
 export const POLYMER_LAG_NM = POLYMER_STRESS_OPTIC * POLYMER_MODULUS * 1e9;
 
 /** The lens's own source, without the modules it is built on: what `npm run lensreal` searches for a clock or a sound. */
 export const POLYMER_BODY_WGSL = /* wgsl */ `
 const POLYMER_LAG_NM: f32 = ${f(POLYMER_LAG_NM)};
 const POLYMER_DYE_SHARE: f32 = ${f(POLYMER_DYE_SHARE)};
+const POLYMER_PASSES: f32 = ${f(POLYMER_PASSES)};
 // The dye texture's packing (wgsl/plate/shared.ts, decodeDensity): a value v holds a density of v * v * 8.
 const POLYMER_DENSITY_SCALE: f32 = 8.0;
 
@@ -100,32 +112,44 @@ fn polymerStretch(fuv: vec2f) -> vec3f {
   return sum;
 }
 
-// Between circular polarizers: the lamp's colour after a lag of g nanometres, 1 where all of it comes through.
-fn polymerLight(g: f32) -> vec3f {
+/*
+  Between circular polarizers: the lamp's colour after a lag of g nanometres,
+  1 where all of it comes through. 'across' is how far the lag runs over this
+  pixel. At a hand's edge a dozen colours can pass in one, and a pixel that
+  took the colour at its middle sparkled; a camera's takes them all in. The
+  mean of sin^2(pi g / lambda) over a width w swings about a half by
+  sin(pi w / lambda) / (pi w / lambda) of its whole swing, taken here at the
+  eye's own wavelength.
+*/
+fn polymerLight(g: f32, across: f32) -> vec3f {
   let t = clamp(g / POLAR_STEP_NM, 0.0, f32(POLAR_STEPS - 1u));
   let i = min(u32(t), POLAR_STEPS - 2u);
   let s = mix(POLAR_S[i], POLAR_S[i + 1u], t - f32(i));
-  return mix(s, vec3f(0.5), smoothstep(POLAR_MAX_NM, POLAR_MAX_NM + POLAR_FADE_NM, g));
+  let w = clamp(across / 555.0, 1e-3, 1.0) * 3.14159265;
+  let swing = (sin(w) / w) * (1.0 - smoothstep(POLAR_MAX_NM, POLAR_MAX_NM + POLAR_FADE_NM, g));
+  // The deepest of these colours are purer than a screen has: they come out with a little less than none of one primary, and a power of that is not a number.
+  return max(mix(vec3f(0.5), s, swing), vec3f(0.0));
 }
 
 fn cartridge(uv: vec2f) -> vec4f {
   let plateCol = textureSampleLevel(plateTex, samp, uv, 0.0).rgb;
   let fuv = lensPlateUv(uv);
   let cell = lensSurfaceAt(fuv);
-  // No surface this frame (the plate's pass still building), or a pixel past the plate's edge: the plate as it is.
-  if (cell.on < 0.5 || fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return vec4f(plateCol, 1.0); }
-
   // No stress carried yet (the lens was picked this frame): a liquid at rest, which is dark.
   var apart = 0.0;
   if ((u32(U.flags) & 128u) != 0u) {
     let c = polymerStretch(fuv);
     apart = length(vec2f(c.x - c.z, 2.0 * c.y));
   }
-  let lag = POLYMER_LAG_NM * apart * max(cell.liquid, 0.0) * max(param(0u), 0.0);
+  let lag = POLYMER_PASSES * POLYMER_LAG_NM * apart * max(cell.liquid, 0.0) * max(param(0u), 0.0);
+  // Asked for ahead of the returns below: a pixel's neighbours must all ask, or the answer means nothing.
+  let across = fwidth(lag);
+  // No surface this frame (the plate's pass still building), or a pixel past the plate's edge: the plate as it is.
+  if (cell.on < 0.5 || fuv.x < 0.0 || fuv.y < 0.0 || fuv.x > 1.0 || fuv.y > 1.0) { return vec4f(plateCol, 1.0); }
 
   let raw = textureSampleLevel(fluidDye, samp, fuv, 0.0).rgb;
-  let through = exp(-POLYMER_DYE_SHARE * POLYMER_DENSITY_SCALE * raw * raw);
-  let shade = polymerLight(lag) * through;
+  let through = exp(-POLYMER_PASSES * POLYMER_DYE_SHARE * POLYMER_DENSITY_SCALE * raw * raw);
+  let shade = polymerLight(lag, across) * through;
 
   // The chain carries light on Physical and a picture on Classic: mixed as light, and encoded back as the plate's display encodes (lenses/oobleck.ts).
   let amount = clamp(U.mixAmount, 0.0, 1.0);

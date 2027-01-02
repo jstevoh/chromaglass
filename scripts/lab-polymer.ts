@@ -125,6 +125,8 @@ const api = {
     return { bad, push, median: q(0.5), p90: q(0.9), p99: q(0.99), max: q(1) };
   },
 
+  /** Where a picture's texel sits on the plate at the lab's square-on view (wgsl/lensSurface.ts, lensPlateUv). */
+  place: (size: number, x: number, y: number): [number, number] => [(x + 0.5 - size / 2) / (size * 1.5) + 0.5, (y + 0.5 - size / 2) / (size * 1.5) + 0.5],
   /** What the solver holds for this lens: the plate, and bind groups kept under its name. */
   held() {
     const s = inner();

@@ -543,6 +543,7 @@
     "derive": "node scripts/derive.mjs",
     "rimshadow": "node scripts/rimshadow.mjs",
     "lensreal": "node scripts/lensreal.mjs",
+    "polymerstress": "node scripts/polymerstress.mjs",
     "surface": "node scripts/surface.mjs",
     "flower": "node scripts/flower.mjs",
     "encode": "node scripts/encode.mjs",
