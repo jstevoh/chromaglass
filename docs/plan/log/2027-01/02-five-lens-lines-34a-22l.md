@@ -54,6 +54,8 @@ quarter), and the wall of an air bubble is not in it. Mica and pearls have one e
 
 ## Found
 
+- **34a-22l** (M) The laws and the red lines for the five lenses that only read what the solver has
+  (schlieren, mica, pearls, odd viscosity, opal), before anyone builds one. Shipped here.
 - **34a-22m** Mica's flakes answer the flow of this moment and lean evenly through the depth.
   Real ones carry the history of the path they came by (Goto and Kida 2011) and are laid flat at
   the glass by the shear there. Needs an orientation field carried with the liquid.
