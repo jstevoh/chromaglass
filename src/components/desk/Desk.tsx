@@ -4,7 +4,7 @@ import { Download, LogIn, Maximize2, MonitorUp, User } from 'lucide-react';
 import { MadeCredit } from '../MadeFields';
 import type { Made } from '../../lib/strangerFile';
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
-import { Button, PanelFrame, Segmented, Tag } from '../ui';
+import { Button, LIT, PanelFrame, Segmented, Tag } from '../ui';
 import { useScrollEdges } from '../ui/ScrollCue';
 import { LensCap } from '../ui/Playful';
 import { PanelGuard } from '../PanelGuard';
@@ -915,9 +915,12 @@ export function Desk(p: DeskProps) {
                 aria-label={p.dots.wall ? 'Focus Wall window' : 'Open Wall window'}
                 title={p.dots.wall ? 'Wall window is open — click to bring it forward (⌘⏎)' : 'Open Wall / projector window (⌘⏎)'}
                 data-testid="open-wall-window"
+                // Open, it is lit the way every other switch on the desk is (`LIT`). It was a faint green
+                // wash, a tenth of the green over the panel, which is the same light as off (1.00 to 1,
+                // `npm run switches`): across a dark room the button said nothing about the wall.
                 className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
                   p.dots.wall
-                    ? 'border-ok/40 bg-ok/10 text-ok hover:bg-ok/20'
+                    ? LIT
                     : 'border-border-strong bg-elevated text-text-muted hover:bg-white/[0.08] hover:text-text'
                 }`}
               >

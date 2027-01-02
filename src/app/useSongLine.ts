@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, type RefObject } from 'react';
 import { songShapeLine } from '../lib/songShape';
 import { barLine } from '../lib/barGrid';
+import { setGoEar } from '../lib/goWait';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 
 /**
@@ -31,6 +32,8 @@ export function useSongLine({
   const shownShape = useRef({ line: '', bar: '', heard: 0 });
   /** The last song-shape event the sequencer has been handed, by its number. */
   const songCueSeqRef = useRef(0);
+  // A Go that lands on the music asks the same plate where the bar is (lib/goWait.ts).
+  useEffect(() => { setGoEar(() => wallRef.current?.songShape()); return () => setGoEar(null); }, []);
   useEffect(() => {
     const timer = setInterval(() => {
       const report = wallRef.current?.songShape();

@@ -270,8 +270,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
   var d = textureLoad(dye, p, 0);
-  // Beside a bubble, the dye in the liquid, not in the cell (38h-16ck).
-  if (airFillAt(air, p)) { d = airFilled(dye, p); }
+  var sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
+  // Beside a bubble, the dye and milk scatter in the liquid, not in the cell (38h-16ck, 38h-16cm).
+  if (airFillAt(air, p)) {
+    d = airFilled(dye, p);
+    if (textureDimensions(species).x > 1u) { sp = airFilled(species, p); }
+  }
   let dSafe = vec4f(
     select(0.0, clamp(d.r, 0.0, 60000.0), finite1(d.r)),
     select(0.0, clamp(d.g, 0.0, 60000.0), finite1(d.g)),
@@ -282,7 +286,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let v = textureLoad(vel, vec2i(id.xy), 0).xy;
   let temp = textureLoad(vel, p, 0).z;
   let tempZ = select(0.0, clamp(temp, -60000.0, 60000.0), finite1(temp));
-  let sp = textureLoad(species, min(p, vec2i(textureDimensions(species)) - 1), 0);
   textureStore(dst, p, vec4f(clamp(v, vec2f(-60000.0), vec2f(60000.0)), tempZ, max(0.0, sp.b)));
 }`,
 };

@@ -1,5 +1,15 @@
 # ChromaGlass for the Mac
 
+> **No new builds since 2027-01-01** (the owner's word; PLAN.md 13-electron-off). The shows
+> run on the native app in `mac/`, and `desktop.yml` builds and releases this app only while
+> the repository variable `ELECTRON_BUILDS` is `on`, which only the owner sets. Nothing here
+> is deleted yet: the installed copies are the spare for the show on 01-19, the last release
+> (1.3.4038) is still what the site's download gives, and the native app's own build and
+> checks read files in this folder (`electron-builder.config.cjs`, `fetch-ndi.mjs`,
+> `liveSession.js`, `live.js`, `rtmp.js`, `libndi.js`, `ndi.js`, `ndiHelper.js`, `keys.js`,
+> `updates.js`, `preload.cjs`). When and in what order it goes is in
+> `docs/plan/60-native-app-2.md`, "Taking the Electron app out". It takes no new work.
+
 The show, its server and the projector in one app (PLAN.md §13 step 1). It is the
 website as `npm run build` makes it, packed into an Electron app together with the
 show server (`server/remote-server.js`, the same file `npm run show` runs). Open it

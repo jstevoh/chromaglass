@@ -23,13 +23,23 @@
  *   4. Dye Fade: 0, or no lamp, is exactly 1; the law is e^-kt with k as the
  *      tubes and as the fade squared; any number of steps, the same dye.
  *
+ *   5. What the needle does to the liquid (PLAN 62-1h, owed): see the long note
+ *      above its lines. `--owed=along,width,same,wired` prints the four as owed while
+ *      they are not built and fails the run once one of them passes, so the flag
+ *      comes out with the fix.
+ *
  * `--fault=<name>` puts one wrong thing in and must go red: `dots` (the thread
  * laid once a step whatever its length), `twice` (each hit strikes again half
  * way), `square` (no dip at either end), `oneway` (every stroke the same way),
- * `perframe` (the fade counts steps and not seconds).
+ * `perframe` (the fade counts steps and not seconds), and three of the
+ * control's solid: `stamps` (set down once a step, as the hands do today),
+ * `backwards` (told the wrong way) and `comb` (laid in bands).
  */
-import { AreaHands, AREA_TARGETS, plateArea } from '../src/lib/areaCords.ts';
-import { NEEDLE_S, newNeedle, strike, strokeOn, threadCells } from '../src/lib/needleStroke.ts';
+import { readFileSync } from 'node:fs';
+import { AreaHands, AREA_TARGETS, fluidSink, plateArea } from '../src/lib/areaCords.ts';
+import * as handSolid from '../src/lib/handSolid.ts';
+const { HAND_GRIP, handEdge, layFinger } = handSolid;
+import { NEEDLE_DRAG, NEEDLE_S, newNeedle, strike, strokeOn, threadCells } from '../src/lib/needleStroke.ts';
 import { bleachLeft, BLEACH_PER_S } from '../src/lib/blackLight.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
@@ -152,5 +162,250 @@ check('in a dish already full it is dry, and drags all the same', full.sum < 0.0
   check('twice the tubes bleach it twice as fast, and full Dye Fade is gone in seconds', Math.abs(rate({ ...g, uvLamp: 2 }) / rate(g) - 2) < 1e-6 && after({ uvFade: 1, uvLamp: 1 }, 3, 60) < 0.01 && after({ uvFade: 0.05, uvLamp: 1 }, 60, 60) > 0.7, `x${(rate({ ...g, uvLamp: 2 }) / rate(g)).toFixed(2)}`);
 }
 
-console.log(failed ? `\n${failed} failed` : '\nall good');
+// ── 5. What the needle does to the liquid ───────────────────────────
+/*
+  Reported from the release film of Glow Ink in the Mac app: the strokes'
+  edges stand in teeth, like a comb. The thread's dye is not the cause: it is
+  laid as a line in pieces of a 120th of a second, and section 2 holds it the
+  same cell by cell at any frame rate. What goes with it is. A needle is a
+  solid in the layer, and the hands hand the solver that solid once a step:
+  one disc where the needle ended the step, told it moved the whole step's
+  way (`sink.paddle`, src/lib/areaCords.ts; `layFinger`, src/lib/handSolid.ts).
+  A stroke begins at its fastest, and at its fastest the needle crosses more
+  than its own width in a step. So the liquid is not drawn along the thread:
+  it is struck in separate dots, 13 of them to a stroke at thirty steps a
+  second, each thrown two and a half needle widths, and the liquid between
+  the dots is left where it was. The thread laid over it is carried forward
+  at the dots and not between them, which is a row of teeth, and the teeth
+  stand at the frame rate's spacing, so the same drum draws a different
+  stroke on a fast machine and a slow one.
+
+  What a real needle does is simpler. It is over any one place for as long as
+  it takes to cross it, and carries the liquid there with it for that long:
+  about its own width, a little less off its middle line, the same all along
+  the stroke and whatever the frame rate. These lines hold that, on the
+  look's own kick cord through the real hands and the real sink (`fluidSink`)
+  into a hand field laid by the solver's own functions, and read as the
+  solver's step reads it (`hsPrep`, src/gpu/wgsl/thinGap.ts): a cell a solid
+  fills by χ follows the solid's move, xy / z, by g / (1 + g) of it, g being
+  HAND_GRIP·χ. Summed over the stroke's steps as a vector, that is how far
+  and which way the hands told each cell of liquid to go:
+
+    along  of the thread's spine (dye over half its richest), nine cells in
+           ten are carried at least half a needle width the way the needle
+           went there.
+    width  no cell is told further than the needle is wide, give or take a
+           quarter, in any direction; the spine's median goes between 0.6
+           and 1.25 of that width along the stroke; and the solid is the
+           needle's own width, not a wider one that would hide the dots.
+    same   what each cell is told at 30 and at 60 steps a second is what it
+           is told at 120, within a tenth, as vectors.
+    wired  the solver lays the needle's solid through `layFingerAlong`
+           (src/lib/handSolid.ts), the door this check's stand-in answers.
+
+  The stand-in fluid has two doors. `fingerDrag` is today's, laid as
+  FluidSimulation.fingerDrag lays a solid on a thin gap (whole cells, the
+  hand's own move, the rest gap's edge). `fingerAlong(x0, y0, x1, y1, radius)`
+  is the build's: one straight piece of a solid's path, in the plate's cells
+  as the dye's door takes them (a cell's middle at +0.5), the radius rounded
+  to whole cells as `fingerDrag` rounds it, laid by
+  `layFingerAlong(out, L, x0, y0, x1, y1, r, edge)` exported from
+  src/lib/handSolid.ts. Until that export exists the door throws, and `wired`
+  reads the solver's source for the same call, so the stand-in cannot pass on
+  a function the solver does not use.
+
+  The control is the check's own. Its path is the needle's places as the
+  hands gave them at 120 steps a second, before any rounding (the sink's
+  `paddle`, or the build's `fingerAlong`), and a line of its own holds that
+  path to the thread of dye, which reaches the fluid by another door. Each
+  piece is laid as a solid along its length, a cell carried the chord of the
+  needle's way inside its own disc about that cell. It must pass `along`,
+  `width` and `same`, so the bars can be met; and three wrong builds of it
+  must fail: `--fault=stamps` (one disc a step, as today), `--fault=backwards`
+  (the right amounts, the wrong way) and `--fault=comb` (the solid laid on
+  two fifths of the path, in bands three needle widths apart).
+
+  The app lays its hands on 192 cells (GRID_SIZE, src/engine/frame/
+  stepMusic.ts), where the thread is at its one-cell floor; 768 is here to
+  hold the rule on a finer hand grid, where the needle is wider than that
+  floor. The rest gap only: a lifted cover glass widens the solid's edge.
+
+  This is the hand's half. That the teeth in the film are these dots is read
+  from the code and these numbers, not from a solver run: the build's film on
+  the show Mac (docs/plan/needs/62-1h-glow-ink-stroke-film.md) is what says
+  the stroke's edges came out clean.
+*/
+const OWED_IDS = ['along', 'width', 'same', 'wired'];
+const owed = new Set((process.argv.find(a => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
+for (const id of owed) if (!OWED_IDS.includes(id)) { console.error(`--owed=${id}: not one of ${OWED_IDS.join(', ')}`); process.exit(2); }
+let waiting = 0;
+/** `asBefore`: the miss is the one the line is owed for. Any other miss fails. */
+const owedCheck = (id, name, ok, asBefore, detail) => {
+  if (!owed.has(id)) return check(name, ok, detail);
+  if (ok) return check(name, false, `${detail}; it passes, so it is no longer owed: take "${id}" out of --owed`);
+  if (!asBefore) return check(name, false, `${detail}; owed, but not the miss it is owed for`);
+  waiting++; console.log(`owed ${name} — ${detail}`);
+};
+
+/** What one step's hand field tells each cell, added to `T` (x, y a cell): the solver's own reading of it. */
+function told(H, T) {
+  for (let i = 0, n = T.length / 2; i < n; i++) {
+    const z = H[i * 4 + 2];
+    if (!(z > 0)) continue;
+    const g = HAND_GRIP * Math.min(1, z), k = g / (1 + g) / z;
+    T[i * 2] += H[i * 4] * k; T[i * 2 + 1] += H[i * 4 + 1] * k;
+  }
+}
+
+/** One full kick's stroke through the real hands on a `size`-cell plate at `hz` steps a second: its dye, what each cell was told, the solid's radius and how many were laid. */
+function stroke(size, hz) {
+  const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5);
+  const masters = setMasters({}, { audioImpact: look.settings.audioImpact, kickBloom: 1 }, { passage: 1 });
+  const dye = new Float64Array(size * size), T = new Float64Array(size * size * 2), H = new Float32Array(size * size * 4);
+  let r = 0, solids = 0;
+  const path = [];
+  const fluid = {
+    addTemp() {},
+    addDensity(x, y, amount) { dye[Math.floor(y) * size + Math.floor(x)] += amount; },
+    fingerDrag(x, y, radius, _strength, _dx, _dy, _phase, moved) {
+      r = Math.round(radius); solids++;
+      layFinger(H, size, x, y, r, moved.x, moved.y, handEdge(size));
+    },
+    fingerAlong(x0, y0, x1, y1, radius) {
+      if (typeof handSolid.layFingerAlong !== 'function') throw new Error('the hands called fingerAlong, and src/lib/handSolid.ts exports no layFingerAlong for it to lay through');
+      r = Math.round(radius); solids++; path.push([x0, y0, x1, y1]);
+      handSolid.layFingerAlong(H, size, x0, y0, x1, y1, r, handEdge(size));
+    },
+  };
+  const sink = fluidSink(fluid, 1), paddle = sink.paddle;
+  sink.paddle = (x, y, rr, mx, my) => { path.push([x - mx, y - my, x, y]); paddle(x, y, rr, mx, my); };
+  let onset = null;
+  for (let step = 0; step < hz * 2; step++) {
+    const time = 10 + step / hz;
+    if (step === hz) onset = { at: time, last: 1, strength: 1 };
+    const none = { at: null };
+    ear.update({ ...QUIET, onsets: { kick: onset || none, snare: none, hats: none } }, time);
+    const ctx = { sound: QUIET, shape: { value: () => 0 }, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
+    hands.step([kick], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / hz, plate, masters);
+    H.fill(0);
+    hands.lay(sink, size, 1 / hz, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });
+    told(H, T);
+  }
+  if (!solids) throw new Error(`no solid reached the stand-in fluid on ${size} cells at ${hz} steps a second: the hands lay the needle's solid through a door this check does not have`);
+  return { dye, T, r, solids, path };
+}
+
+/** How wide the needle's solid is on a `size`-cell plate, in whole cells, worked out here and not taken from what was laid. */
+const wideOn = (size) => 2 * Math.round(NEEDLE_DRAG * threadCells(plateArea(5).r * size * (kick.size ?? 1)));
+
+/**
+ * The control's solid along one straight piece: a cell (its middle at +0.5)
+ * is carried for as long as the needle is over it, the chord of the piece
+ * inside the needle's disc about that cell. Pieces of one step add their
+ * chords; the solid's share is the most any piece covered the cell.
+ */
+function sweep(H, size, x0, y0, x1, y1, r, sign = 1) {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+  if (!(len > 1e-9)) return;
+  const ux = dx / len, uy = dy / len, edge = handEdge(size);
+  for (let ny = Math.max(1, Math.floor(Math.min(y0, y1) - r - 1)); ny <= Math.min(size - 2, Math.ceil(Math.max(y0, y1) + r)); ny++) {
+    for (let nx = Math.max(1, Math.floor(Math.min(x0, x1) - r - 1)); nx <= Math.min(size - 2, Math.ceil(Math.max(x0, x1) + r)); nx++) {
+      const px = nx + 0.5 - x0, py = ny + 0.5 - y0, t = px * ux + py * uy, d = Math.abs(py * ux - px * uy);
+      if (d >= r) continue;
+      const half = Math.sqrt(r * r - d * d), chord = Math.min(len, t + half) - Math.max(0, t - half);
+      if (!(chord > 0)) continue;
+      const tc = Math.max(0, Math.min(len, t)), chi = Math.max(0, Math.min(1, (r - Math.hypot(px - tc * ux, py - tc * uy)) / edge));
+      if (chi <= 0) continue;
+      const k = (nx + ny * size) * 4, was = H[k + 2] > 0 ? 1 / H[k + 2] : 0, z = Math.max(H[k + 2], chi);
+      const cx = H[k] * was + sign * chord * ux, cy = H[k + 1] * was + sign * chord * uy;
+      H[k] = z * cx; H[k + 1] = z * cy; H[k + 2] = z;
+    }
+  }
+}
+
+/** The control at `hz` steps a second: the path's pieces laid along their length, each step's share in one field. */
+function control(size, hz, at, wide) {
+  const T = new Float64Array(size * size * 2), H = new Float32Array(size * size * 4), r = wide / 2, bits = Math.round(at.length / Math.ceil(NEEDLE_S * hz - 1e-6));
+  let gone = 0;
+  for (let q = 0; q < at.length; q += bits) {
+    H.fill(0);
+    const to = Math.min(at.length, q + bits) - 1;
+    if (FAULT === 'stamps') layFinger(H, size, Math.round(at[to][2]), Math.round(at[to][3]), r, at[to][2] - at[q][0], at[to][3] - at[q][1], handEdge(size));
+    else for (let p = q; p <= to; p++) {
+      // The comb: bands three needle widths apart, two fifths of each laid.
+      const band = (gone % (3 * wide)) / (3 * wide);
+      gone += Math.hypot(at[p][2] - at[p][0], at[p][3] - at[p][1]);
+      if (FAULT === 'comb' && band > 0.4) continue;
+      sweep(H, size, at[p][0], at[p][1], at[p][2], at[p][3], r, FAULT === 'backwards' ? -1 : 1);
+    }
+    told(H, T);
+  }
+  return { T, r, solids: at.length };
+}
+
+/** The way the needle went nearest a cell's middle: a unit vector, and how far off the path the cell is. */
+function wayAt(path, x, y) {
+  let best = Infinity, ux = 0, uy = 0;
+  for (let p = 0; p < path.length; p++) {
+    const ax = path[p][0], ay = path[p][1], dx = path[p][2] - ax, dy = path[p][3] - ay, l2 = dx * dx + dy * dy;
+    if (!(l2 > 1e-12)) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    if (d < best) { best = d; const l = Math.sqrt(l2); ux = dx / l; uy = dy / l; }
+  }
+  return { ux, uy, off: best };
+}
+
+/** Of what the cells were told: the share of the spine carried half a width the needle's way, the spine's median that way, and the furthest any cell was told any way, in needle widths. */
+function carry(T, spine, wide) {
+  const went = spine.map(c => (T[c.i * 2] * c.ux + T[c.i * 2 + 1] * c.uy) / wide).sort((a, b) => a - b);
+  let far = 0;
+  for (let i = 0; i < T.length; i += 2) far = Math.max(far, Math.hypot(T[i], T[i + 1]));
+  return { on: went.filter(v => v >= 0.5).length / went.length, mid: went[went.length >> 1], far: far / wide };
+}
+/** How far two strokes part, cell by cell and as vectors, as a share of the second's. */
+const parts = (a, b) => { let d = 0, t = 0; for (let i = 0; i < a.length; i += 2) { d += Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1]); t += Math.hypot(b[i], b[i + 1]); } return d / t; };
+
+{
+  const RATES = [30, 60, 120], SIZES = [192, 768];
+  const ALONG = 0.9, FAR = 1.25, MID_LOW = 0.6, SAME = 0.1;
+  const plates = SIZES.map(size => {
+    const runs = RATES.map(hz => stroke(size, hz)), dye = runs[2].dye, at = runs[2].path, path = { at, wide: wideOn(size) };
+    let peak = 0;
+    for (const v of dye) if (v > peak) peak = v;
+    const spine = [];
+    for (let i = 0; i < dye.length; i++) if (dye[i] > 0.5 * peak) spine.push({ i, ...wayAt(path.at, (i % size) + 0.5, Math.floor(i / size) + 0.5) });
+    // The thread is dry at its two ends (the needle's dip), so the middle four fifths of the places are the ones that must be on dye.
+    const cut = Math.ceil(at.length / 10), mids = at.slice(cut, -cut).filter(([, , x, y]) => dye[Math.floor(y) * size + Math.floor(x)] > 0).length;
+    return { size, path, runs, spine, stray: Math.max(...spine.map(c => c.off)), mids, of: at.length - 2 * cut };
+  });
+  check("the control's path is the thread the hands laid", plates.every(p => p.stray <= p.path.wide / 4 + 0.5 && p.mids === p.of && p.spine.length > 30),
+    plates.map(p => `${p.size}: ${p.spine.length} spine cells, the furthest ${p.stray.toFixed(2)} cells off it (bar ${(p.path.wide / 4 + 0.5).toFixed(1)}), ${p.mids} of its middle ${p.of} places on dye`).join('; '));
+  const read = (field) => plates.map(p => {
+    const T = RATES.map((hz, k) => field(p, hz, k));
+    return { p, c: T.map(t => carry(t.T, p.spine, p.path.wide)), off: T.map(t => parts(t.T, T[2].T)), r: T.map(t => t.r) };
+  });
+  const passes = (rows) => ({
+    along: rows.every(w => w.c.every(c => c.on >= ALONG)),
+    width: rows.every(w => w.c.every(c => c.far <= FAR && c.mid >= MID_LOW && c.mid <= FAR) && w.r.every(r => 2 * r === w.p.path.wide)),
+    same: rows.every(w => w.off.every(v => v <= SAME)),
+  });
+  const say = (rows, f) => rows.map(w => `${w.p.size}: ${w.c.map((c, k) => f(c, w, k)).join(', ')}`).join('; ');
+  const now = read((p, hz, k) => p.runs[k]), ok = passes(now), thirty = now.map(w => ({ c: w.c[0], off: w.off[0] }));
+  const between = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+  console.log(`     (a stroke's solids at 30, 60 and 120 steps a second: ${plates[0].runs.map(a => a.solids).join(', ')}; the needle is ${plates.map(p => `${p.path.wide} cells wide on ${p.size}`).join(', ')}; 192 is the app's hand grid)`);
+  owedCheck('along', 'the needle carries the liquid all along its thread, not in dots  [62-1h]', ok.along, thirty.every(t => between(t.c.on, 0.05, 0.6)),
+    `spine carried half a width its way at 30, 60, 120 steps a second, on ${say(now, c => pct(c.on))}; bar ${pct(ALONG)}`);
+  owedCheck('width', '  and no cell further than the needle is wide  [62-1h]', ok.width, thirty.every(t => between(t.c.far, 2, 5)) && now.every(w => w.r.every(r => 2 * r === w.p.path.wide)),
+    `furthest told and the spine's median, in needle widths, on ${say(now, c => `${c.far.toFixed(2)} and ${c.mid.toFixed(2)}`)}; bars ${FAR} and ${MID_LOW} to ${FAR}; the solid ${now.map(w => 2 * w.r[0]).join(' and ')} cells wide`);
+  owedCheck('same', '  the same at 30, 60 and 120 steps a second, cell by cell  [62-1h]', ok.same, thirty.every(t => between(t.off, 0.5, 2)),
+    `30 and 60 part from 120 by, on ${now.map(w => `${w.p.size}: ${pct(w.off[0])}, ${pct(w.off[1])}`).join('; ')}; bar ${pct(SAME)}`);
+  const solver = readFileSync(new URL('../../src/sim/fluidSimulation.ts', import.meta.url), 'utf8'), lays = /\blayFingerAlong\(/.test(solver), made = typeof handSolid.layFingerAlong === 'function';
+  owedCheck('wired', '  and the solver lays it through layFingerAlong, as this check does  [62-1h]', lays && made, !lays && !made,
+    `src/lib/handSolid.ts ${made ? 'exports' : 'does not export'} layFingerAlong; src/sim/fluidSimulation.ts ${lays ? 'calls' : 'does not call'} it`);
+  const ctl = read((p, hz) => control(p.size, hz, p.path.at, p.path.wide)), cok = passes(ctl);
+  check(`control: a solid laid along the stroke's own path passes all three${FAULT === 'stamps' ? ' (one disc a step: must fail)' : FAULT === 'backwards' ? ' (told the wrong way: must fail)' : FAULT === 'comb' ? ' (laid in bands: must fail)' : ''}`, cok.along && cok.width && cok.same,
+    `carried ${say(ctl, c => pct(c.on))}; furthest ${say(ctl, c => c.far.toFixed(2))}; median ${say(ctl, c => c.mid.toFixed(2))}; parts ${ctl.map(w => `${w.p.size}: ${pct(w.off[0])}, ${pct(w.off[1])}`).join('; ')}`);
+}
+
+console.log(failed ? `\n${failed} failed${waiting ? `, ${waiting} owed` : ''}` : waiting ? `\nall good, ${waiting} owed` : '\nall good');
 process.exit(failed ? 1 : 0);

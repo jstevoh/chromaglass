@@ -121,6 +121,10 @@ const ALLOW = {
     crypto: 1,
     why: 'the AES-GCM nonce a finished sign-in is sealed with on its way back to the Mac app (PLAN 23.17f-4, sealFor); a nonce must never repeat, and seeded it would on every ?seed= run; never drawn',
   },
+  'src/lib/makerMemory.ts': {
+    crypto: 1,
+    why: 'the random suffix on a shared file\'s permanent made.id (PLAN 61b-10, newMadeId); never drawn, and two devices saving the same name on the same ?seed= must get different ids',
+  },
 };
 
 /** Every source of randomness in one file, by kind, with lines. */

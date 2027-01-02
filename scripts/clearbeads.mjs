@@ -67,7 +67,10 @@ const topUp = (beads) => beads.populate(CARPET, 1, undefined, true); // the plat
 
 /** A dish: two layers, three bubbles, a carpet of beads, and the stage's triggers. */
 function dish() {
-  const layer = () => ({ cleared: 0, drained: 0, clearAll() { this.cleared++; }, gpu: { drainStep: () => { l.drained++; } } });
+  // `bare` is where a layer is to remember that it was wiped by hand and not poured on since
+  // (PLAN 37x-12p, `npm run clearoil`). The stage will tell it at a Clear, and a dish without it
+  // would throw there and print nothing, as this one did when `dropMoveRef` arrived (below).
+  const layer = () => ({ cleared: 0, drained: 0, clearAll() { this.cleared++; }, bare: { hold() {} }, gpu: { drainStep: () => { l.drained++; } } });
   const l = { drained: 0 };
   const beads = new BeadField(GRID, makeRng(20270102, 'clearbeads')); // the same carpet every run
   topUp(beads);
@@ -82,6 +85,13 @@ function dish() {
     beadsRef: { current: beads },
     macroCamRef: { current: { resets: 0, reset() { this.resets++; } } },
     activeLayerRef: { current: 0 },
+    // The stage also puts back each plate's At the Drop move at a Clear and at a drain's end (57-70,
+    // `dropMoveRef`, engine/frame/drain.ts), a ref this dish was written without because the two
+    // changes crossed on their way to main: the check then died on a TypeError at the first Clear
+    // and printed no line at all, which turned `Measure` red on main and on every pull request. The
+    // list is empty, as the app's own is before a drop has moved a plate (engine/state.ts), so the
+    // stage finds no move to put back and the beads are read exactly as before.
+    dropMoveRef: { current: [] },
     drainTriggerRef: { current: 0 }, lastDrainTrigger: { current: 0 },
     clearTriggerRef: { current: 0 }, lastClearTrigger: { current: 0 },
   };

@@ -39,6 +39,15 @@
  * bubble, that liquid can be the hole of the bubble next door, with no dye in it, and two
  * bubbles in dark dye wore a white sliver where they face. So the brightest point of that side is
  * held to the side that faces nobody.
+ *
+ * That draft read the liquid three texels past the rim, past the grid's own hole, which for two
+ * bubbles this close is well inside the one next door (2.3 mm out across a gap of 0.5). The plate
+ * now reads it at the rim (PLAN 38h-16cm), and there, with the fill taken out, the facing side no
+ * longer reaches into the bubble next door: 1.43 times, under the bar, where the draft's read gives
+ * 4.99 (the facing side 0.40 of linear light against 0.11, the far side 0.08 either way). So the
+ * draft drawn again here puts its read back where it was too, or the line that proves the bar can
+ * see a sliver would prove nothing. Each of the three swaps is needed: any two of them read 1.46
+ * or less.
  */
 import { LUMA, PAST, trace } from './bubbletrace.mjs';
 import { openLab } from './lab.mjs';
@@ -67,12 +76,16 @@ const PAIR = [{ u: 0.5 - 3.25 / DISH, v: 0.5, mm: 3 }, { u: 0.5 + 3.25 / DISH, v
  * The plate as it is ('now'), with the light from round a bubble taken out again ('old'), or with
  * that light crossing the liquid on the pixel's own line ('line'). The pack fills a bubble's hole with the liquid
  * beside it (wgsl/airFill.ts, 38h-16ck), which hides that last fault too, so there the fill is taken out with it
- * where there is one: each of the two has to hold by itself. Or with a small ball given the fourth power of its size of
+ * where there is one: each of the two has to hold by itself. And the line's read goes back three texels past the
+ * rim (LINE_AT to LINE_WAS), where the first draft had it. Or with a small ball given the fourth power of its size of
  * the lens's throw again ('point'), which is what bunched its light in the middle.
  */
+/** Where the plate reads the liquid on a pixel's own line today, at the rim, and where the first draft did, past the grid's hole. */
+const LINE_AT = 'centreB + outB * (rimB + max(rB + 2.0 * rho * wallW - rimB, 0.0) * dropCam)';
+const LINE_WAS = 'centreB + outB * (rimB + COLUMN_HOLE / f32(textureDimensions(air0).x) + max(rB + 2.0 * rho * wallW - rimB - COLUMN_HOLE / f32(textureDimensions(air0).x), 0.0) * dropCam)';
 const draw = async (how) => {
   const { page, close } = await openLab();
-  const got = await page.evaluate(async ({ how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE, LUMA }) => {
+  const got = await page.evaluate(async ({ how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE, LUMA, LINE_AT, LINE_WAS }) => {
     const SIZE = 384, ZOOM = 5.625; // Two pixels to one of a 1080 plate at zoom 1.
     const lin = (v) => (v / 255) ** 2.2;
     let cut = 0, tex = null, device = null;
@@ -86,7 +99,8 @@ const draw = async (how) => {
       }
       if (how === 'now' || !d.code.includes('fn unshadedAt')) return compile.call(this, d);
       if (how === 'line') {
-        const code = d.code.replace('lightOf(exp(roundLog) /', () => { cut += 1; return 'lightOf(thrUse /'; });
+        const code = d.code.replace('lightOf(exp(roundLog) /', () => { cut += 1; return 'lightOf(thrUse /'; })
+          .replace(LINE_AT, () => { cut += 1; return LINE_WAS; });
         return compile.call(this, { ...d, code });
       }
       const code = d.code
@@ -157,7 +171,7 @@ const draw = async (how) => {
       }
     }
     return { rows, cut, shade: hidden, facing: facing / away };
-  }, { how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE, LUMA });
+  }, { how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE, LUMA, LINE_AT, LINE_WAS });
   await close();
   return got;
 };
@@ -181,6 +195,6 @@ const area = BALLS.reduce((s, b) => s + Math.PI * b.mm ** 2, 0);
 check('what the bubbles hide is their own area, no more and no less', Math.abs(now.shade / area - 1) <= 0.01, `${now.shade.toFixed(3)} square mm of lamp hidden, ${area.toFixed(3)} of bubble (within 1%)`);
 check('with both dials at 0 none of this moves a byte', was.cut === 2 && now.rows[0].every((r, i) => r.hash === was.rows[0][i].hash) && now.rows[1].every((r, i) => r.hash !== was.rows[1][i].hash), 'and with them up it is not');
 check('two bubbles have no white sliver where they face', now.facing <= FACING_BAR && now.facing >= 1 / FACING_BAR, `its brightest point is ${f(now.facing)} times the other side's (from ${f(1 / FACING_BAR)} to ${FACING_BAR})`);
-check('  and with the liquid read on the pixel\'s own line they would', line.cut === 1 && line.facing > FACING_BAR, `${f(line.facing)} times`);
+check('  and with the liquid read on the pixel\'s own line they would', line.cut === 2 && line.facing > FACING_BAR, `${f(line.facing)} times`);
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);
