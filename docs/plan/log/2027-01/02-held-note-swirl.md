@@ -30,8 +30,8 @@ read on `main` before #2827. No input, bar or reading changed.
 
 `npm run airoffair` (52-13a-9b) has a new line, `edge`. Its small bubble and the ring round it lie inside one tile, in clear liquid,
 so it could not see a mark that forgets the tile next door. `edge` puts four bubbles on the tiles' edges, over colour,
-lets them drift for eight steps, and asks for the same bits with every tile on. With the mark as merged:
-0 differing bits, 11 passed. With the four border reads taken out: 10 passed, 1 failed, `edge` alone (44,485 of the
+lets them drift for four steps, and asks for the same bits with every tile on. With the mark as merged:
+0 differing bits, 11 passed. With the four border reads taken out: 10 passed, 1 failed, `edge` alone (41,912 of the
 dye's 65,536 words differ).
 No line that was there has changed.
 

@@ -91,7 +91,7 @@
  *         the tiles and drift over them through coloured liquid, where a tile
  *         with no air of its own hands colour to the air next door. With
  *         the mark's four border reads taken out (2027-01-02) every other line
- *         held and this one failed: 44,485 of the dye's 65,536 words differed.
+ *         held and this one failed: 41,912 of the dye's 65,536 words differed.
  *
  * Measured on main (2026-12-27, 128², SwiftShader, 7 substeps on all plates):
  *   run 1: none 327.5 ms, small 558.8 ms (ratio 1.647, spread 1.079, gap/3 0.166),
@@ -146,11 +146,12 @@ const PUSH_SPEED = 18;
   `small` cannot stand for these. Its bubble and the ring of cells round it lie
   inside one tile, in clear liquid, so no cell of a tile without air ever hands
   it anything; with the four border reads taken out of the tile mark (PR 2827's
-  review) every line above still had nothing to see.
+  review) every line above still had nothing to see. Four steps are enough for that
+  and no more are run: eight were a quarter of this check's time.
 */
 const EDGE_BUBBLES = [[41.5, 44, 3.4], [64, 64, 2.6], [80, 52, 2.2], [60, 90, 9]];
 const EDGE_DRIFT = [0.31, 0.17];
-const EDGE_STEPS = 8;
+const EDGE_STEPS = 4;
 const SMALL_BUBBLES = [[(2 * TILE + 4) / N, (2 * TILE + 4) / N, 2.0 / N]];
 const HALF_BUBBLES = [[0.25, 0.25, 0.30], [0.25, 0.75, 0.30]];
 
@@ -646,10 +647,10 @@ try {
       sv.addMix(0.45, 0.5, 0.3, { oil: 1 });
       lab.vel(0.5, 0.5, 0.3, [0, 0, 1, 0]);
       lab.flush();
-      await lab.step(2, over, false);
+      await lab.step(1, over, false);
       const put = (k) => sv.setBubbles(pack(edgeB.map(([x, y, r]) => [(x + k * edgeDrift[0]) / N, (y + k * edgeDrift[1]) / N, r / N])), edgeB.length, new Float32Array(4 * edgeB.length));
       put(0);
-      await lab.step(3, over, false);
+      await lab.step(1, over, false);
       const start = await readBits(sv);
       if (allTiles) sv.airAllTiles = true;
       lab.whirl(pushAt[0], pushAt[1], pushWidth, pushSpeed);
