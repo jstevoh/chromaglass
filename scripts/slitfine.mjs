@@ -33,11 +33,18 @@
  *
  *   0. the stripes are on the wall: both fans come out with contrast;
  *   1. (the width) 341 stripes keep their second harmonic under 0.015 of
- *      the stripe (0.002 today on software WebGPU);
- *   2. (the read) 512 stripes keep their third harmonic under 0.035
- *      (0.010 today);
- *   3. the controls: a film 1024 places round fails 1 (0.062), and the
- *      film read with the sampler's straight line fails 2 (0.089).
+ *      the stripe in every one of the eight stretches (0.003 in the worst
+ *      today on software WebGPU);
+ *   2. (the read) 512 stripes keep their third harmonic under 0.035 in
+ *      every stretch (0.011 in the worst today);
+ *   3. the controls: a film 1024 places round fails 1 in every stretch
+ *      (0.057 in its best), and the film read with the sampler's straight
+ *      line fails 2 in every stretch (0.087 in its best);
+ *   4. the film's width is read as a number too. These stripes find a film
+ *      1024 places round and no other: one of 1536 puts the copy of 341
+ *      stripes at 1195 a turn, far from any harmonic read here, and passes
+ *      1 and 2 as 2048 does. So the width the shader is built with is held
+ *      at 2048 or more by its own line.
  *
  *   npm run slitfine          (about 2 minutes on software WebGPU)
  */
@@ -45,7 +52,7 @@ import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
 const W = 1920, H = 1080, FRAMES = 40, ARC = 900, SPAN = Math.PI / 3, STRETCHES = 8;
-const WIDTH = { stripes: 341, harmonic: 2, bar: 0.015 }, READ = { stripes: 512, harmonic: 3, bar: 0.035 }, CONTRAST = 15;
+const WIDTH = { stripes: 341, harmonic: 2, bar: 0.015 }, READ = { stripes: 512, harmonic: 3, bar: 0.035 }, CONTRAST = 15, WIDE_LEAST = 2048;
 // The tunnel of cutgels' film checks: held still, the slit halfway out, nothing else in the way.
 const HELD = { slitScan: 1, slitShape: 'tunnel', slitSpeed: 1, slitReach: 0, slitAt: 0.5, slitSweep: 0, slitTurn: 0, slitFlash: 0, slitGel: 0, slitShut: 0 };
 
@@ -110,7 +117,7 @@ async function wall(lab, stripes, harmonic) {
   shares.sort((x, y) => x - y);
   return { strength: Math.min(...strengths), share: shares[STRETCHES >> 1], least: shares[0], most: shares[STRETCHES - 1] };
 }
-const says = (r, m) => `${m.stripes} stripes: harmonic ${m.harmonic} is ${r.share.toFixed(4)} of the stripe in the middle stretch of ${STRETCHES} (${r.least.toFixed(4)} to ${r.most.toFixed(4)}), the stripe ${r.strength.toFixed(1)} of 255 strong`;
+const says = (r, m) => `${m.stripes} stripes: harmonic ${m.harmonic} is ${r.least.toFixed(4)} to ${r.most.toFixed(4)} of the stripe over ${STRETCHES} stretches (${r.share.toFixed(4)} in the middle one), the stripe ${r.strength.toFixed(1)} of 255 strong`;
 
 async function film(plugins, tag, measures) {
   const lab = await openLab({ entry: 'scripts/cutgels-entry.ts', plugins, tag });
@@ -120,13 +127,16 @@ async function film(plugins, tag, measures) {
 try {
   const [width, read] = await film([], 'today', [WIDTH, READ]);
   check('slitfine 0: both fans of stripes are on the near wall', width.strength > CONTRAST && read.strength > CONTRAST, `the ${WIDTH.stripes} stripes ${width.strength.toFixed(1)} of 255 strong, the ${READ.stripes} ${read.strength.toFixed(1)}`);
-  check(`slitfine 1: the film is wide enough (${WIDTH.stripes} stripes keep harmonic ${WIDTH.harmonic} under ${WIDTH.bar})`, width.strength > CONTRAST && width.share < WIDTH.bar, says(width, WIDTH));
-  check(`slitfine 2: the film is read without corners (${READ.stripes} stripes keep harmonic ${READ.harmonic} under ${READ.bar})`, read.strength > CONTRAST && read.share < READ.bar, says(read, READ));
+  check(`slitfine 1: the film is wide enough (${WIDTH.stripes} stripes keep harmonic ${WIDTH.harmonic} under ${WIDTH.bar} in every stretch)`, width.strength > CONTRAST && width.most < WIDTH.bar, says(width, WIDTH));
+  check(`slitfine 2: the film is read without corners (${READ.stripes} stripes keep harmonic ${READ.harmonic} under ${READ.bar} in every stretch)`, read.strength > CONTRAST && read.most < READ.bar, says(read, READ));
   const narrow = faulty('narrow'), [was] = await film([narrow.plugin], 'narrow', [WIDTH]);
   const straight = faulty('straight'), [blend] = await film([straight.plugin], 'straight', [READ]);
-  check('slitfine 3: the controls, a film 1024 places round and a film read in straight lines, fail 1 and 2',
-    narrow.made.n === 1 && straight.made.n === 1 && was.strength > CONTRAST && was.share >= WIDTH.bar && blend.strength > CONTRAST && blend.share >= READ.bar,
+  check('slitfine 3: the controls, a film 1024 places round and a film read in straight lines, fail 1 and 2 in every stretch',
+    narrow.made.n === 1 && straight.made.n === 1 && was.strength > CONTRAST && was.least >= WIDTH.bar && blend.strength > CONTRAST && blend.least >= READ.bar,
     narrow.made.n !== 1 || straight.made.n !== 1 ? `the controls' edits were made ${narrow.made.n} and ${straight.made.n} times` : `narrow: ${says(was, WIDTH)}; straight: ${says(blend, READ)}`);
+  // The width the film is built with, from its own line: the stripes above tell 1024 from 2048 and nothing between.
+  const built = Number(/export const SLIT_WIDE = (\d+)/.exec(readFileSync('src/gpu/wgsl/slitScan.ts', 'utf8'))?.[1]);
+  check(`slitfine 4: the film is built ${WIDE_LEAST} places round or more`, built >= WIDE_LEAST, Number.isFinite(built) ? `SLIT_WIDE is ${built}` : 'SLIT_WIDE is not a number on its line any more');
 } catch (e) {
   check('slitfine ran', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '));
 }

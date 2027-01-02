@@ -248,7 +248,7 @@
       "file": "src/gpu/wgsl/marbling.ts",
       "find": "    let rawHandVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-4) / max(S.l * S.disp, 1e-4), chi > 0.01);\n    let handVel = clamp(select(vec2f(0.0), rawHandVel, finite2(rawHandVel)), vec2f(-8.0), vec2f(8.0));\n    let ssDrive = min(length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0, 64.0);\n    let ssCrit = max(${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength, 1e-4);\n    let ssR = min(ssDrive / ssCrit, 32.0);",
       "replace": "    let handVel = select(vec2f(0.0), hs.xy / max(hs.z, 1e-6) / max(S.l * S.disp, 1e-9), chi > 0.01);\n    let ssDrive = length(u0) * 6.0 + length(A.b.zw) * 8.0 + length(handVel) * 3.0;\n    let ssCrit = ${STICK_SLIP_CRIT_BASE.toFixed(4)} + ${STICK_SLIP_CRIT_SPAN.toFixed(4)} * ssStrength;\n    let ssR = ssDrive / ssCrit;",
-      "fault": "With Stick-Slip up, a hand on a paused plate or a hand's thin edge divides by almost nothing: the hand's speed and the drag ratio are infinite, the step writes a number that is not one into the flow, and the plate washes out to one flat colour.",
+      "fault": "With Stick-Slip up, a hand on a paused plate or a hand's thin edge divides by almost nothing: the hand's speed and the drag ratio are infinite and the step writes a number that is not one into the drag and the flow. The owner's Mac showed the plate wash out to one flat colour; a cloud session's whole solver stayed finite with the old step, so the check asks the step itself.",
       "expect": [
         "A hand's drag on thick paint is a finite number on a paused plate and a thin edge"
       ]
@@ -260,9 +260,9 @@
       "file": "src/gpu/wgsl/plate/phaseChem.ts",
       "find": "viewAt(rim0 + vec2f(e, 0.0)).oil - viewAt(rim0 - vec2f(e, 0.0)).oil,\n                       viewAt(rim0 + vec2f(0.0, e)).oil - viewAt(rim0 - vec2f(0.0, e)).oil",
       "replace": "viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,\n                       viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil",
-      "fault": "Zoomed in on an oil pool, its dark rim breaks into a string of beads with gaps between them: the rim's slope is read at the pixel's own place while its height is read where the lens moved it.",
+      "fault": "Zoomed in on an oil pool, its dark rim comes in blocks with gaps between them: the oil's gradient, which draws the rim, is read at the place the crisp interface snapped to the pool's edge, so neighbouring pixels read the same place.",
       "expect": [
-        "An oil pool's rim is lit all the way round, on the pool's own edge"
+        "An oil pool's dark rim is whole all the way round in the close-up"
       ]
     },
     {
@@ -272,7 +272,7 @@
       "file": "src/presetsRetune.ts",
       "find": "sideLight: 0.54, sideLightHue: 215, ",
       "replace": "sideLight: 0.54, ",
-      "fault": "Stardust Collapse's stars are lit orange: the look turns Side Light up and names no hue, so the lamp is the default's amber over a cool palette.",
+      "fault": "Stardust Collapse's stars are lit orange: the look turns Side Light up and names no hue, so the lamp is the default's amber over its ultramarine, teal and magenta dyes. (When it was found the look had Amber among its dyes too; the dyes were changed in the same fix and are held by the same check.)",
       "expect": [
         "Stardust Collapse's side lamp is the cool one its dyes were chosen for"
       ]
@@ -336,6 +336,30 @@
       "fault": "Spark Field sits still through a song: the look is one of those that lean on the bar's heavy beat, and with Beat Squeeze and the kick's glass off it has no press on the kick to lean.",
       "expect": [
         "The looks land on the song's important beats"
+      ]
+    },
+    {
+      "id": "slit-look-keeps-its-house-looks-stir",
+      "plan": "#2717",
+      "fixed": "",
+      "file": "src/presetsCut.ts",
+      "find": "sceneMappings: [...stirForDials(kept, settings), ...(d.settings.sceneMappings ?? [])]",
+      "replace": "sceneMappings: [...kept, ...(d.settings.sceneMappings ?? [])]",
+      "fault": "The band stirs Slit Tunnel and Slit Gate about half as much as their dials say: each is laid over a house look and keeps that look's stir cord, as deep as the house look's Turbulence and Sound Drive called for, after the look was given its own.",
+      "expect": [
+        "The music stirs only through a cord"
+      ]
+    },
+    {
+      "id": "video-look-keeps-its-house-looks-stir",
+      "plan": "#2717",
+      "fixed": "",
+      "file": "src/presetsVideo.ts",
+      "find": "sceneMappings: [...stirForDials(kept, settings), ...(v.settings.sceneMappings ?? [])]",
+      "replace": "sceneMappings: [...kept, ...(v.settings.sceneMappings ?? [])]",
+      "fault": "The band stirs Broken Signal less than its dial says: the look is laid over Splodascope and keeps that look's stir cord at 0.22 after its own Turbulence was raised, where 0.27 is owed.",
+      "expect": [
+        "The music stirs only through a cord"
       ]
     }
   ]

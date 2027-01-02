@@ -14,9 +14,14 @@
  * dyes, so it read brown. Its retune named no side lamp, so the lamp it
  * turned on kept the default hue (30 degrees). It now asks for 215 degrees,
  * and its dyes are five cool ones (src/presetsRetune.ts, src/presetPlate.ts).
+ * The two were mended together, so on today's tree the fault put back is the
+ * amber lamp over the cool dyes (the mutant), and the control here is what it
+ * had in full: the amber lamp and the six dyes with Amber among them.
  *   0. the look's side lamp is on, so its colour is seen;
- *   1. the lamp is cool: more than twice as much blue as red in its light
- *      (22 times today);
+ *   1. the lamp is blue: blue is the most of its three parts, and there is
+ *      more than 8 times as much of it as red (22 times today, which is as
+ *      blue as this gel lets a lamp be; a green lamp at 140 degrees has 4.5
+ *      times and a violet one at 270 has 3, and neither is what was chosen);
  *   2. none of the look's dyes is between orange and yellow (a hue of 15 to
  *      75 degrees);
  *   3. the control: the same two measures on the lamp at the default hue and
@@ -47,13 +52,22 @@
  * frame clamps a lens index to the cartridge list (src/engine/frame/draw.ts)
  * and the settings to the name list, so a lens missing from one draws the
  * lens before it, or cannot be chosen, and nothing says so.
- *   0. the four lists are one length, and each cartridge's id is the id at
- *      its place;
+ *   0. the four lists are one list: one length, each cartridge's id the id
+ *      at its place, and each place's name and hint about that lens and no
+ *      other (every word of the id is in its hint; every word of the short
+ *      name begins a word of the id or of the cartridge's own name). Two
+ *      hints changing places, or a name put one place down, is a desk that
+ *      says one lens and draws another;
  *   1. every cartridge has a name, a shader and its own id;
- *   2. every look that turns a lens on names one that exists, by a whole
- *      number, and Fractal Tunnel's is the fractal tunnel;
+ *   2. every look that turns a lens on draws the lens it was made for, by
+ *      the lens's id (LENS_OF below, Fractal Tunnel's among them). A lens
+ *      put into the middle of all four lists leaves the lists agreeing and
+ *      every look after it drawing its neighbour's lens; a look's number
+ *      changed by hand does the same to one. A new look with a lens is
+ *      named there, or this says so;
  *   3. the control: the same measures on the lists with the last cartridge
- *      left out, and on a look asking for a twelfth lens, fail.
+ *      left out, on a look asking for a twelfth lens, on two hints changed
+ *      places, and on a look whose number is another lens's, fail.
  */
 import { PRESETS, findPreset } from '../src/presets';
 import { PRESET_CONTRACTS } from '../src/presetPlate';
@@ -78,7 +92,7 @@ const laid = (id) => { const p = findPreset(id); if (!p) throw new Error(`lookfa
 
 // ---------------------------------------------------------------- sidelight
 
-const COOL = 2, WARM = [15, 75], LAMP_ON = 0.2;
+const COOL = 8, WARM = [15, 75], LAMP_ON = 0.2;
 /** A colour's hue in degrees and how far it is from grey (0 to 1). */
 function hueOf([r, g, b]) {
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
@@ -86,7 +100,7 @@ function hueOf([r, g, b]) {
   const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return { hue: h * 60, depth: d / hi };
 }
-const coolLamp = (hue, gel) => { const [r, , b] = sideLampColour(hue, gel); return { ok: b > COOL * r, says: `${(b / r).toFixed(2)} times as much blue as red at ${hue} degrees` }; };
+const coolLamp = (hue, gel) => { const [r, g, b] = sideLampColour(hue, gel); return { ok: b > g && b > COOL * r, says: `${(b / r).toFixed(2)} times as much blue as red and ${(b / g).toFixed(2)} times as much as green at ${hue} degrees` }; };
 function warmDyes(indices) {
   const warm = indices.map((i) => ({ ...PALETTE[i], ...hueOf([PALETTE[i].r, PALETTE[i].g, PALETTE[i].b]) })).filter((c) => c.depth > 0.3 && c.hue >= WARM[0] && c.hue <= WARM[1]);
   return { ok: warm.length === 0 && indices.length > 0, says: warm.length ? `warm: ${warm.map((c) => `${c.name} (${c.hue.toFixed(0)} degrees)`).join(', ')}` : `${indices.map((i) => PALETTE[i].name).join(', ')}` };
@@ -96,12 +110,14 @@ function sidelight() {
   const ID = 'stardust-collapse', s = laid(ID), dyes = PRESET_CONTRACTS[ID] ?? [];
   check('sidelight 0: Stardust Collapse has its side lamp on', s.sideLight > LAMP_ON, `side light ${s.sideLight}, through a gel of ${s.sideLightGel}`);
   const lamp = coolLamp(s.sideLightHue, s.sideLightGel);
-  check(`sidelight 1: its lamp is cool (more than ${COOL} times as much blue as red)`, lamp.ok, lamp.says);
+  check(`sidelight 1: its lamp is blue (blue the most of its light, and more than ${COOL} times the red)`, lamp.ok, lamp.says);
   const mine = warmDyes(dyes);
   check(`sidelight 2: none of its dyes is between orange and yellow (${WARM[0]} to ${WARM[1]} degrees)`, mine.ok, mine.says);
   // What it had: the default lamp, since its retune named none, and the six dyes before, Amber among them.
   const was = coolLamp(DEFAULT_SETTINGS.sideLightHue, s.sideLightGel), had = warmDyes([17, 21, 20, 7, 16, 2]);
-  check('sidelight 3: the control, the default lamp and the dyes it had, is warm on both', !was.ok && !had.ok, `the lamp ${was.says}; the dyes ${had.says}`);
+  // And two lamps that are not amber and not the one chosen: a green one and a violet one.
+  const green = coolLamp(140, s.sideLightGel), violet = coolLamp(270, s.sideLightGel);
+  check('sidelight 3: the control, the default lamp and the dyes it had, is warm on both, and a green or a violet lamp is not taken for blue', !was.ok && !had.ok && !green.ok && !violet.ok, `the lamp ${was.says}; the dyes ${had.says}; green ${green.says}; violet ${violet.says}`);
 }
 
 // ---------------------------------------------------------------- lattice
@@ -129,32 +145,71 @@ function lattice() {
 
 // ---------------------------------------------------------------- lens
 
+/**
+ * The lens each look with one was made for, by the lens's id: the look is named for what its lens shows
+ * (Mica Silk the mica, Star in a Jar the sonoluminescence), and Magnetic Lattice sits on the pilot wave's
+ * field. A look's lens is a number in its settings, and a number is what moves when a lens is put into the
+ * list before it.
+ */
+const LENS_OF = {
+  'mica-silk': 'rheoscopic-mica', 'mica-tide': 'rheoscopic-mica', 'glass-slip': 'rheoscopic-mica',
+  'schlieren-plume': 'schlieren-optics', 'schlieren-cinema': 'schlieren-optics',
+  'polymer-whip': 'elastic-turbulence', 'velvet-whip': 'elastic-turbulence',
+  'oobleck-drop': 'oobleck-fingers', 'living-silk': 'active-nematics',
+  'black-opal': 'cholesteric-opal', 'opal-lava': 'cholesteric-opal',
+  'quantum-walkers': 'pilot-wave', 'magnetic-lattice': 'pilot-wave',
+  'chiral-edge': 'odd-viscosity', 'glass-pearls': 'contact-pearls', 'star-in-a-jar': 'sonoluminescence',
+  'fractal-tunnel': 'fractal-tunnel',
+};
+const words = (t) => String(t ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
 function lensLists(names, ids, hints, cartridges) {
   const lengths = [names.length, ids.length, hints.length, cartridges.length];
   const out = cartridges.map((c, i) => (c.id === ids[i] ? '' : `place ${i} is ${c.id}, the list says ${ids[i]}`)).filter(Boolean);
-  return { ok: new Set(lengths).size === 1 && out.length === 0 && new Set(ids).size === ids.length, says: `names ${lengths[0]}, ids ${lengths[1]}, hints ${lengths[2]}, cartridges ${lengths[3]}${out.length ? `; ${out.join('; ')}` : ''}` };
+  ids.forEach((id, i) => {
+    // The hint is about this lens: every word of the id is in it.
+    const hint = words(hints[i]), lost = words(id).filter((w) => !hint.includes(w));
+    if (lost.length) out.push(`the hint at place ${i} (${String(hints[i]).slice(0, 28)}…) does not say ${lost.join(' ')}, so it is not ${id}'s`);
+    // The short name is this lens's: each of its words begins a word of the id or of the cartridge's own name.
+    const own = [...words(id), ...words(cartridges[i]?.name)], stray = words(names[i]).filter((w) => !own.some((o) => o.startsWith(w)));
+    if (stray.length || !words(names[i]).length) out.push(`the name at place ${i} (${names[i]}) is not ${id}'s`);
+  });
+  return { ok: new Set(lengths).size === 1 && out.length === 0 && new Set(ids).size === ids.length, says: `names ${lengths[0]}, ids ${lengths[1]}, hints ${lengths[2]}, cartridges ${lengths[3]}${out.length ? `; ${out.join('; ')}` : ', each name and hint its own lens\'s'}` };
 }
 function lensLooks(looks, ids, cartridges) {
   const on = looks.filter((p) => physicsLensOn(p.settings));
   const bad = on.filter((p) => { const t = p.settings.physicsLensType ?? 0; return !Number.isInteger(t) || t < 0 || t >= ids.length || t >= cartridges.length; }).map((p) => `${p.id} asks for lens ${p.settings.physicsLensType}`);
-  const tunnel = looks.find((p) => p.id === 'fractal-tunnel');
-  const drawn = tunnel && physicsLensOn(tunnel.settings) ? cartridges[Math.max(0, Math.min(cartridges.length - 1, Math.round(tunnel.settings.physicsLensType ?? 0)))]?.id : 'no lens';
-  if (drawn !== 'fractal-tunnel' || (tunnel && physicsLensIdOf(tunnel.settings.physicsLensType) !== 'fractal-tunnel')) bad.push(`Fractal Tunnel draws ${drawn}`);
-  return { ok: on.length > 0 && bad.length === 0, says: bad.length ? bad.join('; ') : `${on.length} looks with a lens on, Fractal Tunnel drawing ${drawn}` };
+  // What the frame draws for a look: its number, held to the cartridge list as the frame holds it (src/engine/frame/draw.ts).
+  const drawnBy = (p) => cartridges[Math.max(0, Math.min(cartridges.length - 1, Math.round(p.settings.physicsLensType ?? 0)))]?.id;
+  for (const p of on) {
+    const made = LENS_OF[p.id], drawn = drawnBy(p);
+    if (!made) bad.push(`${p.id} has a lens on and is not named in LENS_OF: say which lens it was made for`);
+    else if (drawn !== made || physicsLensIdOf(p.settings.physicsLensType) !== made) bad.push(`${p.id} draws ${drawn}, and was made for ${made}`);
+  }
+  const gone = Object.keys(LENS_OF).filter((id) => !on.some((p) => p.id === id));
+  if (gone.length) bad.push(`named in LENS_OF and without a lens on: ${gone.join(', ')}`);
+  const tunnel = on.find((p) => p.id === 'fractal-tunnel');
+  return { ok: on.length > 0 && bad.length === 0, says: bad.length ? bad.join('; ') : `${on.length} looks with a lens on, each drawing its own, Fractal Tunnel ${tunnel ? drawnBy(tunnel) : 'no lens'}` };
 }
 
 function lens() {
   const lists = lensLists(PHYSICS_LENS_TYPES, PHYSICS_LENS_IDS, PHYSICS_LENS_HINTS, BUILTIN_PHYSICS_CARTRIDGES);
-  check('lens 0: the lens names, ids, hints and cartridges are one list', lists.ok, lists.says);
+  check('lens 0: the lens names, ids, hints and cartridges are one list, each place about one lens', lists.ok, lists.says);
   const thin = BUILTIN_PHYSICS_CARTRIDGES.filter((c) => !c.id || !c.name || !(c.wgsl?.length > 200)).map((c) => c.id || '(no id)');
   check('lens 1: every cartridge has a name and a shader', thin.length === 0 && BUILTIN_PHYSICS_CARTRIDGES.length > 0, thin.length ? `without: ${thin.join(', ')}` : `${BUILTIN_PHYSICS_CARTRIDGES.length} cartridges, the shortest shader ${Math.min(...BUILTIN_PHYSICS_CARTRIDGES.map((c) => c.wgsl.length))} characters`);
   const looks = lensLooks(PRESETS, PHYSICS_LENS_IDS, BUILTIN_PHYSICS_CARTRIDGES);
-  check('lens 2: every look with a lens on names one that exists, and Fractal Tunnel draws the fractal tunnel', looks.ok, looks.says);
+  check('lens 2: every look with a lens on draws the lens it was made for, and Fractal Tunnel draws the fractal tunnel', looks.ok, looks.says);
   // The registration left half done: the look and its name are there, its cartridge is not.
   const short = BUILTIN_PHYSICS_CARTRIDGES.slice(0, -1);
   const a = lensLists(PHYSICS_LENS_TYPES, PHYSICS_LENS_IDS, PHYSICS_LENS_HINTS, short), b = lensLooks(PRESETS, PHYSICS_LENS_IDS, short);
   const c = lensLooks([...PRESETS, { id: 'a-twelfth', settings: { physicsLens: 1, physicsLensType: PHYSICS_LENS_IDS.length } }], PHYSICS_LENS_IDS, BUILTIN_PHYSICS_CARTRIDGES);
-  check('lens 3: the control, the last cartridge left out and a look asking for a twelfth lens, fails each', !a.ok && !b.ok && !c.ok, `without the last cartridge: ${a.says}; ${b.says}. A twelfth: ${c.says}`);
+  // Two hints changed places, and one look given its neighbour's number: lists of the right length that say the wrong thing.
+  const swapped = [PHYSICS_LENS_HINTS[1], PHYSICS_LENS_HINTS[0], ...PHYSICS_LENS_HINTS.slice(2)];
+  const d = lensLists(PHYSICS_LENS_TYPES, PHYSICS_LENS_IDS, swapped, BUILTIN_PHYSICS_CARTRIDGES);
+  const moved = PRESETS.map((p) => (p.id === 'star-in-a-jar' ? { ...p, settings: { ...p.settings, physicsLensType: (p.settings.physicsLensType ?? 0) - 1 } } : p));
+  const e = lensLooks(moved, PHYSICS_LENS_IDS, BUILTIN_PHYSICS_CARTRIDGES);
+  check('lens 3: the control, the last cartridge left out, a look asking for a twelfth lens, two hints changed places and a look on its neighbour\'s lens, fails each', !a.ok && !b.ok && !c.ok && !d.ok && !e.ok,
+    `without the last cartridge: ${a.says}; ${b.says}. A twelfth: ${c.says.slice(0, 120)}. Hints changed places: ${d.says.slice(0, 150)}. A look moved: ${e.says}`);
 }
 
 try {

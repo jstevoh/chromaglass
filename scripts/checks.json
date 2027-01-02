@@ -8655,26 +8655,33 @@
       "why": [
         "PLAN 50l-4 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in STICK_SLIP_STEP",
         "(src/gpu/wgsl/marbling.ts): a hand's speed was its push over a displacement with a floor of",
-        "1e-9, and the drag ratio had no ceiling, so a paused plate, a hand's thin edge or a runaway",
-        "flow made an infinity and the step wrote a number that is not one into the flow. The real",
-        "step's text run on seven cells: at rest the drag is its formula's, past yield it slips, every",
-        "cell is finite and bounded (drag 15 times at most, flow under 0.01); the old four lines,",
-        "built as the control, are not finite on three of the seven. On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in seconds."
+        "1e-9, and the drag ratio had no ceiling, so a paused plate, a hand's thin edge or a runaway flow",
+        "made an infinity and the step wrote a number that is not one into the flow. The real step's text",
+        "is run on eight cells. Each comes out at the drag and the move the app's own release law gives",
+        "it (src/lib/marbling.ts stickSlipRelease), within a hundredth and a fiftieth: at rest, on the",
+        "yield, well past it, under a slow hand (whose drag would be 11.7 times with the hand left out,",
+        "and is 10.2). Every cell is finite, the drag is raised 15 times at most and the snap stays",
+        "inside its limiter; the old four lines, built as the control, are not finite on three of the",
+        "eight. And hsPrep as the solver builds it (src/gpu/wgsl/thinGap.ts) holds the step once, before",
+        "the drag is applied. On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it",
+        "on Mesa's software Vulkan in seconds."
       ]
     },
     {
-      "name": "An oil pool's rim is lit all the way round, on the pool's own edge",
+      "name": "An oil pool's dark rim is whole all the way round in the close-up",
       "shard": "fifth",
       "run": "npm run shaderfaults -- --part=rim",
       "timeout": 5,
       "why": [
         "PLAN 50l-4 (scripts/shaderfaults.mjs), the fault PR 2717 fixed in the plate's oil rim",
-        "(src/gpu/wgsl/plate/phaseChem.ts): the rim's slope was read at the pixel's place and its",
-        "height at the place the lens had moved it to, so under Zoom the dark rim broke into beads.",
-        "One round pool drawn by the real plate at Zoom 3, read along 180 rays: the ray where the",
-        "rim is faintest keeps 0.90 of the darkening of the ray where it is darkest, against a bar",
-        "of 0.7; with the old read, the control, 0.38.",
-        "On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in seconds."
+        "(src/gpu/wgsl/plate/phaseChem.ts): the dark rim is drawn from the oil's gradient, and the",
+        "gradient was read at the place the crisp interface had snapped to the pool's edge, so",
+        "neighbouring pixels read one place and under Zoom the rim came in blocks with gaps between. One",
+        "round pool drawn by the real plate at Zoom 3, read along 180 rays: the ray where the rim is",
+        "faintest keeps 0.90 of the darkening of the ray where it is darkest, against a bar of 0.7; with",
+        "the old read, the control, 0.38. It does not measure where the rim sits, only that it is whole.",
+        "On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's software",
+        "Vulkan in seconds."
       ]
     },
     {
@@ -8684,10 +8691,13 @@
       "timeout": 5,
       "why": [
         "PLAN 50l-4 (scripts/shaderfaults.mjs): PRs 2715 and 2717 rewrote the lens shaders",
-        "(src/gpu/wgsl/physicsCartridges.ts, fractalTunnelCartridge.ts), and nothing compiled them off",
-        "a Mac: a lens that does not compile leaves its look drawing the plain plate. Each of the",
-        "eleven wrapped as cartridgePass wraps it and made a render pipeline; one with a keyword",
-        "misspelt is refused with its line. On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in seconds."
+        "(src/gpu/wgsl/physicsCartridges.ts, fractalTunnelCartridge.ts), and nothing compiled them off a",
+        "Mac: a lens that does not compile leaves its look drawing the plain plate. Each of the eleven is",
+        "compiled by the app's own lens pass (src/gpu/cartridgePass.ts compile, on its own fourteen",
+        "bindings). Two controls are refused: one with a keyword misspelt, with its line, and one that is",
+        "good WGSL and reads the nematic field through the smoothing sampler, which the pass's bindings",
+        "do not allow. On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on",
+        "Mesa's software Vulkan in seconds."
       ]
     },
     {
@@ -8695,11 +8705,12 @@
       "shard": "logic",
       "run": "npm run lookfaults -- --part=sidelight",
       "why": [
-        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look turned Side Light up",
-        "and set no hue, so the lamp was the default's amber over a warm palette and the stars went",
-        "orange. The lamp's light through its gel, by the app's own colour code, is 22 times bluer",
-        "than red and no dye of the look's palette is between orange and yellow; the default lamp",
-        "and the old palette, the controls, fail both."
+        "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: the look turned Side Light up and",
+        "set no hue, so the lamp was the default's amber, and Amber was among its dyes, and the stars",
+        "went orange. The lamp's light through its gel, by the app's own colour code, has blue as the",
+        "most of its three parts and 22 times as much of it as red, against a bar of 8, and no dye of the",
+        "look's palette is between orange and yellow. The controls fail: the default lamp and the old",
+        "palette on both, and a green lamp (4.5 times) and a violet one (3 times) on the lamp's line."
       ]
     },
     {
@@ -8722,10 +8733,13 @@
       "why": [
         "PLAN 50l-4 (scripts/lookfaults.mjs), the fault PR 2717 fixed: a lens is named in four lists",
         "(PHYSICS_LENS_TYPES, its ids and hints in src/lib/physicsLens.ts, the shaders in",
-        "src/gpu/wgsl/physicsCartridges.ts) and a look picks one by its place, so a lens missing from",
-        "one list draws another's shader with no word said. The four lists are eleven long and agree,",
-        "every look with a lens on names one that is there, and Fractal Tunnel draws fractal-tunnel;",
-        "with the shader taken off the list, the control, it draws sonoluminescence."
+        "src/gpu/wgsl/physicsCartridges.ts) and a look picks one by its place, so a lens missing from one",
+        "list draws another's shader with no word said. The four are eleven long, each shader's id is the",
+        "id at its place, and each place's name and hint are about that lens (the id's words are in the",
+        "hint). Each of the seventeen looks with a lens on draws the lens it was made for, by id, Fractal",
+        "Tunnel the fractal tunnel. The controls fail: the shader taken off the list (the look draws",
+        "sonoluminescence), a twelfth lens asked for, two hints changed places, a look given its",
+        "neighbour's number."
       ]
     },
     {
@@ -8736,11 +8750,13 @@
       "timeout": 10,
       "why": [
         "PLAN 50l-4 (scripts/slitfine.mjs), the fault PR 2717 fixed in the slit-scan film",
-        "(src/gpu/wgsl/slitScan.ts): the film was 1024 places round and read in straight lines, so",
-        "the tunnel's near wall was drawn in facets. A film's copy of a fan of stripes lands on one",
-        "harmonic of the fan: 341 stripes keep their second under 0.015 of the stripe (0.002; 0.062",
-        "on a 1024 film, the control) and 512 their third under 0.035 (0.010; 0.089 read in straight",
-        "lines, the control). About 2 minutes on SwiftShader: four films of forty frames at 1920."
+        "(src/gpu/wgsl/slitScan.ts): the film was 1024 places round and read in straight lines, so the",
+        "tunnel's near wall was drawn in facets. A film's copy of a fan of stripes lands on one harmonic",
+        "of the fan, read in eight stretches of the wall: 341 stripes keep their second under 0.015 of",
+        "the stripe in every stretch (0.003 in the worst; 0.057 in the best on a 1024 film, the control)",
+        "and 512 their third under 0.035 (0.011; 0.087 read in straight lines, the control). The stripes",
+        "tell a 1024 film and no other width, so the film's own line is held at 2048 or more as well.",
+        "About 2 minutes on SwiftShader: four films of forty frames at 1920."
       ]
     },
     {
