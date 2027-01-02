@@ -2,11 +2,11 @@
 /**
  * ChromaGlass Cartridge MCP Server (`kit/cartridge-mcp.mjs`, MIT).
  *
- * Zero-dependency stdio Model Context Protocol (MCP) server for Claude Code,
- * Cursor, and Antigravity. Lets AI coding agents query the authoritative
+ * Zero-dependency stdio Model Context Protocol (MCP) server for any editor or
+ * tool that speaks it. Lets such a tool query the authoritative
  * ChromaGlass v2.2 Cartridge uniform/texture spec, validate `.cgcart.json`
  * manifests, convert ISF `.fs` shaders, and push live Cartridges to a Lamp
- * CG-L1 over local LAN without copying prompt text by hand.
+ * CG-L1 over local LAN without copying the format by hand.
  *
  * Supports both Content-Length framed JSON-RPC 2.0 and newline-delimited JSON.
  *

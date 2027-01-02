@@ -3,11 +3,11 @@
   ChromaGlass Cartridge Studio & Developer Platform (public/cartridges.html).
 
   Why a dedicated static file in public/ (matching public/pro.html):
-  - Opens instantaneously for shader artists, creative coders, and AI vibe-coders
+  - Opens instantaneously for shader artists and creative coders
     with zero sign-in, zero Firebase, and zero impact on main.tsx (`npm run startup`).
   - Runs the canonical zero-dep v2 schema validator (`./cartridges/schema.mjs`)
-    and a live 60 fps WebGL2 + Canvas2D sandbox (`./cartridges/studio.js`) right
-    in the browser, paired with a simulated Lamp CG-L1 brass hardware deck.
+    and a live 60 fps WebGL2 + Canvas2D stage (`./cartridges/studio.js`) right
+    in the browser (a loaded file's 2D code runs walled off in `./cartridges/sandbox.mjs`), paired with a simulated Lamp CG-L1 brass hardware deck.
 -->
 <html lang="en">
 <head>
@@ -271,7 +271,7 @@
   .tag { font: 500 11px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--muted); }
   .tag.brass { color: var(--brass); border-color: var(--brass-border); background: var(--brass-bg); }
   .tag.pro { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-bg); }
-  pre.prompt-box {
+  pre.brief-box {
     margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: #09090B; border: 1px solid var(--border);
     color: var(--text-2); font: 400 12px/1.55 var(--mono); white-space: pre-wrap; max-height: 220px; overflow: auto;
   }
@@ -341,7 +341,7 @@
       <div class="stage-bar">
         <div class="look-bar" id="look-bar" role="group" aria-label="Cartridge Looks"></div>
         <div class="copy">
-          <button type="button" class="btn brass" command="--copy" commandfor="ai-prompt-text">Copy AI Vibe-Code Prompt</button>
+          <button type="button" class="btn brass" command="--copy" commandfor="format-brief-text">Copy the Format Brief</button>
           <span class="tip" role="status"></span>
         </div>
       </div>
@@ -389,7 +389,7 @@
           <button type="button" role="tab" id="tab-controls" data-studio-tab="controls" aria-selected="true" focusgroupstart>Live Controls</button>
           <button type="button" role="tab" id="tab-code" data-studio-tab="code" aria-selected="false">Shader / 2D Code</button>
           <button type="button" role="tab" id="tab-manifest" data-studio-tab="manifest" aria-selected="false">Manifest JSON</button>
-          <button type="button" role="tab" id="tab-prompt" data-studio-tab="prompt" aria-selected="false">AI Prompt</button>
+          <button type="button" role="tab" id="tab-brief" data-studio-tab="brief" aria-selected="false">Format Brief</button>
         </div>
 
         <div role="tabpanel" aria-labelledby="tab-controls" data-studio-panel="controls">
@@ -410,10 +410,10 @@
           </div>
         </div>
 
-        <div role="tabpanel" aria-labelledby="tab-prompt" data-studio-panel="prompt" hidden="until-found">
+        <div role="tabpanel" aria-labelledby="tab-brief" data-studio-panel="brief" hidden="until-found">
           <div class="tabpanel-inner">
-            <p class="sub" style="margin:0;font-size:13px">Paste into Claude, Cursor, or ChatGPT to generate a valid v2.3 Cartridge in one shot, then drop the JSON (or any ISF <code>.fs</code> file) onto the stage or Import it above.</p>
-            <pre class="prompt-box" id="ai-prompt-text"></pre>
+            <p class="sub" style="margin:0;font-size:13px">The whole v2.3 Cartridge format on one page. Keep it beside your editor or hand it to whoever is writing with you, then drop the JSON (or any ISF <code>.fs</code> file) onto the stage or Import it above.</p>
+            <pre class="brief-box" id="format-brief-text"></pre>
           </div>
         </div>
 
@@ -470,7 +470,7 @@
         <ul>
           <li><strong>Audio, Beat &amp; Per-Knob Modulation:</strong> <code>uRes</code>, <code>uTime</code>, <code>uFrame</code>, <code>uBpm</code>, <code>uBeatPhase</code>, <code>uBarPhase</code>, <code>uOnset</code>, <code>uEnergy</code>, <code>uBass/Mid/Treble/Level/Hit</code>, plus per-control <code>mod: { source, amount }</code>.</li>
           <li><strong>Live Fluid &amp; Stage Textures:</strong> <code>uPrevFrame</code> (feedback; <code>iChannel0</code>), <code>uAudioTex</code> (256×2 FFT/wave; <code>iChannel1</code>), <code>uNoiseTex</code> (256×256 noise; <code>iChannel2</code>), <code>uPlateTex</code> (fluid plate; <code>iChannel3</code>), plus live solver fields <code>uFluidVel</code>, <code>uFluidField</code>, and <code>uFluidDye</code>.</li>
-          <li><strong>Shadertoy + ISF <code>.fs</code> + Local CLI &amp; MCP:</strong> Drop ISF <code>.fs</code> shaders or paste <code>mainImage()</code>, bind 9 native widgets → <code>u_&lt;key&gt;</code>, and watch local edits with <code>kit/cartridge-dev.mjs</code> or <code>kit/cartridge-mcp.mjs</code>.</li>
+          <li><strong>Shadertoy + ISF <code>.fs</code> + Local CLI:</strong> Drop ISF <code>.fs</code> shaders or paste <code>mainImage()</code>, bind 9 native widgets → <code>u_&lt;key&gt;</code>, and watch local edits with <code>kit/cartridge-dev.mjs</code>.</li>
         </ul>
       </div>
     </div>

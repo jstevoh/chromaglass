@@ -6471,6 +6471,43 @@
       ]
     },
     {
+      "name": "The Cartridge Studio's files name no AI, and its frame keeps its one permission and its policy",
+      "shard": "logic",
+      "run": "npm run studiopage -- --node",
+      "why": [
+        "PLAN 34a-9s, the review of the week's merges (2027-01-02). The public page",
+        "public/cartridges.html named AI and three assistant products on a site that never",
+        "mentions AI, and ran an imported cartridge's code with new Function in the page, on",
+        "the address where the licence is kept. Plain Node, under a second: every file the",
+        "page serves is read for those words (the list is tried first on the lines it was",
+        "written for, so an empty list is red); the frame in public/cartridges/sandbox.mjs is",
+        "given allow-scripts alone and the one policy string written in the check; the only",
+        "new Function that is kept and called is in the worker's program. Reading source",
+        "cannot prove no code runs in the page (it catches the plain spellings): the page",
+        "part below does, on main."
+      ]
+    },
+    {
+      "name": "A cartridge loaded in the Studio cannot reach out of its frame",
+      "shard": "browser2",
+      "run": "npm run studiopage",
+      "why": [
+        "PLAN 34a-9s. The page is served with the site's own headers and a hostile cartridge",
+        "goes in through the Import door: its code tries the app's storage, the cookies, the",
+        "parent's document and storage, the top address, a database, WebRTC and a fetch, and",
+        "paints a stripe per attempt that is read back from the stage; it also tries a",
+        "socket, a script from elsewhere, moving itself, moving the tab and a new window,",
+        "and the server counts what reached it (nothing). Three controls keep that honest:",
+        "the same code run in a page itself reaches all of it; through the frame given",
+        "allow-same-origin it reaches the app's database; with the policy taken out its",
+        "fetch, socket and script arrive. Also: a loop that never ends is dropped in about",
+        "3 s while the page goes on drawing; an answer that is not a picture, or a picture",
+        "for a request not in flight, ends the frame; names and errors worded as markup are",
+        "shown as text; an honest cartridge keeps its canvas between pictures; a starter as",
+        "shipped makes no frame. No build: it serves public/. About 25 s, Chromium only."
+      ]
+    },
+    {
       "name": "The Live Show panel",
       "shard": "browser2",
       "run": "npm run liveshow",
