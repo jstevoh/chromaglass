@@ -548,7 +548,8 @@ const presetSrc = around('const applyPreset =', 300);
 const userPresetSrc = around('const applyUserPreset =', 500);
 const luckySrc = around('const triggerLucky =', 600);
 const newSrc = around('const newLook =', 500);
-const revertSrc = around('const revertLook =', 800);
+// The whole of Back, to its own closing line: a fixed 800 letters stopped short of the fade once the hand's two lines went in at the top (10-go-t).
+const revertSrc = app.slice(app.indexOf('const revertLook ='), app.indexOf('}, [fadeSeconds, adoptPreset, fadeSettingsTo]);', app.indexOf('const revertLook =')));
 const sendSrc = app.slice(app.indexOf('const sendLook ='), app.indexOf('const goLook ='));
 check('every look that comes in stops a take on the gel and the lumia (a preset, a saved look, Lucky), and New drops every take',
   [presetSrc, userPresetSrc, luckySrc].every(s => /lookTakesLevels\(\)/.test(s))
@@ -579,9 +580,10 @@ check('a Go, a Back and Send to wall dip the ring for the handoff, and the unatt
   && /lookFadeStep\(false, true\)/.test(around('const sendDraftToWall', 3000))
   && /if \(h\.dosed === 1 && p >= 0\.5\) \{/.test(lvSrc),
   `${fadeCalls.length} fadeSettingsTo calls, ${ringCalls.length} with the ring`);
+// A look held by hand may stand part way for minutes and never takes the amount to nothing, so there alone the pour is let through (10-go-t; measured in handfade.mjs).
 check('a hand on the wall\'s ferrofluid slider mid-fade, or a magnet or bottle in the hand, is not overwritten with the amount 0.6 while a look is changing',
-  /!lookFadeRef\.current\) patch\.phaseAmount = 0\.6/.test(app)
-  && /if \(lookFadeRef\.current\) return;\s*(\/\/[^\n]*\n\s*)*updateSettings\(\{ phaseAmount: 0\.6 \}\)/.test(app));
+  /\(!lookFadeRef\.current \|\| handFadeNow\(\)\)\) patch\.phaseAmount = 0\.6/.test(app)
+  && /if \(lookFadeRef\.current && !handFadeNow\(\)\) return;\s*(\/\/[^\n]*\n\s*)*updateSettings\(\{ phaseAmount: 0\.6 \}\)/.test(app));
 check('a Back fades to the look a Go and Lucky left, through the Back\'s step, holding the dimmer in a blackout, and stops every take',
   /fadeSettingsTo\(prev\.settings, fadeSeconds, true, blackoutRef\.current \? \['dimmer'\] : \[\], true\)/.test(revertSrc)
   && /rowFades\.handOn\(FADE_LEVEL_KEYS\)/.test(revertSrc)

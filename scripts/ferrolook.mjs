@@ -121,11 +121,55 @@ try {
     const len = cross / (4 / Math.PI);
     return len > 20 ? { width: band / len, len } : refuse(`${len.toFixed(0)} px of edge`);
   };
+  /*
+    Where the pool is drawn: the centroid of the largest dark body in the
+    picture, not of every dark pixel.
+
+    It was every pixel under a quarter of the carrier, which was the pool
+    alone while the film beside it drew as a translucent brown. Since 38j
+    (PR 2274) the ferrofluid absorbs as EFH1 does, by Beer-Lambert over its
+    real column, and this plate's film, a quarter full, is 95 um of it: it
+    passes 0.7 of 255 where the bare dye reads 138.7, as black as the pool.
+    That is the liquid (`npm run ferroblack` holds the law at 15, 30 and
+    95 um), and it put a second dark body of about a fifth of the pool's
+    area in the sum, so the centroid sat a fifth of the way along the line
+    from the pool to the film: 170,191 px for a pool poured at 102,133, on
+    the cloud's software GPU and on Metal alike, every run since 12-25. The
+    glint line below then looked for its white pixels round that empty
+    point and found none (NaN degrees, 0 px), though the glint is there.
+
+    Why the largest body and not a window round the pour: a window would
+    find the pool only where this check already expects it, and the line is
+    there to catch a picture drawn somewhere else (at its mirror). The
+    largest body is found wherever it is drawn. Why not a thinner film: at
+    15 um EFH1 still passes only a tenth of the gold, under the same
+    quarter, so a smaller pour would leave the fault in the measure.
+
+    Bodies are joined across edges only (4-connected), and the pool must
+    be at least twice the next one, or the frame is refused: two bodies of
+    a size are not a plate this check can name a pool on.
+  */
   const darkCentroid = (L, carrier) => {
-    const S = sizeOf(L);
-    let sx = 0, sy = 0, n = 0;
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (L[x + y * S] < 0.25 * carrier) { sx += x; sy += y; n++; }
-    return n > 30 ? [sx / n, sy / n, n] : refuse(`${n} dark pixels`);
+    const S = sizeOf(L), seen = new Uint8Array(S * S), stack = new Int32Array(S * S);
+    const dark = (i) => L[i] < 0.25 * carrier;
+    let best = null, next = 0;
+    for (let i0 = 0; i0 < S * S; i0++) {
+      if (seen[i0] || !dark(i0)) continue;
+      let top = 0, sx = 0, sy = 0, n = 0;
+      stack[top++] = i0; seen[i0] = 1;
+      while (top) {
+        const i = stack[--top], x = i % S, y = (i - x) / S;
+        sx += x; sy += y; n++;
+        if (x > 0 && !seen[i - 1] && dark(i - 1)) { seen[i - 1] = 1; stack[top++] = i - 1; }
+        if (x < S - 1 && !seen[i + 1] && dark(i + 1)) { seen[i + 1] = 1; stack[top++] = i + 1; }
+        if (y > 0 && !seen[i - S] && dark(i - S)) { seen[i - S] = 1; stack[top++] = i - S; }
+        if (y < S - 1 && !seen[i + S] && dark(i + S)) { seen[i + S] = 1; stack[top++] = i + S; }
+      }
+      if (!best || n > best.n) { next = best ? best.n : next; best = { sx, sy, n }; } else if (n > next) next = n;
+    }
+    if (!best || best.n <= 30) refuse(`${best ? best.n : 0} dark pixels in the largest body`);
+    if (best.n < 2 * next) refuse(`two dark bodies of a size, ${best.n} and ${next} px`);
+    return [best.sx / best.n, best.sy / best.n, best.n, next];
   };
   const meanIn = (L, cx, cy, r0, r1) => {
     const S = sizeOf(L);
@@ -154,10 +198,10 @@ try {
   const [kx, ky] = toPx(MARK.x, MARK.y);
   check('the plate is on screen where this check thinks (a spot of dye)', rn > 50 && Math.hypot(rx / rn - kx, ry / rn - ky) < 8,
     `the spot at ${(rx / Math.max(1, rn)).toFixed(0)},${(ry / Math.max(1, rn)).toFixed(0)} px, expected ${kx.toFixed(0)},${ky.toFixed(0)}`);
-  const [dx, dy] = darkCentroid(flat.L, carrier);
+  const [dx, dy, dn, dnext] = darkCentroid(flat.L, carrier);
   check('the pool is drawn where it was poured, not at its mirror',
     Math.hypot(dx - px, dy - py) < 0.2 * rPx && Math.hypot(dx - mx, dy - my) > rPx,
-    `dark at ${dx.toFixed(0)},${dy.toFixed(0)} px; poured at ${px.toFixed(0)},${py.toFixed(0)}, mirror ${mx.toFixed(0)},${my.toFixed(0)}`);
+    `dark at ${dx.toFixed(0)},${dy.toFixed(0)} px; poured at ${px.toFixed(0)},${py.toFixed(0)}, mirror ${mx.toFixed(0)},${my.toFixed(0)} (the largest dark body, ${dn} px; the next, the film, ${dnext})`);
 
   const w = 1.4 * rPx;
   const e1 = edgeIn(flat.L, px - w, py - w, px + w, py + w, carrier);

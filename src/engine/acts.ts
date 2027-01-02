@@ -49,6 +49,7 @@ import type { FilmActs, LiquidVisualizerHandle, PlateSnapshot } from './handle';
 import type { Emit } from './inbox';
 import type { EngineInbox } from './mount';
 import { recolourHandoff } from './paletteRecolour';
+import { handHas, makeHandBlend } from './handBlend';
 import type { PlateHelpers } from './plate';
 import type { EngineState } from './state';
 import { hypot } from '../lib/hypot';
@@ -68,7 +69,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     plateLiquidsRef, dishSpinRef, liquidSpinRef, rotationAnglesRef, spinVelRef, livePresetRef, kickCountRef,
     songShapeRef, melodyLineRef, noteVoicesRef, songEventsRef, voiceDropsRef, barGridRef, autoEventsRef,
     frameBubblesRef, paceTargetRef, macroCamRef, governorRef, reladderRef, resizeRef, stageRef, drawnRectRef,
-    lastMacroOnRef, renderApiRef, wallPointRef, laidPresetRef, handoffRef,
+    lastMacroOnRef, renderApiRef, wallPointRef, laidPresetRef, handoffRef, handFadeRef,
   } = state;
   const {
     activeLayerRef, settingsRef, isActiveRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
@@ -83,7 +84,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
   const motionSlots: LayerMotion[] = [];
   const motionLayers: LayerMotion[] = [];
   const motionOut: PlateMotion = { speed: 0, turning: 0, driftX: 0, driftY: 0 };
-  return {
+  const acts: LiquidVisualizerHandle = {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
     drawnRect: () => drawnRectRef.current?.() ?? null,
@@ -294,6 +295,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       fromPreset: lookOrigin(livePresetRef.current ?? '') !== (livePresetRef.current ?? '') ? lookOrigin(livePresetRef.current ?? '') : null,
     }),
     adoptPreset: (presetId: string, extras) => {
+      if (handHas(state, presetId)) return;
       // The sequencer changing stage: the plate keeps what is on it, and the
       // new dyes and injection style take over from here. It is still the look
       // that is live, so a rebuild after a lost context puts this one back and
@@ -321,7 +323,9 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         harmonyRef.current = contract ? harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0) : pickHarmony();
       }
     },
+    handBlend: makeHandBlend(state, build, () => (settingsRef.current.hueJourney ?? 0) > 0, (id, extras) => acts.adoptPreset(id, extras)),
     handoff: (seconds: number, phase) => {
+      handFadeRef.current = null;
       if (!(seconds > 0)) { handoffRef.current = null; return; }
       const now = showNow();
       handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
@@ -522,7 +526,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       journeyRef.current = r.journey; injectStyleRef.current = r.injectStyle; plateLiquidsRef.current = r.plateLiquids;
       areasRef.current = r.areas as PlateArea[] | null; melodyLineRef.current = r.melodyLine as MelodyLine;
       rotationAnglesRef.current = r.rotationAngles; spinVelRef.current = r.spinVel; dishSpinRef.current = r.dishSpin;
-      liquidSpinRef.current = r.liquidSpin; backDyesRef.current = r.backDyes; drainFrameRef.current = 0; handoffRef.current = null;
+      liquidSpinRef.current = r.liquidSpin; backDyesRef.current = r.backDyes; drainFrameRef.current = 0; handoffRef.current = null; handFadeRef.current = null;
       if (r.dropMove) {
         const dst = dropMoveRef.current;
         dst.length = fluidsRef.current.length;
@@ -535,4 +539,5 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       lastClearTrigger.current = clearTriggerRef.current; lastDrainTrigger.current = drainTriggerRef.current; lastSeedCount.current = seedCountRef.current;
     },
   };
+  return acts;
 }

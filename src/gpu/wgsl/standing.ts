@@ -334,6 +334,41 @@ export function standingKernels(spikes: string): Record<string, string> {
     /*
       The plate's cells into the layer's thickness, and the lift's input for
       the first substep. Off the plate, dry glass.
+
+      The layer takes only the ferrofluid a cell really holds: a share below
+      empty is read as empty here, and filmScatter hands the cell its dip back
+      untouched. Reported by the sweep of 2027-01-01 (ferropour, three lines
+      red on Metal): a ring poured over the magnet gained 0.5% of its
+      ferrofluid in the first seconds, 11836.4 cells' worth to 11896.1, where
+      the check allows 0.1%. Measured in the lab, the ring alone, 45 steps:
+      +0.517% with the layer stepping, 0.000% with only the layer switched off
+      and the magnet still on, and by bisection 0 before the haze fix
+      (9aa, poured edges sharp), +0.11% after it and +0.52% after the
+      flux-limited carry (9aa-2). That carry keeps a sharp edge sharp and pays
+      for it with a dip of two to four hundredths below empty beside every
+      edge that moves (an unsplit limited scheme in two dimensions is not
+      positivity-preserving), balanced to the last digit by the cell next to
+      it, so the plate's sum is exact as long as nobody rounds the dip away.
+      This kernel did: a dipped cell came in thinner than the precursor film,
+      filmApply lifted it to the precursor and counted the lift, and filmTake
+      could take that back only from cells inside the round window that hold
+      something above the precursor. The patch is square and the window round,
+      and a maze's far walls cross the patch's corners, so there (and anywhere
+      the window is empty) the lift was paid by nobody: ferrofluid made from
+      nothing, every step an edge moved under the magnet.
+
+      Why not the obvious things. Clamping the plate's own share at empty
+      after the carry makes the same ferrofluid everywhere, magnet or no
+      magnet: the dip is the other half of its neighbour's overshoot. Taking
+      the lift back from the whole patch moves ferrofluid in cells the round
+      window says are not the layer's to move, and an empty patch still has
+      nothing to give. Letting the layer go under the precursor is what the
+      precursor is there to stop (the flux goes as the thickness cubed). So the
+      dip stays on the plate, where the carry made it and the carry's next
+      step pays it back, and the layer never sees it. After: 0.000% in the
+      same 45 steps, the lowest share and the fullest as with the layer off
+      (-0.025 and 1.032). The dip itself is the carry's to cure (a limit on
+      what a cell may give up in a step), an open item in the plan.
     */
     filmGather: `${HEAD}
 @group(0) @binding(1) var phase: texture_2d<f32>;
@@ -349,7 +384,7 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   var c = 0.0;
   var g = F.size.z * 0.03;
   if (onPlate(q)) {
-    c = textureLoad(phase, q, 0).r;
+    c = max(textureLoad(phase, q, 0).r, 0.0);
     if (F.size.w > 0.5) { g = max(textureLoad(sq, q, 0).r, 0.004) * F.size.z; }
   }
   let gRatio = g / (F.size.z * 0.03);
@@ -582,7 +617,11 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     /*
       The layer back into the plate's cells, over the whole plate: the patch's
-      cells as their thickness says, every other cell as it was.
+      cells as their thickness says, every other cell as it was. A cell the
+      carry left a little below empty gets that dip back on top (filmGather
+      read it as empty and says why), so a layer that did nothing hands back
+      exactly what it took and the patch's sum is the layer's own, whatever
+      the round window holds.
     */
     filmScatter: `${HEAD}
 @group(0) @binding(1) var phase: texture_2d<f32>;
@@ -598,7 +637,7 @@ ${W8} fn main(@builtin(global_invocation_id) id: vec3u) {
   let P = i32(F.at.z);
   if (i.x >= 0 && i.y >= 0 && i.x < P && i.y < P) {
     let gRatio = gap[at(i)] / (F.size.z * 0.03);
-    c = (h[at(i)] - F.film.x) / (F.grid.w * gRatio);
+    c = (h[at(i)] - F.film.x) / (F.grid.w * gRatio) + min(c, 0.0);
   }
   textureStore(dst, q, vec4f(c, 0.0, 0.0, 0.0));
 }`,

@@ -3,6 +3,8 @@ import { ImagePlus, Palette, SlidersHorizontal, Video } from 'lucide-react';
 import type { GoOn, LiquidType, VisualizerSettings } from '../../types';
 import { GoOnPicker, GoStatus, useGoLabel, useHold } from '../GoOnMusic';
 import { useGoWaiting } from '../../lib/goWait';
+import { HandFade } from '../HandFade';
+import { useHandFadeOn } from '../../lib/handFadeStore';
 import type { MixTakes } from '../../lib/mixFade';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { PANEL_BY_ID } from '../../lib/deskLayout';
@@ -335,7 +337,8 @@ function PhoneToolsPanel({ host }: { host: PhoneOwnHost }) {
 
 function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
   // Back stays live while a look waits for the music: it is what calls the wait off (lib/goWait.ts).
-  const goWaiting = useGoWaiting();
+  const inHand = useHandFadeOn();
+  const goWaiting = useGoWaiting() || inHand;
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -543,6 +546,7 @@ function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
         </div>
         <GoOnPicker value={own.goOn} onChange={own.onGoOn} height={48} testId="phone-tab-go-on-segmented" />
         <GoStatus testId="phone-tab-go-status" />
+        <HandFade height={48} testId="phone-tab-hand-fade" />
         <div className="flex items-center gap-1.5">
           {own.onBack && (
             <button
@@ -740,7 +744,8 @@ export function renderPhoneOwnPanel(
  */
 function PhoneGo({ next, onGo, onGoBar }: { next: { name: string } | null | undefined; onGo: () => void; onGoBar: () => void }) {
   const label = useGoLabel(next);
-  const goWaiting = useGoWaiting();
+  const inHand = useHandFadeOn();
+  const goWaiting = useGoWaiting() || inHand;
   const hold = useHold(onGo, onGoBar);
   return (
     <button
