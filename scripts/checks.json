@@ -12479,6 +12479,26 @@
       ]
     },
     {
+      "name": "Bubbles shine where the sound crushes them",
+      "shard": "lab",
+      "run": "npm run sonofield",
+      "minutes": 5,
+      "why": [
+        "PLAN 34a-22-sonoluminescence (scripts/sonofield.mjs), in the lab on the solver's own kernels.",
+        "What one bubble does in a cycle of sound is a table, and rows of it are solved again here from",
+        "the Keller-Miksis equation, within half a percent. The sound standing in the dish is held to",
+        "the wave equation solved directly, level, domed and round a ring of oil, and bubbles strewn in it take the",
+        "sound that their own damping says. A bubble drifts as the push of the sound says at nine",
+        "places, up the sound where it is mild and down it past 1.6 atmospheres, and two bubbles draw",
+        "together at the speed Bjerknes's law gives at four distances. Every flash lands on the picture,",
+        "still or flying, and the light loose in the liquid is what the dye leaves of it. The lens is",
+        "worked by hand within a thousandth. The liquid follows the bubbles' drag on the closed dish",
+        "and not on the open one. Two shows alike are the same show, and a grid move keeps every",
+        "bubble. With the lens off a step asks the device for exactly what a build with the feature cut out asks",
+        "for and its liquid and dye are equal to the bit. Twelve faults put back, one a part, must each fail it."
+      ]
+    },
+    {
       "name": "A kick opens a hole in shaken cornstarch that stays, and a dish without it is as it was",
       "shard": "lab",
       "run": "npm run cornstarch",
@@ -12517,7 +12537,7 @@
     {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,opal,pilotwave,oddviscosity,pearls",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",

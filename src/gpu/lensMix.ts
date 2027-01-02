@@ -5,8 +5,9 @@
  * at half the width and height while keeping `U.res` at the full size and
  * keeping its own wet/dry mix and `prevFrame` at half size. Keeping the mix
  * inside the lens is required because lenses with feedback expect the plate
- * mixed into the frame they remember (Star in a Jar drifts 7.7 of 255 without
- * it). The cost is that the plate portion carried back from the half-size
+ * mixed into the frame they remember (Star in a Jar drifted 7.7 of 255 without
+ * it, while it was still a formula with a frame of its own; the lenses rebuilt
+ * on the liquid keep none). The cost is that the plate portion carried back from the half-size
  * lens has been softened once by bilinear sampling at half resolution.
  *
  * This pass puts the plate's fine detail back at full resolution:

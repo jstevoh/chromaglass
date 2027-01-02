@@ -15,12 +15,13 @@ import { glowStep, type GlowStepParams } from './glow';
 import { PHYSICS_LENS_IDS, physicsLensOn } from '../lib/physicsLens';
 import { gardenWater } from '../lib/garden';
 import { POLYMER_LENS_TYPE } from '../lib/polymer';
+import { SONO_LENS_TYPE, sonoDrive } from '../lib/sono';
 
 type GardenStepParams = { waterGlass?: number };
 type DryStepParams = { dryTime?: number; pourSweep?: number; shearThickening?: number; oddViscosity?: number; oilPartition?: number; stickSlip?: number; activeNematic?: number; nematicSeen?: boolean };
 /** The step's own flag, read from the lens's two settings (`BesideSettings`). */
-type PolymerStepParams = { polymer?: boolean };
-type BesideSettings = { physicsLens?: number; physicsLensType?: number } & { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & Omit<DryStepParams, 'nematicSeen'>;
+type PolymerStepParams = { polymer?: boolean; sono?: number };
+type BesideSettings = { physicsLens?: number; physicsLensType?: number; physicsLensDetail?: number } & { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & Omit<DryStepParams, 'nematicSeen'>;
 
 type BesideStepResult = ReturnType<typeof soapFilmStep> & PolymerStepParams & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
@@ -46,6 +47,8 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
   const nem = layer === 0 && Number.isFinite(s.activeNematic) && (s.activeNematic as number) > 0.001 ? Math.min(1, s.activeNematic as number) : undefined;
   // The elastic liquid's stress (PLAN 34a-22-polymer): carried only while Physics Lens 2 shows, on the front plate, whose stress is what that lens draws.
   const thread = layer === 0 && physicsLensOn(s) && Math.round(Number(s.physicsLensType) || 0) === POLYMER_LENS_TYPE ? true : undefined;
+  // The sound in the dish and the bubbles that shine in it (PLAN 34a-22-sonoluminescence): while Physics Lens 9 shows, on the front plate, Lens Detail being how hard the sounder pushes.
+  const sono = layer === 0 && physicsLensOn(s) && Math.round(Number(s.physicsLensType) || 0) === SONO_LENS_TYPE ? sonoDrive(s.physicsLensDetail ?? 0.5) : undefined;
   // And the liquid crystal itself whenever the lens that looks at it is on, whatever its activity (PLAN 34a-22-nematics).
   const seen = (layer === 0 && physicsLensOn(s) && PHYSICS_LENS_IDS[Math.round(s.physicsLensType ?? 0)] === 'active-nematics') || undefined;
   if (out) {
@@ -56,6 +59,7 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
     out.stickSlip = slip;
     out.activeNematic = nem;
     out.polymer = thread;
+    out.sono = sono;
     out.nematicSeen = seen;
     if (layer > 0) {
       out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmElastic = undefined; out.soapFilmThin = undefined;
@@ -71,6 +75,6 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
     out.dryTime = dry;
     return out as BesideStepResult;
   }
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined && thick === undefined && odd === undefined && part === undefined && slip === undefined && nem === undefined && seen === undefined && thread === undefined) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}), ...(thick !== undefined ? { shearThickening: thick } : {}), ...(odd !== undefined ? { oddViscosity: odd } : {}), ...(part !== undefined ? { oilPartition: part } : {}), ...(slip !== undefined ? { stickSlip: slip } : {}), ...(nem !== undefined ? { activeNematic: nem } : {}), ...(seen ? { nematicSeen: seen } : {}), ...(thread ? { polymer: thread } : {}) };
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined && thick === undefined && odd === undefined && part === undefined && slip === undefined && nem === undefined && seen === undefined && thread === undefined && sono === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}), ...(thick !== undefined ? { shearThickening: thick } : {}), ...(odd !== undefined ? { oddViscosity: odd } : {}), ...(part !== undefined ? { oilPartition: part } : {}), ...(slip !== undefined ? { stickSlip: slip } : {}), ...(nem !== undefined ? { activeNematic: nem } : {}), ...(seen ? { nematicSeen: seen } : {}), ...(thread ? { polymer: thread } : {}), ...(sono !== undefined ? { sono } : {}) };
 }
