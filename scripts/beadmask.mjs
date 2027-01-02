@@ -141,7 +141,8 @@ for (const F of FIELDS) {
     const { readFileSync } = await import('node:fs');
     // The frame loop wherever it lives: the draw that hands `setBeads` its field moved to src/engine/start.ts (50c-6), then src/engine/frame/draw.ts (50c-7).
     const lv = frameLoopSource(), ft = readFileSync('src/sim/frameTypes.ts', 'utf8');
-    const made = /const beadMask = \(currentSettings\.beads \?\? 0\) > 0 \? beadsRef\.current\.moved\(\) : null;/.test(lv);
+    // Whether the look has beads is a line of its own since 19ak-30e, which also tells the field rings or drops there; both lines are asked for.
+    const made = /const beadsOn = \(currentSettings\.beads \?\? 0\) > 0;/.test(lv) && /const beadMask = beadsOn \? beadsRef\.current\.moved\(\) : null;/.test(lv);
     const handed = /\n\s+beadMask,\n/.test(lv);
     const drawn = /if \(view\.beadMask\) upload\('beads', \(\) => plate\.setBeads\(view\.beadMask!\)\);/.test(lv);
     const typed = /beadMask: BeadField \| null;/.test(ft);

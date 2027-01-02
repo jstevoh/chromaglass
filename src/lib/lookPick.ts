@@ -51,9 +51,8 @@ import { NIGHT_BASE } from '../presetsNight';
  *    was the seed's luck. The next pick it can be in, its share is a sixteenth
  *    for that pick and one for each missed, up to `PACK_SHARE_MOST`: 4.3 to
  *    4.6% on the same five seeds;
- *  - a pack this copy does not have weighs nothing (`locked`, which the
- *    callers answer from `isPackLocked` in tierGates: this lib does not read
- *    the licence).
+ *  - a pack the caller keeps out weighs nothing (`locked`): the opening look
+ *    keeps every pack out. No pack is sold, so no other caller does.
  *
  * And it does not come back to what was just on the plate. A look counts as
  * its *liquid*: a pack look is its house look's liquid with sheets on it, so

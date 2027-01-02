@@ -3,7 +3,7 @@
  * Drops alive: how many of a look's drops of oil are still drops thirty seconds on.
  *
  *   npm run dropsalive                          (Splodascope, 512², sixty steps a second, thirty seconds)
- *   LOOK=classic RATE=30 npm run dropsalive     (HOLD=0: the same plate with Film Hold off; N and SECONDS too)
+ *   LOOK=classic RATE=30 npm run dropsalive     (HOLD=0: the same plate with Film Hold off; N, SECONDS and --seed= too)
  *
  * A report, not a check: one line a run and no bar. It is the count PLAN 53-6 first took by hand. On 512²
  * Splodascope's 35 drops were 132 bodies after thirty seconds at sixty steps a second, 151 when left still and
@@ -29,16 +29,19 @@ import { openLab } from './lab.mjs';
 
 const N = Number(process.env.N) || 512, RATE = Number(process.env.RATE) || 60, SECONDS = Number(process.env.SECONDS) || 30;
 const HOLD = process.env.HOLD === undefined ? 'look' : Number(process.env.HOLD), LOOK = process.env.LOOK || 'splodascope';
+const seedArg = process.argv.find((a) => a.startsWith('--seed='));
+const SEED = seedArg ? Number(seedArg.slice('--seed='.length)) : 11;
+if (!Number.isFinite(SEED)) throw new Error(`dropsalive: bad --seed=${seedArg?.slice('--seed='.length)}`);
 const { page, close } = await openLab();
 let r;
 try {
-  r = await page.evaluate(async ({ N, RATE, SECONDS, HOLD, LOOK }) => {
+  r = await page.evaluate(async ({ N, RATE, SECONDS, HOLD, LOOK, SEED }) => {
     await lab.create(N, N);
     const { settings: s, dyes } = lab.look(LOOK);
     const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
       platePressure: s.platePressure, oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate,
       filmHold: HOLD === 'look' ? s.filmHold : HOLD, dt: 0.004 * 60 / RATE, magnetSeconds: 1 / RATE };
-    const discs = LOOK === 'classic' ? lab.classicDiscs(11, dyes.length, N) : lab.splodascopeDiscs(11, dyes.length);
+    const discs = LOOK === 'classic' ? lab.classicDiscs(SEED, dyes.length, N) : lab.splodascopeDiscs(SEED, dyes.length);
     const sv = lab.solver();
     for (const b of discs) sv.addMix(b.x, b.y, b.r, { oil: b.oil });
     const least = 6 * (N / 256) ** 2;
@@ -66,9 +69,9 @@ try {
     for (let t = 5; t <= SECONDS; t += 5) { await lab.step(5 * RATE - (t === 5 ? 1 : 0), over); rows.push(await count()); carry = await lab.carry(); }
     return { hold: over.filmHold, rows, laid: discs.length,
       carry: carry && { now: carry.courant, n: carry.n, capped: carry.capped, clamped: carry.clamped, peak: carry.peak && carry.peak.courant, step: carry.peak && carry.peak.step } };
-  }, { N, RATE, SECONDS, HOLD, LOOK });
+  }, { N, RATE, SECONDS, HOLD, LOOK, SEED });
 } finally { await close(); }
 const a = r.rows[0], z = r.rows[r.rows.length - 1];
 const c = r.carry;
-console.log(`alive ${LOOK} ${N}² at ${RATE}/s, Film Hold ${r.hold}, ${r.laid} discs laid: bodies ${r.rows.map((x) => x.bodies).join(' ')} (every 5 s); specks of oil ${r.rows.map((x) => x.specks).join(' ')}; specks of water ${r.rows.map((x) => x.holes).join(' ')}; oil area left ${(100 * z.oil / a.oil).toFixed(2)}%; ${c ? `fastest face ${Number(c.peak).toFixed(2)} cells a step (at step ${c.step}; ${Number(c.now).toFixed(2)} on the last, in ${c.n} substeps), carries capped on ${c.capped} steps and clamped on ${c.clamped}` : 'no carry reading'}`);
+console.log(`alive ${LOOK} ${N}² at ${RATE}/s, seed ${SEED}, Film Hold ${r.hold}, ${r.laid} discs laid: bodies ${r.rows.map((x) => x.bodies).join(' ')} (every 5 s); specks of oil ${r.rows.map((x) => x.specks).join(' ')}; specks of water ${r.rows.map((x) => x.holes).join(' ')}; oil area left ${(100 * z.oil / a.oil).toFixed(2)}%; ${c ? `fastest face ${Number(c.peak).toFixed(2)} cells a step (at step ${c.step}; ${Number(c.now).toFixed(2)} on the last, in ${c.n} substeps), carries capped on ${c.capped} steps and clamped on ${c.clamped}` : 'no carry reading'}`);
 process.exit(0);

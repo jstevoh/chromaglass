@@ -179,6 +179,49 @@ try {
     `oil over zero ${held.start.pos.toFixed(1)} → ${held.end.pos.toFixed(1)} (control ${control.start.pos.toFixed(1)} → ${control.end.pos.toFixed(1)}), emptiest cell ${held.end.least.toFixed(3)} (control ${control.end.least.toFixed(3)})`);
   check('a lone drop is untouched by the hold', one.worst < 0.01,
     `worst cell ${one.worst.toExponential(2)} of a drop of ${one.oil.toFixed(0)}`);
+  // PLAN 53-16m: at 512², a small drop closing into a ring across a 1-cell held film broke the trapped water into beads.
+  const closing = await page.evaluate(async () => {
+    const N = 512, STEPS = 40, SPECK_MAX = 30, R_BIG = 40 / N, R_IN = 22 / N, R_SMALL = 12 / N, GAP = 1 / N, CX = 0.44, CY = 0.5;
+    const { settings: s } = lab.look('splodascope');
+    const arm = async (hold) => {
+      await lab.create(N, 256);
+      const p = { thinGap: 1, advection: s.advection, plateCurve: 0, depthDrag: s.depthDrag,
+        platePressure: s.platePressure, oilTension: s.oilTension, oilBodies: s.oilBodies,
+        diff: s.diffusionRate, filmHold: hold, magnetSeconds: 1 / 60 };
+      const sv = lab.solver();
+      sv.addMix(CX, CY, R_BIG, { oil: 1 });
+      sv.addMix(CX, CY, R_IN, { oil: -1 });
+      sv.addMix(CX + R_BIG + GAP + R_SMALL, CY, R_SMALL, { oil: 1 });
+      await lab.step(STEPS, p, true);
+      const m = await lab.chemistry('mix'), f = m.data;
+      let ragged = 0, water = 0, oil = 0;
+      for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+        const k = y * N + x;
+        if (Math.abs(4 * f[k * 4] - f[(k - 1) * 4] - f[(k + 1) * 4] - f[(k - N) * 4] - f[(k + N) * 4]) > 1) ragged++;
+      }
+      const seen = new Uint8Array(N * N), st = new Int32Array(N * N);
+      for (let i = 0; i < N * N; i++) {
+        if (seen[i]) continue;
+        const wet = f[i * 4] > 0.5;
+        let t = 0, size = 0;
+        st[t++] = i; seen[i] = 1;
+        while (t) {
+          const j = st[--t], x = j % N;
+          size++;
+          for (const q of [x > 0 ? j - 1 : -1, x < N - 1 ? j + 1 : -1, j - N, j + N]) {
+            if (q >= 0 && q < N * N && !seen[q] && (f[q * 4] > 0.5) === wet) { seen[q] = 1; st[t++] = q; }
+          }
+        }
+        if (size <= SPECK_MAX) wet ? oil++ : water++;
+      }
+      const mid = f[(Math.round(CY * N) * N + Math.round((CX + R_BIG + GAP / 2) * N)) * 4];
+      return { water, oil, ragged, mid };
+    };
+    return { held: await arm(s.filmHold), bare: await arm(0) };
+  });
+  check('a small drop closing into a ring at 512² leaves no more specks than the drops alone',
+    closing.held.mid > 0.5 && closing.held.water + closing.held.oil <= closing.bare.water + closing.bare.oil && closing.held.ragged <= closing.bare.ragged,
+    `held: ${closing.held.water} water, ${closing.held.oil} oil, ${closing.held.ragged} ragged, mid ${closing.held.mid.toFixed(2)}; drops alone: ${closing.bare.water} water, ${closing.bare.oil} oil, ${closing.bare.ragged} ragged, mid ${closing.bare.mid.toFixed(2)}`);
 } finally {
   await close();
 }

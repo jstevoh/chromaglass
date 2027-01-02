@@ -1,11 +1,11 @@
 /**
- * The moiré pack (PLAN 45a): the sheet designs, their names as the desks and
- * the phone show them, and how long a copy without the pack may try them.
+ * The moiré pack (PLAN 45a): the sheet designs and their names as the desks and
+ * the phone show them. Free on every plan (45a-2).
  *
  * A pair of printed transparencies on the stage, one under the glass and one
  * on the cover; the plate shader draws them as real filters (plateMoire.ts).
  * Numbers only, so the shader's uniforms, the desk and the phone all read the
- * one list; who may use the pack is `canUseMoirePack` in tierGates.
+ * one list.
  */
 
 /** A sheet design. The order is the shader's index, 1 up (0 is no sheet). */
@@ -44,6 +44,3 @@ export const VALID_MOIRE_SHEETS: ReadonlySet<string> = new Set(MOIRE_SHEETS.map(
 
 /** The pack's id, as a licence and a look name it. */
 export const MOIRE_PACK = 'moire';
-
-/** How long a copy without the pack may try the sheets, in seconds. */
-export const MOIRE_PREVIEW_SECONDS = 60;

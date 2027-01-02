@@ -82,7 +82,8 @@ export function faradayHzOf(hz: number | undefined): number {
  * catches it (h cos φ), which is what the plate draws.
  */
 export interface FaradayField {
-  h: GPUBuffer;
+  /** The wave's amplitude; null with cornstarch in the dish, which has no wave (cornstarchPlate.ts). */
+  h: GPUBuffer | null;
   eta: GPUBuffer;
   n: number;
 }
@@ -113,7 +114,7 @@ export class FaradayPlate {
   private readonly cubicPipe: GPUComputePipeline;
   /** The cubic's stiffness gauge: largest |Z|², |∇Z|², and triad field of the substep, as float bits. */
   private readonly stiff: GPUBuffer;
-  readonly field: FaradayField;
+  readonly field: FaradayField & { h: GPUBuffer };
   readonly meanFlow: { readonly zu: GPUBuffer; readonly n: number; readonly id: number };
   /** One uniform buffer a substep slot, so each substep's seed is its own (writes land before the encoder runs). */
   private readonly uni: GPUBuffer[] = [];
