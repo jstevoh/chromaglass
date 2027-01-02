@@ -150,6 +150,8 @@ export function cleanLogoName(filename: string): string {
   return base || 'Saved Logo';
 }
 
+let nextLogoSeq = 0;
+
 export async function saveLogoDataUrl(rawName: string, dataUrl: string): Promise<SavedLogo> {
   const name = cleanLogoName(rawName);
   const existing = await listCustomLogos();
@@ -158,11 +160,12 @@ export async function saveLogoDataUrl(rawName: string, dataUrl: string): Promise
     setActiveLogoId(match.id);
     return match;
   }
+  const now = Date.now();
   const entry: SavedLogo = {
-    id: `logo:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    id: `logo:${now.toString(36)}-${(++nextLogoSeq).toString(36)}`,
     name,
     src: dataUrl,
-    addedAt: Date.now(),
+    addedAt: now,
   };
   const db = await openDb();
   if (db) {
