@@ -152,9 +152,16 @@ try {
 
   const fmt = (r) => `${r.domes} domes, spaced ${r.spacing.toFixed(4)}, cover ${r.cover.toFixed(2)}, peak ${r.peak.toFixed(2)}`;
   // The hand's magnet, read after RISE and as long again; then turned down
-  // under the onset for as long as it was held, read 32 steps in (half a
-  // second; legs step in fours) and at the end.
-  const DOWN = 2 * RISE;
+  // under the onset for twice as long as it was held, read 32 steps in (half
+  // a second; legs step in fours) and at the end.
+  //
+  // It was held down as long as it was held up, and on Metal the heap was
+  // caught on its way: peak 1.24 against 1.2 at 480 steps, 1.06 at 960 and
+  // 0.91 at 1920, which is what the same field reads on a pool that never
+  // stood a dome (2027-01-02). The flow that flattens it goes as the layer's
+  // thickness cubed, so the last of a heap is its slowest. The line asks that
+  // the domes lie down, not how fast, so the wait moved and 1.2 did not.
+  const DOWN = 4 * RISE;
   const hand = await run([[at(0.8), RISE], [at(0.8), RISE], [at(of(0.8)), 32], [at(of(0.8)), DOWN - 32]]);
   // Part way past the onset.
   const weak = await run([[at(of(0.35 / 0.18)), RISE * 1.5]]);
@@ -266,7 +273,7 @@ try {
   */
   check('turned down under the onset, they lie back down',
     e.ran + d.ran === DOWN && e.peak > 1.1 && d.domes === 0 && d.peak < 1.2 && (d.bumps === 0 || d.bumpOff <= 0.02) && d.cover > h2.cover + 0.3 && h2.domes >= 8,
-    `${h2.domes} domes at the Magnet's field; at 0.8 of the onset's, peak ${e.peak.toFixed(2)} half a second in, ${d.domes} domes and peak ${d.peak.toFixed(2)} after as long as the Magnet held them (past 1.05 near it: ${e.over} cells, then ${d.over} in ${d.bumps} top${d.bumps === 1 ? '' : 's'}, at most ${d.bumpOff.toFixed(3)} from the axis, limit every top on the axis within 0.02; the same field on a pool that never stood domes: ${u.over} cells past 1.05 in ${u.bumps}, peak ${u.peak.toFixed(2)}), the plate near it ${d.cover.toFixed(2)} covered (${h2.cover.toFixed(2)} under the Magnet); the film running ${e.ran + d.ran} of ${DOWN} steps`);
+    `${h2.domes} domes at the Magnet's field; at 0.8 of the onset's, peak ${e.peak.toFixed(2)} half a second in, ${d.domes} domes and peak ${d.peak.toFixed(2)} after twice as long as the Magnet held them (past 1.05 near it: ${e.over} cells, then ${d.over} in ${d.bumps} top${d.bumps === 1 ? '' : 's'}, at most ${d.bumpOff.toFixed(3)} from the axis, limit every top on the axis within 0.02; the same field on a pool that never stood domes: ${u.over} cells past 1.05 in ${u.bumps}, peak ${u.peak.toFixed(2)}), the plate near it ${d.cover.toFixed(2)} covered (${h2.cover.toFixed(2)} under the Magnet); the film running ${e.ran + d.ran} of ${DOWN} steps`);
   const drift = Math.max(...[hand, weak, under].map((r) => Math.abs(r[r.length - 1].mass / r[0].mass - 1)));
   check('and none of the ferrofluid is made or lost', drift < 0.001,
     `the most any run changed it: ${(drift * 100).toFixed(3)}%`);
