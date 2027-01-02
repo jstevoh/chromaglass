@@ -107,6 +107,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `fractalTunnelCartridge.ts`: `FRACTAL_TUNNEL_CARTRIDGE`, the 3D fluid-fed WebGPU raymarched 3-fold Menger-KIFS fractal cathedral corridor and Kali-set mandala apex cartridge (`physicsLensType: 10`, registered in `physicsCartridges.ts`).
 - `opticsFX.ts`: `OPTICS_GRID`, `OPTICS_DEPTH_EXTRACT_WGSL`, `OPTICS_CURVATURE_FLOW_WGSL`, `OPTICS_PHOTON_CLEAR_WGSL`, `OPTICS_PHOTON_SPLAT_WGSL`, and `OPTICS_COMPOSITE_WGSL`, compute and fragment shaders for curvature-flow SSFR 3D droplets, 65,536-ray Cauchy-dispersive forward photon caustics, wavelength-separated dipole subsurface scattering, and optical bench spatial falloffs (PLAN 34a-20).
 - `livingMatter.ts`: `LIVING_GRID`, `TRACER_COUNT`, `PHYSARUM_COUNT`, `DLA_COUNT`, `LIVING_INIT_WGSL`, `LIVING_CLEAR_BUF_WGSL`, `LIVING_TRACER_STEP_WGSL`, `LIVING_TRACER_RESOLVE_WGSL`, `LIVING_PHYSARUM_STEP_WGSL`, `LIVING_PHYSARUM_DIFFUSE_WGSL`, `LIVING_DLA_WALK_WGSL`, `LIVING_DLA_EVOLVE_WGSL`, and `LIVING_COMPOSITE_WGSL`, compute and fragment shaders for 65,536 RK2 Lagrangian tracers + Jeffery mica glint, 32,768 Jones (2010) Physarum chemotaxis agents, and 32,768 Witten–Sander DLA crystal walkers (PLAN 34a-21).
+- `pourMap.ts`: `POUR_MAP_GRID`, `POUR_MAP_INIT_WGSL`, `POUR_MAP_ADVECT_WGSL`, and `POUR_MAP_COMPOSITE_WGSL`, 512×512 RK2 Lagrangian Reference-Map shaders for pixel-accurate HD poured images and Logo Reveals (`gpu/pourMapPass.ts`).
 
 ## Checks
 
