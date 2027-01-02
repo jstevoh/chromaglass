@@ -5105,6 +5105,23 @@
       ]
     },
     {
+      "name": "Black Mirror: spikes lit only by the glints on them",
+      "shard": "lab50",
+      "run": "npm run blackmirror -- --owed=look,plate,hit",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 62-6 (scripts/blackmirror.mjs), Black Mirror: ferrofluid in the dark, lit by a few small",
+        "lamps far off. Held today: the spikes the plate draws are the ones laid, today's lamp lights",
+        "them, and the Magnet tool's magnet is past the onset. Owed until built, each word taken out by",
+        "the build: look (a Night look named Black Mirror, nothing pressing the glass, no cord on the",
+        "whole dish), plate (the dial at 0 is the plate to the byte; a level pool, water, dye and oil",
+        "exactly black; 80% of the light in six small patches of slope, where a shaded relief has half;",
+        "over 90% black; the glints creep), hit (a kick and a snare each stand spikes at a place of",
+        "their own within 0.3 s, hold them a second, sink them slowly and never flutter)."
+      ]
+    },
+    {
       "name": "Night is a gel and a grey glass over the lens",
       "shard": "lab50",
       "run": "npm run nightlamp",
