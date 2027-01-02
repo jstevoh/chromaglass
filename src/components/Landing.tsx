@@ -403,9 +403,12 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
         <p data-cg-landing-pro="" className="mt-4 text-[14px] leading-relaxed text-text-2">
           Playing a rig? <a href="/pro.html" className="underline underline-offset-2 hover:text-text">What it syncs with, plugs into and records</a>, for VJs, synth players and producers.
         </p>
-        {/* Dedicated zero-install visual cartridge studio & SDK sandbox. */}
+        {/* For people who write their own visuals: the developer page says what a
+            cartridge is and links on to the Studio (PLAN.md 34a-9t). Through `at`,
+            because the page is a static file beside this build: a bare `/` address
+            on Latest would leave for Stable, which may not have the page yet. */}
         <p data-cg-landing-cartridges="" className="mt-2 text-[14px] leading-relaxed text-text-2">
-          Building visuals? <a href="/cartridges.html" className="underline underline-offset-2 hover:text-text">Open Cartridge Studio</a> to write, test and export custom GLSL or 2D instruments in the browser.
+          Building visuals? <a href={at('/developers.html')} className="underline underline-offset-2 hover:text-text">How a cartridge is made</a>, and a Studio in the browser to write one and watch it run.
         </p>
         {/* The Mac app's download is a public file (the owner's choice,
             2026-10-25); the app opens only on a Home or Pro key (PLAN.md

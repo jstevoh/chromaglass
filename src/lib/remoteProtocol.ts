@@ -700,7 +700,7 @@ export type RemoteMessage =
    * either changes and when the TV joins. TV → relay: play this one, which
    * the relay hands the display as `preset` if the laptop listed it.
    */
-  | { type: 'tv-looks'; presets: { id: string; name: string }[]; active: string | null }
+  | { type: 'tv-looks'; presets: { id: string; name: string }[]; active: string | null; /** The plate is dark on purpose (Blackout, the dimmer at nothing): no idle ember. Absent from an older relay. */ dark?: boolean }
   | { type: 'tv-pick'; presetId: string }
   /*
     Guests (PLAN 14m-guest, server/guests.js): somebody handed the liquid and
