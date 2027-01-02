@@ -184,6 +184,8 @@ try {
     if (want[2] || want[4]) {
       // A known top: a plane that rises away from the lamp, laid as the gap the plate draws from (scripts/surface.mjs lays its tops the same way).
       await lab.create(N);
+      // The nematic lens looks at the solver's liquid crystal, which is made on a step that asks for it: one step of the bare, still plate, before the top is laid (a step writes the top).
+      if (info.rebuilt[4]) await lab.step(1, { nematicSeen: true });
       const solver = lab.solver(), device = solver.device, K = info.oobleck;
       const GAP_M = lab.DISH_GAP_METRES / lab.DISH_REST_GAP, dx = K.dishM / N;
       const SLOPE = 0.016, dir = [-Math.cos(K.lamp.bearing), -Math.sin(K.lamp.bearing)];

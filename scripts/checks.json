@@ -12357,7 +12357,7 @@
     {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",
@@ -12374,6 +12374,37 @@
         "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
         "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
         "types still drawn by formula; the session that rebuilds one takes its name out."
+      ]
+    },
+    {
+      "name": "The nematic lens is a liquid crystal between crossed polarizers, and is not there when off",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=1,2,3,7",
+      "minutes": 3,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: rods laid at known angles,",
+        "orders, dials, dyes and plate turns are drawn as sin^2(2(t-p)) sin^2(pi R/w) worked by",
+        "hand, within 0.003 as light; a half-charge defect shows two dark brushes and a whole one",
+        "four (the control). A turning liquid turns the rods at its rate; a shear tumbles them",
+        "with Jeffery's period. And the show's own line: a plate without it makes no texture, pass",
+        "or dispatch for it, the lens on with no activity changes no bit of the dye or velocity,",
+        "switched off it is let go, it makes no bind group once under way, and of every shipped",
+        "look only Living Silk asks for it, never on the back plate."
+      ]
+    },
+    {
+      "name": "The liquid crystal drives the plate, buckles and tears as the theory says",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=4,5,6",
+      "minutes": 4.5,
+      "timeout": 12,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: a bend in the rods drives the",
+        "flow -Z div Q screened by the glass (Brinkman), and the plate's velocity takes it; at",
+        "Active Nematic 0 the liquid lies still. A slight bend grows at the linear theory's rate at",
+        "0.92 and dies at 0.05, a splay dies at either; nearly straight rods tear into half-charge",
+        "defects of both signs with none laid, and with no activity make none; a close pair at rest",
+        "meets and vanishes."
       ]
     },
     {
