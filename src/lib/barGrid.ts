@@ -142,7 +142,8 @@
  */
 import type { AudioReading } from './audioFeatures.ts';
 import type { TempoReading } from './tempo.ts';
-import { BarFold, BeatEar, middleOf, mod } from './barEvidence.ts';
+import { BarFold, BeatEar, HEFT_DECAY, middleOf, mod } from './barEvidence.ts';
+import { BarRecount } from './barRecount.ts';
 import type { Offbeat } from './offbeat.ts';
 
 export interface BarNow {
@@ -244,7 +245,13 @@ export const WEAK_BEAT = -3;
   KICK_THERE_DB: a beat has a kick when its kick is within 12 dB of the
   window's loudest and over KICK_FLOOR_DB.
 
-  SLIP, TEMPO_SLIP, SLIP_HOLD: see "The one", last paragraph.
+  SLIP, TEMPO_SLIP, SLIP_HOLD: see "The one", last paragraph. SLIP_HEARD: how
+  long before the slip was seen the song had jumped, half of BEAT_WINDOW,
+  because the beat is found over that window and goes with whichever side of the
+  jump fills more of it. It was one beat at first, and threw away the eight
+  the new count most needs: on recordings cut by half a beat the off-beat hand
+  was right 117 times in the next sixteen seconds, and 205 with this.
+  GUESS_BEATS 8: a grid that lasted no longer than two bars was a first guess.
 
   AND_FROM, AND_TO: a moment is on the "and" between these shares of a beat.
   Late as well as at the half, because a shuffle's "and" is two thirds in and
@@ -284,6 +291,7 @@ const DECAY = 0.993;
 const BAR_SURE_ON = 2.2, BAR_SURE_OFF = 1.5;
 const KICK_THERE_DB = 12, KICK_FLOOR_DB = -70;
 const SLIP = 0.2, TEMPO_SLIP = 0.04, SLIP_HOLD = 4;
+const SLIP_HEARD = BEAT_WINDOW / 2, GUESS_BEATS = 8;
 const ON_BEAT = 0.2;
 const AND_FROM = 0.38, AND_TO = 0.8;
 const HEAVY_SURE_ON = 2.2, HEAVY_SURE_OFF = 1.5;
@@ -377,6 +385,7 @@ export class BarGrid {
   private readonly fours = new BarFold(4, DECAY);
   private readonly threes = new BarFold(3, DECAY);
   private readonly ear = new BeatEar();
+  private readonly recount = new BarRecount(DECAY, HEFT_DECAY);
   private estPeriod = 0;
   private estBeatAt = 0;
   private estBeatConf = 0;
@@ -384,6 +393,9 @@ export class BarGrid {
   // The heaviest half beat of the numbering, held through a slip; and the
   // same while the grid stands by it, -1 where there is none.
   private heavy = -1;
+  private paired = -1;
+  // The bar has been known in this song, at this tempo.
+  private knew = false;
   private landing = -1;
   private sureOfOne = false;
   private sureOfHalf = false;
@@ -497,6 +509,7 @@ export class BarGrid {
     this.clockAt = -Infinity;
     this.ear.reset();
     this.forget();
+    this.knew = false;
   }
 
   private forget(): void {
@@ -504,6 +517,8 @@ export class BarGrid {
     this.fours.forget();
     this.threes.forget();
     this.ear.forget();
+    this.recount.forget();
+    this.paired = -1;
     this.sureOfOne = false;
     this.sureOfHalf = false;
     this.heavy = -1;
@@ -894,6 +909,7 @@ export class BarGrid {
     let kickMax = -Infinity;
     for (let i = 0; i < beatCount; i++) if (this.beatKick[i] > kickMax) kickMax = this.beatKick[i];
     const kickFloor = Math.max(KICK_FLOOR_DB, kickMax - KICK_THERE_DB);
+    let fresh = false;
     if (jsCount >= MIN_READ) {
       const m = this.ear.metre;
       for (let i = 0; i < jsCount; i++) {
@@ -911,6 +927,8 @@ export class BarGrid {
           - SNARE_W * this.zsBuf[i] + KICK_W * this.zkBuf[i] + fillEnd;
         this.fours.add(at, score);
         this.threes.add(at, score);
+        this.recount.add(at, score, this.ear.told);
+        fresh = true;
       }
     }
 
@@ -919,6 +937,7 @@ export class BarGrid {
     // A bar of another length is another count: nothing is sure of it yet.
     if (beats !== this.state.beats) { this.sureOfOne = false; this.sureOfHalf = false; this.heavy = -1; }
     const fold = inThree ? this.threes : this.fours;
+    if (fresh) this.mendCount(beats, fold);
     const one = fold.best(), tOne = fold.stands(one);
     this.sureOfOne = tOne >= (this.sureOfOne ? BAR_SURE_OFF : BAR_SURE_ON);
     // The half bar is a thing of four beats: in three there is the one, or nothing.
@@ -979,7 +998,46 @@ export class BarGrid {
     const at = heavier ? best : mod(one, fold.places), again = mod(at + 4, 8);
     let on = heavier || this.sureOfOne || this.sureOfHalf ? 1 << at : 0;
     if (on && fold.places === 8 && (heavier || this.sureOfOne ? fold.lighter(again, at) < SECOND : true)) on |= 1 << again;
+    /*
+      Neither the one nor the half known, but the low end comes down on one
+      pair of places half a bar apart, and nowhere else so hard: the answer to
+      it is the same whichever of the two is the one, so the off-beat's ear need
+      not wait to be told. It waited, at first, and after a cut of two beats or
+      a silence, which leave the two halves of the bar mixed, it stood idle for
+      as long as the one took (57-96b).
+
+      Only in a song whose bar was known before, at this tempo (`knew`): that
+      is a count being found again. A song whose bar was never known keeps its
+      hand at rest, as it always did. Let in there too, it was right on the made
+      drum-and-bass (40 hits of 40), but it moved before the bar was known,
+      which `npm run barweight` does not allow in any song.
+    */
+    if (on) this.knew = true;
+    else if (this.knew && fold.places === 8) {
+      const held = this.paired;
+      this.paired = fold.pair(ALONE_SURE_OFF, ALONE_HEAVIER_OFF);
+      if (this.paired !== held) this.paired = fold.pair(ALONE_SURE_ON, ALONE_HEAVIER_ON);
+      if (this.paired >= 0) on = (1 << this.paired) | (1 << (this.paired + 4));
+    }
     this.ear.offbeat.place(this.state.beats, on);
+  }
+
+  /** The song skipped beats, or the last bars count another way than all that was heard: put the count right (barRecount.ts). */
+  private mendCount(beats: number, fold: BarFold): void {
+    const jump = this.ear.goesRoundIn(beats) ? this.recount.jumped(beats) : 0;
+    if (jump) {
+      this.anchorIndex += jump;
+      this.heardTo += jump;
+      this.ear.renumber();
+      this.recount.again(this.fours, this.threes, this.ear);
+    }
+    if (!this.recount.wants(beats, fold.best(), this.sureOfOne, this.ear.heft4)) return;
+    this.fours.take(this.recount.last.fours);
+    this.threes.take(this.recount.last.threes);
+    this.ear.retell(this.recount);
+    this.sureOfOne = false;
+    this.sureOfHalf = false;
+    this.heavy = -1;
   }
 
   private estimate(now: number): void {
@@ -993,7 +1051,7 @@ export class BarGrid {
 
     // The beats of the bar window, read one by one: the frames are in time
     // order, so one walk through them serves every beat.
-    const beatCount = this.collectBeats(now, period, beatAt);
+    let beatCount = this.collectBeats(now, period, beatAt);
     if (beatCount < 2 * KERNEL + 2) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
 
     // Number the beats (see "The one", last paragraph).
@@ -1006,9 +1064,19 @@ export class BarGrid {
       // before this one began (what came before is on another grid, at
       // another tempo, perhaps another song, and its kicks would set the
       // mark this one's are measured against).
+      if (Math.abs(period - this.anchorPeriod) > TEMPO_SLIP * period) this.knew = false;
       this.forget();
       this.anchorAt = null;
-      this.grooveFrom = this.slipSince - period;
+      this.grooveFrom = this.slipSince - SLIP_HEARD;
+      /*
+        The beats of this very estimate were read before that was known, back
+        across the jump, and told to the new count as its own: a song cut by
+        half a beat was counted on two grids at once, and its off-beat hand
+        stood still to the end of the minute (57-96b). So they are read again. Not where
+        the grid that fell was only a few beats old: that one was a first guess
+        put right, the song did not jump, and its opening beats are good.
+      */
+      if (this.anchorIndex >= GUESS_BEATS) beatCount = this.collectBeats(now, period, beatAt);
     }
     this.slipSince = null;
     this.anchorIndex = this.anchorAt === null ? 0 : this.anchorIndex + Math.round(moved);
