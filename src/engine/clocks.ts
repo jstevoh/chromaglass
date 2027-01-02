@@ -70,6 +70,7 @@ export interface ClockRefs {
   magnetHandRef: Box<{ x: number; y: number; at: number } | null>;
   remoteHoldsRef: Box<RemoteHoldMap>;
   handoffRef: Box<unknown>;
+  handFadeRef: Box<unknown>;
   backLookRef: Box<BackLook>;
   backDyesRef: Box<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[] } | null>;
   backHandoffRef: Box<{ start: number; dur: number; last: number; poured: number; seed: Float32Array[] | null } | null>;
@@ -143,7 +144,7 @@ export interface Clocks {
 export function makeClocks(refs: ClockRefs): Clocks {
   const {
     lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, musicAirRef, bzSeedAtRef, liesSeedAtRef,
-    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
+    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, handFadeRef, backLookRef,
     backDyesRef, backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef,
     flashRef, flashGainRef, fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef,
     songShapeRef, hitSourceRef, melodyWalkRef, melodyQueueRef, barGridRef, accentRef,
@@ -213,6 +214,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
     magnetHandRef.current = null;
     remoteHoldsRef.current.clear();
     handoffRef.current = null;
+    handFadeRef.current = null;
     /*
       The back plate's own look (§16a), let go of. A render lays its look on
       every plate, as the look says, from its seed: a back plate on a look of

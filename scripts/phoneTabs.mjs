@@ -259,6 +259,72 @@ export async function tabPanelLines(ctx, page, check) {
         !out.error && out.backWas === true && out.backLive.length === 1 && out.backLive[0] === false,
         out.error ?? `Back disabled before: ${out.backWas}; as the wait was drawn: ${JSON.stringify(out.backLive)}`);
     }
+    // The hand fade, on the phone (PLAN 10-go-t). What the bar does to the plate
+    // is `npm run handfade`, which needs no browser; what only a phone can say is
+    // that the finger gets it: the handle goes as far as the finger went and no
+    // further, stays where it is left, a pull that begins off the handle does not
+    // jump the look to the finger, and Go is the one button that finishes it.
+    {
+      const panel = p.getByTestId('phone-tab-panel-cues');
+      const bar = panel.getByTestId('phone-tab-hand-fade');
+      const go = panel.getByTestId('phone-tab-go-button');
+      const read = async () => ({ at: Number(await bar.getAttribute('data-at')), hand: await bar.getAttribute('data-hand'), go: (await go.innerText()).trim() });
+      const out = await (async () => {
+        const c = panel.getByTestId('phone-tab-cue-comet');
+        if ((await c.getAttribute('data-state')) !== 'next') await touch(p, c);
+        await bar.scrollIntoViewIfNeeded();
+        const b = await bar.boundingBox();
+        const handle = Math.round(b.height * 0.62) + 4;
+        const before = await read();
+        const cdp = await p.context().newCDPSession(p);
+        // The plate walks after the finger and eases in, and this browser draws it slowly: a fixed 900 ms read the last half
+        // a hundredth of that walk as a bar that had moved by itself. So it is read once it has stood for 450 ms, in 4 s at most.
+        const settled = async () => {
+          let was = await bar.getAttribute('data-at');
+          for (let i = 0, still = 0; i < 27 && still < 3; i++) { await p.waitForTimeout(150); const now = await bar.getAttribute('data-at'); still = now === was ? still + 1 : 0; was = now; }
+          return read();
+        };
+        // A finger that comes down at `from` of the bar's width and goes `by` of the handle's travel, in eight moves.
+        const pull = async (from, by) => {
+          const y = Math.round(b.y + b.height / 2), x0 = b.x + b.width * from;
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+          for (let i = 1; i <= 8; i++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (b.width - handle) * by * (i / 8), y }] });
+            await p.waitForTimeout(30);
+          }
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          return settled();
+        };
+        // Down in the middle of the bar, well off the handle, which stands at the left end.
+        const half = await pull(0.5, 0.4);
+        await p.waitForTimeout(600);
+        const rest = await read();
+        const back = await pull(0.5, -0.2);
+        // A second finger laid on the bar during a pull, and dragged the other way: the first has the bar, and it goes a tenth on.
+        const y2 = Math.round(b.y + b.height / 2), one = (by) => ({ x: b.x + b.width * 0.5 + (b.width - handle) * by, y: y2, id: 1 }), two = (at) => ({ x: b.x + b.width * at, y: y2, id: 2 });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one(0)] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [one(0.05)] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one(0.05), two(0.95)] });
+        for (const at of [0.8, 0.6, 0.4, 0.2]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [one(0.05), two(at)] }); await p.waitForTimeout(60); }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [one(0.1), two(0.2)] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        const pair = await settled();
+        await go.tap();
+        // A Go's own fade is the longest thing waited for here, and it is read until it is over.
+        for (let i = 0; i < 40 && (await bar.getAttribute('data-hand')) === 'finishing'; i++) await p.waitForTimeout(250);
+        const done = await read();
+        await cdp.detach();
+        return { height: b.height, before, half, rest, back, pair, done };
+      })().catch((e) => ({ error: String(e.message).split('\n')[0] }));
+      const near = (r, v) => Math.abs(r.at - v) <= 0.02;
+      const says = (r) => `${r.at} ${r.hand} "${r.go}"`;
+      check('More › Tabs › cues: a finger fades the cued look in on the 48 px bar, as far as it goes and no jump to where it came down, back again, a second finger does not throw it, and Go finishes it',
+        !out.error && out.height >= 44 && out.before.at === 0 && out.before.hand === 'ready' && /^go to/i.test(out.before.go)
+          && near(out.half, 0.4) && out.half.hand === 'held' && /^finish/i.test(out.half.go) && out.rest.at === out.half.at
+          && near(out.back, 0.2) && out.back.hand === 'held' && near(out.pair, 0.3)
+          && out.done.at === 0 && out.done.hand === 'off' && !/^(finish|go to)/i.test(out.done.go),
+        out.error ?? `${out.height} px; ${says(out.before)}; pulled 0.4: ${says(out.half)}; left alone: ${out.rest.at}; back 0.2: ${says(out.back)}; on 0.1 with a second finger across it: ${says(out.pair)}; after Go: ${says(out.done)}`);
+    }
     await line('rides', 'a touch moves the one ride touched', (panel) => slide(p, panel));
     await line('tools', 'a touch picks a tool, letting go of the last', (panel) =>
       pickTwo(p, panel, '[data-testid^="phone-tab-tool-"][role="radio"]', '[data-testid^="phone-tab-tool-"][role="radio"][aria-checked="true"]', ['phone-tab-tool-spray', 'phone-tab-tool-splatter']));

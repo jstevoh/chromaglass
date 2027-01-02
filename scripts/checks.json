@@ -1684,6 +1684,21 @@
       ]
     },
     {
+      "name": "A look faded in by hand",
+      "shard": "sound2",
+      "run": "npm run handfade",
+      "why": [
+        "The bar that fades the armed look in by hand (PLAN 10-go-t): the real",
+        "look fades, acts and step with a dish that counts whose dye is in it.",
+        "A MIDI fader picks it up from up to 3% away, or thrown right across,",
+        "with no step over 2% of the travel in any dial; out and back leaves",
+        "the old look whole; a hand resting on the middle switches nothing; Go",
+        "and Back finish it and land where they always did; and a night of Gos,",
+        "Backs, stacks and rolls that never touches the bar says nothing to the",
+        "plate of it. About eight seconds."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",

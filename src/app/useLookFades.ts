@@ -21,6 +21,7 @@ import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
 import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
 import { applySetItemAddons } from './addonShelf';
 import { GoLander, fadeOnTheBar, goAskEvery, type GoHeard } from '../lib/goOnMusic';
+import { useHandFade } from './useHandFade';
 import { goHeardNow, onGoCallOff, setGoLanded, setGoWait } from '../lib/goWait';
 
 /**
@@ -175,7 +176,29 @@ export function useLookFades({
     after(w, plan.delayMs, () => change(plan.seconds));
   };
 
+  /*
+    The armed look faded in by a hand on a bar (PLAN 10-go-t, useHandFade.ts).
+    It holds `lookFadeRef` while it runs, and everything here that starts a
+    look change lets go of it first. Until the bar is moved it does nothing.
+  */
+  const hand = useHandFade({
+    lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings, setFading, rowFades, laterWrites,
+    setRideKeys, setCued, previousLook, pinnedPresetId, adoptPreset, visualizerRef, lookPhase, cued, backLook, markLiveItem, stackBack,
+    waiting: () => frontWait.current !== null,
+    clearWay: () => { stopLanding(); stopDeck(); },
+    extrasFor: (id) => backExtras(id),
+    turnBack: (back, over, seconds) => {
+      if (!back) { sendBackRef.current(null, seconds); return; }
+      stopWait(backWait);
+      if (backLeavingTimer.current) { clearShowInterval(backLeavingTimer.current); backLeavingTimer.current = null; }
+      const look = userPresetsRef.current.find(p => p.id === back.id)?.settings ?? findPreset(back.id)?.settings ?? {};
+      visualizerRef.current?.sendBack(back.id, targetLook(over, look), seconds, back.name, backExtras(back.id));
+      setBackLook(back);
+    },
+  });
+
   const fadeSettingsTo = useCallback((to: VisualizerSettings, seconds: number, back = false, hold: readonly string[] = [], swapsRing = false) => {
+    hand.letGo();
     if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; }
     stopWait(frontWait);
     lookTakesLevels();
@@ -385,6 +408,7 @@ export function useLookFades({
 
   const sendLook = useCallback((next: ArmedLook, seconds: number) => {
     stopLanding();
+    hand.letGo();
     markLiveItem(next.item ?? null);
     // A set item's own strip and add-ons go up with it (and add-ons the previous item started turn off).
     if (next.rides && next.rides.length) setRideKeys(next.rides);
@@ -497,7 +521,7 @@ export function useLookFades({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendLook]);
   // A look laid some other way calls the wait off (lib/goWait.ts, `callOffGo`).
-  useEffect(() => { onGoCallOff(stopLanding); return () => { stopLanding(); onGoCallOff(null); }; }, []);
+  useEffect(() => { onGoCallOff(() => { stopLanding(); hand.letGo(); }); return () => { stopLanding(); onGoCallOff(null); }; }, []);
 
   /**
    * Go: the armed look, at the chosen fade, when the room's Go On says (or
@@ -508,6 +532,9 @@ export function useLookFades({
   const goLook = useCallback((seconds?: number, on?: GoOn) => {
     const w = landing.current;
     if (w) { sendWaited(w.look, w.seconds); return; }
+    // A look part way in by hand: Go finishes it from there. One the bar was only brushed for goes back out, under the look that is armed.
+    if (hand.held() && hand.go(seconds ?? hand.look()?.fade ?? fadeSeconds)) return;
+    hand.back(fadeSeconds);
     if (cued) landLook(cued, seconds ?? cued.fade ?? fadeSeconds, on);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cued, fadeSeconds, landLook]);
@@ -625,6 +652,7 @@ export function useLookFades({
     // A look laid this way is the operator's newest word: one still waiting
     // for the bar is dropped, or it would land on top of this one bars later.
     stopLanding();
+    hand.letGo(targetLook(settingsRef.current, frontSettings));
     const backId = stackBackFor(presetId, frontSettings);
     const back = backId ? findPreset(backId) : undefined;
     if (back) {
@@ -664,6 +692,9 @@ export function useLookFades({
   const revertLook = useCallback(() => {
     // Back on a Go that has not landed yet calls it off; there is nothing on the plate to undo.
     if (stopLanding()) return;
+    // A look part way in by hand goes back out from there. A brush of the bar goes out too, and is not what this Back was pressed for.
+    const held = hand.held();
+    if (hand.back(fadeSeconds) && held) return;
     const prev = previousLook.current;
     if (!prev) return;
     previousLook.current = null;
