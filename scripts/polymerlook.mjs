@@ -19,7 +19,8 @@
  * those, over the round dish:
  *
  *   coloured   the share of the dish whose colour has a chroma a person calls
- *              a colour (its primaries a quarter of full light apart)
+ *              a colour (its primaries four tenths of full light apart: the pale blue
+ *              and pale straw under 350 nm are not that)
  *   washed     the share past 1800 nm, where the orders overlap toward grey
  *   dark       the share under 90 nm, which reads as black
  *   moves      the mean change of a cell's light over one second
@@ -103,7 +104,7 @@ try {
     await page.close();
     const share = (rs, f) => rs.filter(f).length / Math.max(1, rs.length);
     const tell = (rs) => `lag ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.lag), q).toFixed(0)).join('/')} nm, speed ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.speed), q).toFixed(2)).join('/')} mm/s, gap ${at(rs.map((c) => c.gap), 0.5).toFixed(2)} mm`;
-    const coloured = share(rows, (c) => c.chroma > 0.25 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
+    const coloured = share(rows, (c) => c.chroma > 0.4 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
     console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s`);
     console.log(`  whole   ${tell(rows)} (the tenth, the middle, the ninetieth)`);
     console.log(`  middle  ${tell(rows.filter((c) => c.r < 0.18))}`);
