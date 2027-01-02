@@ -488,6 +488,19 @@
       ]
     },
     {
+      "name": "A foam lasts a song, and a kick bursts a film now and then",
+      "shard": "logic",
+      "run": "npm run foamlife",
+      "why": [
+        "PLAN 47z-7b: Foam Cells and Foam Light as they ship. No stick turns in either (it",
+        "sheared 17 cells to 6 in forty seconds); their films cling and drain,",
+        "with the kick on Film Popping; played on the solver's own film clock over a four-minute",
+        "song, one in twenty to one in three go, most within a fifth of a second of a kick,",
+        "almost none in the first minute or in ten minutes of silence. A foam that never bursts",
+        "and one gone in a minute both fail it, and no other look has either dial up."
+      ]
+    },
+    {
       "name": "A puff of air on the snare, and at no other time",
       "shard": "logic",
       "run": "npm run airbeat -- --node",
@@ -5315,8 +5328,9 @@
       "why": [
         "PLAN 47z-9 (presetsFoam.ts), foamlight's E apart from its plate (PLAN 19ak-40c): the",
         "wall's law and the looks' quiet cords again, then Foam Light at 256² stepped six seconds",
-        "with each of its own cords at full depth keeps nine in ten of the cells it kept without",
-        "them, and the cords moved the oil (the two runs' fields differ).",
+        "with its own stir and each of its own cords at full depth, as the look ships after every",
+        "pass (PLAN 47z-7b: it played the module's two, and never saw the stir laid since), keeps",
+        "nine in ten of the cells it kept without them, and the cords moved the oil.",
         "Main took 19.1 minutes on deploy 49263054522 (19ak-59), past the 16.8 measured for",
         "19ak-57 and one from its 20-minute timeout: alone in lab26, the timeout goes to 24."
       ]

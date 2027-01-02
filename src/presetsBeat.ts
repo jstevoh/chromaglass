@@ -286,6 +286,20 @@ const stone = (depth: number, size: number): SceneMapping =>
   ({ ...onHit('hatsHit', 'areaStone', depth, 0.12), size, masters: ['audioImpact'], role: 'stone' });
 
 /*
+  A film that bursts on the kick (PLAN 47z-7b), for the looks that are a foam.
+
+  Film Popping is how much of the soap that holds a film is gone, so how fast
+  the film drains. At rest these looks keep nearly all of it. A kick takes some
+  for as long as it sounds and gives it back: a tap on the dish goes through
+  every film at once, a thick one only shivers, and the one that had already
+  drained thin lets go. So the drum chooses the moment and the foam chooses the
+  film. Nothing is pushed, which is why it is not a deeper palm: a push shears
+  the cells that are not ready as well. On no master, as the glass the kick
+  firms is not: it adds no liquid and moves none.
+*/
+const burst = (depth: number): SceneMapping => onHit('kickHit', 'filmPop', depth, 0.12);
+
+/*
   A held note's draught (PLAN 57-31, 57-28): the straw with no drum on it.
 
   A singer or a synth holds a note, and somebody at the dish breathes out for
@@ -440,7 +454,9 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   comet: { add: [puff(0.6, 0.45, 1)] },
   'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
   'solar-flare': { add: [puff(0.6, 0.4, 1)] },
-  'foam-cells': { add: [stone(0.5, 1)] },
+  // The foams' stick is still (presetsFoam.ts): the kick bursts a film that has drained thin (PLAN 47z-7b).
+  'foam-cells': { add: [stone(0.5, 1), burst(0.35)] },
+  'foam-light': { add: [burst(0.35)] },
   splodascope: { add: [stone(0.4, 0.8)] },
   'clock-glass': { add: [stone(0.35, 0.5)] },
   /*
