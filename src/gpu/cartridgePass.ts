@@ -29,6 +29,8 @@ export interface PlateFluidFields {
   readonly surfaceHeight?: GPUTexture | null;
   readonly mix?: GPUTexture | null;
   readonly nematicQ?: GPUTexture | null;
+  /** The elastic liquid's stretch (Cxx, Cxy, Cyy, Czz) (gpu/polymerPlate.ts), for Physics Lens 2. */
+  readonly polymerC?: GPUTexture | null;
   /** The plate's real surface this frame (gpu/surface.ts), or null when it wrote none: what a rebuilt lens reads (wgsl/lensSurface.ts). */
   readonly surface?: GPUBuffer | null;
   /** The plate's view as its display maps a pixel: cos and sin of the turn, the shot's zoom, the shot's centre x and y. */
@@ -161,6 +163,7 @@ function cartridgeLayouts(device: GPUDevice): CartridgeLayouts {
         { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
         { binding: 14, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        { binding: 15, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
       ],
     });
     made = { bind, pipeline: device.createPipelineLayout({ label: 'cartridge pipeline layout', bindGroupLayouts: [bind] }) };
@@ -255,6 +258,7 @@ export class WebGPUCartridgePass {
   private cachedSurface: GPUTexture | null = null;
   private cachedMix: GPUTexture | null = null;
   private cachedNematic: GPUTexture | null = null;
+  private cachedPolymer: GPUTexture | null = null;
   private cachedPlateSurface: GPUBuffer | null = null;
 
   /**
@@ -490,6 +494,7 @@ export class WebGPUCartridgePass {
     mixTex: GPUTexture,
     nematicQ: GPUTexture,
     plateSurface: GPUBuffer,
+    polymerC: GPUTexture,
   ): GPUBindGroup {
     if (
       this.cachedBg
@@ -503,6 +508,7 @@ export class WebGPUCartridgePass {
       && this.cachedMix === mixTex
       && this.cachedNematic === nematicQ
       && this.cachedPlateSurface === plateSurface
+      && this.cachedPolymer === polymerC
     ) {
       return this.cachedBg;
     }
@@ -516,6 +522,7 @@ export class WebGPUCartridgePass {
     this.cachedMix = mixTex;
     this.cachedNematic = nematicQ;
     this.cachedPlateSurface = plateSurface;
+    this.cachedPolymer = polymerC;
     this.cachedBg = this.device.createBindGroup({
       label: 'cartridge bg',
       layout: this.bindGroupLayout,
@@ -535,6 +542,7 @@ export class WebGPUCartridgePass {
         { binding: 12, resource: viewOf(mixTex) },
         { binding: 13, resource: viewOf(nematicQ) },
         { binding: 14, resource: { buffer: plateSurface } },
+        { binding: 15, resource: viewOf(polymerC) },
       ],
     });
     return this.cachedBg;
@@ -593,7 +601,8 @@ export class WebGPUCartridgePass {
     const mixTex = fields?.mix ?? null;
     const nematicQ = fields?.nematicQ ?? null;
     const plateSurface = fields?.surface ?? null;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0);
+    const polymerC = fields?.polymerC ?? null;
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0) + (polymerC ? 128 : 0);
     // The mix, dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
     if (this.pipelineRevision === frame.revision || this.failedRevision === frame.revision) {
       if (this.pipelineRevision === frame.revision) this.pipelineFeedback = frame.usesFeedback;
@@ -639,6 +648,7 @@ export class WebGPUCartridgePass {
       mixTex ?? this.blankTex,
       nematicQ ?? this.blankNematic,
       plateSurface ?? this.blankPlateSurface,
+      polymerC ?? this.blankNematic,
     );
 
     // Timed like the plate it is drawn over (kit.ts `PassTiming` says why): at full size the lens is the dearest pass of its frame.

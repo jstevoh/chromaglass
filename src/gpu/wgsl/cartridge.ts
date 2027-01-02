@@ -14,6 +14,7 @@
  *   - `surfaceHeightTex` (@binding 11): live `SurfaceHeight` oil-layer thickness (`r32float`, metres; 1×1 = off)
  *   - `mixTex`           (@binding 12): live oil/water phase fraction (`mix.r` = oil share; 1×1 = off)
  *   - `nematicQTex`      (@binding 13): live 2D Beris–Edwards Q-tensor `(Q_xx, Q_xy, S, qCharge)` (`rgba32float`; 1×1 = off)
+ *   - `cg_polymer`       (@binding 15): the elastic liquid's stretch `(Cxx, Cxy, Cyy, Czz)`, 1 along each axis at rest (`rgba32float`, gpu/polymerPlate.ts; 1×1 = off)
  */
 
 /** Number of f32 scalars in `CartridgeUniforms` (416 bytes, 16-byte aligned). */
@@ -73,6 +74,8 @@ struct CartridgeUniforms {
 @group(0) @binding(13) var nematicQTex: texture_2d<f32>;
 // The plate's real surface, layer 0 then layer 1 (wgsl/plateSurface.ts packs it; wgsl/lensSurface.ts reads it). 16 bytes of zeros when the plate wrote none.
 @group(0) @binding(14) var<storage, read> cg_plateSurface: array<u32>;
+// The elastic liquid's stretch (Cxx, Cxy, Cyy, Czz) under Physics Lens 2 (gpu/polymerPlate.ts); one cell of zeros when it is off.
+@group(0) @binding(15) var cg_polymer: texture_2d<f32>;
 
 struct VsOut {
   @builtin(position) pos: vec4f,

@@ -115,6 +115,8 @@ export interface GpuStepParams {
   stickSlip?: number;
   /** Active Nematic, 0..1: lazy 2D Beris–Edwards Q-tensor active nematics pass docked to oil menisci; 0 off (PLAN 34a-18). */
   activeNematic?: number;
+  /** Physics Lens 2 shows: carry the elastic liquid's stress beside the plate and let it push (PLAN 34a-22-polymer). Absent on every other look. */
+  polymer?: boolean;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;

@@ -22,6 +22,7 @@ import { carrierDensity } from '../../lib/liquidProps';
 import { jamGain, oddViscCoeff, shearPower, shearScale } from '../../lib/rheology';
 import { MARBLE_SHARPEN_GAIN, oilPartitionStrength, stickSlipStrength } from '../../lib/marbling';
 import { NematicPlate } from '../nematicPlate';
+import { PolymerPlate } from '../polymerPlate';
 import { activeNematicStrength } from '../../lib/nematic';
 
 /**
@@ -457,6 +458,7 @@ export class FluidCover extends FluidReads {
   protected override stepBeside(enc: GPUCommandEncoder, p: GpuStepParams): void {
     this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
     super.stepBeside(enc, p);
+    this.stepPolymer(enc, p);
     const nem = activeNematicStrength(p.activeNematic ?? 0);
     if (nem <= 0.001) {
       if (this.nematicPlate) { this.nematicPlate.dispose(); this.nematicPlate = null; }
@@ -466,6 +468,59 @@ export class FluidCover extends FluidReads {
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
     const oilTex = this.mix && this.mixLive ? this.mix.read : null;
     this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem, travel, this.particleTiming);
+  }
+
+  /** The elastic liquid's stress (PLAN 34a-22-polymer, gpu/polymerPlate.ts): made the first step its lens shows, dropped the step it does not. */
+  private stepPolymer(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    if (!p.polymer) {
+      if (this.polymerPlate) {
+        // The groups `besideForce` kept were made over this plate's buffer: dropped with it, or a lens switched on and off all night would keep every one.
+        for (const key of this.groups.keys()) if (key.startsWith('addPolymer:')) this.groups.delete(key);
+        this.polymerPlate.dispose(); this.polymerPlate = null;
+      }
+      return;
+    }
+    if (!this.polymerPlate) this.polymerPlate = new PolymerPlate(this.device, this.dishMetres);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    this.polymerPlate.step(enc, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, this.particleTiming);
+  }
+
+  /**
+   * What the fields beside the plate push the liquid with, one line a field.
+   * Called once a step by fluid.ts, after the thin gap's `hsMid` copy and the
+   * confinement and ahead of either solve, so what is added to `vel` here is
+   * the speed that push would hold the liquid to against the glass at the
+   * rest gap, which is how the solve takes the current and the swirl too: it
+   * corrects it to the gap each place has and makes it conserve liquid.
+   * `perSecond` is this step's solver units to a plate width a second, so a
+   * speed of u metres a second is u * perSecond / dishMetres. With no such
+   * field up it opens no pass and writes nothing.
+   *
+   * On the old open plate there is no glass for that speed to be held
+   * against (a push is kept there, step on step), so the elastic stress is
+   * carried and seen but does not push.
+   */
+  protected besideForce(p: GpuStepParams, perSecond: number): void {
+    if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {
+      // The shaken dish's kernel: it lays a field of metres a second over the flow, inside the rim, whose field it is.
+      const pipe = this.pipeline('addFaraday', VEL);
+      if (pipe) {
+        const { zu, n, id } = this.polymerPlate.flow;
+        const args = this.arg('add polymer', [n, 0, 0, perSecond / this.dishMetres]);
+        const key = `addPolymer:${this.vel.read.label}:${id}`;
+        let group = this.groups.get(key);
+        if (!group) {
+          group = bindGroup(this.device, pipe, [this.sim, args, this.vel.read, this.vel.write, zu]);
+          this.groups.set(key, group);
+        }
+        const pass = this.stage('beside force');
+        pass.setPipeline(pipe);
+        pass.setBindGroup(0, group);
+        const w = Math.ceil(this.N / 8);
+        pass.dispatchWorkgroups(w, w);
+        this.vel.swap();
+      }
+    }
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {

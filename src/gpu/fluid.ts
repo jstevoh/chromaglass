@@ -165,7 +165,7 @@ export class WebGPUFluid extends FluidAirCarry {
       // The slosh's flow over the dye's (18a-13): waited for when the look tips its dish.
       ['addSlosh', [VEL], open.slosh],
       // The shaken dish's wave streaming onto the plate flow (48f-10).
-      ['addFaraday', [VEL], open.faraday],
+      ['addFaraday', [VEL], open.faraday || open.physicsLens === 2],
       // Viscosity diffuses velocity only; no caller diffuses dye via jacobi.
       ['jacobi', [VEL], true],
       ['dyeDisperse', [dye], false],
@@ -886,6 +886,7 @@ export class WebGPUFluid extends FluidAirCarry {
       this.run(pass, 'confine', this.vel.write, list2(this.vel.read, w), this.arg8('confine', Math.min(2, p.vorticity ?? 0) * CONFINE, 0, 0, 0));
       this.vel.swap();
     }
+    this.besideForce(p, perSecond); // what the fields beside the plate push with (fluid/cover.ts)
     /*
       8.8. The spun dish's swirl (PLAN §22): only while something spins.
       Worked out ahead of either solve, because it reads nothing they write
