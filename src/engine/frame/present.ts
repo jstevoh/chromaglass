@@ -202,7 +202,26 @@ export function makePresent(refs: PresentRefs) {
 
     // The beads, on the frames they moved (`moved()`; null: the last
     // mask stands), drawn on the GPU (14ab-6). Off, the shader is told 0.
-    const beadMask = (currentSettings.beads ?? 0) > 0 ? beadsRef.current.moved() : null;
+    /*
+      The field is told here, too, whether the look wants rings or drops. It
+      is told in its step (`stepPlateBeads`), and that was the only place,
+      but a frame is drawn before the first step: the page opens, the plate
+      is up and the solver is still waiting for its kernels. The field is
+      new then, so it says it moved, and it had never been stepped, so it
+      still held the 0 it is made with and handed the plate a mask of rings.
+      A look of drops builds the rings' kernel behind the show
+      (`BeadMask.prepare`), so the plate compiled it on that frame, and made
+      the mask's texture square only to make it again twice as wide one step
+      later. The Mac's startup check read it on 2027-01-01 as the one
+      pipeline built on a frame in Classic's opening (`plate/beadRings`);
+      in the cloud `node scripts/openingtime.mjs --bar` read 1 built on a
+      frame, and 0 with this line. Setting it is one comparison on a frame
+      where it has not changed, and the step's own line stays, because the
+      step reads the number before any frame is presented.
+    */
+    const beadsOn = (currentSettings.beads ?? 0) > 0;
+    if (beadsOn) beadsRef.current.drops = currentSettings.beadDrops ?? 0;
+    const beadMask = beadsOn ? beadsRef.current.moved() : null;
 
     const beatPhase = beatClockRef.current?.period > 0
       ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0

@@ -490,8 +490,8 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share, spec), displayRecipe(device, f, toTexture, aux, mask, share, spec), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass and a slit-scan camera (post.ts), the five that hold a chain from the first frame.
-    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit;
+    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass, a slit-scan camera, Living Matter and the optics (post.ts), the seven that hold a chain from the first frame.
+    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics;
     const targetFormat = open.camera ? camFormat : chain ? picture : format;
     const targetTex = open.camera || chain;
     const targetAux = open.camera;

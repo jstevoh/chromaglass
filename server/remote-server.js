@@ -29,7 +29,7 @@ import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
-import { oscQueryRespond } from './oscquery.js';
+import { oscQueryAnswers, oscQueryRespond } from './oscquery.js';
 import { startDawBridge } from './dawBridge.js';
 import { artnetConfig, artnetInPort, artnetInUniverse, createLightsOut, decodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -250,6 +250,13 @@ const handle = (req, res) => {
     return;
   }
   // OSCQuery 1.0 discovery (`GET /?HOST_INFO`, `GET /oscquery`, `GET /oscquery/...`, PLAN 54x-5).
+  // It is answered where the OSC door itself listens and to nobody else
+  // (`oscQueryAnswers`, PLAN 63-rev-oscdoor): a Pro show with OSC In on, a caller on
+  // this machine or, when the door is open to the network, on it; never what
+  // the tunnel carried in, and never a web page at another address. There is no
+  // `Access-Control-Allow-Origin` here on purpose: the programs this is for are
+  // not pages and need none, and with it any page could read this machine's
+  // name and address. A caller turned away is told so, and nothing else.
   if (req.method === 'GET') {
     const oscq = oscQueryRespond(url, {
       name: instanceLabel(hostname()),
@@ -257,7 +264,22 @@ const handle = (req, res) => {
       oscPort: oscSocket ? OSC_PORT : 0,
     });
     if (oscq) {
-      const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+      const from = req.socket.remoteAddress ?? '';
+      const answered = oscQueryAnswers({
+        door: proLinks() ? oscInMode(oscStatus) : 'off',
+        loopback: LOOPBACK.test(from),
+        near: isPrivateAddress(from),
+        forwarded: !!(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip']),
+        host: req.headers.host,
+        origin: req.headers.origin,
+        names: [hostname(), localName.name()],
+      });
+      const headers = { 'Cache-Control': 'no-store' };
+      if (!answered) {
+        res.writeHead(403, { ...headers, 'Content-Type': MIME['.json'] });
+        res.end(JSON.stringify({ error: 'OSCQuery answers programs on this machine or this network while OSC In is on (Pro).' }));
+        return;
+      }
       if (oscq.status === 204) { res.writeHead(204, headers); res.end(); return; }
       res.writeHead(oscq.status, { ...headers, 'Content-Type': MIME['.json'] });
       res.end(JSON.stringify(oscq.body));
