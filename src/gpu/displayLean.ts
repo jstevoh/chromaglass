@@ -135,6 +135,8 @@ const GATES: readonly Gate[] = [
   // 62-2: the fires' sum over the plate, and the black water in the dish (plateFireLight.ts). Default 0; Embers sets both.
   { test: 'U.fireLamp > 0.001', may: above('fireLamp'), corded: ['fireLamp'] },
   { test: 'U.edgeLamp > 0.001', may: above('edgeLamp'), corded: ['edgeLamp'] },
+  // 62-5: the chemical clock's luminol light on the activator alone (plateClockGlow.ts). Default 0; Night Rings sets it.
+  { test: 'U.clockGlow > 0.001', may: above('clockGlow'), corded: ['clockGlow'] },
   { test: 'U.inkWater > 0.001', may: above('inkWater'), corded: ['inkWater'] },
 ];
 

@@ -37,7 +37,16 @@
  *      circle the fingers' mean brightness is under 15 % of full and the
  *      gaps' over a third (a picture that came back black, or a plate drawn
  *      upside down against the field, fails here or in 1)
+ *      The same is asked of the thin plate (Thin Gap on, the liquid at the
+ *      default 0.45), which is how the app runs every look: the other cases run
+ *      the deep plate, whose separation is another kernel
  *   4. none of it makes or loses ferrofluid
+ *
+ * What stood in the gaps (PLAN 9aa-13). Line 3 read 13% from the day a thin film
+ * was first drawn as dark as it is (38j): ferrofluid at 2% to 20% of the gap,
+ * which the separation step itself was spreading out of the fingers. The well in
+ * `phaseMu` (labyrinth.ts) says why, and `npm run ferroedge` holds the same
+ * thing on one thread without a GPU. The thin plate read 26% then.
  *
  * Why line 1 starts at the second circle. Until 2026-12-25 it read 0.06 and
  * 0.09, and asked for none on all four circles without a strong magnet. When
@@ -294,9 +303,10 @@ try {
     ['Magnet Garden, no magnet', { ...GARDEN, magnetStrength: 0 }, 'magnet-garden'],
     ['Magnet Garden, the hand\'s magnet', { ...GARDEN, ...HAND }, 'magnet-garden'],
     ['Magnet Garden, a magnet under the onset', { ...GARDEN, ...FAR }, 'magnet-garden'],
+    ['Magnet Garden on the thin plate, the hand\'s magnet', { ...GARDEN, ...HAND, thinGap: 1, gapThickness: 0.45 }, 'magnet-garden'],
     ['Magnet Garden, a magnet half way up the ramp', { ...GARDEN, ...MID }, 'magnet-garden'],
   ];
-  // The three rings cases belong to 'rings', the ramp's middle to 'ramp'.
+  // The four rings cases belong to 'rings', the ramp's middle to 'ramp'.
   const group = (name) => (name.includes('half way up the ramp') ? 'ramp' : 'rings');
   const got = {};
   for (const [name, over, look] of cases) {
@@ -320,6 +330,7 @@ try {
   console.log('');
   const none = got['Magnet Garden, no magnet'], own = got['Magnet Garden, a magnet under the onset'];
   const garden = got['Magnet Garden, the hand\'s magnet'];
+  const thin = got['Magnet Garden on the thin plate, the hand\'s magnet'];
   const mid = got['Magnet Garden, a magnet half way up the ramp'];
   const counts = (m) => m.on.map(c => c.fingers + c.wide).join('/');
   if (want('rings')) {
@@ -335,6 +346,9 @@ try {
     check('drawn black, with the dish lit between them',
       garden.on[1].dark < 0.15 && garden.on[1].lit > 1 / 3,
       `fingers ${(garden.on[1].dark * 100).toFixed(0)}%, gaps ${(garden.on[1].lit * 100).toFixed(0)}%`);
+    check('and on the thin plate the look runs on, the dish is lit between them too',
+      thin.on[1].fingers + thin.on[2].fingers > 0 && thin.on[1].dark < 0.15 && thin.on[1].lit > 1 / 3,
+      `${counts(thin)} on the four circles; fingers ${(thin.on[1].dark * 100).toFixed(0)}%, gaps ${(thin.on[1].lit * 100).toFixed(0)}%`);
   }
   if (mid) {
     console.log(`  half way up the ramp: ${counts(mid)} fingers on the four circles in ${mid.on[1].sectors} sectors`);

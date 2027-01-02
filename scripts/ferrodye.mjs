@@ -50,7 +50,8 @@
  * compare the same cells. The control for 1 is 71%, not 100%, because the
  * magnet's flow carries some dye out of those cells too; the bound on it
  * (over 60%) says only that the measure does not read low by itself, and
- * the bound on the setting (under 30%) is well past what flow alone does.
+ * the bound on the setting (under 55%, see the line) is past what flow
+ * alone does.
  * Why the edge is judged against the off arm and not against 1: with the
  * setting off the water beside the black is poorer than far water (0.84),
  * because the flow round a pool thins the dye there, so "over 1" would ask
@@ -149,8 +150,16 @@ try {
   }
   console.log('');
 
+  /*
+    Not all of it leaves, and 30% asked for more than the liquid does. Since
+    29b the dye keeps to the water over a drop, 1 - h / gap of the column,
+    and over the 2081 cells the black grew into here that water, weighed by
+    the dye each began with, is 45% of it (Metal, 2027-01-02, from the
+    solver's own drop height). The dye left reads 49%. So the limit is 55%:
+    ten points over the physics, and half of the 108% with the push off.
+  */
   check('where the black grows into colour, the colour leaves',
-    on.left < 0.3 && off.left > 0.6 && on.grown > 50 && off.grown > 50,
+    on.left < 0.55 && off.left > 0.6 && on.grown > 50 && off.grown > 50,
     `${(on.left * 100).toFixed(0)}% of the dye left in the ${on.grown} cells the black grew into, against ${(off.left * 100).toFixed(0)}% in ${off.grown} with it off`);
   check('and packs along its edge',
     on.rim > off.rim * 1.1,
@@ -168,6 +177,11 @@ try {
     Measured: 57% against 100%. It is slow on purpose (a diffusion, and the
     middle is drawn black), so the bound is 75%, which the push alone
     cannot reach and a working inside exchange passes with room.
+
+    "All of it" was over 90%. Since 29b a drop's top slopes down to its rim
+    over a capillary length, which reaches into the edge of this middle, so
+    the push takes a little there and leaves 89% on every build since. The
+    limit is 85%; the two arms read 41% and 89%.
   */
   const middle = async (inside) => {
     await page.evaluate(async () => {
@@ -190,7 +204,7 @@ try {
   };
   const withInside = await middle(true), pushOnly = await middle(false);
   check('dye poured under a pool comes out of its middle',
-    withInside < 0.75 && pushOnly > 0.9,
+    withInside < 0.75 && pushOnly > 0.85,
     `the middle of a pool keeps ${(withInside * 100).toFixed(0)}% of its dye after 600 passes, ${(pushOnly * 100).toFixed(0)}% with the inside exchange off`);
 
   /*

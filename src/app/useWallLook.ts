@@ -8,6 +8,8 @@ import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { lockHarmony } from '../lib/picturePalette';
 import { isUserPresetId } from '../lib/userPresets';
+import { callOffGo } from '../lib/goWait';
+import { handFadeNow } from '../lib/handFadeStore';
 import type { MusicIntelResult } from '../hooks/useMusicIntelligence';
 import type { ScreenLike } from '../hooks/useCastSession';
 import type { DeskLayout } from '../lib/deskLayout';
@@ -199,10 +201,20 @@ export function useWallLook({
     ride.setWallOverlay(null);
   }, [ride]);
   useLayoutEffect(() => {
+    /*
+      A look part way in by hand, either way through Preview. The bar follows
+      the desk's plate, which changes here: going in, the wall was left on the
+      look from before the bar was touched, and coming out, the wall took the
+      copy's half-way blend. Both were a step in front of the room. So the
+      hand lets go first, and going in the wall keeps what it was showing.
+    */
+    const byHand = handFadeNow() !== null && draftWanted !== (wallLookRef.current !== null);
+    if (byHand) callOffGo();
+    const shown = (byHand ? ride.fadeOverlay as VisualizerSettings | null : null) ?? settingsRef.current;
     if (draftWanted && !wallLookRef.current) {
       const plate = wallRef.current?.describePlate() ?? null;
       setWallLook({
-        settings: settingsRef.current, target: null, presetId: pinnedPresetId, castPresetId: activePresetId, presetSeq,
+        settings: shown, target: null, presetId: pinnedPresetId, castPresetId: activePresetId, presetSeq,
         seedCount, clearTrigger, drainTrigger, spinFlick, backLook, docId,
         plate,
       });
@@ -221,6 +233,8 @@ export function useWallLook({
       setDrainTrigger(w.drainTrigger);
       setSpinFlick(w.spinFlick);
       if (!designing) {
+        // The copy's blend is not the wall's look, and the settings below replace it.
+        if (byHand) ride.setFadeOverlay(null);
         // Out of Preview with the wall still up: the desk goes back to what
         // the room is seeing (where a Send's fade was taking it, if one was
         // under way), and to the saved look that was open.

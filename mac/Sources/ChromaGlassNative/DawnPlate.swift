@@ -116,8 +116,8 @@ final class DawnPlate: NSObject {
     private let child = Process()
     let toChild = Pipe()
     private let fromChild = Pipe()
-    /// The helper's output not yet a whole line: the reader's own (its handler's queue).
-    var pending = Data()
+    /// The helper's output, cut into lines (core `LineReader`): the reader's own (its handler's queue).
+    var pending = LineReader()
     /// The control clock's link (`--clock view`), on the main thread.
     var viewLink: CADisplayLink?
     /// Whether the frames began (the first `ready`): main thread.

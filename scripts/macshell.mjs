@@ -68,6 +68,7 @@ import { asksCore } from './macshell-plateasks.mjs';
 import { cameraRateCore } from './macshell-camerarate.mjs';
 import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
+import { linesCore } from './macshell-lines.mjs';
 import { rungCore } from './macshell-platerung.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { pageAskCore } from './macshell-pageask.mjs';
@@ -780,6 +781,13 @@ try {
   startsCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the start count part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-3. the plate helper's output, cut into lines (scripts/macshell-lines.mjs) ──
+try {
+  linesCore({ check, probeSays, root });
+} catch (err) {
+  check('the helper lines part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2h-2. the plate's own reading: the light in the surface on screen, what the page paints

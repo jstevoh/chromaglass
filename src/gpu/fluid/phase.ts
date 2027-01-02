@@ -9,7 +9,8 @@
  *   a second it ran half as fast per second as at 60, and at 384^2 slower than
  *   at 256^2.
  * - Moreover, on a thin gap `phaseCHVolume` uses degenerate interface-only
- *   mobility `4m(1 - m)` (to prevent Ostwald ripening, `ferrorest.mjs`), which
+ *   mobility (to prevent Ostwald ripening, `ferrorest.mjs`; `4m(1 - m)` then,
+ *   `PHASE_MOB` in `labyrinth.ts` and on both plates since 9aa-13), which
  *   transports along the interface (surface diffusion, relaxing on `R^4 / (8 M dx^4)`
  *   at hundreds of seconds) rather than by bulk Hele-Shaw Darcy flow. Between
  *   two plates separated by `b`, a drop of radius `R` relaxes by two-phase
@@ -109,6 +110,8 @@ export const PHASE_WELL_STEEP = 0.75;
  * diffuse interface rests at a width that goes as √(κ / W) and costs a
  * tension that goes as √(κ W) (Cahn and Hilliard 1958), so the well is the
  * term that says how sharp an edge is: W up is a narrower, stiffer edge.
+ * (The well's shape is `phaseMu`'s, in `labyrinth.ts`: since PLAN 9aa-13 its
+ * clear side is the obstacle's, scaled so W means the same tension and width.)
  *
  * #1119 anchored W = 1 at 0.75 and ran it linearly down to 0.25 at 0. That
  * softened every look on the default 0.35 (and the owner's own looks at

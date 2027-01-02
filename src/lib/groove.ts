@@ -112,6 +112,18 @@ export type Feel = 'half' | 'even' | 'double';
 /** Beats from one backbeat to the next, for each feel. */
 export const BACKBEAT_BEATS: Readonly<Record<Feel, number>> = { half: 4, even: 2, double: 1 };
 
+/**
+ * How many bars a count of five or seven is kept once this ear stops being
+ * sure of it (57-95b), before the grid goes back to what it counts by itself.
+ * A fill, a break or a verse without its bass leaves the ear unsure for a bar
+ * or two while the song is still in five, and a Swirl that stopped going round
+ * for that would be wrong twice, out and back again. Four because that is the
+ * shortest phrase: after it the song has more likely changed than paused. A
+ * choice and not a measurement, so it is written here once, and
+ * `npm run grooveuses` (group `lapse`) reads it from here.
+ */
+export const COUNT_KEPT_BARS = 4;
+
 export interface GrooveNow {
   /** Beats in the bar, where the ear is sure of it. Null while unsure, when the grid's own `beats` stands. */
   beats: 3 | 4 | 5 | 7 | null;

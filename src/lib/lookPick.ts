@@ -6,6 +6,7 @@ import { CUT_BASE } from '../presetsCut';
 import { STACK_BASE } from '../presetsStacked';
 import { KIND_BASE } from '../presetsKinds';
 import { VIDEO_BASE } from '../presetsVideo';
+import { NIGHT_BASE } from '../presetsNight';
 
 /**
  * Which shipped look a random pick lands on: the phone's Surprise me, a new
@@ -35,7 +36,21 @@ import { VIDEO_BASE } from '../presetsVideo';
  *    Pop Mandala (presetsKinds.ts) is Lava Pop's dish in a mirror and Howlround
  *    (presetsVideo.ts) is Galaxy with a camera on it. At 1 each such a liquid
  *    came up twice as often as any other, and pushed the pack down to one pick
- *    in twenty-five (59-18);
+ *    in twenty-five (59-18). And they take turns: when the liquid comes round
+ *    again the pick is the one of them played longest ago, a look not yet
+ *    played first. Drawn afresh each time, one of a pair could come up three
+ *    visits running while the other waited; with Night Rings (62-5) the shipped
+ *    set was 87 house looks on 71 liquids and two hundred picks reached 78.3
+ *    of them, a hair under nine in ten. Taking turns reaches 82. A longer memory was
+ *    tried instead: at 60 it reached 78.7, but it kept the liquids under the
+ *    moiré pack out for so long that the pack fell to 3.2% of picks;
+ *  - a pack that was kept out is owed the picks it missed. Its looks lie on
+ *    seven liquids, and when all seven are among the last `RECENT` the pack has
+ *    nothing to offer and its sixteenth went to the house: 3.8 to 4.2% of
+ *    20,000 picks over five seeds, so whether it kept above four in a hundred
+ *    was the seed's luck. The next pick it can be in, its share is a sixteenth
+ *    for that pick and one for each missed, up to `PACK_SHARE_MOST`: 4.3 to
+ *    4.6% on the same five seeds;
  *  - a pack this copy does not have weighs nothing (`locked`, which the
  *    callers answer from `isPackLocked` in tierGates: this lib does not read
  *    the licence).
@@ -58,6 +73,8 @@ import { VIDEO_BASE } from '../presetsVideo';
  * physically plausible as choosing one from the menu: nothing here mixes them.
  */
 export const PACK_SHARE = 1 / 16;
+/** The most of one pick a pack takes, however many it has missed: a chance that it comes up, never a certainty. */
+export const PACK_SHARE_MOST = 1 / 4;
 export const RECENT = 53;
 
 /**
@@ -68,10 +85,10 @@ export const RECENT = 53;
 export const openingPool = (looks: readonly Preset[]): Preset[] => looks.filter(p => !gelsOn(p.settings) && !slitOn(p.settings));
 
 /**
- * The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films, a kind look its house look,
+ * The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films, a kind look its house look, a night look the one it is the dark of,
  * a look with card or gels on the glass or filmed through a slit the one under it (loose gels on clean glass are a look of their own).
  */
-const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE, ...CUT_BASE]);
+const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE, ...CUT_BASE, ...NIGHT_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
 /**
@@ -82,6 +99,12 @@ export const liquidOf = (id: string): string => BASE.get(id) ?? id;
  * not bring back the look the phone's Surprise me just played.
  */
 const recent: string[] = [];
+
+/** The house looks a pick has landed on this show, each once, longest ago first: whose turn it is among the looks of one liquid. */
+const played: string[] = [];
+
+/** How many picks in a row each pack has been kept out of, every liquid it is laid over being a recent one. */
+const missed = new Map<string, number>();
 
 export function pickLook(
   pool: readonly Preset[],
@@ -95,10 +118,6 @@ export function pickLook(
     liquids.add(liquidOf(p.id));
     if (p.id !== currentId) playable.push(p);
   }
-  const dishSize = new Map<string, number>();
-  for (const p of playable) if (!p.pack) dishSize.set(liquidOf(p.id), (dishSize.get(liquidOf(p.id)) ?? 0) + 1);
-  const houseWeight = (p: Preset): number => 1 / (dishSize.get(liquidOf(p.id)) ?? 1);
-
   // Only pools up to RECENT need a smaller window; larger pools keep the full
   // RECENT memory (not floor(n / 2), which would cut a 70-liquid pool to 35).
   const memory = liquids.size > RECENT ? RECENT : Math.floor(liquids.size / 2);
@@ -109,13 +128,34 @@ export function pickLook(
   if (!fresh.length) fresh = playable;
   if (!fresh.length) return undefined;
 
+  // Whose turn it is on each liquid: the earliest place in `played` among its looks (-1, never played), and how many stand there.
+  const turn = new Map<string, { at: number; n: number }>();
+  for (const p of fresh) {
+    if (p.pack) continue;
+    const at = played.indexOf(p.id), t = turn.get(liquidOf(p.id));
+    if (!t || at < t.at) turn.set(liquidOf(p.id), { at, n: 1 });
+    else if (at === t.at) t.n++;
+  }
+  const houseWeight = (p: Preset): number => {
+    const t = turn.get(liquidOf(p.id));
+    return t && played.indexOf(p.id) === t.at ? 1 / t.n : 0;
+  };
+
   // A pack's share is taken of what this pick can land on, so the packs are counted here, after the looks just
   // played are out. With no house look left to share with, the packs' looks are even.
   const packSize = new Map<string, number>();
   for (const p of fresh) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
   const house = fresh.reduce((sum, p) => sum + (p.pack ? 0 : houseWeight(p)), 0);
-  const packWeight = house > 0 ? (house * PACK_SHARE) / (1 - PACK_SHARE * packSize.size) : 1;
-  const weight = (p: Preset): number => (p.pack ? packWeight / (packSize.get(p.pack) ?? 1) : houseWeight(p));
+  // And a pack kept out (every liquid it is laid over was just played) is owed the picks it missed.
+  const share = new Map<string, number>();
+  for (const pack of new Set(playable.flatMap(p => p.pack ?? []))) {
+    if (packSize.has(pack)) { share.set(pack, Math.min(PACK_SHARE_MOST, PACK_SHARE * (1 + (missed.get(pack) ?? 0)))); missed.delete(pack); }
+    else missed.set(pack, (missed.get(pack) ?? 0) + 1);
+  }
+  // Together never more than three quarters, so the house always has a share to divide by.
+  const owed = [...share.values()].reduce((sum, v) => sum + v, 0), packs = Math.min(3 / 4, owed);
+  const packWeight = (pack: string): number => (house > 0 ? (house * (share.get(pack) ?? 0) * (packs / owed)) / (1 - packs) : 1);
+  const weight = (p: Preset): number => (p.pack ? packWeight(p.pack) / (packSize.get(p.pack) ?? 1) : houseWeight(p));
 
   const total = fresh.reduce((sum, p) => sum + weight(p), 0);
   let r = rand() * total;
@@ -129,8 +169,13 @@ export function pickLook(
   if (prior !== -1) recent.splice(prior, 1);
   recent.push(picked);
   if (recent.length > RECENT) recent.shift();
+  if (!chosen.pack) {
+    const was = played.indexOf(chosen.id);
+    if (was !== -1) played.splice(was, 1);
+    played.push(chosen.id);
+  }
   return chosen;
 }
 
 /** For the checks: start a show's memory clean. */
-export function forgetPicks(): void { recent.length = 0; }
+export function forgetPicks(): void { recent.length = 0; played.length = 0; missed.clear(); }

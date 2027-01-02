@@ -165,7 +165,7 @@ export class WebGPUFluid extends FluidAirCarry {
       // The slosh's flow over the dye's (18a-13): waited for when the look tips its dish.
       ['addSlosh', [VEL], open.slosh],
       // The shaken dish's wave streaming onto the plate flow (48f-10).
-      ['addFaraday', [VEL], open.faraday],
+      ['addFaraday', [VEL], open.faraday || open.physicsLens === 2],
       // Viscosity diffuses velocity only; no caller diffuses dye via jacobi.
       ['jacobi', [VEL], true],
       ['dyeDisperse', [dye], false],

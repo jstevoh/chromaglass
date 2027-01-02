@@ -20,7 +20,7 @@
  */
 
 import {
-  ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig,
+  ENGINE_DEFAULT_ENERGY, createLightsEngine, normalizeRig, rigFromArtnetConfig, rigOverflow,
 } from './lightsEngine.js';
 import { releaseFrames, sendThenDone } from './lightsRelease.js';
 import {
@@ -416,7 +416,9 @@ export function createLightsOut({ initial = null, proLinks, getPlate, onState, c
     energy: cfg.energy,
     flashLimit: cfg.flashLimit,
     fadeMs: cfg.fadeMs,
-    rig: cfg.rig,
+    // Echo overflow beside the rig so the desk and phone patch editors report
+    // groups past channel 512 using the engine's own bounds check (PLAN 63-rev-past512).
+    rig: cfg.rig ? { ...cfg.rig, overflow: rigOverflow(cfg.rig) } : null,
     locating,
     locatingGroupId: locateGroupId,
     pro: Boolean(proLinks()),

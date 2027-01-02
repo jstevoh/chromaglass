@@ -19,7 +19,8 @@
  * leaves no mark: nothing helped.
  *
  * `useGoLabel` is the Go button's words. While a look waits the button says
- * "Go now", because that is what a second press does.
+ * "Go now", because that is what a second press does, and while one is part way
+ * in by hand it says "Finish" (PLAN 10-go-t).
  *
  * All three read the waiting Go from its own store (lib/goWait.ts), not from
  * props: the ring moves thirty times a second and the cue panel is memoised
@@ -30,6 +31,7 @@ import { useEffect, useRef, type PointerEvent } from 'react';
 import { Segmented } from './ui';
 import { GO_ON_OPTIONS, goHowLine } from '../lib/goOnMusic';
 import { goWaitLine, useGoLanded, useGoWait } from '../lib/goWait';
+import { useHandFadeName } from '../lib/handFadeStore';
 import type { GoOn } from '../types';
 
 export function GoOnPicker({ value, onChange, height, testId }: { value: GoOn; onChange: (v: GoOn) => void; height: number; testId: string }) {
@@ -80,7 +82,9 @@ export function GoStatus({ testId }: { testId: string }) {
 /** The Go button's words: the look it sends, or, while one waits for the music, that a press sends it now. */
 export function useGoLabel(next: { name: string } | null | undefined): string {
   const wait = useGoWait();
+  const hand = useHandFadeName();
   if (wait) return `Go now: ${wait.name}`;
+  if (hand) return `Finish ${hand}`;
   return next ? `Go to ${next.name}` : 'Nothing cued';
 }
 

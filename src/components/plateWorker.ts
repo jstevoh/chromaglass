@@ -375,6 +375,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     }, { contract: null, injectStyles: [], liquids: [], fromPreset: null }),
     adoptPreset: (presetId, extras) => command({ op: 'adoptPreset', presetId, extras }),
     handoff: (seconds, phase) => command({ op: 'handoff', seconds, phase }),
+    handBlend: (blend) => command({ op: 'handBlend', blend }),
     rack: (seconds, back, two) => {
       command({ op: 'rack', seconds, back, two });
       // As `rackStage` starts it (lib/stageClocks.ts); which projector leads never depends on the back's dyes.

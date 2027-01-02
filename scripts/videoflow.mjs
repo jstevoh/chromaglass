@@ -315,7 +315,17 @@ check('control: the card turned over lands the other way on both', loopTurned.up
   same tipped.
 */
 {
-  const W = 64, H = 40, data = new Uint8ClampedArray(W * H * 4);
+  /*
+    The picture is 120 by 72 (5:3). The loop pinned below poured every picture
+    into one fixed box, 120 cells by 72 at this size, whatever its shape, so a
+    picture of another shape was poured squashed (37x-12e-l). PR 2773 gives the
+    box the picture's own shape. This picture was 64 by 40 until then, and at
+    8:5 the box that keeps its shape is two rows taller than the pinned one:
+    the line could not hold for any pour that gets that shape right. At 5:3 the
+    two boxes are the same cells, so what the line says is still exactly what
+    it asks, and a box one cell off in either rule still turns it red.
+  */
+  const W = 120, H = 72, data = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4, left = x < W / 2, low = y < H / 2;
     data[i] = left ? 240 : 30; data[i + 1] = low ? 220 : 40; data[i + 2] = left === low ? 200 : 20; data[i + 3] = 255;

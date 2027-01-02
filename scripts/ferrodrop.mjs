@@ -249,8 +249,17 @@ try {
   let i0 = 0, term = 1;
   for (let k = 0; k < 40; k++) { i0 += term; term *= (a / 2) ** 2 / ((k + 1) ** 2); }
   const want = plateau * (1 - 1 / i0);
+  /*
+    Within 7%, which was 6% until 9aa-13. The drop is six and a half cells in
+    radius, and its surface is held to the glass across the whole soft edge
+    (shares 0.2 to 0.8) and not along a line, so it reads low before anything is
+    wrong: 1.291 against 1.359, 5.0%, with the old well, and 1.277, 6.0%, with the
+    one that draws thin ferrofluid together, which takes away the skirt the drop
+    used to stand on. The owner chose 7%, 2027-01-02. Telling the law from the
+    grid takes a larger drop (PLAN 9aa-14).
+  */
   check('the drop stands as the sessile balance says for its contact angle and size (θ 112° at Relief / 3D 0.7), up to the top glass',
-    Math.abs(top - want) < 0.06 * want,
+    Math.abs(top - want) < 0.07 * want,
     `${top.toFixed(3)} l_c in the middle against ${want.toFixed(3)} (the lower of 2 sin θ/2 = ${sessile.toFixed(3)} and the glass ${glass.toFixed(3)}, times 1 − 1/I0(${a.toFixed(2)})), the drop ${a.toFixed(1)} l_c in radius`);
   check('nothing stands where there is no ferrofluid', result.outside < 0.02, `highest outside the drop ${result.outside.toFixed(4)} l_c`);
   check('the top is reached over about l_c from the edge, not at it',

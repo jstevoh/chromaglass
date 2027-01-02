@@ -14,6 +14,7 @@
  *   - `surfaceHeightTex` (@binding 11): live `SurfaceHeight` oil-layer thickness (`r32float`, metres; 1×1 = off)
  *   - `mixTex`           (@binding 12): live oil/water phase fraction (`mix.r` = oil share; 1×1 = off)
  *   - `nematicQTex`      (@binding 13): live 2D Beris–Edwards Q-tensor `(Q_xx, Q_xy, S, qCharge)` (`rgba32float`; 1×1 = off)
+ *     A built-in lens with a solver field of its own (`ownField`, wgsl/physicsCartridges.ts) finds that field here instead, while it is the one drawn.
  */
 
 /** Number of f32 scalars in `CartridgeUniforms` (416 bytes, 16-byte aligned). */

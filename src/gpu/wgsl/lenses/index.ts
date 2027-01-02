@@ -19,7 +19,7 @@ import type { BuiltInPhysicsCartridge } from '../physicsCartridges';
 import { OOBLECK_LENS, OOBLECK_BODY_WGSL } from './oobleck';
 import { MICA_LENS } from './mica';
 import { SCHLIEREN_LENS } from './schlieren';
-import { POLYMER_LENS } from './polymer';
+import { POLYMER_LENS, POLYMER_BODY_WGSL } from './polymer';
 import { NEMATICS_LENS, NEMATICS_BODY_WGSL } from './nematics';
 import { OPAL_LENS } from './opal';
 import { PILOT_WAVE_LENS } from './pilotWave';
@@ -39,7 +39,7 @@ const own = (lens: BuiltInPhysicsCartridge | null): RebuiltLens | null => (lens 
 export const REBUILT_LENSES: readonly (RebuiltLens | null)[] = [
   own(MICA_LENS),
   own(SCHLIEREN_LENS),
-  own(POLYMER_LENS),
+  { lens: POLYMER_LENS, body: POLYMER_BODY_WGSL },
   { lens: OOBLECK_LENS, body: OOBLECK_BODY_WGSL },
   { lens: NEMATICS_LENS, body: NEMATICS_BODY_WGSL },
   own(OPAL_LENS),

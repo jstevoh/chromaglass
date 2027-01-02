@@ -14,6 +14,7 @@ import type { DissolvePlan } from '../lib/focusDissolve';
 import type { PlateMotion } from '../lib/liquidMotion';
 import type { PlateZones } from '../lib/plateZones';
 import type { PresetExtras } from './messages';
+import type { HandBlend } from '../lib/handFade';
 
 export interface PlateSnapshot {
   /** Release GPU copies held for the Undo window. */
@@ -97,6 +98,8 @@ export interface LiquidVisualizerHandle {
   /** A pressed look change over `seconds`: the old dye thins while the new palette pours in. */
   /** A look fading in over `seconds`; `phase` as for applyPreset: what the incoming look asks of the ferrofluid, laid half way. */
   handoff: (seconds: number, phase?: LookPhase) => void;
+  /** A look being faded in by hand: where the bar is, or null when something else takes the plate (lib/handFade.ts, PLAN 10-go-t). */
+  handBlend: (blend: HandBlend | null) => void;
   /**
    * A focus dissolve over `seconds` (PLAN 51c, lib/focusDissolve.ts): the
    * projectors the Go changes rack out and back (stageClocks' rackStage),
