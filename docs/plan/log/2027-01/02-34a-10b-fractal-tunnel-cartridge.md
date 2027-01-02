@@ -71,5 +71,6 @@ pull request; three rows of `npm run cartridge` hold it.
 - **34a-10**: `loadLiveCartridge` now has a caller, the shelf, through `askCartridge`.
 - **34a-9s-2**: the file format is unchanged, so a lamp that can receive a Studio file later receives this one.
 - **34a-10e**: until a look carries a cartridge's dials, the shelf's store `chromaglass-cartridges` is left out of a show backup, with that reason in `src/lib/showKit.ts` (`npm run showkit`, 35 passed).
+- **34a-10b**: the owner, 2027-01-02: the Fractal Tunnel cartridge is free. Nothing in the shelf or the panels asks for a plan, and it stays so.
 - **34a-rev-10**, **34a-rev-10b**: `--owed=still,bright` is out of the `tunnelsteady` entry in `scripts/checks.json`; nothing else in that script changed.
 - **34a-10b**: tried and left, the whole app on the cloud's software WebGPU. The GPU process ends inside `createRenderPipelineAsync` for any lens or cartridge while the plate runs, main's own tunnel included; the same pass builds on a bare device. Another thread has the cause.
