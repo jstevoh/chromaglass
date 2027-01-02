@@ -72,6 +72,34 @@ commit. Either tool that finds one in a diff holds the PR, as under "Ready, revi
 merge", before anything else. On 2027-01-01 a client's logo merged as a second built-in
 of the Saved Logo shelf and was live for an hour and a half; it is still in the history.
 
+## Mac releases are the native app only
+
+Since 2027-01-01 no new Electron app is built or released, by either tool (the owner, that
+day: "yes" to stopping new Electron builds now and planning the removal for after the show;
+PLAN.md 13-electron-off). The native app in `mac/` is the Mac app the shows run on and the
+only one a release makes.
+
+- **A Mac release** is `desktop.yml` run by hand on `main` with `native_release` ticked, and
+  `hold_feed` with it for a held draft. Never tick `release`, and never start the run with
+  no box ticked: both used to build the Electron app. A run that does either now builds
+  nothing of Electron and says so in a warning (the job "Mac app (Electron, stopped)"); its
+  native jobs run as they always did.
+- **The switch** is the repository variable `ELECTRON_BUILDS`. It is the owner's: only the
+  owner sets it to `on`, for one Electron release the owner asked for, and takes it off after.
+- **Nothing of the Electron app is deleted**: not `desktop/`, not its checks, not a release
+  or a draft, not the `latest-mac.yml` feed the installed copies read, and not the copies on
+  the owner's Macs, which are the spare for the show on 01-19. The deleting waits for the
+  owner's own word after that show, in the order written in `docs/plan/60-native-app-2.md`
+  ("Taking the Electron app out").
+- **The held draft `desktop-v1.3.4026` is never promoted.** It is older than the live
+  1.3.4038, and GitHub would mark it the latest release, which is what the site's Download
+  for Mac button and the Electron app's updater both follow.
+- **The Electron app takes no new work.** A change under `desktop/` is only what the native
+  app's own build and checks need: they still read files there (the plan section lists them),
+  so a file in `desktop/` is not dead because Electron stopped.
+- **What the site's Download for Mac button offers** (today the Electron app, 1.3.4038) is
+  the owner's to change, not a session's.
+
 ## Claiming
 
 - Before starting, run `gh pr list` and `git log origin/main -10`, then take the first
