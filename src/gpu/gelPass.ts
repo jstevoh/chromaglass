@@ -16,7 +16,7 @@
 import { Disposer, layoutFromWgsl, type PipelineCache, type Prep, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { CUT_FLOATS, CUT_MAX, CUT_UNIFORMS } from '../lib/cutGels';
-import { GEL_GLASS_WGSL, GEL_PIECES_WGSL } from './wgsl/cutGels';
+import { GEL_GLASS_WGSL, GEL_LOGO_WGSL, GEL_PIECES_WGSL } from './wgsl/cutGels';
 
 const MULTIPLY: GPUBlendState = { color: { srcFactor: 'dst', dstFactor: 'zero', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
 const LAID_OVER: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
@@ -36,6 +36,7 @@ const recipes = (device: GPUDevice, format: GPUTextureFormat) => ({
   'gel glass': recipe(device, gelPipeName('gel glass', format), GEL_GLASS_WGSL, 'fs', format),
   'gel pieces': recipe(device, gelPipeName('gel pieces', format), GEL_PIECES_WGSL, 'gel', format, MULTIPLY),
   'card holes': recipe(device, gelPipeName('card holes', format), GEL_PIECES_WGSL, 'hole', format, LAID_OVER),
+  'logo stencil': recipe(device, gelPipeName('logo stencil', format), GEL_LOGO_WGSL, 'logo', format, LAID_OVER),
 });
 
 /** The pass's three pipelines, for `prepareShow`: in the opening when the look opens with pieces on the glass, behind the show otherwise. */
@@ -49,11 +50,16 @@ export class GelPass {
   readonly uniforms = new Float32Array(CUT_UNIFORMS);
   private readonly args: GPUBuffer;
   private readonly pieces: GPUBuffer;
+  private readonly blankMark: GPUTexture;
+  private readonly markSampler: GPUSampler;
   private readonly madeByFormat = new Map<GPUTextureFormat, ReturnType<typeof recipes>>();
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, disposer: Disposer, format: GPUTextureFormat) {
     this.args = disposer.track(device.createBuffer({ label: 'gel uniforms', size: CUT_UNIFORMS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.pieces = disposer.track(device.createBuffer({ label: 'gel pieces', size: CUT_MAX * CUT_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+    this.blankMark = disposer.track(device.createTexture({ label: 'gel blank mark', size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }));
+    device.queue.writeTexture({ texture: this.blankMark }, new Uint8Array(4), { bytesPerRow: 4 }, [1, 1]);
+    this.markSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     this.madeByFormat.set(format, recipes(device, format));
   }
 
@@ -64,10 +70,11 @@ export class GelPass {
   }
 
   /** Lay `count` pieces over `from` into `to`; false when a pipeline is not there, and the frame stays as it was. */
-  run(encoder: GPUCommandEncoder, from: GPUTexture, to: GPUTexture, count: number): boolean {
+  run(encoder: GPUCommandEncoder, from: GPUTexture, to: GPUTexture, count: number, markTex?: GPUTexture | null, markSamp?: GPUSampler): boolean {
     const format = to.format;
     const made = this.recipesFor(format);
-    const name = this.uniforms[6] > 0.5 ? 'card holes' : 'gel pieces';
+    const isLogo = this.uniforms[6] > 1.5;
+    const name = isLogo ? 'logo stencil' : this.uniforms[6] > 0.5 ? 'card holes' : 'gel pieces';
     const glass = this.pipelines.renderPipeline(gelPipeName('gel glass', format), made['gel glass']);
     const pieces = this.pipelines.renderPipeline(gelPipeName(name, format), made[name]);
     if (!glass || !pieces) return false;
@@ -82,9 +89,14 @@ export class GelPass {
     pass.draw(3);
     if (count > 0) {
       pass.setPipeline(pieces);
-      // A gel only multiplies what is there, so its shader never reads the picture; the layout names every binding the source does.
-      pass.setBindGroup(0, groupOf(this.device, pieces, [this.args, from, this.pieces]));
-      pass.draw(6, count);
+      if (isLogo) {
+        pass.setBindGroup(0, groupOf(this.device, pieces, [this.args, from, this.pieces, markTex ?? this.blankMark, markSamp ?? this.markSampler]));
+        pass.draw(3);
+      } else {
+        // A gel only multiplies what is there, so its shader never reads the picture; the layout names every binding the source does.
+        pass.setBindGroup(0, groupOf(this.device, pieces, [this.args, from, this.pieces]));
+        pass.draw(6, count);
+      }
     }
     pass.end();
     return true;

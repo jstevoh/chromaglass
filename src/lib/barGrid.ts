@@ -677,6 +677,12 @@ export class BarGrid {
     return from;
   }
 
+  /** Likeness of each beat to the one `lag` beats before it (1 to 14), for `Groove`. */
+  beatLike(lag: number): number { return this.ear.likeAt(lag); }
+
+  /** Fading count of beat pairs behind `beatLike(lag)` (zero after a reset or slip). */
+  beatLikeCount(lag: number): number { return this.ear.likeCount(lag); }
+
   private kickedAt(j: number, last: number, kickFloor: number): boolean {
     return j >= 0 && j <= last && this.beatKick[j] >= kickFloor;
   }

@@ -1,4 +1,12 @@
 {
+ "activeNematic": {
+  "label": "Active Nematic",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off."
+ },
  "advection": {
   "label": "Advection",
   "min": 0,
@@ -312,6 +320,14 @@
   "section": "camera",
   "learnable": true,
   "help": "How long the camera's shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp."
+ },
+ "causticDispersion": {
+  "label": "Prism Spread",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Cauchy spectral dispersion separating red, green, and blue caustic rays into prismatic fringes. Needs Photon Caustics above 0."
  },
  "cellophaneAngle": {
   "label": "Cellophane Angle",
@@ -653,6 +669,22 @@
   "learnable": true,
   "help": "The round edge of a projected dish: dark beyond the rim and a thin bright ring at it."
  },
+ "dlaBranching": {
+  "label": "Dendrite Branching",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Controls crystal sticking probability, from dense coral frost clusters at low values to sharp lightning dendrites."
+ },
+ "dlaGrowth": {
+  "label": "Crystal Growth",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Grows 32,768 Brownian ion walkers into Witten-Sander fractal crystals that fracture dynamically under fluid shear."
+ },
  "doubleDiffusion": {
   "label": "Heat Spread",
   "min": 0,
@@ -785,6 +817,22 @@
   "section": "lamp",
   "learnable": true,
   "help": "On the lamp, the camera's iris: more light, every colour keeping its contrast. On black, thin dye reads as bare glass."
+ },
+ "falloffRadius": {
+  "label": "Zone Reach",
+  "min": 0.05,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Radius, threshold, or knife-edge position of the active optical bench spatial falloff zone."
+ },
+ "falloffSoftness": {
+  "label": "Zone Feather",
+  "min": 0.05,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Penumbra feathering width of the active optical bench spatial falloff boundary."
  },
  "faraday": {
   "label": "Shake",
@@ -1952,7 +2000,7 @@
   "help": "How much the close-up camera follows the music: cuts on kicks, with bass, energy and treble moving the frame."
  },
  "macroZoom": {
-  "label": "Macro Zoom",
+  "label": "Zoom",
   "min": 1,
   "max": 2,
   "section": "macro",
@@ -2182,6 +2230,14 @@
   "learnable": true,
   "help": "For a dark room: dims and warms the picture, and stays on from look to look. 1 is a third of the light, by a flame."
  },
+ "oddViscosity": {
+  "label": "Odd Viscosity",
+  "min": -1,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Twists pressure-driven flow without extra drag: positive spirals counter-clockwise, negative clockwise. 0 is achiral."
+ },
  "oilBodies": {
   "label": "Oil Bodies",
   "min": 0,
@@ -2189,6 +2245,14 @@
   "section": "oil",
   "learnable": true,
   "help": "Oil and water each keep their own colour, and an oil body's colour travels with it. Needs Oil Tension."
+ },
+ "oilPartition": {
+  "label": "Oil Partition",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Blocks dye from crossing oil/water rims and sharpens combed marbling bands without ringing. 0 is standard mixing."
  },
  "oilTension": {
   "label": "Oil Tension",
@@ -2238,6 +2302,14 @@
   "learnable": true,
   "help": "How far a particle's own colour is trusted over the grid's. Needs Dye Particles."
  },
+ "particleTracers": {
+  "label": "Lagrangian Tracers",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Advects 65,536 GPU particles with RK2 midpoint flow for razor-sharp pigment filaments free of grid diffusion."
+ },
  "particles": {
   "label": "Dye Particles",
   "min": 0,
@@ -2285,6 +2357,46 @@
   "section": "ferro",
   "learnable": true,
   "help": "How hard the ferrofluid refuses to blur into a grey wash."
+ },
+ "photonCaustics": {
+  "label": "Photon Caustics",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Forward 65,536-ray photon-splatted refractive caustics bent by live optical thickness gradients (0 is off)."
+ },
+ "physarum": {
+  "label": "Slime Network",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "Runs 32,768 GPU Physarum chemotaxis agents that forage along flow and oil rims into living bioluminescent veins."
+ },
+ "physarumSense": {
+  "label": "Forage Reach",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "How far ahead Physarum sensors sample chemoattractant, shifting from tight meshes to wide branching trunks."
+ },
+ "physicsLens": {
+  "label": "Physics Lens",
+  "min": 0,
+  "max": 1,
+  "section": "physics",
+  "learnable": true,
+  "help": "How strongly the solver-driven liquid physics material lens blends over the fluid plate (0 is off)."
+ },
+ "physicsLensDetail": {
+  "label": "Lens Detail",
+  "min": 0,
+  "max": 1,
+  "section": "physics",
+  "learnable": true,
+  "help": "Material scale, pitch, stretch, or lock threshold of the active Physics Lens. Needs Physics Lens above 0."
  },
  "plateCurve": {
   "label": "Plate Shape",
@@ -2654,6 +2766,14 @@
   "learnable": true,
   "help": "Sharpens soft colour gradients over solver steps so edges stay crisp; already-sharp oil rims barely change."
  },
+ "shearThickening": {
+  "label": "Shear Thickening",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Locks the liquid solid under fast shear, like cornstarch Oobleck. Calm drift stays runny; brisk presses jam and deflect flow."
+ },
  "shearThinning": {
   "label": "Shear Thinning",
   "min": 0,
@@ -2938,6 +3058,22 @@
   "learnable": true,
   "help": "How much the motor drifts off its set speed, now and then turning back on itself."
  },
+ "ssfrDroplets": {
+  "label": "3D Droplets",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Curvature-flow 3D liquid droplet domes with Snell refraction, Beer-Lambert depth absorption, and Fresnel highlights."
+ },
+ "ssfrGloss": {
+  "label": "Droplet Gloss",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Surface reflectance of 3D droplets from clear glass and mineral oil up to liquid mercury mirror. Needs 3D Droplets above 0."
+ },
  "stageMode": {
   "label": "Stage mode",
   "min": 0,
@@ -2946,6 +3082,14 @@
   "section": "master",
   "learnable": true,
   "help": "Darkens the desk and phone around the plate so the screen does not light your face."
+ },
+ "stickSlip": {
+  "label": "Stick-Slip",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Adds static glass-on-liquid adhesion: slow drags hold fast then snap free into kinetic slip. 0 is smooth glide."
  },
  "stock": {
   "label": "Film Stock",
@@ -2989,6 +3133,14 @@
   "section": "stock",
   "learnable": true,
   "help": "The picture wandering a little in the projector's gate, as old film does. Needs Film Stock above 0."
+ },
+ "subsurfaceGlow": {
+  "label": "Subsurface Glow",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Wavelength-separated dipole subsurface scattering that makes thick turbid emulsions glow warmly from within."
  },
  "surfactantFlow": {
   "label": "Soap Bursts",
@@ -3142,6 +3294,14 @@
   "section": "tilt",
   "learnable": true,
   "help": "Which way the tilted plate runs downhill, as a compass on the screen. Zero is toward the top."
+ },
+ "tracerShimmer": {
+  "label": "Mica Shimmer",
+  "min": 0,
+  "max": 1,
+  "section": "reactions",
+  "learnable": true,
+  "help": "How strongly suspended mica platelets align in shear (Jeffery orbits) and catch specular projector glints."
  },
  "transmission": {
   "label": "Light Through Dye",

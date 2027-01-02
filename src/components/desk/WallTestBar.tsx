@@ -52,7 +52,7 @@ export const WallTestBar = memo(function WallTestBar() {
      * direct flex items of plate-show-group, and whitespace-nowrap prevents
      * any label from wrapping vertically inside its 32 px button.
      */
-    <span className="contents [&_button]:whitespace-nowrap [&_button]:px-1.5 min-[1440px]:[&_button]:px-3">
+    <span className="contents [&_button]:whitespace-nowrap [&_button]:px-1.5 [&_button]:text-[11px] min-[1600px]:[&_button]:px-3 min-[1600px]:[&_button]:text-[13px]">
       <Segmented
         value={pattern ? 'test' : 'live'}
         options={WALL_TEST_OPTIONS}

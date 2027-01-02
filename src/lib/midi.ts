@@ -24,6 +24,7 @@ import { LENS_TYPE_MAX } from './lensUi.ts';
 import { KALEIDO_FOLD_STEP, KALEIDO_MAX_FOLDS } from './kaleido.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
 import { MOST, NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
+import { addonTargetLabel, cleanAddonTarget, type AddonDialTarget } from './addonMidi.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -140,7 +141,17 @@ export type MidiTarget =
    * or the liquid in hand; a knob on one tool's Amount; a button stepping
    * the grid's layout.
    */
-  | PadFamilyTarget;
+  | PadFamilyTarget
+  | AddonDialTarget
+  /** Live Stage Lights rig faders (PLAN 63-3): Rig Ceiling and Rig Energy (0..1). */
+  | { kind: 'rig'; param: RigMidiParam };
+
+export type RigMidiParam = 'ceiling' | 'energy';
+export const RIG_MIDI_PARAMS: readonly RigMidiParam[] = ['ceiling', 'energy'];
+export const RIG_MIDI_LABELS: Record<RigMidiParam, string> = {
+  ceiling: 'Rig Ceiling',
+  energy: 'Rig Energy',
+};
 
 export interface MidiBinding {
   id: string;
@@ -526,6 +537,8 @@ export function targetLabel(
       return `Notes as voices (${tool}${liq}, cap ${t.cap ?? VOICE_DEFAULTS.cap})`;
     }
     case 'pad': case 'hand': case 'toolAmount': case 'padLayout': return padTargetLabel(t);
+    case 'addon': return addonTargetLabel(t);
+    case 'rig': return RIG_MIDI_LABELS[t.param];
   }
 }
 
@@ -682,7 +695,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'dyeIndexBoost',   label: 'Dye Index Boost',  min: 1, max: 4000, curve: 3 },
   { key: 'glassSmear',      label: 'Glass Smear',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'glassSmearAngle', label: 'Glass Direction',  min: 0, max: 360 },
-  { key: 'macroZoom',       label: 'Macro Zoom',       min: 1, max: 2 },
+  { key: 'macroZoom',       label: 'Zoom',             min: 1, max: 2 },
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'hueJourney',      label: 'Hue Journey',      min: 0, max: 30, curve: 2, wanderSpan: 10 },
@@ -1011,10 +1024,10 @@ export interface MidiEvent {
    * presses every note held on the channel and carries `CHANNEL_PRESSURE`
    * there. It reaches no binding: it changes a hold a note-on started.
    */
-  kind: 'cc' | 'noteon' | 'noteoff' | 'program' | 'pressure';
+  kind: 'cc' | 'noteon' | 'noteoff' | 'program' | 'pressure' | 'pitchbend';
   channel: number;
   number: number;
-  /** 0..127 */
+  /** 0..127 (or 0..16383 for `pitchbend`, centre 8192) */
   value: number;
   /**
    * When the message reached its driver, on the page's `performance.now()`
@@ -1058,11 +1071,14 @@ export function parseMidi(data: Uint8Array | number[]): MidiEvent | null {
   if (status === 0xc0) return { kind: 'program', channel, number, value: 0 };
   if (status === 0xa0) return { kind: 'pressure', channel, number, value };
   if (status === 0xd0) return { kind: 'pressure', channel, number: CHANNEL_PRESSURE, value: number };
+  if (status === 0xe0) return { kind: 'pitchbend', channel, number: PITCH_BEND, value: (value << 7) | number };
   return null;
 }
 
 /** The `number` a channel-pressure event carries: no note has it, so no binding can be learned to it. */
 export const CHANNEL_PRESSURE = 128;
+/** The `number` a 14-bit pitch-bend event carries (MPE / pitch wheel, PLAN 54x-5). */
+export const PITCH_BEND = 129;
 
 export const eventSource = (e: MidiEvent): MidiSource => ({
   kind: e.kind === 'cc' ? 'cc' : e.kind === 'program' ? 'program' : 'note',
@@ -1279,6 +1295,10 @@ function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
     case 'toolAmount':
     case 'padLayout':
       return cleanPadTarget(t);
+    case 'addon':
+      return cleanAddonTarget(t);
+    case 'rig':
+      return t.param === 'ceiling' || t.param === 'energy' ? { kind: 'rig', param: t.param } : null;
     default:
       return null;
   }

@@ -48,6 +48,7 @@
  */
 
 import { FIELD_USAGE, PingPong } from '../kit';
+import type { LiquidBehaviour } from '../../types';
 import { R32, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import type { FieldCarry } from './constants';
 import type { GpuStepParams, SolverCarry } from '../solverTypes';
@@ -114,6 +115,8 @@ export class FluidLayer extends FluidWet {
   private layerWarm = false;
   /** True once every kernel of the solve is compiled (`carrierWetWanted` asks until then). */
   private layerBuilt = false;
+  /** Reused one-texture read list for `addLayerCap` so a held pour allocates no array per step. */
+  private readonly layerReads: GPUTexture[] = [];
 
   private driveShares(p: GpuStepParams, thin: boolean): [number, number] {
     const soap = this.mix && this.mixLive ? soapStrength(p.surfactantFlow, this.soapPoured) : 0;
@@ -341,6 +344,56 @@ export class FluidLayer extends FluidWet {
     }
     this.layerWarm = true;
     return fine.st.read;
+  }
+
+  /**
+   * Lay a pour's surfactant film (super, widened past the heap) and add the
+   * pour's own volume to the pool as a rounded cap (PLAN 47g-17). Oil and
+   * ferrofluid keep their own immiscible layers and are not added to the pool.
+   */
+  override layPourSurface(
+    x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>,
+    pool?: number, depthMm?: number,
+  ): void {
+    super.layPourSurface(x, y, radius, take, what, pool, depthMm);
+    const vol = pool ?? take;
+    if (!(radius > 0) || !(vol > 0)) return;
+    if (what.interfacial !== undefined || (what.magnetic ?? 0) > 0) return;
+    const mm = Math.min(LAYER_DEPTH_MAX_MM, depthMm ?? this.layerDepthM * 1000);
+    if (!(mm > 0)) return;
+    this.addLayerCap(x, y, radius, vol, mm / 1000);
+  }
+
+  /**
+   * Add a pour's volume to `dropLayer` as `peak * max(0, 1 - d²)` in units of
+   * H = h / h₀, uncapped so a heavy stream on a shallow pool stands as tall as
+   * its volume demands. Makes the layer at rest first when none exists yet
+   * (for example syrup or water, which lay no film).
+   */
+  private addLayerCap(x: number, y: number, radius: number, peak: number, h0: number): void {
+    const enc = this.device.createCommandEncoder({ label: 'pour layer' });
+    const pass = enc.beginComputePass({ label: 'pour layer' });
+    this.simF[0] = this.N;
+    this.simF[1] = this.L;
+    this.simWrite();
+    const settle = layerSettleSeconds(h0, Math.max(1000 * thinGapViscosity(THIN_GAP_THICKNESS), 0.05));
+    if (!this.layerLive || !this.dropLayer || this.dropLayer.size[0] !== this.N) {
+      this.restLayer(pass);
+      this.layerLive = true;
+      this.layerSettle = settle;
+    } else {
+      this.layerSettle = Math.max(this.layerSettle, settle);
+    }
+    this.layerDepthM = h0;
+    this.layerWarm = false;
+    const h = this.dropLayer!;
+    const reads = this.layerReads;
+    reads[0] = h.read;
+    this.run(pass, 'layerSplat', h.write, reads, this.arg4('layer splat', x, y, radius, peak));
+    reads.length = 0;
+    h.swap();
+    pass.end();
+    this.submit(enc);
   }
 
   /** The layer at rest (H = 1 everywhere), made on first use. */

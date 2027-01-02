@@ -59,7 +59,9 @@ export interface ScenePanelProps {
   /** The motion camera: whether it is watching, which one, and what it is seeing. */
   sceneOn?: boolean;
   onSceneToggle?: (on: boolean) => void;
-  sceneState?: { active: boolean; error: string | null; device: string | null; fellBack?: boolean; lost?: boolean; ms: number; energy: number; raw: number; people: number } | null;
+  sceneState?: { active: boolean; error: string | null; device: string | null; fellBack?: boolean; lost?: boolean; ms?: number; energy?: number; raw?: number; people?: number } | null;
+  /** External 120 ms telemetry store subscribed to only by the Room section's meter leaf (PLAN 46i). */
+  sceneTelemetry?: { subscribe: (listener: () => void) => () => void; get: () => { ms: number; energy: number; raw: number; people: number } } | null;
   sceneDeviceId?: string;
   onSceneDevice?: (id: string) => void;
   /** Where the sensor draws what it sees, so the camera can be aimed. */
