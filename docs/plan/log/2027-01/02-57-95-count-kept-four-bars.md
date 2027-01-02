@@ -14,7 +14,7 @@ All twelve lines are red today (the count is kept 0.0 bars), so they are owed un
 
 **That it can be passed.** A throwaway build of `BarGrid.heed` passes all twelve (kept 4.0 bars on all four
 songs) and with them every line of `count`, `press`, `round` and `line`, which nobody had shown could
-pass. In full: 65 passed, 10 owed, those being the wiring and 57-96's and 57-97's. Eight faults planted in
+pass. In full: 65 passed, 10 owed, those being the wiring and 57-96's and 57-97's. Nine faults planted in
 that build are each caught: dropped with the ear's first null, kept for good, kept for bars of four beats,
 no one while kept, still pressing by the five after letting go, taken up again 20 s later, never
 heard again once let go, its silences added up over the song, and kept 11 seconds whatever the bar. The last three
