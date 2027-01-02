@@ -119,11 +119,14 @@ function bookedUpdate(): string {
   s = booked(s, '    let outVal = vec4f(m.r - out, m.gba);',
     `    book(p, ni, -hp * vec2f(wE * pairN(e, p, vec2i(1, 0), ni, k), wN * pairN(e, p, vec2i(0, 1), ni, k)));
     let outVal = vec4f(m.r - out, m.gba);`);
-  return booked(s, '  let g = vec2f(-8.0, 8.0);',
+  // Hung on the guard's name and not its numbers: lavaround's control puts the old -0.25..1.25 back in oil.ts to see
+  // oil destroyed, and while this asked for the numbers that control threw here before the lamp was laid (from
+  // #2300, 2026-12-25, so the whole check read nothing). Only one line of mixUpdate starts this way, and `booked` holds it to one.
+  return booked(s, '  let g = vec2f(',
     `  if (A.a.x > 0.0) {
     book(p, i32(n), A.a.x * hp * vec2f(wE * cMob(m.r, nE.r) * (nE.a - m.a), wN * cMob(m.r, nN.r) * (nN.a - m.a)));
   }
-  let g = vec2f(-8.0, 8.0);`);
+  let g = vec2f(`);
 }
 
 function bookedPhase(): string {
