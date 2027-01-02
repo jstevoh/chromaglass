@@ -1569,6 +1569,25 @@
       ]
     },
     {
+      "name": "Go on the music",
+      "shard": "sound2",
+      "run": "npm run goland",
+      "why": [
+        "A Go that lands on the music (PLAN 10-go, src/lib/goOnMusic.ts): the",
+        "real ear hears four of the downbeat check's made songs a reading a",
+        "frame, and the waiting Go is played as the app plays it, on a show",
+        "clock that is not the readings' clock, once with a plate that answers",
+        "at once and once with every answer one ask old (a plate in a worker).",
+        "20 of 20 Gos on the bar land within a frame (16.7 ms) of the grid's",
+        "one on each; in 4, 8 and 16 bars lands on that one; at the next",
+        "section lands within a bar of the ear hearing it, a drop at once and",
+        "any other on a bar line; the one unknown, a bar of three or five, a",
+        "late beat, lines that move, no tempo, no plate and stalled readings",
+        "each do what the module says; the fade moves to whole bars; and the",
+        "default is Now, which makes no lander. About twenty seconds."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",

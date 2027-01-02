@@ -51,6 +51,10 @@ import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'dimmer', 'stageMode',
+  // When a Go lands (PLAN 10-go, lib/goOnMusic.ts): how the operator plays
+  // the room, like the fade's length. A look that carried it would make the
+  // next Go wait for a bar nobody asked it to.
+  'goOn',
   // Desk brightness belongs to the performer's room/rig, never overwritten by a look.
   'deskBrightness',
   // The set's shape, not a look's: a pad laying a new look mid-set must not

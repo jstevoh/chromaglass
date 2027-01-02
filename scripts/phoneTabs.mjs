@@ -184,6 +184,68 @@ export async function tabPanelLines(ctx, page, check) {
       said.push(await go.innerText());
       return { ok: r.ok && /nothing/i.test(said[0]) && /^go to/i.test(said[1]), detail: `${r.detail}; Go says "${said.join('" → "')}"` };
     });
+    // Go On, on the phone (PLAN 10-go; the landing itself is `npm run goland`,
+    // which needs no browser). What only a phone can say is that the control is
+    // there under the finger and that the two ways of asking reach the hook:
+    // the row's choice, and a hold on Go. This page has no sound, so the ear
+    // has no tempo and a Go that was asked to wait for the bar gives up after
+    // a third of a second and sends the look: the wait is short but it is
+    // drawn, and a Go left on Now never draws it. The line before this one
+    // leaves a look cued; each press here cues one first, because a Go spends
+    // the cue.
+    {
+      const panel = p.getByTestId('phone-tab-panel-cues');
+      const go = panel.getByTestId('phone-tab-go-button');
+      const opt = (id) => panel.getByTestId(`phone-tab-go-on-segmented-${id}`);
+      const picked = async () => (await panel.locator('[data-testid^="phone-tab-go-on-segmented-"][aria-selected="true"]').evaluateAll((els) => els.map((e) => e.dataset.testid.split('-').pop()))).join('+');
+      await p.evaluate(() => {
+        window.__goSeen = [];
+        new MutationObserver(() => {
+          const e = document.querySelector('[data-testid="phone-tab-go-status"]');
+          const g = e ? e.getAttribute('data-go') : 'none';
+          if (window.__goSeen.at(-1) !== g) window.__goSeen.push(g);
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-go'] });
+      });
+      const seen = async (act) => {
+        await p.evaluate(() => { window.__goSeen = []; });
+        const before = await go.innerText();
+        await act();
+        await p.waitForTimeout(1200);
+        return { before, after: await go.innerText(), saw: (await p.evaluate(() => window.__goSeen)).join('>') };
+      };
+      const cue = async (id) => { const c = panel.getByTestId(`phone-tab-cue-${id}`); if ((await c.getAttribute('data-state')) !== 'next') await touch(p, c); };
+      const hold = async (ms) => {
+        await go.scrollIntoViewIfNeeded();
+        const b = await go.boundingBox();
+        const cdp = await p.context().newCDPSession(p);
+        const at = { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+        await p.waitForTimeout(ms);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+      };
+      const out = await (async () => {
+        const options = await panel.locator('[data-testid^="phone-tab-go-on-segmented-"]').count();
+        const first = await picked();
+        await cue('comet');
+        const now = await seen(() => go.tap());
+        await cue('pop-mandala');
+        const held = await seen(() => hold(700));
+        await touch(p, opt('bar'));
+        const bar = await picked();
+        await cue('comet');
+        const tapped = await seen(() => go.tap());
+        await touch(p, opt('now'));
+        return { options, first, bar, last: await picked(), now, held, tapped };
+      })().catch((e) => ({ error: String(e.message).split('\n')[0] }));
+      const went = (r) => r && /^go to/i.test(r.before) && r.after !== r.before && !/^go now/i.test(r.after);
+      check('More › Tabs › cues carries Go On: six choices, Now until asked; a Go on Now never waits, a hold on Go and a Go on Bar each wait for the bar and, with no tempo to hear, send the look inside a second',
+        !out.error && out.options === 6 && out.first === 'now' && out.bar === 'bar' && out.last === 'now'
+          && went(out.now) && !out.now.saw.includes('waiting')
+          && went(out.held) && out.held.saw.includes('waiting')
+          && went(out.tapped) && out.tapped.saw.includes('waiting'),
+        out.error ?? `${out.options} choices, ${out.first} → ${out.bar} → ${out.last}; Now: "${out.now.before}" → "${out.now.after}" [${out.now.saw}]; held: "${out.held.before}" → "${out.held.after}" [${out.held.saw}]; Bar: "${out.tapped.before}" → "${out.tapped.after}" [${out.tapped.saw}]`);
+    }
     await line('rides', 'a touch moves the one ride touched', (panel) => slide(p, panel));
     await line('tools', 'a touch picks a tool, letting go of the last', (panel) =>
       pickTwo(p, panel, '[data-testid^="phone-tab-tool-"][role="radio"]', '[data-testid^="phone-tab-tool-"][role="radio"][aria-checked="true"]', ['phone-tab-tool-spray', 'phone-tab-tool-splatter']));

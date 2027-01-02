@@ -23,6 +23,7 @@ import { TOOL_AMOUNT } from '../../lib/toolAmount';
 import { readSetting } from '../../lib/readout';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { FADE_CHOICES } from '../../lib/lookFade';
+import { GoOnPicker, GoStatus, useGoLabel } from '../GoOnMusic';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
@@ -218,6 +219,8 @@ function ControlGrid({ keys, p, prefix, seven }: { keys: (keyof VisualizerSettin
 
 const scroller = 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden cg-scroll';
 const FADE_OPTIONS = FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`] as const);
+/** Go's words, on their own so the wait redraws these and not the cue panel (GoOnMusic.tsx). */
+function GoLabel({ next }: { next: { name: string } | null | undefined }) { return <>{useGoLabel(next)}</>; }
 
 // ── Cues ─────────────────────────────────────────────────────────────
 
@@ -508,6 +511,9 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             testId="fade-segmented"
           />
         </div>
+        {/* When the Go lands (PLAN 10-go): Now is the Go it always was. */}
+        <GoOnPicker value={p.goOn} onChange={p.onGoOn} height={28} testId="go-on-segmented" />
+        <GoStatus testId="go-status" />
         <div className="flex items-center gap-1.5">
           {p.onBack && (
             <Button
@@ -530,7 +536,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
               midiKey="action:go"
               testId="go-button"
             >
-              <span className="min-w-0 truncate">{next ? `Go to ${next.name}` : 'Nothing cued'}</span>
+              <span className="min-w-0 truncate"><GoLabel next={next} /></span>
             </Button>
           </div>
         </div>
