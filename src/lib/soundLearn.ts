@@ -76,6 +76,22 @@ export interface ClockView {
   locked: boolean;
   /** How far ahead of the heard beat a predicted one fires, ms: the Beat Lead setting. */
   leadMs: number;
+  /**
+   * The bar grid's latest beat, ms on the same clock as `now` and `nextBeat`,
+   * or null when the grid has none. Optional so callers with only a beat clock
+   * keep counting fours.
+   */
+  barBeatAt?: number | null;
+  /** The bar grid's beat period, ms; 0 while it has none. */
+  barPeriod?: number;
+  /**
+   * That beat's place in the bar (`BarNow.place`: 0 is the one), or null while
+   * the one is not known. Negative values (`OFF_THE_BEAT`, `STRONG_BEAT`,
+   * `WEAK_BEAT`) mean the one is not known here and fall back to fours.
+   */
+  barPlace?: number | null;
+  /** Beats in the bar (`BarNow.beats`: 3, 4, or what Link or a DAW tells). */
+  barBeats?: number;
 }
 
 /** One trigger, fired. */
@@ -129,8 +145,10 @@ export class SoundLearn {
   private sources = new Map<SourceName, SourceState>();
   /** The beat last decided on, ms; each of the clock's beats is considered once. */
   private decided = -Infinity;
-  /** Beats since the clock locked, for `bar`; -1 while it is not locked. */
+  /** Beats since the clock locked (or the last grid-placed bar fire), for fallback `bar` counting; -1 while unlocked. */
   private beatIndex = -1;
+  /** The beat timestamp last fired for `bar`, ms, so transitions never fire on one beat or two beats running. */
+  private lastBarBeat = -Infinity;
   /*
     Recent levels and their times, for "has the music been sounding": a ring
     of plain numbers, the oldest at `levelHead`, not a list of `{ t, level }`
@@ -172,6 +190,7 @@ export class SoundLearn {
     this.sources.clear();
     this.decided = -Infinity;
     this.beatIndex = -1;
+    this.lastBarBeat = -Infinity;
     this.levelHead = 0;
     this.levelCount = 0;
   }
@@ -274,7 +293,45 @@ export class SoundLearn {
         this.beatIndex++;
         if (sounding) {
           this.fire('beat', true, now);
-          if (this.beatIndex % 4 === 0) this.fire('bar', true, now);
+          /*
+            The bar trigger fires ahead of the sound on `beat` (the coming
+            beat), while `barPlace` is of `barBeatAt` (the latest beat that
+            fell), so when the grid knows the one we step forward from
+            `barBeatAt` by whole grid periods to place the coming beat — never
+            reading `barPlace` as it stands. A negative `barPlace`
+            (`STRONG_BEAT`, `WEAK_BEAT`, `OFF_THE_BEAT`) means the one is not
+            known here and counts fours like `null`. Once the grid knows the
+            one, a coming clock beat that falls between grid beats (for example
+            under a double-time clock) stays silent rather than reverting to
+            fours; under a half-time clock it fires only on the true ones that
+            the clock lands on (every second bar in three), never twice in a
+            bar. `minGap` keeps transitions between counting and the grid from
+            firing on one beat or two beats running, allowing a single short
+            bar, and resetting `beatIndex` on each grid-placed fire lets a
+            later loss of the grid continue counting fours from that one.
+          */
+          const barPlace = clock.barPlace;
+          const barBeatAt = clock.barBeatAt;
+          const barPeriod = clock.barPeriod ?? 0;
+          const barBeats = clock.barBeats ?? 0;
+          const barKnown = barPlace != null && barPlace >= 0 && Math.floor(barPlace) === barPlace
+            && barBeatAt != null && Number.isFinite(barBeatAt)
+            && barPeriod > 0 && barBeats >= 1 && Math.floor(barBeats) === barBeats;
+          let wantBar = false;
+          if (barKnown) {
+            const k = Math.round((beat - barBeatAt) / barPeriod);
+            if (Math.abs(beat - (barBeatAt + k * barPeriod)) <= NEAR * barPeriod) {
+              wantBar = (((barPlace + k) % barBeats) + barBeats) % barBeats === 0;
+            }
+          } else {
+            wantBar = this.beatIndex % 4 === 0;
+          }
+          const minGap = barKnown && barBeats <= 1 ? period * 0.5 : Math.min(period, barKnown ? barPeriod : period) * 1.5;
+          if (wantBar && beat - this.lastBarBeat > minGap) {
+            this.fire('bar', true, now);
+            this.lastBarBeat = beat;
+            if (barKnown) this.beatIndex = 0;
+          }
           for (let u = 0; u < used.length; u++) {
             const name = used[u];
             const st = this.state(name);

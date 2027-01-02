@@ -32,11 +32,20 @@
  *      past full (the fullest cell 0.9 to 1.05; dividing by the gap with no
  *      flow to carry it piles the volume up instead of spreading it).
  *   3. When the glass lifts, the pool comes back. Flow this slow is
- *      reversible: once the gap is back at rest, the pool's radial profile
- *      matches a pool the glass never touched, stepped as long, to 0.03 in
- *      every ring. This holds a cut that grew the pool a little every press
- *      (7% in one tried), not the greying: the area form, whose volume is
- *      exact at rest, comes back too, and its reading is printed.
+ *      reversible: once the gap is back at rest, the pool is the size of a
+ *      pool the glass never touched, stepped as long: the circle where each
+ *      is half full, to 2%, with its volume to 1% (a circle alone would pass a
+ *      pool sunk in the middle, or one with a thin film left outside it). This holds a cut that grew the pool a little
+ *      every press (7% in one tried) and the area form, which comes back
+ *      spread thin with its half-full circle under a third of the size.
+ *      It was every ring of the profile to 0.03, which also asked the two
+ *      rims to be equally soft. They were, while the solver's leak blurred
+ *      both. With the leak gone (9aa) a cell the glass pressed full stays
+ *      full, so the pressed pool's rim is the steeper, 0.041 apart in the
+ *      worst ring with the same volume, and its half-full circle at 6.99
+ *      rings against 6.95. The worst ring
+ *      is still held, to 0.08: twice that reading, and a third of the 0.239
+ *      the old solver's pool comes back with at the same size (6.97).
  *   4. A front where the thinner liquid pushes the thicker one fingers. A
  *      pool with nine bumps on its edge is pressed: on the default plate
  *      (Thickness 0.45, a light oil of 22 mm²/s) the ferrofluid (5 mm²/s) is
@@ -198,9 +207,12 @@ try {
   // 3.
   {
     const worst = (a) => Math.max(...a.after.ring.map((v, b) => Math.abs(v - still.after.ring[b])));
-    check('when the glass lifts the pool comes back to the one never pressed, to 0.03 in every ring',
-      thin.after.off < 0.05 * thin.held.off && worst(thin) < 0.03,
-      `worst ring ${f(worst(thin))} (by area ${f(worst(area))}, the old solver ${f(worst(old))}); Σ|h − h₀| ${thin.held.off.toExponential(2)} → ${thin.after.off.toExponential(2)}; pressed ${thin.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}, never ${still.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}`);
+    // Where a pool is half full, in ring widths from its centre: the last ring past half and the next, joined by a line (ring b's own middle is b + 0.5).
+    const half = (a) => { const g = a.after.ring; let b = g.length - 1; while (b > 0 && g[b - 1] < 0.5) b--; return b > 0 && b < g.length ? b - 0.5 + (g[b - 1] - 0.5) / (g[b - 1] - g[b]) : NaN; };
+    const size = (a) => half(a) / half(still);
+    check('when the glass lifts the pool comes back to the size of the one never pressed, to 2%, its volume to 1% and every ring to 0.08; carried by area it does not',
+      thin.after.off < 0.05 * thin.held.off && Math.abs(size(thin) - 1) < 0.02 && Math.abs(thin.after.vol / still.after.vol - 1) < 0.01 && worst(thin) < 0.08 && Math.abs(size(area) - 1) > 0.1,
+      `half full at ${f(half(thin), 2)} rings against ${f(half(still), 2)} (by area ${f(half(area), 2)}, the old solver ${f(half(old), 2)}); volume ${f(thin.after.vol, 5)} against ${f(still.after.vol, 5)}; worst ring ${f(worst(thin))} (by area ${f(worst(area))}, the old solver ${f(worst(old))}); Σ|h − h₀| ${thin.held.off.toExponential(2)} → ${thin.after.off.toExponential(2)}; pressed ${thin.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}, never ${still.after.ring.slice(0, 10).map((v) => f(v, 2)).join(' ')}`);
   }
 
   // 4.

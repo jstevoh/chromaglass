@@ -48,8 +48,12 @@ const state: PourMapState = {
 
 let nextSeq = 1;
 
+/** Maximum share of the upright plate a poured still's dye and sharp pass share (PLAN 37x-12e-l). */
+export const POUR_BOX_MAX_W = 0.62;
+export const POUR_BOX_MAX_H = 0.56;
+
 /** Compute a centered, aspect-preserving box inside `[maxW, maxH]` of the visible plate `[0.15..0.85]`. */
-function fitBox(aspect: number, maxW: number, maxH: number): { boxMin: [number, number]; boxSize: [number, number] } {
+export function fitBox(aspect: number, maxW: number, maxH: number): { boxMin: [number, number]; boxSize: [number, number] } {
   const a = Number.isFinite(aspect) && aspect > 0.05 ? aspect : 1;
   let w = maxW;
   let h = w / a;
@@ -68,7 +72,7 @@ export function seedPourImage(pixels: ImageData | PixelBytes, angle = 0): void {
   const w = pixels.width;
   const h = pixels.height;
   if (!(w > 0 && h > 0)) return;
-  const { boxMin, boxSize } = fitBox(w / h, 0.62, 0.56);
+  const { boxMin, boxSize } = fitBox(w / h, POUR_BOX_MAX_W, POUR_BOX_MAX_H);
   // Copy bytes so a reused buffer cannot mutate mid-upload.
   const copy = new Uint8ClampedArray(pixels.data);
   state.seed = {

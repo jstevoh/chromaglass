@@ -255,6 +255,8 @@ if (FAULT || process.argv.includes('--node')) done();
 // ── E. The plate ───────────────────────────────────────────────────
 const { openLab } = await import('./lab.mjs');
 let cut = 0;
+/** The black water's word out of a test it shares, last in the list (detail.ts) or first (layer0.ts, beside the side lamps since 46j-4g: this check stopped there, before it drew a picture). */
+const uninked = (l) => l.replace(' || U.inkWater > 0.001', '').replace('U.inkWater > 0.001 || ', '');
 /** The plate with every line of the fire and the black water taken out: what both dials at 0 must draw to the byte. */
 const BEFORE = {
   name: 'before-firelight',
@@ -262,8 +264,8 @@ const BEFORE = {
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/](display|layer0|detail)\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       const lines = readFileSync(a.path, 'utf8').split('\n');
-      const out = lines.filter((l) => !/^\s*if \(U\.(inkWater|fireLamp) > 0\.001\) \{.*\}\s*(\/\/.*)?$/.test(l)).map((l) => l.replace(' || U.inkWater > 0.001', ''));
-      cut += lines.length - out.length + lines.filter((l) => l.includes(' || U.inkWater > 0.001')).length;
+      const out = lines.filter((l) => !/^\s*if \(U\.(inkWater|fireLamp) > 0\.001\) \{.*\}\s*(\/\/.*)?$/.test(l)).map(uninked);
+      cut += lines.length - out.length + lines.filter((l) => uninked(l) !== l).length;
       if (/U\.(inkWater|fireLamp)/.test(out.join('\n'))) throw new Error(`firelight: the control left a line of it in ${a.path}`);
       return { contents: out.join('\n'), loader: 'ts' };
     });

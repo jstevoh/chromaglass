@@ -45,11 +45,15 @@
  * for is not there (no such look; a dial the plate does not answer). Once it
  * is there, a red line fails, and a group with no red line left fails until
  * its word is taken out of --owed in scripts/checks.json, in the pull request
- * that builds it. Two lines are never owed, because main meets them and the
- * rest stand on them: a touch in the lab's gel is a ring a sixth of the plate
- * out twelve seconds later, and today's clock under the lamp is a lit plate.
+ * that builds it. Four lines are never owed, because the rest stand on them: a
+ * touch in the lab's gel is a ring a sixth of the plate out twelve seconds
+ * later, that ring is round, the gel behind it is smooth, and today's clock
+ * under the lamp is a lit plate.
  *
- * `--fault=still` (the gel never stepped) must go red today. `--fault=lit`
+ * `--fault=still` (the gel never stepped) must go red today, and so must
+ * `--fault=hop` (the gel's stiff term stepped plainly, as it was until the
+ * plate was lit by the activator alone) on the smooth gel and `--fault=diamond`
+ * (the gel spread to four neighbours, not eight) on the round ring. `--fault=lit`
  * (the lamp left on), `--fault=flood` (a touch a third of the plate wide) and
  * `--fault=press` (the look given Chemical Clock's squeeze on the beat) must
  * each go red once their lines are built; run them without --owed.
@@ -61,7 +65,7 @@ import { rmSync } from 'node:fs';
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '';
 const FAULT = arg('fault');
-const IDS = ['look', 'plate', 'hit'], FAULTS = ['', 'still', 'lit', 'flood', 'press'];
+const IDS = ['look', 'plate', 'hit'], FAULTS = ['', 'still', 'hop', 'diamond', 'lit', 'flood', 'press'];
 const owed = new Set(arg('owed').split(',').filter(Boolean));
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -246,6 +250,28 @@ const scene = async ({ PX, GEL_S, fault, full, hit }) => {
     return { px, u };
   });
   out.gelN = gel?.n ?? 0;
+  /*
+    How far out the wave's front is (where the activator falls through half its
+    crest on the way out, between cells) on the four spokes and on the four
+    diagonals; and the largest step from one cell to the next in the gel well
+    behind it, where a wake at rest has none.
+  */
+  if (gel) {
+    const c = gel.n / 2, at = (x, y) => gel.data[4 * (x + y * gel.n)];
+    const front = ([dx, dy]) => {
+      const u = []; for (let r = 0; r < c - 1; r++) u.push(at(c + dx * r, c + dy * r));
+      const top = Math.max(...u); let k = u.indexOf(top); while (k < u.length - 1 && u[k + 1] >= top / 2) k++;
+      return (k + (u[k] - top / 2) / Math.max(1e-6, u[k] - (u[k + 1] ?? 0))) * Math.hypot(dx, dy);
+    };
+    const axes = WAYS.map(front), diagonals = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(front);
+    const inner = Math.min(...axes, ...diagonals) - 12;
+    let jump = 0, cells = 0;
+    for (let y = -Math.floor(inner); y <= inner; y++) for (let x = -Math.floor(inner); x <= inner; x++) {
+      if (Math.hypot(x, y) > inner) continue;
+      cells++; jump = Math.max(jump, Math.abs(at(c + x + 1, c + y) - at(c + x, c + y)), Math.abs(at(c + x, c + y + 1) - at(c + x, c + y)));
+    }
+    out.round = { axes, diagonals, jump, cells };
+  }
 
   // A dish at rest, clear and then with dye and a drop of oil in it.
   await fresh();
@@ -311,9 +337,30 @@ const hit = look && areas.length ? {
   unplayed: (look.settings.sceneMappings ?? []).filter(live).filter((m) => m.area !== undefined && !['sound', 'bands', 'hits'].includes(m.source)).map((m) => `${m.source}/${m.feature}`),
   at: [cordsOf('kickHit')[0], cordsOf('snareHit')[0]].filter(Boolean).map((m) => areas[m.area]).filter(Boolean).map((a) => [a.x, a.y, a.r]),
 } : null;
+/*
+  The gel's step as it was before 62-5, one of its two halves at a time. A fault
+  whose line is no longer in the shader stops the run: it would test nothing.
+*/
+const OLD_STEP = {
+  hop: ['u + dt * du / max(1.0, dt * slope)', 'u + dt * du'],
+  diamond: ['(4.0 * side + corner - 20.0 * m.r) / 6.0', 'side - 4.0 * m.r'],
+};
+const oldStep = (fault) => ({
+  name: `nightrings-${fault}`,
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]reactions\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const text = readFileSync(a.path, 'utf8'), [now, was] = OLD_STEP[fault];
+      if (text.split(now).length !== 2) throw new Error(`--fault=${fault}: "${now}" is not once in ${a.path}`);
+      return { contents: text.replace(now, was), loader: 'ts' };
+    });
+  },
+});
 const run = async (opts, full) => { const { page, close } = await openLab(opts); try { return await page.evaluate(scene, { PX, GEL_S, fault: FAULT, full, hit: full ? hit : null }); } finally { await close(); } };
+// The gel's faults go to both plates, so the line that holds them to the byte stays about the dial.
+const old = OLD_STEP[FAULT] ? [oldStep(FAULT)] : [];
 // Side by side: each has its own page and its own bundle, and one alone leaves half the machine idle.
-const [out, before] = await Promise.all([run({ entry: 'scripts/areacords-entry.ts' }, true), run({ plugins: [BEFORE], tag: 'before-nightrings' }, false)]);
+const [out, before] = await Promise.all([run({ entry: 'scripts/areacords-entry.ts', plugins: old, tag: old.length ? `nightrings-${FAULT}` : 'nightrings' }, true), run({ plugins: [BEFORE, ...old], tag: 'before-nightrings' }, false)]);
 if (process.env.RINGS_RAW) console.log(JSON.stringify({ ...out, spokes: out.spokes.map((s) => ({ px: s.px.map((c) => c.join('/')).join(' '), u: s.u.map((v) => v.toFixed(2)).join(' ') })) }));
 absent.plate = !out.answers && !built && !nightKnows && strays.length === 0;
 absent.hit = !built;
@@ -346,6 +393,17 @@ const each = (f) => spokes.map(f), most = (f) => Math.max(...each(f)), least = (
 check('a touch in the gel is a ring a sixth of the plate out twelve seconds on, and nothing ahead of it',
   least((s) => s.gelTop) > 0.5 && least((s) => s.gelAt) > 0.12 && most((s) => s.gelAt) < 0.2 && most((s) => s.gelWide / CELL) <= 8,
   `the activator's crest ${each((s) => s.gelAt.toFixed(3)).join(', ')} of the plate out on four spokes, ${least((s) => s.gelTop).toFixed(2)} at its least, ${most((s) => s.gelWide / CELL)} cells wide at half`);
+/*
+  A wave in a dish runs at one speed every way, and behind it the dish is at
+  rest. Stepped as it was, the diagonals came 8% short of the axes (a rounded
+  diamond on the plate) and the wake was contour lines a cell apart.
+*/
+const round = out.round, avg = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+const ratio = round ? avg(round.diagonals) / avg(round.axes) : 0;
+check('the ring is round: as far out on the diagonals as on the axes, to 4%', Math.abs(ratio - 1) < 0.04,
+  round ? `${avg(round.diagonals).toFixed(1)} cells against ${avg(round.axes).toFixed(1)}, ${ratio.toFixed(3)} of it` : 'no gel to read');
+check('and the gel well behind it is smooth', !!round && round.cells > 500 && round.jump < 0.002,
+  round ? `the largest step between two neighbours ${round.jump.toFixed(5)}, over ${round.cells} cells` : 'no gel to read');
 check('and under the lamp, as the clock is today, that dish is a lit plate', out.old > 0.3, `${pct(out.old)} of white with the dial at 0`);
 
 line('plate', 'at 0 it is the plate to the byte without a line of it, one plate and two', out.hashes.every((h, i) => h === before.hashes[i]) && cut >= 1 && strays.length === 0,
