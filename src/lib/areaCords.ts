@@ -94,7 +94,7 @@ import { discHeat, discDye, type Disc } from './areaDisc.ts';
 import { puffAt, type PlateView, type Puff } from './areaBreath.ts';
 import { AirSong, Straw } from './airSong.ts';
 import { stoneAt, STONE_FLOW, STONE_HIT, STONE_STEP } from './airStone.ts';
-import { layThread, newNeedle, strike, strokeOn, threadCells, walkOn, NEEDLE_DRAG, type Needle } from './needleStroke.ts';
+import { drum, layThread, newNeedle, strokeOn, threadCells, walkOn, NEEDLE_DRAG, type Needle } from './needleStroke.ts';
 import { BLOW_STRENGTH } from './handCarry.ts';
 import { hypot } from './hypot.ts';
 
@@ -1259,8 +1259,9 @@ export class AreaHands {
         sink.stone(this.stonePut.x, this.stonePut.y, gas);
       } else if (a.target === 'areaNeedle') {
         /*
-          One stroke a hit, its colour the bottle it was dipped in (the next in
-          turn, or the Bottle cord's), with the dish's room at the hit; with no
+          One stroke a hit that finds the hand free (a drum while it draws leans
+          on the needle instead), its colour the bottle it was dipped in (the next
+          in turn, or the Bottle cord's), with the dish's room at the hit; with no
           gate a needle held down and walked round (lib/needleStroke.ts). A dish
           already full of dye is still drawn through: the needle is dry then,
           and moves the liquid all the same. The stroke bends, so its thread is
@@ -1269,10 +1270,10 @@ export class AreaHands {
         */
         if (!st) continue;
         const nd = st.needle ??= newNeedle(), h = a.hit ?? a.drop;
-        if (isGated && h > 0) strike(nd, st.gate.fires, 2 * h, cx, cy, R);
+        const begun = isGated && h > 0 && drum(nd, 2 * h, cx, cy, R);
         const n = areaFamily(area).length;
-        let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, st.gate.fires - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
-        if (isGated) { if (h > 0 || st.held === null) st.held = b; else b = st.held; }
+        let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, nd.n - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
+        if (isGated) { if (begun || st.held === null) st.held = b; else b = st.held; }
         const rgb = colour(area, this.bottleFor(a, b)), fromX = nd.x, fromY = nd.y, bits = Math.max(1, Math.ceil(dt * 120 - 1e-6));
         let moved = false;
         for (let q = 0; q < bits; q++) {

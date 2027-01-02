@@ -25,9 +25,14 @@ import { PRESS_ATTACK_S } from './lib/musicCords';
  * all of it, where a pool lights only the skin the ultraviolet reaches. So
  * the drums draw with a needle (lib/needleStroke.ts): the kick a long stroke,
  * the snare a short one two bottles along, each somewhere else and another
- * way, and the voice wanders a dropper between them. A third needle is held
- * down and walked round slowly by the look's own slow wave and not by the
- * music, so with the room quiet there is still one thread being drawn. The swirls are the strokes' own drag and nothing else.
+ * way, about two seconds from one end to the other, and the beats that fall
+ * while it is being drawn lean on it. It was a flick a beat at first and was
+ * "very fast" (the owner, 2027-01-02), so there is a thread or two a bar now,
+ * each lasts longer, and the dish turns at under half the speed. The voice
+ * wanders a dropper between them. A third needle is held down and walked round
+ * slowly by the look's own slow wave and not by the music, so with the room
+ * quiet there is still one thread being drawn. The swirls are the strokes' own
+ * drag and nothing else.
  *
  * What the music does not do here: it never presses the glass (a press moves
  * the whole picture), and it pours no bloom and no swell (each fills the dish
@@ -37,10 +42,10 @@ import { PRESS_ATTACK_S } from './lib/musicCords';
 export const GLOW_INK: Preset = {
   id: 'glow-ink',
   name: 'Glow Ink',
-  description: 'For a dark room: black water under a black light, and dyes that shine by themselves. Each kick draws one long thin thread with a needle, each snare a short one, dipped in orange, green and blue by turns; the voice lets drops fall between them, and they curl, spread and fade.',
+  description: 'For a dark room: black water under a black light, and dyes that shine by themselves. The drums draw long thin threads with a needle, slowly and one after another, dipped in orange, green and blue by turns; the voice lets drops fall between them, and they curl, spread and fade.',
   settings: {
     uvLamp: 1,
-    globalSpeed: 0.01321,
+    globalSpeed: 0.009,
     surge: 0,
     layerCount: 1,
     blendMode: 'screen',
@@ -66,8 +71,8 @@ export const GLOW_INK: Preset = {
     rainDrip: 0,
     viscosity: 'thick',
     gapThickness: 0,
-    // A thread fades softly over a phrase so strokes linger smoothly without flashing out.
-    uvFade: 0.18,
+    // Under one tube a thread is down to a third in about 40 s: few are drawn, so each has to last.
+    uvFade: 0.11,
     postBlurRadius: 0.20,
     bloom: 0.08,
     evaporationRate: 0.0015,
@@ -102,6 +107,10 @@ export const GLOW_INK: Preset = {
  * flames near it lean, the liquid slides off. So the beat is light at one
  * place, somewhere else each time, while the fires dip a little. Nothing
  * presses the glass, as in Glow Ink and for the same reason.
+ *
+ * It was "very fast" too (the owner, 2027-01-02), so the fires are bonfires
+ * now (fireLamp.ts says why size is what slows a fire) and the liquid turns at
+ * under half its first speed.
  */
 export const EMBERS: Preset = {
   id: 'embers',
@@ -111,7 +120,7 @@ export const EMBERS: Preset = {
     fireLamp: 1,
     fireFlicker: 1,
     inkWater: 1,
-    globalSpeed: 0.012,
+    globalSpeed: 0.008,
     surge: 0,
     layerCount: 1,
     blendMode: 'screen',
