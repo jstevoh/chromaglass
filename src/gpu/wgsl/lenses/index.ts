@@ -25,7 +25,7 @@ import { OPAL_LENS } from './opal';
 import { PILOT_WAVE_LENS } from './pilotWave';
 import { ODD_VISCOSITY_LENS } from './oddViscosity';
 import { PEARLS_LENS } from './pearls';
-import { SONOLUMINESCENCE_LENS } from './sonoluminescence';
+import { SONOLUMINESCENCE_LENS, SONOLUMINESCENCE_BODY_WGSL } from './sonoluminescence';
 
 /** A rebuilt lens: what the pass compiles, and its own source apart from the shared modules, which the check searches. */
 export interface RebuiltLens {
@@ -46,6 +46,6 @@ export const REBUILT_LENSES: readonly (RebuiltLens | null)[] = [
   own(PILOT_WAVE_LENS),
   own(ODD_VISCOSITY_LENS),
   own(PEARLS_LENS),
-  own(SONOLUMINESCENCE_LENS),
+  { lens: SONOLUMINESCENCE_LENS, body: SONOLUMINESCENCE_BODY_WGSL },
   null,
 ];
