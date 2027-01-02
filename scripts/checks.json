@@ -8811,7 +8811,7 @@
     {
       "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
       "shard": "fifth",
-      "run": "npm run dropmoves -- --owed=wiring",
+      "run": "npm run dropmoves",
       "timeout": 20,
       "why": [
         "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
@@ -8822,7 +8822,7 @@
         "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
         "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
         "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
-        "frame, the picker, the preset) are owed until 57-70's build. On a Mac shard, since Linux runners",
+        "frame, the picker, the preset) are wired as of 57-70. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
         "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
       ]

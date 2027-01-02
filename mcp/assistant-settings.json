@@ -693,6 +693,14 @@
   "learnable": true,
   "help": "Heat spreads faster than dye, as in real water. With Dye Weight it makes salt fingers."
  },
+ "dropAmount": {
+  "label": "Drop Amount",
+  "min": 0,
+  "max": 2,
+  "section": "tilt",
+  "learnable": true,
+  "help": "How strong the At the Drop move is: 0 is off, 1 is the measured move, 2 is twice as strong."
+ },
  "dropHeight": {
   "label": "Drop Height",
   "min": 0,
