@@ -11579,15 +11579,19 @@
       "timeout": 10,
       "why": [
         "PLAN 52-13a-9 (scripts/airoffair.mjs): on a made 128^2 thin-gap plate with oil, dye,",
-        "heat and one push (7 substeps), always run on software WebGPU so readings compare.",
-        "Compares no air, one small bubble (1/256 tiles = 0.39%), and a plate half covered in",
-        "air (49.8% cells, 140/256 tiles = 54.7%). Prints median step times and spread over",
-        "nine interleaved turns; GPU cell counts carry line idle (owed) because SwiftShader",
-        "spread (1.079-1.274) exceeds gap/3 (0.166-0.386) and even an immediate tile early-exit",
-        "still reads a 2.489 time ratio on SwiftShader. Line air (control) holds half-air slower",
-        "by more than small's spread and >= 45% work on all 8 kernels with small > 0. Line same",
-        "(owed) waits for solver.airAllTiles (default false; true treats every tile as holding",
-        "air) to check bit-for-bit equality over 30 steps. About 2.3 min locally on SwiftShader."
+        "heat and one push (7 substeps on none/small, 9 on half with the heat patch), always",
+        "run on software WebGPU so readings compare. Compares no air, one small bubble (1/256",
+        "tiles = 0.39%), and a plate half covered in air (49.8% cells, 140/256 tiles = 54.7%).",
+        "Prints median step times and spread over nine interleaved turns; GPU cell counts",
+        "divided by 128^2 * expected dispatches carry line idle (owed) because SwiftShader",
+        "spread exceeds gap/3 and even an immediate tile early-exit still reads 2.489 on",
+        "SwiftShader. Line air (control) holds half-air at valid substeps, slower by more than",
+        "small's spread, every expected dispatch run, and >= 45% of plate cells on all 8",
+        "kernels with small > 0. Line same (owed) fails if idle passes without",
+        "solver.airAllTiles, and once present checks bit-for-bit equality over 30 steps across",
+        "dye, oilDye, mix, vel and heat (each required non-zero) plus >95% forced coverage.",
+        "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
+        "is not listed. About 2.3-3 min locally on SwiftShader."
       ]
     }
   ]
