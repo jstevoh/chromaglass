@@ -62,31 +62,31 @@ launch with its last let-go.
 
 ## Found
 
-- **A ring's slot whose map is a frame old at disposal.** On software Vulkan a map is answered
+- **13-native-9e-6** (S, open): a ring's slot whose map is a frame old at disposal. On software Vulkan a map is answered
   within the turn it is asked in, so the cloud cannot see a `ReadbackRing` slot (the stats, the
   phase, the gap, the motion, the carry plan, the probe) still out when its owner's `Disposer`
   runs. On Metal a map is out for a frame or more, so a solver let go of at a grid move may
   destroy those too. `npm run mapsheld` on the Mac is what reads it. If it shows any, the ring
   should hold a busy slot until its map is answered and destroy it then.
-- **`WebGPUPadGrab.dispose()` destroys busy slots** (`src/gpu/padGrab.ts`): a grab let go of
+- **13-native-9e-7** (S, open): `WebGPUPadGrab.dispose()` destroys busy slots (`src/gpu/padGrab.ts`): a grab let go of
   mid-read does the same thing. Not seen in the run (no pad picture in it), read from the code.
-- **`readKept` destroys the buffers of a keep whose maps are still out** when one of them rejects
+- **13-native-9e-8** (S, open): `readKept` destroys the buffers of a keep whose maps are still out when one of them rejects
   (`src/gpu/fluid/keep.ts`, its `finally`). Read from the code, not run.
 
 ## Notes
 
-- 13-native-9e: the repair stays. The engine no longer does this at a grid move, but the items
+- **13-native-9e**: the repair stays. The engine no longer does this at a grid move, but the items
   under Found can, and a page or an add-on may let go of a buffer as WebGPU allows.
-- 13-native-9e-2: read on 2027-01-02, Dawn's `main` (344a93a43667) has `AsyncRunner` holding a
+- **13-native-9e-2**: read on 2027-01-02, Dawn's `main` (344a93a43667) has `AsyncRunner` holding a
   counted `wgpu::Instance`, so that fault is mended upstream and waits only for a package that
   carries it. The published `webgpu` 0.6.2 still has it: a stand-alone script of 100 maps lived in
   5 of 5 runs with the `GPU` object held and died in 5 of 5 with it dropped (exit 134 or 139).
-- 13-native-9e-3: the report to Dawn is drafted for the owner and is not sent. The promise fault
+- **13-native-9e-3**: the report to Dawn is drafted for the owner and is not sent. The promise fault
   is unchanged on Dawn's `main` at that commit (`interop/Core.h` still deletes the `State` in the
   finalizer, and the map callback still reads it first). The draft's stand-alone script, on the
   published package in the cloud with the allocator scribbling: destroy mid-map died in 9 of 10
   runs, unmap in 6 of 10, the control in 0 of 10. Holding every buffer for the whole run changed
   nothing (8 of 8 died); holding every promise removed it (0 of 8), which is the freed record
   named by measurement and not only by reading.
-- 13-native-9e-4 is answered by the release thread's entry: a take without `--from-page` is
+- **13-native-9e-4**: answered by the release thread's entry: a take without `--from-page` is
   H.264 by design.
