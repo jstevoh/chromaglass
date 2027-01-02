@@ -141,7 +141,10 @@ export function makeTick(refs: TickRefs) {
     frame with a learned binding (PLAN 50c-7d-4a): it was a literal in the
     call, an object a frame for as long as a trigger was learned.
   */
-  const learnView: ClockView = { period: 0, nextBeat: 0, locked: false, leadMs: 0 };
+  const learnView: ClockView = {
+    period: 0, nextBeat: 0, locked: false, leadMs: 0,
+    barBeatAt: null, barPeriod: 0, barPlace: null, barBeats: 4,
+  };
   /** The lead plate's solver as the last frame saw it, to tell the frame after a fresh lay (19ak-66i). */
   let seenGpu: unknown = null;
   return (rendering: TickRendering | null, simStepS: number, currentAudioData: Folded['currentAudioData'],
@@ -278,10 +281,15 @@ export function makeTick(refs: TickRefs) {
         */
         const fixed = clockIsFixed();
         const learnNow = fixed ? songClockRef.current * 1000 : nowMs;
+        const bar = barGridRef.current.now;
         learnView.period = clock.period;
         learnView.nextBeat = fixed && clock.nextBeat > 0 ? learnNow + (clock.nextBeat - nowMs) : clock.nextBeat;
         learnView.locked = clock.isLocked(nowMs, trust);
         learnView.leadMs = Math.max(0, currentSettings.beatLead ?? 0);
+        learnView.barBeatAt = bar.beatAt !== null ? learnNow + (bar.beatAt - songClockRef.current) * 1000 : null;
+        learnView.barPeriod = bar.period * 1000;
+        learnView.barPlace = bar.place;
+        learnView.barBeats = bar.beats;
         const fired = soundLearnRef.current.step(learnNow, heard, learnView, learned, songEvents);
         for (let i = 0; i < fired.length; i++) emit({ type: 'event', at: performance.now(), event: { event: 'soundTrigger', bindingId: fired[i].binding.id } });
       }

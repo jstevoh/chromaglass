@@ -181,14 +181,10 @@ export interface MidiBinding {
  * *trigger* fires on. `beat` and `bar` are the beat clock's, and are triggers
  * only: they have no level to follow, only a moment.
  *
- * `bar` is every fourth beat counted from the moment the clock locked. The
- * clock knows the period and the phase of the beat and nothing about which
- * beat is the one: the song map has sections but no downbeats, and neither a
- * tap nor a MIDI clock says where the bar starts either. So a bar trigger
- * steps on a bar line, evenly and on the beat, but which of the four beats it
- * treats as one is wherever the clock happened to lock. Stated rather than
- * guessed at, because a guess ("the loudest kick is the one") is right for
- * some songs and wrong for the rest, and wrong looks like a bug.
+ * `bar` fires on the one of the bar grid (`barGrid.ts`) — including every
+ * third beat in a waltz, or the bar Link or a DAW tells — once the one is
+ * known. While it is not, it counts every fourth beat from the moment the
+ * clock locked.
  *
  * `drop`, `build` and `breakdown` are the song's shape (`songShape.ts`), and
  * are triggers only too: a drop is a moment, heard when it lands, a bar or
