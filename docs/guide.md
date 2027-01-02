@@ -413,7 +413,8 @@ bound in MIDI learn.
 
 OSC clients (VDMX, vvvv, TouchDesigner, Chataigne) can also discover ChromaGlass's
 `/chromaglass/...` namespace automatically over **OSCQuery 1.0** (`GET /?HOST_INFO`,
-`GET /oscquery`, advertised via Bonjour `_oscjson._tcp`), and expressive MIDI controllers
+`GET /oscquery`, advertised via Bonjour `_oscjson._tcp`; answered while OSC In is on, to
+programs on this Mac or, with OSC In open to the network, on it), and expressive MIDI controllers
 (Seaboard, Push 3, LinnStrument, Osmose) can drive held liquid voices per finger via
 **MIDI MPE** (14-bit Pitch Bend, Channel Pressure, and `CC 74` Slide).
 
