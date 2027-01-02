@@ -22,7 +22,8 @@ off the magnet's pull. The liquid under the magnet is as deep as before (1.003, 
 it stands in 7 domes over 0.35 of the circle, not 15 over 0.42, and has to run back out first.
 After that it sinks along the same curve 480 steps later (depth 0.848, 0.777, 0.734 at 480, 960
 and 1440 steps before; 0.846, 0.776, 0.733 at 960, 1440 and 1920 after). The wait grows by those
-480 steps. Merges after it leave the peak a little higher for the same depth (1.06 against 0.97 at
+480 steps. Merges after it halve the delay (depth 0.807 at 960, where the fast build had 0.808 at 720) and leave
+the peak a little higher for the same depth (1.06 against 0.97 at
 depth 0.807); which one was not looked for, and the pool still ends at a never-domed one's 0.91.
 
 `fingers` line 3 is not in the table and stays red: its limit is not what is wrong (below).

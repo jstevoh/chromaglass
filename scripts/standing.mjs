@@ -163,9 +163,10 @@ try {
   // back out over it, and then sink just as they did, 480 steps late: depth
   // 0.848, 0.777, 0.734 at 480, 960 and 1440 steps before it, 0.846, 0.776,
   // 0.733 at 960, 1440 and 1920 after (Metal, 2027-01-02). So the wait is
-  // those 480 steps longer and 1.2 did not move. The peak now reads 1.24 at
-  // 480, 1.06 at 960, and 0.91 at 1920, which is what the same field reads
-  // on a pool that never stood a dome.
+  // those 480 steps longer and 1.2 did not move. Later merges halved the
+  // delay and left the peak a little higher for the same depth: it now reads
+  // 1.24 at 480, 1.06 at 960, and 0.91 at 1920, which is what the same field
+  // reads on a pool that never stood a dome.
   const DOWN = 4 * RISE;
   const hand = await run([[at(0.8), RISE], [at(0.8), RISE], [at(of(0.8)), 32], [at(of(0.8)), DOWN - 32]]);
   // Part way past the onset.
