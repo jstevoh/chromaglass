@@ -110,7 +110,7 @@ const SECTIONS: Section[] = [
         <Rows items={[
           ['1. Press Play', <>The plate starts moving. It is seeded with the <Em>Lava Pop</Em> preset — round cells of oil in a coloured water, lit from below by the lamp: the 1960s clock-glass dish.</>],
           ['2. Give it sound', <>The quickest is <Em>A band in a box</Em>: a synthesised kick, snare, hats, bass and pad at 122 bpm, played silently into the analyser. No device, so no permission prompt and nothing to ask. <Em>Audio input</Em>, <Em>Another tab</Em> (or <Em>System audio</Em> in the Mac app) and <Em>Your file</Em> are the real inputs.</>],
-          ['3. Pick a look', <>Click <Em>Look</Em> in the top bar or use the <Em>Looks</Em> panel on the desk. The built-in looks come in groups — Light show, Photograph, Closeup, the Moiré pack and Stacked — plus any you have saved.</>],
+          ['3. Pick a look', <>Click <Em>Look</Em> in the top bar or use the <Em>Looks</Em> panel on the desk. The built-in looks come in groups — Light show, Liquid physics, Photograph, Closeup, the Moiré pack and Stacked — plus any you have saved.</>],
           ['4. Put a hand on it', <>The <Em>Drop</Em> tool adds dye, <Em>Blow</Em> is your breath: drag and it runs along the surface the way you dragged, a long plume ahead of your hand that keeps going that way while you hold; press without moving on layer 1 and it is a straw, one round bubble that grows while you hold, <Em>Press</Em> holds the top glass down so the film thins and the dye runs out in a ring.</>],
         ]} />
         <H>Your first show, in order</H>
@@ -192,7 +192,7 @@ const SECTIONS: Section[] = [
           and weight on the glass (<Em>Water</Em>, <Em>Oil</Em>, <Em>Alcohol</Em>, <Em>Ink</Em>,{' '}
           <Em>Syrup</Em>); four also write into a second field the plate carries and keep acting
           long after the drop (<Em>Soap</Em>, <Em>Milk</Em>, <Em>Silicone</Em>, <Em>Glycerine</Em>);
-          and five are special reagents (<Em>Turing Reagent</Em>, <Em>Acid</Em>, <Em>Base</Em>,{' '}
+          and five are special reagents (<Em>Turing Mix</Em>, <Em>Acid</Em>, <Em>Base</Em>,{' '}
           <Em>BZ Activator</Em>, <Em>Ferrofluid</Em>).
         </P>
         <H>Colour and weight</H>
@@ -402,7 +402,7 @@ const SECTIONS: Section[] = [
         <P>
           A tracking camera that magnifies the plate and chases a single travelling bead
           of liquid, from 1× to 16×. <C>+</C> and <C>−</C>, the wheel over the plate, or the
-          <Em>Macro Zoom</Em> slider (Settings → Look → Macro Closeup, or the microscope button on a phone). It is a different subject, not a zoom: at 8× the frame is
+          <Em>Zoom</Em> slider (Settings → Look → Macro Closeup, or the microscope button on a phone). It is a different subject, not a zoom: at 8× the frame is
           the liquid itself, shaded as a thick film under a low lamp, in the dye's own
           colour. Paint cells and lacing are opt-in, off unless you turn them up; of the
           shipped looks only Lacing Run draws lacing.

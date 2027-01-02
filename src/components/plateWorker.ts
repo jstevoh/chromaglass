@@ -366,6 +366,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     applyPreset: (presetId, extras, phase) => command({ op: 'applyPreset', presetId, extras, phase }),
     layerReport: () => asked({ what: 'layerReport' }, 'layerReport', (v) => (v as Extract<AnswerValue, { what: 'layerReport' }>).layers, []),
     motionReport: () => asked({ what: 'motionReport' }, 'motionReport', (v) => (v as Extract<AnswerValue, { what: 'motionReport' }>).motion, null),
+    zonesReport: () => asked({ what: 'motionReport' }, 'motionReport', (v) => (v as Extract<AnswerValue, { what: 'motionReport' }>).zones ?? null, null),
     dyeRoom: () => asked({ what: 'dyeRoom' }, 'dyeRoom', (v) => (v as Extract<AnswerValue, { what: 'dyeRoom' }>).room, 1),
     describePlate: () => asked({ what: 'describePlate' }, 'describePlate', (v) => {
       const d = v as Extract<AnswerValue, { what: 'describePlate' }>;

@@ -83,12 +83,12 @@ final class MetalProjector: NSObject {
      */
     var stage: (width: Int, height: Int) {
         let scale = window.backingScaleFactor > 0 ? window.backingScaleFactor : 2
-        let shown = fills ? ((window.screen ?? NSScreen.main)?.frame.size ?? window.frame.size) : window.contentLayoutRect.size
+        let shown = window.styleMask == [.borderless] ? ((window.screen ?? NSScreen.main)?.frame.size ?? window.frame.size) : window.contentLayoutRect.size
         if byPlate { return PlateStage.wall(width: Double(shown.width), height: Double(shown.height), scale: Double(scale)) }
         return MetalProjector.stageFor(CGSize(width: shown.width * scale, height: shown.height * scale))
     }
-    /// Whether the window covers a wall now (a projector) or is a window on the show's screen.
-    var fills: Bool { window.styleMask == [.borderless] }
+    /// Whether the window covers a wall now (a borderless projector, or macOS full screen on the show's screen).
+    var fills: Bool { window.styleMask == [.borderless] || window.styleMask.contains(.fullScreen) }
     /// Told on the main thread when `stage` or `fills` is no longer what it last was.
     var stageChanged: (() -> Void)?
     private var told: (width: Int, height: Int, fills: Bool) = (0, 0, false)
@@ -192,7 +192,7 @@ final class MetalProjector: NSObject {
     /// rehearsal window dragged by its corner lays out on every step of the drag, and a
     /// page asked to draw at each of those sizes would remake its canvas dozens of times
     /// a second, so the word waits a quarter of a second for the layout to settle.
-    private func follow() {
+    func follow() {
         settle?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.shut else { return }

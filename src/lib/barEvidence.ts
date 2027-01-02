@@ -161,6 +161,9 @@ export class BarFold {
     // sum has it once.
     return n > 0 && this.sum[p] > 0 ? this.pairSum[i] / (2 * this.sum[p]) : 0;
   }
+
+  /** The fading evidence sum collected at place `p`. */
+  sumAt(p: number): number { return this.sum[p]; }
 }
 
 /*
@@ -169,7 +172,10 @@ export class BarFold {
   STRUCK: the bands whose strikes a beat is written down by (reading.db: kick,
   snare, hats, band2 the bass at 85 to 180 Hz, band4 the low middle at 380 to
   800), in QUARTERS of the
-  beat. LAGS 12: far enough back for three bars of four and four of three.
+  beat. LAGS 14: far enough back for two bars of seven as well as three of
+  four and four of three (groove.ts reads lags 5, 7, 10 and 14). METRE_LAGS
+  stays 12 so three-or-four starts deciding on the exact same beat it always
+  did, and lags 1 to 12 hold the exact same numbers as before.
 
   LIKE_DECAY 0.985 a beat: the likeness's half-life is about 46 beats, a verse.
   THREE_ON 0.08, THREE_OFF 0: the likeness at three, six and nine over that at
@@ -190,7 +196,8 @@ export class BarFold {
 const STRUCK = [1, 2, 3, 10, 12];
 const QUARTERS = 4;
 const DIMS = QUARTERS * STRUCK.length;
-const LAGS = 12;
+const METRE_LAGS = 12;
+const LAGS = 14;
 const LIKE_DECAY = 0.985;
 const LIKE_LEAST = 4;
 const THREE_ON = 0.08, THREE_OFF = 0;
@@ -373,13 +380,17 @@ export class BeatEar {
       this.like[lag] = this.like[lag] * LIKE_DECAY + sum / DIMS;
       this.likes[lag] = this.likes[lag] * LIKE_DECAY + 1;
     }
-    if (this.likes[LAGS] < LIKE_LEAST) return;
+    if (this.likes[METRE_LAGS] < LIKE_LEAST) return;
     const three = (this.likeAt(3) + this.likeAt(6) + this.likeAt(9)) / 3
       - (this.likeAt(2) + this.likeAt(4) + this.likeAt(8) + this.likeAt(10)) / 4;
     this.metre = three > (this.metre === 3 ? THREE_OFF : THREE_ON) ? 3 : 4;
   }
 
-  private likeAt(lag: number): number { return this.likes[lag] > 0 ? this.like[lag] / this.likes[lag] : 0; }
+  /** How like each beat is to the one `lag` beats earlier (1 to 14), faded across the song. */
+  likeAt(lag: number): number { return lag >= 1 && lag <= LAGS && this.likes[lag] > 0 ? this.like[lag] / this.likes[lag] : 0; }
+
+  /** The fading count of beat pairs behind `likeAt(lag)` (0 until two beats that far apart are compared). */
+  likeCount(lag: number): number { return lag >= 1 && lag <= LAGS ? this.likes[lag] : 0; }
 
   /** How far one of a frame's amplitudes rises between two moments, over how low it stood at the first. */
   private rise(what: number, from: number, to: number): number {

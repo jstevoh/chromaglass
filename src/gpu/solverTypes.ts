@@ -105,6 +105,16 @@ export interface GpuStepParams {
   oilThickness?: number;
   /** Shear Thinning, 0..1: the clear liquid thins as it is sheared, by Carreau's law with index 1 − 0.9 × this (lib/rheology.ts; left out or 0, a Newtonian liquid, the plate as it was). PLAN 53-17. */
   shearThinning?: number;
+  /** Shear Thickening, 0..1: Wyart–Cates discontinuous shear thickening (Oobleck jamming) in hsPrep; 0 off (PLAN 34a-15). */
+  shearThickening?: number;
+  /** Odd Viscosity, −1..1: parity-breaking chiral odd/Hall viscosity in hsPrep + divergence-free Darcy–Hall flux in hsGradient; 0 off (PLAN 34a-15). */
+  oddViscosity?: number;
+  /** Oil Partition, 0..1: hydrophobic oil/water dye barrier + conservative TVD marbling sharpening; 0 off (PLAN 34a-17). */
+  oilPartition?: number;
+  /** Stick-Slip, 0..1: Coulomb/Stribeck static-vs-kinetic glass adhesion on cover & hand motion; 0 off (PLAN 34a-17). */
+  stickSlip?: number;
+  /** Active Nematic, 0..1: lazy 2D Beris–Edwards Q-tensor active nematics pass docked to oil menisci; 0 off (PLAN 34a-18). */
+  activeNematic?: number;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
@@ -439,12 +449,13 @@ export interface PlateSolver {
   readonly coverUnits?: number;
   pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number; plankton?: number }, plateSigma?: number): void;
   /**
-   * A fresh pour's surfactant film alone, with no volume (PLAN 38w-3, 47g-9):
-   * what an open dish's pool takes from a bottle whose tension sits below the
-   * water's (milk, glycerine), the film whose Marangoni pull Pool Depth's layer
-   * moves. `take` is the pour's share of the pool's column. Plate units.
+   * A fresh pour's surfactant film and volume on an open dish's pool (PLAN
+   * 38w-3, 47g-9, 47g-17): the film is laid at `take` (capped at one pool's
+   * depth) past the heap's edge, and the liquid is added as a rounded cap of
+   * peak height `pool` (uncapped, defaulting to `take`) in a pool of `depthMm`
+   * millimetres (creating the layer at rest if none exists yet). Plate units.
    */
-  layPourSurface?(x: number, y: number, radius: number, take: number, what: { tension?: number; interfacial?: number; ethanol?: number; soap?: number; magnetic?: number }): void;
+  layPourSurface?(x: number, y: number, radius: number, take: number, what: { tension?: number; interfacial?: number; ethanol?: number; soap?: number; magnetic?: number }, pool?: number, depthMm?: number): void;
   /** Whether a pour's volume can be laid now without compiling on the frame that asks: its kernel is built behind the show (fluid.ts), and until it is, a drop is laid as a stamp (sim/dropSplash.ts). */
   pourReady?(): boolean;
   /** The share of the dish that is poured liquid, read back (PLAN 18d-2): the automation's headroom for thick liquids. */

@@ -1,5 +1,7 @@
-import { Waves, Zap, Hourglass, Aperture, RotateCw } from 'lucide-react';
-import { AudioFeature } from '../../types';
+import { Waves, Zap, Hourglass, Aperture, RotateCw, Sparkles } from 'lucide-react';
+import { AudioFeature, PHYSICS_LENS_TYPES } from '../../types';
+import { PHYSICS_LENS_HINTS } from '../../lib/physicsLens';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
 import { LIT, Segmented, Toggle } from '../ui';
@@ -7,6 +9,7 @@ import { StrobeRing } from '../ui/Playful';
 import { TipPad } from '../ui/TipPad';
 import { Slider, PinChips } from './controls';
 import { ROCK_STYLE_OPTIONS } from '../../lib/rockStyles';
+import { DROP_MOVES, DROP_MOVE_IDS, type DropMoveId } from '../../lib/dropMoves';
 import { SPIN_AUTO_NAMES } from '../../lib/turntable';
 import { AUDIO_FEATURES } from './patchLists';
 import { drivenBy, musicRouteOf, SPIN_ROUTE } from '../../lib/musicCords';
@@ -100,6 +103,7 @@ export const KaleidoscopeSection = ({ c }: { c: SectionCtx }) => {
 
 export const TiltSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const dropMove: DropMoveId = settings.dropMove && settings.dropMove in DROP_MOVES ? settings.dropMove : 'none';
   return (
     <>
 
@@ -189,6 +193,32 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
           step={0.01}
           onChange={(v: number) => onUpdate({ rockDepth: v })}
           settingKey="rockDepth"
+        />
+        {/* What the look does at a song's drop (lib/dropMoves.ts, PLAN 57-70). Reads DROP_MOVES directly so new rows appear automatically. */}
+        <label className="mb-3 flex flex-col gap-1.5" data-testid="drop-move-field">
+          <span className="text-[13px] font-medium text-text-2">At the Drop</span>
+          <select
+            value={dropMove}
+            onChange={(e) => onUpdate({ dropMove: e.target.value as DropMoveId })}
+            className="h-9 min-w-0 rounded-lg border border-border-strong bg-elevated px-2.5 text-[13px] text-text"
+            data-testid="drop-move"
+          >
+            {DROP_MOVE_IDS.map((id) => (
+              <option key={id} value={id} title={DROP_MOVES[id].hint}>{DROP_MOVES[id].label}</option>
+            ))}
+          </select>
+          <span className="text-[12px] leading-snug text-dim" data-testid="drop-move-hint">{DROP_MOVES[dropMove].hint}</span>
+        </label>
+        {/* Literal 0/2 because scripts/panel.mjs scrapes Slider ranges as numbers; matches DROP_AMOUNT_RANGE in lib/dropMoves.ts. */}
+        <Slider
+          label="Drop Amount"
+          value={settings.dropAmount ?? 1}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dropAmount: v })}
+          settingKey="dropAmount"
+          disabled={dropMove === 'none' && 'pick a move in At the Drop'}
         />
         {/*
           The dish on a speaker (PLAN 48f, gpu/faraday.ts): Shaker is the
@@ -701,6 +731,63 @@ export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ doubleDiffusion: v })}
           settingKey="doubleDiffusion"
         />
+        {/* Physics Lens — solver-driven liquid material optics (PLAN 34a-11). */}
+        <div className="col-span-full pt-3 mt-1 border-t border-white/[0.07]">
+          <h4 className={TITLE}>
+            <Sparkles size={12} /> Physics Lens
+          </h4>
+          <Info>
+            Ten solver-driven liquid-physics material worlds (6 proven + 4 frontier) reading the live fluid solver&apos;s velocity, shear, normals and optical height. Blend lightly over any house look (0.35–0.60) or drive to 1.0 as a full showcase. At 0, nothing runs and every existing look is untouched.
+          </Info>
+          <Slider
+            label="Physics Lens"
+            value={settings.physicsLens ?? 0}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ physicsLens: v })}
+            settingKey="physicsLens"
+          />
+          <div className={`flex flex-col gap-2 mb-4 ${settingDisabledReason('physicsLensDetail', settings) !== false ? 'opacity-65' : ''}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] uppercase tracking-widest font-bold text-muted">Material</span>
+              {settingDisabledReason('physicsLensDetail', settings) !== false && (
+                <span className="text-[12px] text-text-2" data-disabled-reason="">needs Physics Lens above 0</span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Physics Lens Material">
+              {PHYSICS_LENS_TYPES.map((name, i) => {
+                const activeType = Math.max(0, Math.min(PHYSICS_LENS_TYPES.length - 1, Math.round(settings.physicsLensType ?? 0)));
+                const lensOff = settingDisabledReason('physicsLensDetail', settings) !== false;
+                return (
+                  <button
+                    role="radio"
+                    aria-checked={activeType === i}
+                    disabled={lensOff}
+                    key={name}
+                    onClick={() => onUpdate({ physicsLensType: i })}
+                    className={`py-2 rounded-lg text-[12px] uppercase tracking-wider font-bold border transition-colors disabled:cursor-not-allowed ${
+                      activeType === i ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
+                    }`}
+                    title={lensOff ? 'needs Physics Lens above 0' : PHYSICS_LENS_HINTS[i]}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <Slider
+            label="Lens Detail"
+            disabled={settingDisabledReason('physicsLensDetail', settings)}
+            value={settings.physicsLensDetail ?? 0.5}
+            min={0}
+            max={1.0}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ physicsLensDetail: v })}
+            settingKey="physicsLensDetail"
+          />
+        </div>
       </section>
       )}
     </>

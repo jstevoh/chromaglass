@@ -4,6 +4,7 @@ import { ACTION_LABELS, type MidiAction } from '../lib/midi';
 import { PIN_RANGE } from '../lib/deskPins';
 import { PALETTE } from '../constants';
 import { PRESETS, livePresetId } from '../presets';
+import { addonDialLabel } from '../app/addonShelf';
 
 /**
  * What the controller is doing, in words, without covering a panel.
@@ -102,6 +103,10 @@ function labelFor(key: string, presets: readonly { id: string; name: string }[])
     return { name: c?.name ?? `Dye ${id}`, swatch: c?.hex };
   }
   if (kind === 'voices') return { name: `Notes as voices (${id || 'dropper'})` };
+  if (kind === 'addon') {
+    const [addon = '', dial = ''] = rest;
+    return { name: addonDialLabel(addon, dial) ?? `Add-on: ${addon} · ${dial}` };
+  }
   return { name: key };
 }
 

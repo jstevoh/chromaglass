@@ -2,7 +2,8 @@ import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, typ
 import { RIG_KEYS, lookFadeStep } from '../lib/lookFade';
 import type { VisualizerSettings } from '../types';
 import type { LookPhase } from '../sim/frameTypes';
-import { rideSlot, type SettingRide } from '../lib/ride';
+import { rideSlot, registerActiveRide, type SettingRide } from '../lib/ride';
+import { onClearLookFade } from '../lib/lookFadeRing';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
 import { lockHarmony } from '../lib/picturePalette';
@@ -157,8 +158,20 @@ export function useWallLook({
     // cannot ask `lay`, so the page sends it the ride, and sends it when a write is made (50d-5b-1).
     // It is hung on afterwards, not written into the lines above, because the input stamp's check
     // reads those three lines as they stand to hold each view to its own keys and slot.
-    return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: laid.cast };
+    deskSlot.desk = true;
+    ride.wallKeep = deskTakes;
+    ride.readsFadeOverlay = true;
+    // The audience's view hears the ride too (53-13-4e). It is told once per change, not once per
+    // frame (`ahead`), and the only thing that told it was a fader's write, by a call in the desk's
+    // own code. The fades that left React for the ride's overlays (a Go, a row's take, a deck
+    // crossfade, a Send to wall: 53-13-4b, 4c) made no such call, so a cast window, a mirror and a
+    // network display were sent the start of a fade and then its end. `news` carries every one of
+    // them, and `useCastFeed` listens while a screen is joined.
+    return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: Object.assign(laid.cast, { news: ride.news }) };
   }, [ride, blackoutGainRef]);
+  useEffect(() => onClearLookFade(ride.ringCleared), [ride]);
+  useEffect(() => registerActiveRide(ride), [ride]);
+  useLayoutEffect(() => { if (ride.wallPendingClear) ride.clearWallOverlaySilently(); }, [ride, wallLook]);
   const drafting = draftWanted && wallLook !== null;
   /*
     The wall's engine and a receiver follow `wallLook` for as long as it is
@@ -181,7 +194,10 @@ export function useWallLook({
     if (!drafting) visualizerRef.current = h;
   }, [drafting]);
   const wallFadeRef = useRef<ShowIntervalHandle | null>(null);
-  useEffect(() => () => { if (wallFadeRef.current) clearShowInterval(wallFadeRef.current); }, []);
+  useEffect(() => () => {
+    if (wallFadeRef.current) clearShowInterval(wallFadeRef.current);
+    ride.setWallOverlay(null);
+  }, [ride]);
   useLayoutEffect(() => {
     if (draftWanted && !wallLookRef.current) {
       const plate = wallRef.current?.describePlate() ?? null;
@@ -193,6 +209,7 @@ export function useWallLook({
     } else if (!draftWanted && wallLookRef.current) {
       const w = wallLookRef.current;
       if (wallFadeRef.current) { clearShowInterval(wallFadeRef.current); wallFadeRef.current = null; }
+      ride.setWallOverlay(null);
       /*
         Either way the counters go back to the ones the wall's engine has
         seen, so it sees no change: its loop clears and seeds on a count
@@ -257,16 +274,40 @@ export function useWallLook({
     // tables, and with dyes picked by hand (PLAN 59-54) the built-in would keep them. Those come in the settings.
     wallRef.current?.adoptPreset(id, plate && isUserPresetId(id) ? plate : undefined);
     wallRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(to));
-    const from = w.settings;
+    const from = (ride.wallOverlay ? { ...w.settings, ...ride.wallOverlay } : w.settings) as VisualizerSettings;
     setWallLook(prev => prev && { ...prev, target: to, presetId: id, castPresetId: activePresetId, presetSeq, plate, docId });
     if (wallFadeRef.current) clearShowInterval(wallFadeRef.current);
     const started = showNow();
     const ms = Math.max(1, fadeSeconds) * 1000;
     // The handoff above swaps the ring in one frame, so the fade dips its amount there (lib/lookFade's ringDip).
     const step = lookFadeStep(false, true);
+    const lookOnly = (s: VisualizerSettings): Record<string, unknown> => {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(s as unknown as Record<string, unknown>)) {
+        if (!RIG_KEYS.has(k as keyof VisualizerSettings)) out[k] = v;
+      }
+      return out;
+    };
+    let cur = from;
+    // The layer count is the one key no view takes from the ride (`deskTakes`: layers are mounted
+    // by React), so the overlay could not carry it and the wall's second layer arrived, or left,
+    // at the fade's last tick with the look already complete. React is told at the tick where the
+    // fade switches it, once, as a Go tells it for the desk's plate (`useLookFades`).
+    let layers = from.layerCount;
     wallFadeRef.current = showInterval(() => {
       const t = Math.min(1, (showNow() - started) / ms);
-      setWallLook(prev => prev && { ...prev, settings: step(from, to, t, prev.settings), target: t >= 1 ? null : prev.target });
+      cur = step(from, to, t, cur);
+      if (t < 1 && ride.readsFadeOverlay) {
+        ride.setWallOverlay(lookOnly(cur));
+        if (cur.layerCount !== layers) {
+          layers = cur.layerCount;
+          setWallLook(prev => prev && { ...prev, settings: { ...prev.settings, layerCount: layers } });
+        }
+      } else {
+        const final = cur;
+        if (ride.readsFadeOverlay) ride.setWallOverlay(lookOnly(final), true);
+        setWallLook(prev => prev && { ...prev, settings: final, target: null });
+      }
       if (t >= 1 && wallFadeRef.current) { clearShowInterval(wallFadeRef.current); wallFadeRef.current = null; }
     }, 33, 'wall-fade');
     setToast('Sent to the wall');

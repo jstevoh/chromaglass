@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, LogIn, User } from 'lucide-react';
+import { Download, LogIn, Maximize2, MonitorUp, User } from 'lucide-react';
 import { MadeCredit } from '../MadeFields';
 import type { Made } from '../../lib/strangerFile';
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
@@ -33,6 +33,7 @@ import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
 import { WallTestBar } from './WallTestBar';
+import { openWallWindow } from '../../app/projectorNow';
 import { readEngineStatus } from '../../lib/readout';
 import { StageStatusStrip } from './StageStatusStrip';
 import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
@@ -66,14 +67,14 @@ import { hypot } from '../../lib/hypot';
  * decks already took 268 px; keeping Sequence and Setup at 236 px shifted
  * the plate's bottom edge by 32 px on every tab switch.
  */
-const DECK_H = 268;
-const STRIP_H = 36;
+const DECK_H = 232;
+const STRIP_H = 34;
 /**
- * The row of the deck panels' names (55-39), 36 px. Beside a column it is a
+ * The row of the deck panels' names (55-39), 28 px. Beside a column it is a
  * grid row of its own over the plate and the left column, not a row inside
  * the deck: see `namesApart` for why.
  */
-const DECK_NAMES_H = 36;
+const DECK_NAMES_H = 28;
 const SCREENS = new Set(['songs', 'sequences']);
 const FLEX_COLUMN_PANELS = new Set(['cues', 'rides', 'recipe', 'audio-input']);
 const COLUMN_W = { left: LEFT_WIDTH, right: RIDES_WIDTH } as const;
@@ -632,7 +633,7 @@ export function Desk(p: DeskProps) {
   // of their own over the deck otherwise (`namesApart`).
   const deckNames = () => (
     <div
-      className={`flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto cg-scroll ${namesApart ? 'border-t' : 'border-b'} border-border px-2`}
+      className={`flex h-7 shrink-0 items-center gap-1 overflow-x-auto cg-scroll ${namesApart ? 'border-t' : 'border-b'} border-border px-2`}
       style={namesApart ? { gridRow: 3, gridColumn: sideThere ? '1 / -2' : '1 / -1' } : undefined}
       data-testid="deck-names"
     >
@@ -641,7 +642,7 @@ export function Desk(p: DeskProps) {
           key={id}
           type="button"
           onClick={() => scrollDeckPanel(id)}
-          className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-surface px-2.5 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
+          className="inline-flex h-6 shrink-0 items-center rounded-md border border-border bg-surface px-2 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
           data-testid={`deck-nav-${id}`}
           title={`Jump to ${PANEL_BY_ID.get(id)?.name ?? id}`}
         >
@@ -809,7 +810,7 @@ export function Desk(p: DeskProps) {
       {!narrow && column('left')}
 
       {/* ── The plate ─────────────────────────────────────────────── */}
-      <section className={`flex min-h-0 min-w-0 flex-col ${stacked ? 'px-3 py-2' : 'px-4 py-3'}`}>
+      <section className={`flex min-h-0 min-w-0 flex-col ${stacked ? 'px-2 py-1.5' : 'px-2.5 py-1.5'}`}>
         {/*
           The stage status strip (54i-11) heads the plate, not the desk. It
           came in as a 24 px grid row of its own across the whole desk, and
@@ -826,24 +827,25 @@ export function Desk(p: DeskProps) {
           status={stageStatus}
           stageMode={stageOn}
           onToggleStageMode={() => p.onSetting({ stageMode: stageOn ? 0 : 1 })}
-          className="mb-2"
+          className="mb-1.5"
         />
         {/*
-          The plate bar. Below 1600 px (including 1280×800 and 1440×900) it
-          uses two consistent rows so Perform, Sequence and Setup (whose
-          WallTestBar + Identify is ~110 px wider, 8e-2) keep the exact same
-          plate, Save and Blackout boxes on every tab (PLAN 55-36, 55-40); on
-          wider screens all of them share one row.
+          The plate bar. Below 1400 px (such as 1280×800) it uses two
+          consistent rows so Perform, Sequence and Setup (whose WallTestBar +
+          Identify + Stand by is wider) keep the exact same plate, Save and
+          Blackout boxes on every tab (PLAN 55-36, 55-40); at 1400 px and
+          wider (1440×900 laptops and up) all three tabs share one compact row
+          so the plate canvas keeps maximum vertical room (PLAN 34a-16c).
         */}
-        <div className={`${stacked ? 'mb-2' : 'mb-2 min-[1600px]:mb-3'} flex shrink-0 flex-col gap-2 min-[1600px]:flex-row min-[1600px]:items-center min-[1600px]:gap-3`}>
-          <div className="flex min-w-0 items-center gap-2 min-[1600px]:flex-1">
+        <div className="mb-1.5 flex shrink-0 flex-col gap-1.5 min-[1400px]:flex-row min-[1400px]:items-center min-[1400px]:gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 min-[1400px]:flex-1">
             {/*
               Save sits apart at the left, beside the look's name it saves, in the
               default quieter style (PLAN 55-40). The name truncates first so Save
               and Layers stay visible on narrow plates.
             */}
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="flex min-w-0 items-center gap-1.5">
                 <span
                   aria-hidden
                   className={`h-2 w-2 shrink-0 rounded-full ${
@@ -851,7 +853,7 @@ export function Desk(p: DeskProps) {
                   }`}
                   data-plate-shape={live ? 'solid' : 'dashed'}
                 />
-                <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
+                <span className="truncate text-[15px] font-medium" data-testid="plate-name">{plateName}</span>
                 <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
                   {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
                 </span>
@@ -866,7 +868,7 @@ export function Desk(p: DeskProps) {
                 may change width with state; the dot hangs in the button's own
                 padding instead, and is only hidden when the look is clean.
               */}
-              <span className="shrink-0">
+              <span className="shrink-0 [&_button[data-testid=save-look]]:px-2.5">
                 <Button
                   height={32}
                   kbd="⌘S"
@@ -888,6 +890,40 @@ export function Desk(p: DeskProps) {
               layerReport={p.layerReport}
               report={!live}
             />
+            <span className="inline-flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.fullscreenElement) { void document.exitFullscreen?.().catch(() => {}); return; }
+                  const target = (
+                    document.querySelector('[data-testid="plate-frame-draft"]:not([data-hidden="true"])')
+                    ?? document.querySelector('[data-testid="plate-frame"]:not([data-hidden="true"])')
+                  ) as (HTMLElement & { requestFullscreen?: (o?: { navigationUI?: 'hide' | 'show' | 'auto' }) => Promise<void> }) | null;
+                  void target?.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+                }}
+                aria-label="Full screen"
+                title="Full screen — fill this display with the plate (Esc to exit)"
+                data-testid="plate-fullscreen"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border-strong bg-elevated text-text-muted transition-colors hover:bg-white/[0.08] hover:text-text"
+              >
+                <Maximize2 size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => { openWallWindow(); }}
+                aria-pressed={p.dots.wall}
+                aria-label={p.dots.wall ? 'Focus Wall window' : 'Open Wall window'}
+                title={p.dots.wall ? 'Wall window is open — click to bring it forward (⌘⏎)' : 'Open Wall / projector window (⌘⏎)'}
+                data-testid="open-wall-window"
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+                  p.dots.wall
+                    ? 'border-ok/40 bg-ok/10 text-ok hover:bg-ok/20'
+                    : 'border-border-strong bg-elevated text-text-muted hover:bg-white/[0.08] hover:text-text'
+                }`}
+              >
+                <MonitorUp size={13} />
+              </button>
+            </span>
           </div>
           {/*
             One show group at the plate bar's right on every tab (PLAN 55-40):
@@ -899,7 +935,7 @@ export function Desk(p: DeskProps) {
             its right end — in the same place on every tab.
           */}
           <span
-            className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 rounded-lg border border-border bg-elevated p-0.5 [&_button[data-testid=blackout-button]]:px-2.5 [&_button[data-testid=record-button]]:px-2.5"
+            className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 rounded-lg border border-border bg-elevated p-0.5 [&_button[data-testid=blackout-button]]:px-2 [&_button[data-testid=record-button]]:px-2"
             data-testid="plate-show-group"
           >
             {/*
@@ -1011,7 +1047,7 @@ export function Desk(p: DeskProps) {
             <div className="relative flex min-h-0 min-w-0 flex-1 items-stretch">
               <div
                 ref={deckScroll.ref}
-                className={`flex min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden cg-scroll p-2 ${dashed}`}
+                className={`flex min-h-0 min-w-0 flex-1 items-stretch gap-1.5 overflow-x-auto overflow-y-hidden cg-scroll p-1.5 ${dashed}`}
                 data-slot="deck"
                 data-testid="desk-deck"
               >

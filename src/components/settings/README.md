@@ -36,6 +36,7 @@ holds the three longest:
 | `ChemistrySections.tsx` | `squish`, `oil`, `ferro`, `reactions` |
 | `PourSections.tsx` | `interaction`, `liquids` |
 | `StageSections.tsx` | `projectors`, `mapping`, `mark`, `simulation`, `layers` |
+| `SavedLogoShelf.tsx` | `SavedLogoShelf`, not a section: saved logo library shelf rendered inside Stage → Mark (`StageSections.tsx`) for one-click logo switching and persistence |
 | `FeedbackPane.tsx` | not a section: Feedback, the rail's last row under the groups, and the phone's More → Feedback sheet (PLAN 39a) |
 | `GpuPassReadout.tsx` | `GpuPassReadout`, not a section: `?debug`'s GPU pass list under the Simulation section's frame split (PLAN 14ab-17) |
 | `controls.tsx` | `Slider` and `PinChips` (with `PinContext`), which every section draws |
