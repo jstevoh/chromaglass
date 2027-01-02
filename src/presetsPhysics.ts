@@ -111,12 +111,17 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
   {
     id: 'polymer-whip',
     name: 'Polymer Whip',
-    description: 'Viscoelastic elastic turbulence: long-chain polymer filaments stretch along the fluid strain eigenvectors into taut, glowing silk webs that coil and recoil on tight basslines and funk grooves.',
+    description: 'A liquid of long soap threads between crossed polarizers: black at rest, and wherever the music pushes it the threads pull taut, light up in the colours of their own stress, tug the liquid back and fade as they let go.',
     settings: {
       ...BASE_DARK_PLATE,
+      // The stir. At the base's pace the liquid went 1.3 mm a second with no music, too slow to
+      // pull the threads past the first pale colours before they let go (npm run polymerlook).
+      globalSpeed: 0.03,
+      surge: 0.50,
+      automateRate: 0.16,
       physicsLens: 0.90,
       physicsLensType: 2,
-      physicsLensDetail: 0.74,
+      physicsLensDetail: 0.5,
       viscosity: 'thick',
       dyeBudget: 0.54,
       saturationBoost: 1.50,
@@ -125,7 +130,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       damping: 0.982,
       dishVignette: 0.12,
       sceneMappings: [
-        { source: 'bands', feature: 'bass', setting: 'advection', depth: 0.32 },
+        { source: 'bands', feature: 'bass', setting: 'advection', depth: 0.20 },
         { source: 'bands', feature: 'note', setting: 'vorticityConfinement', depth: 0.38 },
         { source: 'bands', feature: 'tonalMid', setting: 'platePressure', depth: 0.28 },
       ],
@@ -331,30 +336,34 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
   {
     id: 'velvet-whip',
     name: 'Velvet Whip',
-    description: 'Intricate magnetic ferrofluid labyrinths laced with taut viscoelastic polymer threads that whip around every bass hit, finished on deep velvet-black slide film stock.',
+    description: 'Broad velvet-black arms of magnetic ferrofluid in a liquid of long elastic threads, seen between crossed polarizers: each bass hit pulls the threads taut and their stress shows as colour, finished on deep velvet-black slide film stock.',
     settings: {
       ...BASE_DARK_PLATE,
-      globalSpeed: 0.024,
+      // No magnet under the middle, the widest stripes the maze has and a field a little over where
+      // it starts (0.47). Ferrofluid that keeps splitting and gathering drives the liquid beside it
+      // by itself, and a fine maze at 0.9 round a magnet drove it at 10 mm a second for good: a third
+      // of the middle was pulled past the last colours into grey. Broad slow arms leave the threads
+      // room to shine, 62% of the liquid in colour and 1% past it, so the stir can be a real one
+      // (npm run polymerlook, fourteen settings tried).
+      globalSpeed: 0.03,
       surge: 0.50,
       exposure: 0.14,
-      ferroLabyrinth: 0.90,
-      mazeDetail: 0.52,
+      ferroLabyrinth: 0.55,
+      mazeDetail: 0,
       phaseAmount: 0.36,
       phaseSharp: 0.86,
-      magnetStrength: 0.70,
-      magnetHeight: 0.10,
-      magnetWalk: 0.28,
+      magnetStrength: 0,
       viscosity: 'thick',
       damping: 0.978,
       dyeBudget: 0.62,
       advection: 0.72,
       vorticityConfinement: 0.68,
-      automateRate: 0.14,
+      automateRate: 0.10,
       saturationBoost: 1.72,
       dishVignette: 0.08,
       physicsLens: 0.86,
       physicsLensType: 2,
-      physicsLensDetail: 0.78,
+      physicsLensDetail: 0.5,
       stock: 0.08,
       stockType: 1, // Slide stock
       stockGrain: 0.05,
