@@ -51,14 +51,15 @@ moved, nothing else: ten bubble checks print the same numbers line for line on m
   hundreds of frames; nobody has measured it there. A first step is `--trace-deopt-verbose` for
   the map's address, then holding one bubble of each shape for the field's life and reading the
   windows again.
-- **46j-4i** (S, open; the owner's answer): how long 46j-4c's field warms up. It warms 40 fields
-  (1,600 merges) and this change settles after 33 to 35 (five runs each: 31 and 32 fields read
-  1,835.4; 33, mixed; 34, 162.2 in 4 of 5; 35 to 39, at the floor in 25 of 25), a margin of
-  about six fields. Staying at 40 keeps the check asking for the floor within 1,600 merges, and
-  a later change that moves the merge's compile by a sixth brings the flicker back. Warming 80
-  fields gives 2.4x the room, and also passes code that takes up to 3,200 merges to settle,
-  which is what main did before this change and what `pairVolumesInto` (46j-4f) probably did.
-  The check's input changes only on the owner's answer; it is not changed here.
+- **46j-4i** (S, open): 46j-4c's field warms up with about six fields of room. It warms 40
+  fields (1,600 merges) and this change settles after 33 to 35 (five runs each: 31 and 32 fields
+  read 1,835.4; 33, mixed; 34, 162.2 in 4 of 5; 35 to 39, at the floor in 25 of 25). Left at 40
+  (2027-01-02), so the check goes on asking for the floor within 1,600 merges and still catches
+  code that is slow to settle. If the line goes red and green again, read this margin first: a
+  change that moves the merge's compile by a sixth is enough. Warming 80 fields would give 2.4x
+  the room, and would also pass code that takes up to 3,200 merges to settle, which is what main
+  did before this change and what `pairVolumesInto` (46j-4f) probably did; that is a change to
+  the check's input, so it waits for the owner's answer and is not made here.
 
 ## Notes
 - **46j-4g**: the cost of the move. Until `mergePair` has run about 1,350 times it is baseline
