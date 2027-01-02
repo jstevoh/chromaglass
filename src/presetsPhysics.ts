@@ -336,20 +336,23 @@ export const PHYSICS_BLEND_LOOKS: Preset[] = [
   {
     id: 'velvet-whip',
     name: 'Velvet Whip',
-    description: 'Intricate magnetic ferrofluid labyrinths in a liquid of long elastic threads, seen between crossed polarizers: each bass hit pulls the threads taut and their stress shows as colour, finished on deep velvet-black slide film stock.',
+    description: 'Broad velvet-black arms of magnetic ferrofluid in a liquid of long elastic threads, seen between crossed polarizers: each bass hit pulls the threads taut and their stress shows as colour, finished on deep velvet-black slide film stock.',
     settings: {
       ...BASE_DARK_PLATE,
-      // A slow stir, and a magnet that reaches over the dish rather than gathering it all in the
-      // middle: at twice the pull the drop stood as one black disc, and the liquid going round its edge
-      // went at 30 mm a second, past the orders of colour into a flat grey ring (npm run polymerlook).
-      globalSpeed: 0.016,
+      // No magnet under the middle, the widest stripes the maze has and a field a little over where
+      // it starts (0.47). Ferrofluid that keeps splitting and gathering drives the liquid beside it
+      // by itself, and a fine maze at 0.9 round a magnet drove it at 10 mm a second for good: a third
+      // of the middle was pulled past the last colours into grey. Broad slow arms leave the threads
+      // room to shine, 62% of the dish in colour and 1% past it, so the stir can be a real one
+      // (npm run polymerlook, fourteen settings tried).
+      globalSpeed: 0.03,
       surge: 0.50,
       exposure: 0.14,
-      ferroLabyrinth: 0.90,
-      mazeDetail: 0.52,
+      ferroLabyrinth: 0.55,
+      mazeDetail: 0,
       phaseAmount: 0.36,
       phaseSharp: 0.86,
-      magnetStrength: 0.45,
+      magnetStrength: 0,
       magnetHeight: 0.10,
       magnetWalk: 0.28,
       viscosity: 'thick',

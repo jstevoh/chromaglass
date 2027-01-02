@@ -29,7 +29,22 @@ reads no clock, sound, noise or last frame.
 - The light is within 0.0031 of full light of the sum by hand, the same whichever way threads lie.
 - With the lens off, a step asks for 4 passes and 240 dispatches with and without the feature in the
   build, and the liquid and dye are equal to the bit. Switched off again it holds nothing.
-- Six faults put back, one a part: each goes red.
+- Ferrofluid and oil hold no threads: a stirred drop is at rest inside, and the water beside it holds
+  what it would hold alone.
+- Along a drop's slanted edge the water is within 0.000 of its own colour up to the line. Read through
+  the drop's rest, as the first build did, it was 0.23 off, a pale seam in steps of a cell.
+- Eight faults put back, one or more a part: each goes red.
+
+**The two looks** (`npm run polymerlook`, a real GPU, the app playing with no music). Polymer Whip at
+the base's pace sat in the first pale colours; stirred at 0.03 it has 62 percent of its dish in colour
+and 1 percent of its middle past the colours. Velvet Whip's fine labyrinth round a magnet never
+settled, and drove the liquid beside it at 10 mm a second for good: 34 percent of its middle was
+grey. It now has no magnet, the widest stripes and a field just over where the maze starts: 62
+percent in colour, 1 percent past it. It plays as broad black arms, not a fine maze.
+
+The bright straight strands between two swirls are the threads' own. Liquid leaving a place where two
+turns meet is drawn out lengthwise, and the stress collects on that one line (the birefringent
+strand of a cross-slot).
 
 **A fault the check found in this change.** Between polarizers some colours are purer than a screen
 has, so one primary comes out a little under nothing, and the encoding takes a power of it, which is
@@ -51,6 +66,10 @@ not a number on some cards. They are now drawn at the screen's edge.
   (`POLYMER_STIFF_MAX`), which holds the stir stable and softens the sharpest snap.
 - **34a-22-polymer-f** (S, open): on the open dish (Thin Gap off) the stress is carried and shown
   but does not push; the push is the closed cell's balance.
+
+- **34a-22-polymer-g** (M, open): the labyrinth at a high field never settles. It splits and gathers
+  for as long as it is watched, and its drive keeps the liquid beside it at about 10 mm a second,
+  where a real labyrinth freezes in a steady field. Seen in Velvet Whip's first settings.
 
 ## Notes
 - **34a-22**: `polymer` is out of `lensreal`'s `--owed`; eight lens types are still formula.

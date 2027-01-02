@@ -15,6 +15,9 @@
  *   apart   ferrofluid and oil hold no threads, and the soapy water between
  *           and beside them holds what it would hold alone; in the app's own
  *           step, a stirred drop of ferrofluid is at rest inside
+ *   edge    a slanted drop's edge as the lens draws it: the water beside it is
+ *           its own colour up to the line and the drop is dark behind it, with
+ *           no seam in the steps of the field's cells
  *   push    the speed the stress asks for, against the same balance solved
  *           exactly (a tridiagonal system) from the field as it stands; and in
  *           the app's own step, a patch stretched along x draws in along x and
@@ -29,8 +32,8 @@
  *
  * and each has a build with the fault it is there to find, which must fail
  * it: an unsplit step, liquid that leaves its stress behind, threads in every
- * liquid alike, a push that is
- * never laid, a spring answered forward, plane sheets for round ones, and a
+ * liquid alike, a seam where a
+ * drop's rest is read into the water, a push that is never laid, a spring answered forward, plane sheets for round ones, and a
  * stress carried whatever the lens. `--part=flow,light` runs some of them,
  * `--keep` skips the faults.
  */
