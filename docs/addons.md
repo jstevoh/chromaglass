@@ -1,10 +1,8 @@
 # Add-ons: a script that plays along
 
-*Not open yet. Nothing in ChromaGlass turns an add-on on, and this page may change until something
-does (PLAN 61c). It is here for whoever builds the next pieces: "The file" is read by
-`readAddonFile` in `src/lib/addonFile.ts` (the file part of 61c-2, held by `npm run addonpanel`),
-while the panel itself and "Trying one" and "Three to start from" (61c-4 and 61c-3, held by
-`npm run addontry`) are written and not yet built.*
+*In development (PLAN 61c). The Add-ons panel on the desk and the phone, live dials, MIDI learn for
+add-on dials, and set-list add-on lists are in the app (`npm run addonpanel`); "Trying one" and
+"Three to start from" (61c-4 and 61c-3, held by `npm run addontry`) are written and not yet built.*
 
 An add-on is a short script that runs beside a show. It hears what a gadget hears (the colours,
 the sound, the beat) and asks for what a gadget may ask for (a dial, a drop, a breath). It never
@@ -27,7 +25,7 @@ Plain modern JavaScript, in one file, with these:
 | `beat(b)` | You write it. Called as the plate presses on a beat: [`beat`](link.md#beat-the-moment-it-lands). |
 | `answer(a)` | You may write it. Called with the show's answer to each message you sent. |
 | `send(message)` | Asks for something: any message in ["What a gadget may send"](link.md#what-a-gadget-may-send), as a gadget that may play. It gives back the `id` that the answer will carry. |
-| `dials` | Your own dials, by name, where they stand now. The performer moves them while you run, so read `dials.amount` each time and keep no copy. (Until 61c-2 they stay as they stood when you were turned on.) |
+| `dials` | Your own dials, by name, where they stand now. The performer moves them while you run, so read `dials.amount` each time and keep no copy. |
 | `Math.random()` | The same numbers each time the add-on is turned on, so a show that is played again is the same show. They start from the `id` in your file, so another add-on has other numbers. |
 
 It needs a `tick` or a `beat`. The clock is `feed.t` and `b.t`, in thousandths of a second.

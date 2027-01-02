@@ -11,7 +11,8 @@ import {
   slugifyCartridgeId,
 } from './schema.mjs';
 
-import { STARTERS, BUILTIN_2D, VERT_SRC, AI_VIBE_PROMPT } from './starters.mjs';
+import { STARTERS, BUILTIN_2D, VERT_SRC, FORMAT_BRIEF } from './starters.mjs';
+import { createCartridgeSandbox } from './sandbox.mjs';
 import { isIsfSource, parseIsfToCartridge } from './isf.mjs';
 
 function hexToRgb(hex) {
@@ -50,14 +51,14 @@ const lampHostInput = $('lamp-host');
 const pushLampBtn = $('push-lamp-btn');
 const downloadBtn = $('download-btn');
 const importInput = $('import-file');
-const aiPromptPre = $('ai-prompt-text');
+const formatBriefPre = $('format-brief-text');
 const hwPulseLabel = $('hw-pulse-label');
 const hwDriftLabel = $('hw-drift-label');
 const hwVisLabel = $('hw-vis-label');
 const hwPulseKnob = $('hw-pulse-knob');
 const hwDriftKnob = $('hw-drift-knob');
 
-if (aiPromptPre) aiPromptPre.textContent = AI_VIBE_PROMPT;
+if (formatBriefPre) formatBriefPre.textContent = FORMAT_BRIEF;
 
 // Lightweight simulated ChromaGlass liquid-light plate + solver fields (uPlateTex, uFluidVel, uFluidField)
 const PLATE_FRAG_SRC = `#version 300 es
@@ -416,19 +417,28 @@ function getUniform(name) {
   return studio.uniforms.get(name);
 }
 
+// A starter exactly as shipped is this page's own code and is called in the page. Any other 2D
+// code (an imported file, or a starter after one keystroke in the editor) is a stranger's and
+// runs in the frame sandbox.mjs makes, which has no reach into the page, the app's storage or
+// the network. So nothing here ever turns text into code in the page, and a mistake in the code
+// arrives a moment later, from the frame, through `onSandboxError`.
+const sandbox2d = createCartridgeSandbox();
+
+function onSandboxError(words) {
+  studio.compileError = words;
+  setStatus(false, words);
+}
+
 function compile2D(cart) {
   const starterMatch = STARTERS.find((s) => s.id === cart.id && s.code === cart.code);
   if (starterMatch && BUILTIN_2D[cart.id]) {
+    sandbox2d.drop();
     studio.fn2d = BUILTIN_2D[cart.id];
     return { ok: true, error: '' };
   }
-  try {
-    // User-edited 2D Canvas script compiles locally in the sandbox
-    studio.fn2d = new Function('ctx', 'w', 'h', 't', 'audio', 'state', 'params', 'triggers', cart.code);
-    return { ok: true, error: '' };
-  } catch (err) {
-    return { ok: false, error: String(err?.message || err) };
-  }
+  studio.fn2d = null;
+  sandbox2d.load(cart.code, onSandboxError);
+  return { ok: true, error: '' };
 }
 
 function setStatus(ok, message, warnings = []) {
@@ -797,6 +807,7 @@ function loadCartridge(raw, syncEditors = true) {
   glCanvas.hidden = !isShader;
   c2dCanvas.hidden = isShader;
 
+  if (isShader) sandbox2d.drop();
   const compiled = isShader ? compileShader(cart.code) : compile2D(cart);
   if (!compiled.ok) {
     studio.compileError = compiled.error;
@@ -1412,7 +1423,7 @@ function frame(now) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         studio.fboIdx = writeIdx;
       }
-    } else if (cart.renderer === '2d' && studio.fn2d) {
+    } else if (cart.renderer === '2d' && (studio.fn2d || sandbox2d.active)) {
       const ctx = c2dCanvas.getContext('2d');
       const liveParams = { ...studio.values };
       for (const ctrl of studio.controls) {
@@ -1420,15 +1431,19 @@ function frame(now) {
           liveParams[ctrl.key] = effectiveNumericValue(ctrl);
         }
       }
-      try {
-        studio.fn2d(
-          ctx, c2dCanvas.width, c2dCanvas.height, studio.time, studio.audio,
-          { gain: 1, speed: 1, lamp: 1, night: 0, hold: studio.hold, activePalette: pal, fft: studio.fftData, wave: studio.waveData },
-          liveParams, studio.triggers,
-        );
-      } catch (err) {
-        studio.compileError = `Runtime 2D error: ${err.message}`;
-        setStatus(false, studio.compileError);
+      const state = { gain: 1, speed: 1, lamp: 1, night: 0, hold: studio.hold, activePalette: pal, fft: studio.fftData, wave: studio.waveData };
+      if (studio.fn2d) {
+        try {
+          studio.fn2d(ctx, c2dCanvas.width, c2dCanvas.height, studio.time, studio.audio, state, liveParams, studio.triggers);
+        } catch (err) {
+          studio.compileError = `Runtime 2D error: ${err.message}`;
+          setStatus(false, studio.compileError);
+        }
+      } else {
+        sandbox2d.draw(ctx, {
+          w: c2dCanvas.width, h: c2dCanvas.height, t: studio.time, audio: studio.audio,
+          state, params: liveParams, triggers: studio.triggers,
+        });
       }
     }
   }

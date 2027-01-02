@@ -201,6 +201,8 @@ export interface ArmedLook {
   fade?: number;
   /** The strip the desk shows while it is live. */
   rides?: (keyof VisualizerSettings)[];
+  /** Add-ons (by permanent made id) this set item turns on while it is live. */
+  addons?: string[];
   /** A stage sequence to start rather than a look to send. */
   sequence?: string;
 }

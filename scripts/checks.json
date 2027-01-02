@@ -2915,6 +2915,32 @@
       "run": "npm run lights"
     },
     {
+      "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
+      "shard": "logic",
+      "run": "npm run reviewfaults -- --owed=cmy,haze,bind,matrix,georef,order,past512,oscroot,oscrange,tour",
+      "why": [
+        "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
+        "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
+        "ArtPollReply's bind address five bytes late, matrix and repeated-geometry fixtures patched short, an",
+        "order word that throws, fixtures past channel 512 dropped without a word, OSC query answering only under",
+        "a prefix and giving every range as 0 to 1, and a small pool of looks bouncing between two. Each is a line",
+        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds."
+      ]
+    },
+    {
+      "name": "Fractal Tunnel keeps still when the music moves",
+      "shard": "lab",
+      "run": "npm run tunnelsteady -- --owed=still,bright",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-rev-10 (scripts/tunnelsteady.mjs). Sound never moves or flashes the whole picture. The tunnel's",
+        "shader zooms, folds and brightens all of it with bass, mid and energy. It draws the lens with the app's",
+        "own pass, each sound input at 0 and at 1 at one fixed moment, and counts the pixels that changed and the",
+        "change in mean brightness. Both lines are owed to the pull request that moves the tunnel into a cartridge."
+      ]
+    },
+    {
       "name": "The mapping",
       "shard": "logic",
       "run": "npm run map"
@@ -4147,7 +4173,7 @@
     {
       "name": "A pour on a shallow pool adds its own liquid and stands on it",
       "shard": "lab17",
-      "run": "npm run pourheap -- --owed=volume,heap",
+      "run": "npm run pourheap",
       "minutes": 0.8,
       "timeout": 8,
       "why": [
@@ -6424,7 +6450,7 @@
     {
       "name": "The add-on panel: one file, its dials, and every one off at the start",
       "shard": "browser2",
-      "run": "npm run addonpanel -- --owed=midi,set",
+      "run": "npm run addonpanel",
       "why": [
         "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
         "file and what is refused in plain words, the panel on the desk and on the phone, a",
@@ -6468,6 +6494,43 @@
         "store's limit with no price or way to buy, the store pictures' sizes and",
         "alpha, and the page at 360 px and 1280 px with no sideways scroll and every",
         "picture loaded. No build: it serves public/ as Hosting does."
+      ]
+    },
+    {
+      "name": "The Cartridge Studio's files name no AI, and its frame keeps its one permission and its policy",
+      "shard": "logic",
+      "run": "npm run studiopage -- --node",
+      "why": [
+        "PLAN 34a-9s, the review of the week's merges (2027-01-02). The public page",
+        "public/cartridges.html named AI and three assistant products on a site that never",
+        "mentions AI, and ran an imported cartridge's code with new Function in the page, on",
+        "the address where the licence is kept. Plain Node, under a second: every file the",
+        "page serves is read for those words (the list is tried first on the lines it was",
+        "written for, so an empty list is red); the frame in public/cartridges/sandbox.mjs is",
+        "given allow-scripts alone and the one policy string written in the check; the only",
+        "new Function that is kept and called is in the worker's program. Reading source",
+        "cannot prove no code runs in the page (it catches the plain spellings): the page",
+        "part below does, on main."
+      ]
+    },
+    {
+      "name": "A cartridge loaded in the Studio cannot reach out of its frame",
+      "shard": "browser2",
+      "run": "npm run studiopage",
+      "why": [
+        "PLAN 34a-9s. The page is served with the site's own headers and a hostile cartridge",
+        "goes in through the Import door: its code tries the app's storage, the cookies, the",
+        "parent's document and storage, the top address, a database, WebRTC and a fetch, and",
+        "paints a stripe per attempt that is read back from the stage; it also tries a",
+        "socket, a script from elsewhere, moving itself, moving the tab and a new window,",
+        "and the server counts what reached it (nothing). Three controls keep that honest:",
+        "the same code run in a page itself reaches all of it; through the frame given",
+        "allow-same-origin it reaches the app's database; with the policy taken out its",
+        "fetch, socket and script arrive. Also: a loop that never ends is dropped in about",
+        "3 s while the page goes on drawing; an answer that is not a picture, or a picture",
+        "for a request not in flight, ends the frame; names and errors worded as markup are",
+        "shown as text; an honest cartridge keeps its canvas between pictures; a starter as",
+        "shipped makes no frame. No build: it serves public/. About 25 s, Chromium only."
       ]
     },
     {

@@ -3,14 +3,20 @@
  * Logo Stencil, or Logo Reveal with a single click — no OS file picker needed
  * mid-show.
  *
- * Pre-seeded with built-in marks (School of Rock and ChromaGlass). Any image
+ * Pre-seeded with one built-in mark, ChromaGlass's own. Any image
  * uploaded via "Load a mark" is automatically stored in IndexedDB (with a
  * localStorage fallback when IDB is unavailable) so it stays ready across
  * sessions in both the browser and the native Mac app.
+ *
+ * Only our own mark is built in. The first cut of this shelf also shipped a
+ * client's logo as a second built-in, which put someone else's artwork in a
+ * public repository and on every visitor's shelf. The owner's answer
+ * (2027-01-01) was to take it out: a client's logo is loaded once on the show
+ * Mac, and the persistence above is what keeps it there for the night. A
+ * copy of the page that had already made the old built-in its active logo
+ * simply finds no row with that id and shows none as chosen.
  */
 import { MARK_URL } from '../brand';
-
-export const SCHOOL_OF_ROCK_LOGO_URL = new URL('../assets/school-of-rock-logo.png', import.meta.url).href;
 
 export interface SavedLogo {
   id: string;
@@ -22,7 +28,6 @@ export interface SavedLogo {
 }
 
 export const BUILTIN_LOGOS: readonly SavedLogo[] = [
-  { id: 'builtin:school-of-rock', name: 'School of Rock', src: SCHOOL_OF_ROCK_LOGO_URL, addedAt: 0, builtIn: true },
   { id: 'builtin:chromaglass', name: 'ChromaGlass', src: MARK_URL, addedAt: 1, builtIn: true },
 ];
 
