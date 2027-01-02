@@ -6600,6 +6600,45 @@
       ]
     },
     {
+      "name": "The developer pages use the site's colours, name no price and no AI, and every address on them arrives",
+      "shard": "logic",
+      "run": "npm run devsite -- --node",
+      "why": [
+        "PLAN 34a-9t (the owner, 2027-01-02: the developer site was ugly and did not follow",
+        "the site's design). public/developers.html and public/cartridges.html are static and",
+        "copy public/pro.html's style, and a copy drifts. Plain Node, under a second: every",
+        "token in pro.html's :root has the same value in both (tried first on a copy with one",
+        "colour changed); neither names a price or offers a store, a payout, a pass or a tier",
+        "of ours, and the developer page names no AI (both lists tried first on the old",
+        "page's lines, two of them wrapped over a line end); every address is relative, since",
+        "a leading slash or the site's own host leaves Latest for Stable, and every file and",
+        "#place it names exists (the reader tried first on eight wrong addresses); the ids",
+        "the Studio's script looks up are on its page; /developers is rewritten ahead of the",
+        "catch-all rows; the cartridge printed on the developer page passes the format's own",
+        "check, and is refused with its version line taken out."
+      ]
+    },
+    {
+      "name": "The developer pages on a phone and a desktop, and the printed example running in the Studio",
+      "shard": "browser2",
+      "run": "npm run devsite",
+      "why": [
+        "PLAN 34a-9t. public/ served with the site's headers and rewrites, and again under",
+        "/latest/, the font hosts refused. At 1280, 390 and 360 px each page is laid out at",
+        "that width and nothing passes the right edge, drawers shut or open; the tokens the",
+        "body ends up with are pro.html's (a later rule wins over the first :root the Node",
+        "part reads); at 390 px all that is pressed is at least 44 px each way with the",
+        "drawers open (tried first with the buttons made 30 px); on a phone the stage stays on",
+        "screen while the controls scroll (tried first with the rule that holds it taken",
+        "out); every picture loads; the example printed on the developer page goes in through",
+        "the Studio's Open door and its stage is read back as violet rings, where the same",
+        "cartridge painting black reads black and painting flat violet reads as a fill; each",
+        "page's link to the other arrives at the root, under /latest/ and from /developers;",
+        "and the Studio shows no Push to Lamp, by id or by a button's words (34a-9s-2). No",
+        "build: it serves public/. Under half a minute, Chromium only."
+      ]
+    },
+    {
       "name": "The Live Show panel",
       "shard": "browser2",
       "run": "npm run liveshow",

@@ -1,0 +1,486 @@
+<!doctype html>
+<!--
+  The developer page (public/developers.html, PLAN 34a-9t): what a cartridge is, what its
+  code can read, and the rules for people who make one.
+
+  Why this page exists. The first developer page was the Cartridge Studio itself
+  (public/cartridges.html, 34a-9): one screen that was the tool, the reference and a
+  price list at once, drawn its own way (a brass accent beside the site's violet, a
+  1280 px column, and on a phone 32 of the 35 things a finger presses under the site's
+  44 px floor) where every other page of the site follows public/pro.html. The owner called
+  it ugly and off the site's standards (2027-01-02). So the tool and the reading are
+  now two pages in the site's one design: the Studio keeps the tool, and this page
+  holds what a maker reads before and after.
+
+  Why a static file, like pro.html: a shader artist who follows a link should get words
+  at once, with no app to boot and no sign-in. There is no script on this page at all.
+
+  Why the styles are copied from pro.html and not shared. Each static page of the site
+  carries its own style block so that it is one request and cannot be broken by a
+  change made for another page. `npm run devsite` holds the copy honest: the colour
+  and type tokens in `:root` here must equal pro.html's, name for name.
+
+  What this page must not say, and why (each is a line in `npm run devsite`):
+  - nothing of how a visual came to be written, by a person or by a tool that writes
+    code for them: the site never speaks of such tools (the word list is in the check);
+  - no price, store, payout or pass: nothing is for sale yet (SALES_OPEN is off), and
+    a shop with a share is an idea the owner has not decided (PLAN 61e-5). What is
+    decided is kit/MAKERS.md: makers own their work and may sell it themselves;
+  - nothing that reads as working today unless it is. The Studio is. Loading a
+    cartridge in the app, the command-line kit, WGSL and MilkDrop are "on the way".
+
+  Addresses are relative (`cartridges.html`, `show`, `favicon.svg`) because the site
+  serves two builds, Stable at the root and Latest under /latest/ (PLAN 13-train-5):
+  an absolute path on the Latest copy of this page would load Stable's file.
+
+  The example in "One file" is not decoration: `npm run devsite` puts the shader into
+  the manifest, runs the Studio's own validator on it, imports it through the Studio's
+  Import door and reads the stage back. If the format moves, that line goes red.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChromaGlass for developers: build a visual cartridge</title>
+<meta name="description" content="A ChromaGlass cartridge is one file: a shader or a short drawing script, the dials it wants and a few looks. What your code can read, the limits, and the rules for makers.">
+<meta property="og:title" content="ChromaGlass for developers">
+<meta property="og:description" content="Write a visual in the browser, test it against music and keep the file. The format, what your code can read, and the rules for makers.">
+<meta property="og:image" content="https://chromaglass.art/og-card.png">
+<meta property="og:url" content="https://chromaglass.art/developers">
+<meta name="theme-color" content="#0A0A0B">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0A0A0B; --surface: #111113; --elevated: #18181B;
+    --border: rgba(255,255,255,.08); --border-strong: rgba(255,255,255,.14);
+    --text: #FAFAFA; --text-2: #D4D4D8; --muted: #A1A1AA; --dim: #71717A;
+    --accent: #8B5CF6; --accent-text: #C4B5FD; --accent-bg: rgba(139,92,246,.14); --accent-border: rgba(139,92,246,.45);
+    --ok: #4ADE80;
+    --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; }
+  a:focus-visible, .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); border-radius: 8px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+  @media (min-width: 640px) { .wrap { padding: 0 32px; } }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-size: 15px; font-weight: 600; letter-spacing: .02em; min-height: 44px; }
+  .brand img { width: 28px; height: 28px; }
+  .top nav { display: flex; gap: 4px; font-size: 14px; }
+  .top nav a { color: var(--text-2); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px; }
+  .top nav a:hover { color: var(--text); }
+  /* Three links and the name do not fit a 360 px phone; the name is already the way home. */
+  @media (max-width: 379px) { .top nav a.home { display: none; } }
+  .top nav a[aria-current="page"] { color: var(--text); }
+
+  .hero { position: relative; isolation: isolate; overflow: hidden; border-bottom: 1px solid var(--border); }
+  .hero .bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+  .hero .scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgba(10,10,11,.7) 0%, rgba(10,10,11,.55) 40%, rgba(10,10,11,.9) 85%, #0a0a0b 100%); }
+  .hero .inner { padding-top: 64px; padding-bottom: 56px; }
+  @media (min-width: 640px) { .hero .inner { padding-top: 112px; padding-bottom: 80px; } }
+  .kicker { font: 500 12px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); margin: 0 0 14px; }
+  h1 { font-size: clamp(34px, 7.5vw, 60px); line-height: 1.05; letter-spacing: -.025em; font-weight: 600; margin: 0; max-width: 18ch; }
+  .lede { margin: 16px 0 0; max-width: 38rem; font-size: 17px; line-height: 1.6; color: var(--text-2); }
+  .ctas { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; }
+  @media (min-width: 560px) { .ctas { flex-direction: row; } }
+  .btn { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 8px; padding: 0 24px; font-size: 15px; font-weight: 500; text-decoration: none; }
+  .btn.primary { background: var(--text); color: var(--bg); }
+  .btn.primary:hover { opacity: .9; }
+  .btn.ghost { border: 1px solid var(--border-strong); color: var(--text-2); }
+  .btn.ghost:hover { background: rgba(255,255,255,.05); }
+  /* The jump links are 44 px tall here, where pro.html's are 36: they are the page's
+     contents list on a phone, pressed with a thumb, and 44 is the site's own floor
+     for anything pressed. */
+  .jump { margin: 22px 0 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+  .jump a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; color: var(--muted); text-decoration: none; background: rgba(10,10,11,.5); }
+  .jump a:hover { color: var(--text); border-color: var(--border-strong); }
+
+  section.block { padding: 56px 0; border-bottom: 1px solid var(--border); scroll-margin-top: 8px; }
+  @media (min-width: 640px) { section.block { padding: 80px 0; } }
+  section.alt { background: var(--surface); }
+  h2 { font-size: clamp(24px, 4.5vw, 32px); line-height: 1.15; letter-spacing: -.015em; font-weight: 600; margin: 0; }
+  .sub { margin: 10px 0 0; max-width: 40rem; font-size: 15px; line-height: 1.65; color: var(--muted); }
+  .grid { margin-top: 32px; display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1040px) { .grid.three { grid-template-columns: 1fr 1fr 1fr; } }
+  .card { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); padding: 20px; min-width: 0; }
+  section.alt .card { background: var(--elevated); }
+  .card h3 { font-size: 16px; font-weight: 500; margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .card p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+  .card ul, .card ol { margin: 10px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+  .card li { margin: 5px 0; }
+  .card strong, .sub strong { color: var(--text-2); font-weight: 500; }
+  .card a, .sub a, details a, .note a { color: var(--text-2); text-underline-offset: 2px; }
+  .card a:hover, .sub a:hover, details a:hover, .note a:hover { color: var(--text); }
+  .tag { flex: none; font: 500 11px/1 var(--mono); letter-spacing: .04em; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-strong); color: var(--muted); white-space: nowrap; }
+  .tag.now { color: var(--ok); border-color: rgba(74,222,128,.35); }
+  .soon { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  .soon b { font-weight: 500; color: var(--muted); }
+  code, pre { font-family: var(--mono); font-size: 12.5px; }
+  code { color: var(--text-2); }
+  /* A manifest's lines are long (one control to a line), and a block that scrolls sideways
+     hides the right half of each on a phone with no sign that there is more. Wrapping keeps
+     every character on screen; a wrapped line loses its indent, which is the smaller harm. */
+  pre { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: rgba(255,255,255,.03); border: 1px solid var(--border); color: var(--text-2); overflow-x: auto; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pair { margin-top: 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  @media (min-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .pair figure { margin: 0; min-width: 0; }
+  .pair figcaption { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+
+  /* The reference tables are read on a phone too: each stacks its two columns under
+     560 px, as the spec on pro.html does, so the page never scrolls sideways. */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .spec { margin-top: 28px; }
+  .spec th, .spec td { text-align: left; vertical-align: top; padding: 12px 0; border-top: 1px solid var(--border); }
+  .spec th { width: 30%; font-weight: 500; color: var(--text-2); padding-right: 20px; }
+  .spec th code { font-size: 13px; }
+  .spec td { color: var(--muted); line-height: 1.55; }
+  .spec tr.group th { padding-top: 28px; border-top: none; font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  @media (max-width: 559px) {
+    .spec th, .spec td { display: block; width: auto; padding: 0; border: none; }
+    .spec th { padding-top: 14px; border-top: 1px solid var(--border); }
+    .spec td { padding: 4px 0 14px; }
+    .spec tr.group th { padding-top: 24px; border-top: none; }
+  }
+  .note { margin-top: 14px; font-size: 13px; line-height: 1.6; color: var(--dim); max-width: 46rem; }
+
+  .faq { margin-top: 24px; max-width: 46rem; }
+  details { border-top: 1px solid var(--border); }
+  details:last-child { border-bottom: 1px solid var(--border); }
+  summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 12px 0; font-size: 16px; font-weight: 500; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font: 400 20px/1 var(--mono); color: var(--dim); flex: none; }
+  details[open] summary::after { content: "−"; }
+  summary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); border-radius: 4px; }
+  details p { margin: 0 0 16px; font-size: 15px; line-height: 1.65; color: var(--muted); }
+
+  .close { padding-top: 56px; padding-bottom: 24px; }
+  footer { padding-bottom: max(32px, env(safe-area-inset-bottom)); font-size: 12px; line-height: 1.6; color: var(--dim); }
+  footer a { color: var(--dim); }
+  footer a:hover { color: var(--text-2); }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <img class="bg" src="landing/looks/chemical-clock.webp" alt="" aria-hidden="true" decoding="async">
+  <div class="scrim"></div>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./"><img src="favicon.svg" alt="" aria-hidden="true">ChromaGlass</a>
+      <nav aria-label="Site">
+        <a class="home" href="./">Home</a>
+        <a href="show">Play</a>
+        <a href="cartridges.html">Studio</a>
+      </nav>
+    </header>
+    <div class="inner">
+      <p class="kicker">For shader artists and creative coders</p>
+      <h1>Build a visual for ChromaGlass.</h1>
+      <p class="lede">A cartridge is one file: a shader or a short drawing script, the dials it wants, and a few looks. Write it in the browser, test it against music and keep the file. The Studio is open today; anything else on this page is there unless it says <em>on the way</em>.</p>
+      <div class="ctas">
+        <a class="btn primary" href="cartridges.html" data-cg-dev-studio>Open the Studio</a>
+        <a class="btn ghost" href="#file">Read the format</a>
+      </div>
+      <ul class="jump" aria-label="On this page">
+        <li><a href="#file">One file</a></li>
+        <li><a href="#ways">Four ways to write one</a></li>
+        <li><a href="#inputs">What your code can read</a></li>
+        <li><a href="#dials">Dials</a></li>
+        <li><a href="#room">Made for a dark room</a></li>
+        <li><a href="#runs">Where it runs</a></li>
+        <li><a href="#yours">What you make is yours</a></li>
+        <li><a href="#questions">Questions</a></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<section class="block" id="file">
+  <div class="wrap">
+    <h2>One file</h2>
+    <p class="sub">A cartridge is a single JSON file, <code>.cgcart.json</code>. It holds the code that draws, the dials a player turns, and the looks you saved. Nothing is installed and nothing is uploaded: the file is the whole thing.</p>
+    <div class="grid three">
+      <div class="card">
+        <h3>The picture</h3>
+        <p>A fragment shader, or a short script that draws on a 2D canvas. It runs once a frame, sixty times a second, and is handed the time, the beat and the sound.</p>
+      </div>
+      <div class="card">
+        <h3>The dials</h3>
+        <p>Up to 64 controls in up to 12 panels, of nine kinds. The player draws them for you; your shader reads each one as a uniform named <code>u_&lt;key&gt;</code>.</p>
+      </div>
+      <div class="card">
+        <h3>The looks</h3>
+        <p>Up to 32 saved settings of your own dials, each with a name. A player steps through them, so one cartridge can be several moods.</p>
+      </div>
+    </div>
+    <div class="pair">
+      <figure>
+        <figcaption>The shader</figcaption>
+<pre data-cg-dev-example="shader">// @shader
+#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime, uBass;
+uniform float u_count;
+uniform vec3 u_tint;
+out vec4 fragColor;
+
+void main() {
+  vec2 p = (gl_FragCoord.xy * 2.0 - uRes) / uRes.y;
+  float r = length(p);
+  float rings = 0.5 + 0.5 * cos(r * u_count * 6.2832 - uTime * 0.6);
+  float glow = smoothstep(1.1, 0.0, r) * (0.6 + 0.4 * uBass);
+  fragColor = vec4(u_tint * rings * glow, 1.0);
+}</pre>
+      </figure>
+      <figure>
+        <figcaption>The file around it</figcaption>
+<pre data-cg-dev-example="manifest">{
+  "schema": "chromaglass-cartridge",
+  "version": 2,
+  "id": "slow-rings",
+  "name": "Slow Rings",
+  "author": "Your name",
+  "renderer": "shader",
+  "code": "(the shader, as one string)",
+  "panels": [{
+    "id": "rings",
+    "title": "Rings",
+    "controls": [
+      { "key": "count", "type": "slider", "label": "Ring Count",
+        "min": 2, "max": 14, "step": 0.5, "value": 7,
+        "mod": { "source": "bass", "amount": 0.4 } },
+      { "key": "tint", "type": "color", "label": "Tint", "value": "#8b5cf6" }
+    ]
+  }],
+  "looks": [
+    { "id": "violet", "name": "Violet", "values": { "count": 7, "tint": "#8b5cf6" } },
+    { "id": "ice", "name": "Ice", "values": { "count": 11, "tint": "#60a5fa" } }
+  ]
+}</pre>
+      </figure>
+    </div>
+    <p class="note">You do not write the JSON by hand. The <a href="cartridges.html">Studio</a> has a tab for the code and a tab for the file, checks both as you type, and saves the two as one <code>.cgcart.json</code>.</p>
+  </div>
+</section>
+
+<section class="block alt" id="ways">
+  <div class="wrap">
+    <h2>Four ways to write one</h2>
+    <p class="sub">Start from what you already know. All four end as the same file.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>A GLSL shader <span class="tag">WebGL2</span></h3>
+        <p>A fragment shader in GLSL ES 3.00, starting with <code>// @shader</code> and <code>#version 300 es</code>. You declare the uniforms you use, as in the example above.</p>
+      </div>
+      <div class="card">
+        <h3>A Shadertoy shader <span class="tag">paste</span></h3>
+        <p>Paste a <code>void mainImage(out vec4, in vec2)</code> as it is. The Studio wraps it, and <code>iTime</code>, <code>iResolution</code>, <code>iFrame</code> and <code>iChannel0</code> to <code>iChannel3</code> are there.</p>
+      </div>
+      <div class="card">
+        <h3>An ISF shader <span class="tag">drop</span></h3>
+        <p>Drop an ISF <code>.fs</code> file on the Studio's stage. Its inputs become dials, and it is saved as a cartridge like any other.</p>
+      </div>
+      <div class="card">
+        <h3>A drawing script <span class="tag">JavaScript</span></h3>
+        <p>The body of a function that draws on a 2D canvas each frame. It is given <code>ctx, w, h, t, audio, state, params, triggers</code>, and nothing else: no page, no network, no storage.</p>
+      </div>
+    </div>
+    <p class="soon"><b>On the way:</b> WebGPU shaders in WGSL, and MilkDrop presets. The format has a name for each; the Studio does not run them yet.</p>
+    <p class="note">A shader you found is its author's. Check its licence before you pass it on as your own cartridge.</p>
+  </div>
+</section>
+
+<section class="block" id="inputs">
+  <div class="wrap">
+    <h2>What your code can read</h2>
+    <p class="sub">Every shader is handed the same uniforms. Declare the ones you use; a pasted Shadertoy shader has them all already.</p>
+    <table class="spec">
+      <tbody>
+        <tr class="group"><th colspan="2">Time and beat</th></tr>
+        <tr><th><code>uTime</code>, <code>uFrame</code></th><td>Seconds since the cartridge started, and the frame count.</td></tr>
+        <tr><th><code>uBpm</code></th><td>The tempo the player hears.</td></tr>
+        <tr><th><code>uBeatPhase</code>, <code>uBarPhase</code></th><td>Where we are inside the beat and inside the bar, each from 0 to 1.</td></tr>
+        <tr class="group"><th colspan="2">Sound</th></tr>
+        <tr><th><code>uLevel</code>, <code>uEnergy</code></th><td>How loud the music is now, and how loud it has been over the last moments.</td></tr>
+        <tr><th><code>uBass</code>, <code>uMid</code>, <code>uTreble</code></th><td>The level in three bands, each from 0 to 1.</td></tr>
+        <tr><th><code>uOnset</code>, <code>uHit</code></th><td>A pulse when a note or a drum starts, fading after it.</td></tr>
+        <tr><th><code>uAudioTex</code></th><td>A 256 by 2 texture: the spectrum along the lower row, the waveform along the upper. <code>iChannel1</code> in a Shadertoy shader.</td></tr>
+        <tr class="group"><th colspan="2">Pictures</th></tr>
+        <tr><th><code>uPrevFrame</code></th><td>Your own last frame, for trails and feedback. <code>iChannel0</code>.</td></tr>
+        <tr><th><code>uNoiseTex</code></th><td>256 by 256 of noise that tiles. <code>iChannel2</code>.</td></tr>
+        <tr><th><code>uPlateTex</code></th><td>The liquid plate under you, so a cartridge can be a lens over the show and not only a picture of its own. <code>iChannel3</code>.</td></tr>
+        <tr><th><code>uFluidVel</code>, <code>uFluidField</code>, <code>uFluidDye</code></th><td>The fluid itself: its velocity, its surface and its dye.</td></tr>
+        <tr class="group"><th colspan="2">The screen and the room</th></tr>
+        <tr><th><code>uRes</code></th><td>The size of the picture in pixels.</td></tr>
+        <tr><th><code>uCol0</code>, <code>uCol1</code>, <code>uCol2</code></th><td>The three colours of the palette in use.</td></tr>
+        <tr class="group"><th colspan="2">Your dials</th></tr>
+        <tr><th><code>u_&lt;key&gt;</code></th><td>One uniform for each control you declared: a <code>float</code> for a knob, slider, toggle or button, an <code>int</code> for a choice, a <code>vec2</code> for a tilt or an XY pad, a <code>vec3</code> for a colour.</td></tr>
+      </tbody>
+    </table>
+    <p class="note">In the Studio the plate and the fluid are a small stand-in, enough to write a lens against. The real ones come with the app.</p>
+  </div>
+</section>
+
+<section class="block alt" id="dials">
+  <div class="wrap">
+    <h2>Dials</h2>
+    <p class="sub">You name a control and say what kind it is. The player draws it, keeps it in reach of a thumb, and hands your code its value.</p>
+    <table class="spec">
+      <tbody>
+        <tr><th><code>knob</code>, <code>slider</code></th><td>A number between a <code>min</code> and a <code>max</code>. Either can ride the music (below).</td></tr>
+        <tr><th><code>tilt</code>, <code>xy</code></th><td>Two numbers at once, from a pad under one finger.</td></tr>
+        <tr><th><code>toggle</code></th><td>On or off.</td></tr>
+        <tr><th><code>button</code></th><td>A press, for a flash or a burst that you fade yourself.</td></tr>
+        <tr><th><code>choice</code></th><td>One of a short list of named options.</td></tr>
+        <tr><th><code>color</code>, <code>palette</code></th><td>One colour, or a set of them. The Studio draws a <code>color</code> control today; a <code>palette</code> control passes the format check, and the Studio does not draw it yet.</td></tr>
+      </tbody>
+    </table>
+    <div class="grid">
+      <div class="card">
+        <h3>Let a dial ride the music</h3>
+        <p>Give a knob or a slider a <code>mod</code> and the player moves it for you: a <code>source</code> of <code>bass</code>, <code>mid</code>, <code>treble</code>, <code>beat</code>, <code>energy</code> or <code>onset</code>, and an <code>amount</code> from −1 to 1. In the Studio each slider has the same choice under it, so you can try it by ear.</p>
+      </div>
+      <div class="card">
+        <h3>Say which two matter most</h3>
+        <p>A cartridge can name the controls a small front panel should turn: two dials and a three-way switch. The Studio has that panel on screen, so you can try the mapping without the hardware.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="room">
+  <div class="wrap">
+    <h2>Made for a dark room</h2>
+    <p class="sub">ChromaGlass is shown on a wall or a television, in the dark, for hours. These are the habits of a cartridge that sits well there, and the limits the file is held to.</p>
+    <div class="grid three">
+      <div class="card">
+        <h3>Leave the dark dark</h3>
+        <p>Keep a third to a half of the picture black. Light reads as light only against it, and a bright full screen tires a room quickly.</p>
+      </div>
+      <div class="card">
+        <h3>No strobe</h3>
+        <p>Move with the beat by swelling and easing, not by flashing the whole picture. Keep any flicker slower than about two and a half times a second, and warn people if yours can flash.</p>
+      </div>
+      <div class="card">
+        <h3>Stay light</h3>
+        <p>It has to hold sixty frames a second on a laptop. Keep a raymarch to about forty steps, and read the last frame instead of drawing everything again.</p>
+      </div>
+    </div>
+    <table class="spec">
+      <tbody>
+        <tr class="group"><th colspan="2">Limits of the file</th></tr>
+        <tr><th>Code</th><td>512 KB in all.</td></tr>
+        <tr><th>Controls</th><td>64, in at most 12 panels.</td></tr>
+        <tr><th>Looks</th><td>32.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="block alt" id="runs">
+  <div class="wrap">
+    <h2>Where it runs</h2>
+    <p class="sub">What is open now, and what is being built.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>In the Studio <span class="tag now">today</span></h3>
+        <p>In the browser, with no sign-in. Start from an example, play a test groove or a track of your own, turn the dials, step through the looks, and download the <code>.cgcart.json</code>. <a href="cartridges.html">Open the Studio.</a></p>
+      </div>
+      <div class="card">
+        <h3>In ChromaGlass <span class="tag">on the way</span></h3>
+        <p>Opening a cartridge in the app itself, over the real plate and from the phone, is being built. Until it ships, the Studio is the one place a cartridge plays.</p>
+      </div>
+      <div class="card">
+        <h3>From your own editor <span class="tag">on the way</span></h3>
+        <p>A small command-line kit: it watches a file as you save, checks it against the format and shows it running.</p>
+      </div>
+      <div class="card">
+        <h3>Safely, on someone else's machine <span class="tag now">today</span></h3>
+        <p>A shader can only draw. A drawing script from a file you were sent runs behind a wall, where it cannot reach the page, the network or anything kept in the browser.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="yours">
+  <div class="wrap">
+    <h2>What you make is yours</h2>
+    <p class="sub">ChromaGlass claims no part of a cartridge you wrote.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>What you may do</h3>
+        <ul>
+          <li><strong>Give it away or sell it, wherever you like,</strong> at any price. You keep all of it. There is no fee, no share and nobody to ask.</li>
+          <li><strong>Choose your own terms.</strong> Your work does not have to be open source.</li>
+          <li><strong>Put your name on it.</strong> The file has a place for who made it.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>What we ask</h3>
+        <ul>
+          <li><strong>Say it is "for ChromaGlass".</strong> Please don't call it official or made by us, and don't use our logo.</li>
+          <li><strong>Pass on only what is yours.</strong> Music, pictures, fonts and code by someone else need that person's yes.</li>
+          <li><strong>Look after the people you sell to.</strong> Payment, tax, refunds and support are between you and them. We take no part in the sale.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">A file you sell can be copied: there is no lock for a paid cartridge today, just as with a brush set or a font. ChromaGlass itself is not open source; the <a href="terms.html">terms</a> say what that covers.</p>
+  </div>
+</section>
+
+<section class="block alt" id="questions">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details>
+        <summary>Do I need an account or a licence to build?</summary>
+        <p>No. The Studio opens in the browser with no sign-in, and the file you download is yours.</p>
+      </details>
+      <details>
+        <summary>Which browser does the Studio need?</summary>
+        <p>One with WebGL2. It is built and checked in Chrome; we have not measured the others.</p>
+      </details>
+      <details>
+        <summary>Can I bring a shader from Shadertoy or an ISF pack?</summary>
+        <p>Yes. Paste a <code>mainImage</code>, or drop an ISF <code>.fs</code> file on the stage. It stays its author's work, so check the licence before you share the cartridge.</p>
+      </details>
+      <details>
+        <summary>When can people play my cartridge in the app?</summary>
+        <p>It is being built, and there is no date to give yet. A cartridge saved from the Studio today is in the format the app will read.</p>
+      </details>
+      <details>
+        <summary>Is there a ChromaGlass shop for cartridges?</summary>
+        <p>No. You may sell your own work yourself, anywhere, and keep all of it.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<div class="wrap close">
+  <h2>Start from one that works.</h2>
+  <p class="sub">The Studio opens on a working cartridge. Change a number and watch it move.</p>
+  <div class="ctas">
+    <a class="btn primary" href="cartridges.html">Open the Studio</a>
+    <a class="btn ghost" href="pro.html">ChromaGlass for a live rig</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <footer>
+    <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="https://omnibrains.org">Part of OmniBrains</a>
+  </footer>
+</div>
+
+</body>
+</html>
