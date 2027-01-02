@@ -384,7 +384,12 @@ async function drawnRows(packed: string, opts: { sheet: boolean; before: { wgsl:
     to refuse: `createRenderPipelineAsync` rejects with the error a driver gives (reason 'internal') the first `refusals`
     times and then builds as usual. The pass is drawn up to twelve times, as twelve frames would, and what it built and
     said is counted. Before the fix the first row read "built 1 time, said it failed".
+
+    The source is the tunnel's with a line of its own at the end, as a person's edited copy is. Since 19ak-30h a built-in's
+    own text is taken from the shared cache, where the rows above have left it, so the tunnel as shipped asks the driver
+    for nothing and both counts read 0. A built-in the driver refuses is held by `npm run fxprep` (l).
   */
+  const copy = `${FRACTAL_TUNNEL_CARTRIDGE.wgsl}\n// a person's own copy\n`;
   const refused = async (id: string, wgsl: string, refusals: number) => {
     const real = rig.device.createRenderPipelineAsync.bind(rig.device);
     const realModule = rig.device.createShaderModule.bind(rig.device);
@@ -412,10 +417,10 @@ async function drawnRows(packed: string, opts: { sheet: boolean; before: { wgsl:
     rig.device.createShaderModule = realModule;
     return { builds, modules, said };
   };
-  const once = await refused('refused-once', FRACTAL_TUNNEL_CARTRIDGE.wgsl, 1);
+  const once = await refused('refused-once', copy, 1);
   check('a build the driver refused once is tried again and plays', once.builds === 2 && once.said.length === 1 && once.said[0].ok,
     `built ${once.builds} times, said ${once.said.map((r) => (r.ok ? 'it plays' : 'it failed')).join(', ') || 'nothing'}`);
-  const always = await refused('refused-always', FRACTAL_TUNNEL_CARTRIDGE.wgsl, 99);
+  const always = await refused('refused-always', copy, 99);
   check('refused every time, it is built three times, says so once and stops', always.builds === 3 && always.said.length === 1 && !always.said[0].ok && always.said[0].error.length > 0,
     `built ${always.builds} times over twelve frames, said ${always.said.length} time(s): ${always.said[0]?.error.slice(0, 60) ?? ''}`);
   const own = await refused('own-fault', 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(nothing, 1.0); }', 0);

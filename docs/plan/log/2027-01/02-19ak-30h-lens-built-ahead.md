@@ -12,6 +12,8 @@ The one review of the check found two ways the first draft passed on a fault, bo
 
 What the cloud cannot read: the compile time on Metal, and a look change onto a lens in the whole app. That is the needs file `19ak-30h-lens-startup-mac.md`.
 
+Two lines of `npm run cartridge` (19ak-a9d's retry) turned red on the way: they refused the driver a build of Fractal Tunnel's own text, which is now found in the cache and asks the driver for nothing. They refuse an edited copy of it now, as a person's own cartridge would be, with the same bars (built 2 times and plays; built 3 times, said once), and the built-in's own refusal is `fxprep` (l). 96 of 96.
+
 ## Found
 
 - **19ak-30j** (S, open): the built app on the cloud's software WebGPU loses its device about every twenty seconds with no lens up, so the list built behind the show never finishes there. Read with `/?debug&look=classic&dpr=0.35&play=0` in a 640 by 480 page under `PW_WEBGPU=1`: losses at 19, 40, 63 and 91 s ("Device was destroyed", twice "A valid external Instance reference no longer exists"), each followed by a new opening of 36 pipelines, and the later list settling 2 of about 390 per device. The same on the tree without this change (19, 40, 63, 91 s). So no app check in the cloud can read the later list to its end, and 19ak-a9b's loss with the lens up may be this one seen sooner. Find what destroys the device (a heal in `src/engine/guards.ts`, or the software adapter going) before reading 19ak-a9b further.
