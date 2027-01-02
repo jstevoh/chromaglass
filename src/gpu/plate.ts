@@ -560,12 +560,15 @@ export class WebGPUPlate {
       if (open.display !== WHOLE_DISPLAY) pushDisplay(FOCUS_SCENE_FORMAT, true, true, open.display, true, true);
       push(...PlateFocus.prepare(cache, device, format, picture));
     }
-    if (open.display !== WHOLE_DISPLAY) pushDisplay(targetFormat, targetTex, targetAux, WHOLE_DISPLAY, false, true);
-    pushDisplay(format, false, false, WHOLE_DISPLAY, false, true);
-    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, WHOLE_DISPLAY, false, true, true);
-    pushDisplay(FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true, true);
-    for (const f of [...new Set([format, picture])]) pushDisplay(f, true, false, WHOLE_DISPLAY, false, true);
-    pushDisplay(format, true, true, WHOLE_DISPLAY, false, true);
+    // The display for the looks and controls past the opening: the whole one, or on a device that cannot build it (`widerLean`) the opening's own lean one,
+    // into the targets those draw to. Queued whole there, it took a processor's time ahead of the lens for a display that is never drawn.
+    const rest = wholeDisplayTooBig(device) ? open.display : WHOLE_DISPLAY;
+    if (open.display !== rest) pushDisplay(targetFormat, targetTex, targetAux, rest, false, true);
+    pushDisplay(format, false, false, rest, false, true);
+    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, rest, false, true, true);
+    pushDisplay(FOCUS_SCENE_FORMAT, true, true, rest, true, true);
+    for (const f of [...new Set([format, picture])]) pushDisplay(f, true, false, rest, false, true);
+    pushDisplay(format, true, true, rest, false, true);
     if (!open.lens) push(...PlateGlint.prepare(cache, device, format, picture));
     if (!open.focus) push(...PlateFocus.prepare(cache, device, format, picture));
     // The projector's head lens and prism (PLAN 31f-2): never on Classic, so always behind the show.

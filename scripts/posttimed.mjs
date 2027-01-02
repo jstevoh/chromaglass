@@ -182,6 +182,8 @@ try {
         return resolve.call(this, set, first, count, ...rest);
       };
     });
+    const lost = [], opened = Date.now();
+    page.on('console', (m) => { if (/device (was |is )?lost|GPU process|external Instance/i.test(m.text())) lost.push(`${((Date.now() - opened) / 1000).toFixed(0)} s: ${m.text().slice(0, 160)}`); });
     await page.goto(`http://localhost:${PORT}/?debug&look=${run.look}&dpr=0.35&play=0${run.query ?? ''}`, { waitUntil: 'load' });
     let engine = '';
     for (let i = 0; i < 240 && !engine.startsWith('WebGPU ·'); i++) {
@@ -236,7 +238,7 @@ try {
       }
       return { found, all: [...all.values()], fullest, groups: groups.length, mine: groups.filter((g) => g.label === encoder).length };
     }, { want: run.want, encoder: run.encoder });
-    // Ninety seconds for the passes to begin (they do within a few once the effect is on), so four red runs still end inside the check's timeout with their lines printed.
+    // Ninety seconds for the passes to begin (they do within a few once the effect is on), so five red runs still end inside the check's timeout with their lines printed.
     let got = null;
     for (let i = 0; i < 180; i++) {
       await page.waitForTimeout(500);
@@ -246,6 +248,7 @@ try {
     // Then MORE_GROUPS more frames (or steps), counted and not slept for, so a pass that is only untimed now and then is seen: software WebGPU can take a second over one step.
     const sofar = got.mine;
     for (let i = 0; i < 80 && got.mine < sofar + MORE_GROUPS; i++) { await page.waitForTimeout(500); got = await read(); }
+    const more = got.mine - sofar;
     const missing = run.want.filter((l) => !got.found[l]);
     console.log(`\n${run.name} (look ${run.look}${run.set ? `, with ${Object.entries(run.set).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}${run.pour ? ', a picture poured' : ''})`);
     check(`the app begins ${run.want.length === 1 ? 'its pass' : `its ${run.want.length} passes`}`, engine.startsWith('WebGPU ·') && missing.length === 0,
@@ -280,6 +283,11 @@ try {
 
     check('the profiler has a place for every pass of the fullest frame', !!got.fullest && got.fullest.used < got.fullest.places,
       got.fullest ? `${got.fullest.used} timed passes in the fullest ${run.encoder}, ${got.fullest.places} places` : `no timed ${run.encoder} seen`);
+
+    // These lines read what the page asks for, and a page goes on asking after its GPU process has ended: that is how the lens failed here before 19ak-a9b.
+    // Only where the browser has a window: a headless one on a server loses its device as it presents whatever is drawn, and the app makes another (scripts/chromium.mjs, "a window to present into").
+    if (run.present) check('the page kept its GPU device and went on drawing', lost.length === 0 && more >= MORE_GROUPS,
+      lost.length ? lost.slice(0, 2).join(' | ') : `${more} more ${run.encoder}s of ${MORE_GROUPS} after the passes were seen`);
 
     for (const p of got.all) if (p.untimed > 0 && !FAMILY.test(p.label) && (p.encoder === 'frame' || p.encoder === 'step')) olderUntimed.add(`${p.label || 'no label'} (${p.encoder})`);
     await page.close();
