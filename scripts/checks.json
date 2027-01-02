@@ -2731,6 +2731,22 @@
       ]
     },
     {
+      "name": "A fade laid on the ride reaches everything that reads the ride",
+      "shard": "logic",
+      "run": "npm run fadeoverlay",
+      "why": [
+        "PLAN 53-13-4e (scripts/fadeoverlay.mjs; lib/ride.ts `read`, `shown`, `toldReact`, `news`;",
+        "lib/tvLooks.ts `tvEmberStep`; server/tv-remote.js `tvDarkMeant`): since a Go's fade and a",
+        "row's fade were laid on the ride and not set in React (53-13-4b, 4c), what read React",
+        "mid-fade read the look the fade left. The real ride with an as-it-was control beside each",
+        "line: a fader taken mid-fade starts from the faded value, a save mid-fade keeps what",
+        "stood, a fade begins from the desk's slot, React's own echo of a row fade does not drop",
+        "the overlay, a stopped row's level is let go, the last tick lays the finished look before",
+        "the ring is cleared, every overlay change is told to `news` (the cast's ear), and the",
+        "TV's ember stays off under a Blackout the relay named. Node only, under two seconds."
+      ]
+    },
+    {
       "name": "The pad, a TV, NDI Out and the Live Show get their pictures from a worker's engine",
       "shard": "logic",
       "run": "npm run framecopies",
@@ -6734,6 +6750,20 @@
         "linked, the phones counted by the relay, Link another while they are;",
         "on a static host, the code of the page's own address. No GPU; dist/ is",
         "the phone step's build."
+      ]
+    },
+    {
+      "name": "A Go's fade reaches a network display as a fade",
+      "shard": "browser2",
+      "run": "node scripts/castfades.mjs",
+      "why": [
+        "PLAN 53-13-4e (scripts/castfades.mjs, app/useCastFeed.ts, app/useWallLook.ts `ridePlate`):",
+        "the cast feed sent a state when React's settings changed or a fader rode, and a fade laid",
+        "on the ride (53-13-4b) is neither, so a four-second Go reached a cast window, a mirror or",
+        "a network display as one step at its end (1 state, 0 in between; 56 in between once the",
+        "feed hears the ride's news). The built app on the show server with a network display",
+        "joined: the states the display is sent during a Go, how many lie in between, the largest",
+        "single step and the furthest step back. No GPU; dist/ is the phone step's build."
       ]
     },
     {
