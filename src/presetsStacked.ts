@@ -1,6 +1,7 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
 import { lookOrigin } from './lib/lookOrigin';
+import { stirForDials } from './lib/stir';
 
 /**
  * Stacked looks: two house looks on the two plates of the dish at once, one
@@ -79,6 +80,8 @@ export function layStackedLooks(looks: Preset[]): void {
     // A pack look on either plate makes the stack that pack's, so a pack that
     // is locked (lib/packs) stays locked behind a stack of it.
     const pack = front.pack ?? back.pack;
-    looks.splice(at + 1, 0, { id: s.id, name: s.name, description: s.description, ...(pack ? { pack } : {}), settings: { ...front.settings, ...s.settings } });
+    // The front look's stir cord was sized for the front look's dials; a stack that names its own Turbulence or Sound Drive owes its own depth (lib/stir.ts `stirForDials`, PLAN 50l-4g).
+    const settings = { ...front.settings, ...s.settings };
+    looks.splice(at + 1, 0, { id: s.id, name: s.name, description: s.description, ...(pack ? { pack } : {}), settings: { ...settings, sceneMappings: stirForDials(settings.sceneMappings, settings) } });
   }
 }

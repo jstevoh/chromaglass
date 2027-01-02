@@ -1,0 +1,5 @@
+node_modules/
+*.mcpb
+*.tgz
+notes.md
+.DS_Store

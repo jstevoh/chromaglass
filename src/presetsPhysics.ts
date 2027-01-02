@@ -142,7 +142,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       surge: 0.58,
       physicsLens: 0.96,
       physicsLensType: 3,
-      physicsLensDetail: 0.72,
+      physicsLensDetail: 0.5,
       viscosity: 'thick',
       shearThickening: 0.86,
       oilTension: 0.52,
@@ -153,7 +153,7 @@ export const PHYSICS_SHOWCASE_LOOKS: Preset[] = [
       vorticityConfinement: 0.62,
       automateRate: 0.14,
       faradayHz: 24,
-      faraday: 0.14,
+      faraday: 0.44,
       platePressure: 0.34,
       dishVignette: 0.06,
       sceneMappings: [

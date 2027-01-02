@@ -14,6 +14,7 @@
  * patch bay folded and nothing else.
  */
 import type { SceneMapping, VisualizerSettings } from '../types';
+import { DEFAULT_SETTINGS } from '../types';
 import { hypot } from './hypot';
 
 export function stirOf(dial: number): number {
@@ -156,6 +157,28 @@ export function stirCord(depth: number): SceneMapping {
 export function isStirCord(m: SceneMapping | null | undefined): boolean {
   return !!m && m.source === 'sound' && m.feature === 'mid' && m.setting === 'turbulenceScale'
     && m.area === undefined && (m.layer === undefined || m.layer === 'all') && m.mode !== 'gate';
+}
+
+/**
+ * The cords of a look laid over a house look (a video look, one filmed through
+ * a slit), with the music's stir at the depth the laid look's own dials call
+ * for. Such a look is handed its house look's cords, and among them a stir cord
+ * as deep as the house look's Turbulence and Sound Drive asked. The January
+ * retune then gave three of them their own Turbulence or Sound Drive (Slit
+ * Tunnel 0.36 at a drive of 0.85, Slit Gate 0.46 at 0.95, Broken Signal 0.36)
+ * and left the cord where it was: 0.17 where 0.38 was owed, 0.25 for 0.35 and
+ * 0.22 for 0.27, so the band stirred them about half as much as their dials
+ * said, and `npm run musicstir` was red on main for all three. Set here, from
+ * the rule's own function, as the owner's looks are (presetsOwner.ts
+ * `houseRules`), so the next retune of a laid look's dial cannot leave its
+ * cord behind. A house look that trades the music's stir for one on a hit
+ * (presetsBeat.ts) has no stir cord, and a look laid over it gains none. A dial
+ * the look does not name is the default every look is laid over, as it is read
+ * everywhere else.
+ */
+export function stirForDials(maps: readonly SceneMapping[] | null | undefined, look: Partial<VisualizerSettings>): SceneMapping[] {
+  const all = [...(maps ?? [])];
+  return all.some(isStirCord) ? withMusicStir(all, stirCordDepth(look.turbulenceScale ?? DEFAULT_SETTINGS.turbulenceScale, look.audioImpact ?? DEFAULT_SETTINGS.audioImpact)) : all;
 }
 
 /** How deep a look's music stir is: its stir cords' depths summed (0 with none), for the phone's slider. */

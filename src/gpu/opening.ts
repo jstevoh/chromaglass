@@ -29,6 +29,7 @@ import { gelsOn } from '../lib/cutGels';
 import { slitOn } from '../lib/slitScan';
 import { livingMatterOn } from '../lib/livingMatter';
 import { opticsFxOn } from '../lib/opticFX';
+import { physicsLensOn } from '../lib/physicsLens';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
 import { closeupEdge, closeupFine } from './closeupWindow';
@@ -90,6 +91,14 @@ export interface Opening {
    */
   living: boolean;
   optics: boolean;
+  /**
+   * The Physics Lens the look opens on, as its `physicsLensType` rounded,
+   * or -1 with the lens down (cartridgePass.ts, PLAN 19ak-30h). A number
+   * and not a yes or no: each lens type is a shader of its own, and the
+   * opening waits for the one it draws, not for all eleven. It opens the
+   * chain as the two above do.
+   */
+  physicsLens: number;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -340,6 +349,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     videoSignal: on(s.tape) || on(s.glitch) || on(s.colorizer) || on(s.raster),
     living: livingMatterOn(s),
     optics: opticsFxOn(s),
+    physicsLens: physicsLensOn(s) ? Math.round(Number(s.physicsLensType) || 0) : -1,
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),
