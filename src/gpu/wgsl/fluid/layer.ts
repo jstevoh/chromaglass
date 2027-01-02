@@ -106,6 +106,10 @@
  *   - `layerSplat` (`r32float`): adds a pour's own volume as a rounded cap
  *     `A.a.w * max(0, 1 - d²)` over radius `A.a.z` at `A.a.xy` (PLAN 47g-17),
  *     uncapped so a heavy stream on a shallow pool stands as tall as it is.
+ *   - `layerStatsTiles`, `layerStatsFold`: two-pass reduction of H into one
+ *     `vec4f` (`mean(H − 1)`, `max H`, `min H`, non-finite count) across
+ *     `LAYER_REDUCE_GROUPS` workgroups so the CPU can quiet or end the layer
+ *     without stalling or reading the whole texture back (PLAN 47g-21).
  *   - `layerH` (`r32float`): one sub-step of the layer's thickness H.
  *   - `layerMove`: one sub-step of a carried field (bound at 7) through the
  *     same faces. `A.a.w` 0 moves the dye with the volume (amount ∝ c·h: what
@@ -134,6 +138,48 @@ import { HEAD, W } from './shared';
 import { FILM_FACE } from './wet';
 import { SOAP_DROP } from '../../fluid/soap';
 import { WATER_SIGMA } from '../../../lib/alcohol';
+
+/** Workgroups in `layerStatsTiles`' first reduction pass (matches `STATS_GROUPS` in `stats.ts`; PLAN 47g-21). */
+export const LAYER_REDUCE_GROUPS = 64;
+
+// Plain shared-memory tree (no `/*#if subgroups*/` marks from foldWgsl, because
+// `LAYER_KERNELS` sits in `KERNELS` and `scripts/wgsl-entry.ts` validates
+// `KERNELS` without running `specialise`).
+const LAYER_STATS_HEAD = /* wgsl */ `
+struct LayerStatsArgs {
+  n: f32,
+  groups: u32,
+  pad0: f32,
+  pad1: f32,
+};
+@group(0) @binding(0) var<uniform> A: LayerStatsArgs;
+
+const GROUP = 256u;
+var<workgroup> foldDiff: array<f32, 256>;
+var<workgroup> foldHi: array<f32, 256>;
+var<workgroup> foldNegLo: array<f32, 256>;
+var<workgroup> foldBad: array<f32, 256>;
+fn foldLayer(lid: u32, diff: f32, hi: f32, negLo: f32, bad: f32) -> vec4f {
+  foldDiff[lid] = diff;
+  foldHi[lid] = hi;
+  foldNegLo[lid] = negLo;
+  foldBad[lid] = bad;
+  workgroupBarrier();
+  var s = GROUP / 2u;
+  loop {
+    if (s == 0u) { break; }
+    if (lid < s) {
+      foldDiff[lid] += foldDiff[lid + s];
+      foldHi[lid] = max(foldHi[lid], foldHi[lid + s]);
+      foldNegLo[lid] = max(foldNegLo[lid], foldNegLo[lid + s]);
+      foldBad[lid] += foldBad[lid + s];
+    }
+    workgroupBarrier();
+    s = s / 2u;
+  }
+  return vec4f(foldDiff[0], foldHi[0], foldNegLo[0], foldBad[0]);
+}
+`;
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
@@ -231,8 +277,12 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
 
 /*
   The solve's two textures on one grid and the sums every one of its kernels
-  needs at a cell: over the four faces, the conductances M and M·p of the
-  cell across, and ℓ² times the face tension shares w and w·u of the cell across.
+  needs at a cell: over the four faces, the conductances M and M·(p' − p), and
+  ℓ² times the face tension shares w and w·(u' − u). Written in difference form
+  so a flat pool at any height has exact zero Laplacian and zero pressure step
+  regardless of grid size or Metal FMA rounding (at 512², a 1-ULP error in
+  (1 + ℓ²Σw)·u − ℓ²Σwu multiplied by M moved a flat H = 2 pool by > 0.005 pools
+  a step and kept it from going quiet; PLAN 47g-21).
   A cell's +x and +y faces are its own; its −x and −y faces are its
   neighbours' +x and +y. Past the grid's edge there is no face (zero).
 */
@@ -244,16 +294,16 @@ fn cf(q: vec2i, n: i32) -> vec4f {
   return textureLoad(cfT, q, 0);
 }
 fn st(q: vec2i, n: i32) -> vec4f { return textureLoad(stT, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
-struct Sums { m: f32, mp: f32, w: f32, wu: f32 }
-fn sums(q: vec2i, n: i32, l2: f32) -> Sums {
+struct Sums { m: f32, dp: f32, w: f32, du: f32 }
+fn sums(q: vec2i, n: i32, l2: f32, u0: f32, p0: f32) -> Sums {
   let x = vec2i(1, 0); let y = vec2i(0, 1);
   let c = cf(q, n); let cx = cf(q - x, n); let cy = cf(q - y, n);
   let e = st(q + x, n); let w = st(q - x, n); let o = st(q + y, n); let s = st(q - y, n);
   var r: Sums;
   r.m = c.x + cx.x + c.y + cy.y;
-  r.mp = c.x * e.y + cx.x * w.y + c.y * o.y + cy.y * s.y;
+  r.dp = c.x * (e.y - p0) + cx.x * (w.y - p0) + c.y * (o.y - p0) + cy.y * (s.y - p0);
   r.w = l2 * (c.z + cx.z + c.w + cy.w);
-  r.wu = l2 * (c.z * e.x + cx.z * w.x + c.w * o.x + cy.w * s.x);
+  r.du = l2 * (c.z * (e.x - u0) + cx.z * (w.x - u0) + c.w * (o.x - u0) + cy.w * (s.x - u0));
   return r;
 }
 fn onGrid(id: vec3u, n: i32) -> bool { return i32(id.x) < n && i32(id.y) < n; }`;
@@ -309,17 +359,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
   let h = max(textureLoad(stT, p, 0).r, 0.0);
-  let s = sums(p, n, A.a.z);
-  let cold = (1.0 + s.w) * h - s.wu;
+  let s = sums(p, n, A.a.z, h, h);
+  let cold = h - s.du;
   let warm = textureLoad(prevT, p, 0).g;
   let head = select(warm, cold, A.a.y > 0.5 || !finite1(warm));
   textureStore(dst, p, vec4f(h, head, h, 0.0));
 }`,
 
   /*
-    One colour's cells, each solved for its own (u, p) with its neighbours
-    held: from p − (1 + ℓ²Σw) u + ℓ²Σw u' = g, p = b + c u with
-    b = g − ℓ²Σw u' and c = 1 + ℓ²Σw; into u + ΣM p − ΣM p' = f.
+    One colour's cells, each solved for its increment (dU, dP) from (u0, p0)
+    with its neighbours held: dU + ΣM dP = rU, dP − c dU = rP with c = 1 + ℓ²Σw,
+    so a flat pool gives rU = rP = dU = dP = 0 bit-for-bit.
   */
   layerSmooth: `${HEAD}${LAYER_MG}
 @group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
@@ -329,11 +379,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let s0 = textureLoad(stT, p, 0);
   if (((p.x + p.y) & 1) != i32(A.a.y)) { textureStore(dst, p, s0); return; }
-  let s = sums(p, n, A.a.z);
-  let b = s0.w - s.wu;
+  let s = sums(p, n, A.a.z, s0.x, s0.y);
   let c = 1.0 + s.w;
-  let u = (s0.z + s.mp - s.m * b) / (1.0 + s.m * c);
-  let out = vec4f(u, b + c * u, s0.z, s0.w);
+  let rU = (s0.z - s0.x) + s.dp;
+  let rP = (s0.w - s0.y) + s0.x - s.du;
+  let dU = (rU - s.m * rP) / (1.0 + s.m * c);
+  let dP = rP + c * dU;
+  let out = vec4f(s0.x + dU, s0.y + dP, s0.z, s0.w);
   textureStore(dst, p, select(s0, out, finite4(out)));
 }`,
 
@@ -341,8 +393,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
 fn resid(q: vec2i, n: i32) -> vec2f {
   let s0 = textureLoad(stT, q, 0);
-  let s = sums(q, n, A.a.z);
-  return vec2f(s0.z - (s0.x + s.m * s0.y - s.mp), s0.w - (s0.y - (1.0 + s.w) * s0.x + s.wu));
+  let s = sums(q, n, A.a.z, s0.x, s0.y);
+  return vec2f((s0.z - s0.x) + s.dp, (s0.w - s0.y) + s0.x - s.du);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(A.a.x);
@@ -428,5 +480,64 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let keep = select(1.0, A.a.z, A.a.w > 0.5 && A.a.z > 0.0);
   let out = max(here - div, vec4f(0.0)) * keep;
   textureStore(dst, p, select(here, out, finite4(out)));
+}`,
+
+  /** Each workgroup's share of H: sum(H − 1), max H, max(−H), and non-finite count (PLAN 47g-21). */
+  layerStatsTiles: `${LAYER_STATS_HEAD}
+@group(0) @binding(1) var hT: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> partials: array<vec4f>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(workgroup_id) wid: vec3u) {
+  let n = u32(A.n);
+  let total = n * n;
+  let stride = GROUP * A.groups;
+  var diff = 0.0;
+  var hi = -3.4e38;
+  var negLo = -3.4e38;
+  var bad = 0.0;
+  var i = gid.x;
+  loop {
+    if (i >= total) { break; }
+    let p = vec2i(i32(i % n), i32(i / n));
+    let raw = textureLoad(hT, p, 0).r;
+    let ok = raw == raw && abs(raw) < 1e30;
+    let v = select(0.0, max(raw, 0.0), ok);
+    diff += v - 1.0;
+    hi = max(hi, v);
+    negLo = max(negLo, -v);
+    bad += select(1.0, 0.0, ok);
+    i += stride;
+  }
+  let all = foldLayer(lid.x, diff, hi, negLo, bad);
+  if (lid.x == 0u) {
+    partials[wid.x] = all;
+  }
+}`,
+
+  /** Fold the workgroup partials into one vec4f: (mean(H − 1), max H, min H, non-finite count). */
+  layerStatsFold: `${LAYER_STATS_HEAD}
+@group(0) @binding(1) var<storage, read> partials: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> result: array<vec4f>;
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_id) lid: vec3u) {
+  var diff = 0.0;
+  var hi = -3.4e38;
+  var negLo = -3.4e38;
+  var bad = 0.0;
+  var i = lid.x;
+  loop {
+    if (i >= A.groups) { break; }
+    let s = partials[i];
+    diff += s.x;
+    hi = max(hi, s.y);
+    negLo = max(negLo, s.z);
+    bad += s.w;
+    i += GROUP;
+  }
+  let all = foldLayer(lid.x, diff, hi, negLo, bad);
+  if (lid.x == 0u) {
+    let n = max(u32(A.n), 1u);
+    result[0] = vec4f(all.x / f32(n * n), all.y, -all.z, all.w);
+  }
 }`,
 };
