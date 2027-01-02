@@ -26,6 +26,8 @@ Checks only: nothing in `src/` changes. Reviewing the build of 34a-rev-3, 34a-re
 
 On the build with its three faults repaired, `lenspass` passes all 19 with nothing owed.
 
+**The guard that could not ask.** `checkguard`, the first step of every pull request's CI job, asks GitHub's API for the pull request's commits. On 2027-01-02 GitHub refused it (HTTP 403) on this pull request, twice, and on #2305, and both went red with nothing wrong in them. All of a repository's jobs share one hourly allowance there. A refusal is answered from git now, which holds the same list: on this pull request, two commits deep as CI checks out and with the API refused, it reads the same commit and passes in under 5 s. Four lines in its self-test hold it, over a made repository with main merged into the branch; with the fallback taken out the self-test fails.
+
 ## Found
 
 - **34a-rev-7** (S, open): the three new `lenspass` lines have no fault in `scripts/mutants.json` yet, because the code each fault would break (the skipped plate, the half-size mix) is not on main until PR 2794 merges. Add one for each after it.
