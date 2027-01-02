@@ -12200,6 +12200,53 @@
         "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
         "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs)."
       ]
+    },
+    {
+      "name": "A poured logo or picture is sharp, and goes when it should",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=pour",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f and 37x-12e-k, scripts/showlogo.mjs: the picture PR 2716 lays over the",
+        "poured dye at its own sharpness, in the Mac app's own plate helper. `enginehelper`'s",
+        "Logo Reveal passes with that pass missing, because the dye alone changes the picture.",
+        "Stripes two and a half screen pixels wide read near -190 levels with it and 0 without",
+        "(the control here). Held: a still and a logo land sharp, upright and in place on a dish",
+        "laid at any angle; a new look, Clear and the drain each take it away; the logo keeps",
+        "still while it is held and is swirled off by the liquid once let go. On a Mac shard,",
+        "since Linux runners have no Vulkan; a cloud session runs it on Mesa's software driver,",
+        "about a minute and a half. Not read: how it looks on Metal or a wall."
+      ]
+    },
+    {
+      "name": "The black card is cut to the logo that is loaded",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=stencil",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: the Logo Stencil look of PR 2716, which `cutgels`",
+        "leaves out. A made logo that no turn or mirror maps to itself is loaded in the Mac",
+        "app's plate helper, and the places that should be black and lit are read: the right way",
+        "up, a logo on a white ground the same as one with a transparent ground, coloured parts",
+        "as coloured windows, out of focus with Lift, the same with the camera on (another path",
+        "in the frame), a star when no logo is loaded, and the look laid as a desk lays it. 40",
+        "seconds in a cloud session, 90 with no shaders kept from a run before."
+      ]
+    },
+    {
+      "name": "A logo loaded once stays on the shelf",
+      "shard": "browser4",
+      "run": "npm run logoshelf",
+      "timeout": 4,
+      "why": [
+        "PLAN 50l-4f, scripts/logoshelf.mjs: the saved logos of PR 2716, in the panel's own",
+        "section with the show's own handler, a plate that writes down the picture it is handed.",
+        "A client's logo is not built in, so this shelf is all that keeps it on the show's Mac.",
+        "A loaded logo is still there after a reload, one click hands the plate that picture,",
+        "the same picture is never kept twice and two with one file name are, a removed one stays",
+        "gone, a file that is no picture is never kept, and the free tier keeps nothing. Once on",
+        "the browser's database and once on the store used without one. Chromium, no GPU, 8 s."
+      ]
     }
   ]
 }
