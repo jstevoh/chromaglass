@@ -23,8 +23,8 @@ rim face's exact oil flux directly from `mob` (`m`, `b`, `J = s_o·e_o`, `s_o`) 
   is held to `min(c_d, c_t)` of the inward net flux and `0.45·c_t·h0_t` (reading
   only `src` and `mixGap`'s read-only `h0` plane to avoid racing trough writes
   to `mixGap`'s bead planes).
-- Interior faces, shut oil valves (`s_o = 0`), and the sealed bottle
-  (`A.a.x > 0.5`) return immediately with zero extra reads.
+- Interior faces return immediately with zero extra reads, and a shut oil valve (`s_o = 0`) passes
+  none. The sealed bottle's rim stays shut by `lipShare`'s own line (below).
 
 Added `scripts/rimflux.mjs` (`npm run rimflux`, `scripts/checks.json` shard
 `fifth`) measuring the 128² edge lens over 108 steps.
@@ -65,12 +65,12 @@ Software WebGPU, 128² edge lens:
 Check changes: `rimflux` adds up what the solve drives from the oil's open share `s_o` the solve used, where
 it took all of `c`. With `s_o = c` and `b = 0` the two sums are the same. The 10% bar did not move. A new line halves the
 time step over the same time and holds the oil lost to 5% (it read −0.904%). 4/4 in software WebGPU;
-the Metal readings wait in `docs/plan/needs/18g-8i-mac.md`. Each fault put back alone turns it red
+the Metal readings are below. The owner approved the changed sum on 2027-01-02. Each fault put back alone turns it red
 (both are in `scripts/mutants.json`): the oil's share back at `c` reads 0.866 (3/4), the trough's water not
 counted reads 0.359 and −6.778% at half the step (2/4).
 
 `rimhold`'s lenses over their first 120 steps, `main` (4b9a22544) against this branch, oil kept in the
-dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow there, so that is a Mac reading, as are its pours):
+dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow there, so that is the Mac reading below, as are its pours):
 
 | lens | main | branch |
 | --- | --- | --- |
@@ -82,6 +82,27 @@ dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow ther
 | light glass, a hundredth of the tension | 82.76% | 85.78% |
 
 So what the rim held it still holds, and oil the glass squeezes out now leaves more slowly than on `main`.
+
+**On Metal, 2027-01-02, each once on one Mac** (the branch at 6a7ed9f7f, whose shaders are 40ed274e9's; main at 4b9a22544):
+
+- `rimflux` 4/4: carried 53.626 of 53.703 (0.999), the half step -0.898%, oil kept to 0.000%.
+- `rimhold` 8/8: the light glass keeps 99.9% at the edge and 100.0% on the diagonal, the middle 100.0%, the weak tension
+  75.0%; the standard glass is left with 2.4% at the edge and 0.4% on the diagonal; pours 4.35 and 1.36.
+- `sealed` 6/6, every digit as on main. `wgsl` 436 shaders, none refused.
+- `lavaround` crashed on both until #2814. With that, main (dfe6fe07c) passes 10 of 10 and 40ed274e9 passed 9.
+
+**The lamp's seal had a check that could not fail.** The line `lavaround` lost here opens the lamp's lip on purpose, to see
+that its meter reads a leak: main's disc lost 13.02%, this branch's 0.00%. It opens the lip by taking out `lipShare`'s one
+line for a sealed dish, and `rimOilFlux` had a second such line above it, so nothing opened. The sealed rim now goes to
+`lipShare` like any face with no oil drive of its own. Software WebGPU, 128² with wax laid against the glass, 4 s:
+
+| | lip opened on purpose, oil lost | as shipped, oil at the end |
+| --- | --- | --- |
+| before this PR (dc23e16f1) | 0.732% | 3232.956 |
+| 40ed274e9 | 0.000% | 3232.956 |
+| now | 0.731% | 3232.956 |
+
+As shipped the three plates hold the same oil in every cell to a millionth at every reading, so a sealed lamp plays as it did.
 
 **Tried and failed:**
 - `rimhold` whole, or one of its lenses whole, in software WebGPU: no reading after 28 minutes.

@@ -670,9 +670,16 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       step's valve stayed open as p′ fell below e_o) takes at most min(c_d, c_t)
       of the inward net flux and 0.45 of the trough cell's oil (reading src and
       mixGap's read-only h0 plane so it never races trough writes to mixGap's
-      bead planes). Interior faces and the sealed bottle (A.a.x > 0.5) return
-      immediately with zero extra reads; a shut oil valve
-      (s_o = 0) passes none.
+      bead planes). Interior faces return immediately with zero extra reads; a
+      shut oil valve (s_o = 0) passes none.
+
+      The sealed bottle (A.a.x > 0.5) has glass for a rim, and the one line
+      that says so stays lipShare's (carry.ts), which gives its faces 0. This
+      function first returned 0 for it as well, which moved no oil either way
+      but left two locks on one door: \`npm run lavaround\` takes lipShare's
+      line out to see that its meter reads a leak, and on Metal the disc then
+      lost 0.00% where main lost 13.02%, so the lamp's seal had a check that
+      could not fail.
 
       Pure-oil trough cells (PLAN 53-21m): on Foam Cells (384², Foam
       Coarsening 0) the rim trough's share reached 1.28019 at 1.08 s
@@ -696,7 +703,7 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let nf = f32(n);
   let ra = rimSide(a, nf);
   if (ra == rimSide(b, nf)) { return rFlux; }
-  if (A.a.x > 0.5) { return 0.0; }
+  let sealed = A.a.x > 0.5;
   let d = select(a, b, ra);
   let t = select(b, a, ra);
   let sOut = select(1.0, -1.0, ra);
@@ -706,10 +713,10 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   if (thin) {
     wf = wFlux(a, e, n);
     ctRaw = mx(t, n).r;
-    if (sOut * wf < 0.0 && ctRaw >= 1.0) { return wf; }
+    if (!sealed && sOut * wf < 0.0 && ctRaw >= 1.0) { return wf; }
   }
   let nn = n * n;
-  if (!thin || arrayLength(&mob) < u32(4 * nn)) {
+  if (sealed || !thin || arrayLength(&mob) < u32(4 * nn)) {
     var rf = rFlux * lipShare(a, e, lipC, n);
     if (thin) { rf = select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0); }
     return rf;

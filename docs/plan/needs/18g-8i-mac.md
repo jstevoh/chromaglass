@@ -1,7 +1,7 @@
-# 18g-8i: verify counter-current rim carry on Metal
+# 18g-8i: the lamp's opened lip on Metal
 Need: mac
 Mac: any
 Item: 18g-8i
-Run: `npm run wgsl`, `npm run rimflux`, `npm run rimhold`, `npm run sealed`, `npm run lavaround`
-Waits: 18g-8i on Metal at the branch's head (software WebGPU reads `rimflux` 4/4, ratio 0.999). Compare `sealed` and `lavaround` with main on the same machine. `rimhold` on main read 8/8: edge 0.9%, diagonal 79.7%, light 99.7%, lightDiagonal 100.0%, lightWeak 47.9%, middle 100.0%, pours weak 10.15 / full 0.94
+Run: `npm run lavaround`
+Waits: `lavaround`'s lip-open line on Metal at this branch's head (40ed274e9 read 9 of 10: the lip could not be opened; repaired since, 0.731% lost in software WebGPU, 0.732% before the PR). The other four are read, in the log entry 2026-12/25-18g-8i-rim-flux.md. Also the January 19 looks beside main
 Added: 2026-12-25
