@@ -232,6 +232,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'fireLamp', type: 'f32', note: 'the Firelight dial (PLAN 62-2, plateFireLight.ts): 0 the white lamp, 1 the fires alone, past 1 more fuel (already in fireLight)' },
   { name: 'inkWater', type: 'f32', note: 'the Black Water dial (PLAN 62-2): how much black ink is in the dish where nothing has been poured, 0 none' },
   { name: 'edgeLamp', type: 'f32', note: 'the Edge Lamps dial (PLAN 62-4, plateEdgeLight.ts): 0 the lamp below, 1 only the lamps at the side, past 1 more light' },
+  { name: 'clockGlow', type: 'f32', note: 'the Clock Glow dial (PLAN 62-5, plateClockGlow.ts): 0 the lamp below, 1 the lamp out and luminol light on the BZ activator wave front alone' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

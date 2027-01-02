@@ -434,6 +434,14 @@
   "learnable": true,
   "help": "A quick push up lays a new set of stars between the arms; a cord from the clap plays it. Needs Film Arms above 0."
  },
+ "clockGlow": {
+  "label": "Clock Glow",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Puts out the white lamp and lights the chemical clock by luminol on its wave fronts alone: thin blue rings on black."
+ },
  "closestViewers": {
   "label": "Closest Viewers",
   "min": 0,

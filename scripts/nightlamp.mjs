@@ -107,7 +107,7 @@ const glass = (n, w = 0) => {
   // Through the look change, so a look is asked as the app lays it.
   const kept = L.PRESETS.filter((p) => L.nightOn(L.targetLook(on, p.settings)) < 1);
   const same = kept.filter((p) => L.nightGain(L.targetLook(on, p.settings)).every((v) => v === 1));
-  check('Glow Ink, Embers and Edge Light, lit by their own light, are shown as they are made, and every other look is a night look', same.map((p) => p.id).sort().join() === 'edge-light,embers,glow-ink' && kept.length === same.length, `left alone: ${same.map((p) => p.name).join(', ')}; part way: ${kept.filter((p) => !same.includes(p)).map((p) => p.name).join(', ') || 'none'}`);
+  check('Glow Ink, Embers, Edge Light and Night Rings, lit by their own light, are shown as they are made, and every other look is a night look', same.map((p) => p.id).sort().join() === 'edge-light,embers,glow-ink,night-rings' && kept.length === same.length, `left alone: ${same.map((p) => p.name).join(', ')}; part way: ${kept.filter((p) => !same.includes(p)).map((p) => p.name).join(', ') || 'none'}`);
 }
 if (process.argv.includes('--node')) done();
 
@@ -172,6 +172,9 @@ const scene = async ({ full, warm }) => {
     // Level dye shows nothing to a lamp at the side, and black is black at any Night: the drop is what there is to dim.
     lab.solver().addMix(0.5, 0.5, 0.06, { oil: 1 }); lab.flush(); await lab.step(2);
     out.own = { 'UV Lamp': await own({ uvLamp: 1 }), Firelight: await own({ fireLamp: 1 }), 'Edge Lamps': await own({ edgeLamp: 1 }) };
+    // A dish with no activator in the gel is black under Clock Glow at any Night: touch the gel so the wave front is what there is to dim.
+    lab.solver().addRxn(0.5, 0.5, 0.04, { bz: 0.9 }); lab.flush(); await lab.step(2, { bzReaction: 0.78 });
+    out.own['Clock Glow'] = await own({ clockGlow: 1, bzReaction: 0.78 });
   }
   return out;
 };
@@ -193,5 +196,5 @@ for (const w of ways) {
 }
 const logo = now['the logo over it'].on[1].mid;
 check('and a white logo is a night\'s white too', logo[0].every((v) => v > 250) && Math.abs(luma(logo[1].map((v) => (v / 255) ** 2.2)) - 1 / 3) < 0.02, `${logo[0].join(',')} becomes ${logo[1].join(',')}, ${(100 * luma(logo[1].map((v) => (v / 255) ** 2.2))).toFixed(0)}% of its light`);
-check('a dish lit by the black light, by the fire or from its sides is the same bytes at Night 2', Object.values(now.own).every(([a, b, top]) => a === b && top > 60) && now.own['UV Lamp'][0] !== now.own.Firelight[0], Object.entries(now.own).map(([k, [a, b, top]]) => `${k} ${a.toString(16)} ${b.toString(16)}, its brightest ${top}`).join('; '));
+check('a dish lit by the black light, by the fire, from its sides or by its own clock is the same bytes at Night 2', Object.values(now.own).every(([a, b, top]) => a === b && top > 60) && now.own['UV Lamp'][0] !== now.own.Firelight[0], Object.entries(now.own).map(([k, [a, b, top]]) => `${k} ${a.toString(16)} ${b.toString(16)}, its brightest ${top}`).join('; '));
 done();

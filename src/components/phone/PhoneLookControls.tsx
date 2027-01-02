@@ -98,6 +98,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               onChange={(v) => p.mixer.onSetting({ night: v })} touch testId="phone-night" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">For a dark room: less light and a warmer lamp, on every look until you turn it off.</p>
           </div>
+          {/* The chemical clock by luminol light alone (wgsl/plateClockGlow.ts, PLAN 62-5). */}
+          <div className="mt-3">
+            <Slider label="Clock Glow" value={p.mixer.settings.clockGlow ?? 0} {...pinSlider('clockGlow', p.mixer.settings.clockGlow ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ clockGlow: v })} touch testId="phone-clock-glow" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Puts out the lamp and lights the chemical clock by its blue wave fronts alone.</p>
+          </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own
             controls because it is the same kind of fact: about the wall and

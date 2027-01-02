@@ -44,6 +44,7 @@
  "clearFilmDye": {"words":"Film Dye","min":0,"max":1,"default":0,"unit":"level"},
  "clearFilmPulse": {"words":"Film Pulse","min":0,"max":1,"default":0,"unit":"level"},
  "clearFilmStars": {"words":"Film Stars","min":0,"max":1,"default":0,"unit":"level"},
+ "clockGlow": {"words":"Clock Glow","min":0,"max":1,"default":0,"unit":"level"},
  "colorizer": {"words":"Colouriser","min":0,"max":1,"default":0,"unit":"level"},
  "colorizerBands": {"words":"Colour Steps","min":2,"max":16,"default":7,"step":1,"unit":"steps"},
  "colorizerTurn": {"words":"Colour Turn","min":-180,"max":180,"default":0,"unit":"degrees"},

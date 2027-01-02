@@ -67,6 +67,7 @@
     "clearFilmDyeColor":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},
     "clearFilmPulse":{"type":"number","minimum":0,"maximum":1},
     "clearFilmStars":{"type":"number","minimum":0,"maximum":1},
+    "clockGlow":{"type":"number","minimum":0,"maximum":1},
     "colorizer":{"type":"number","minimum":0,"maximum":1},
     "colorizerBands":{"type":"number","minimum":2,"maximum":16},
     "colorizerTurn":{"type":"number","minimum":-180,"maximum":180},

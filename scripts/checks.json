@@ -4994,7 +4994,7 @@
     {
       "name": "The clock by its own light is thin blue rings on black",
       "shard": "lab",
-      "run": "npm run nightrings -- --owed=look,plate,hit",
+      "run": "npm run nightrings",
       "minutes": 4,
       "timeout": 12,
       "why": [

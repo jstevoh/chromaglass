@@ -1086,6 +1086,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   fireFlicker: number;        // how much those flames flicker by themselves: 0 steady, 1 as a fire does, 2 in a draught (62-2)
   inkWater: number;           // black ink in the dish's water, so light comes through only where something is poured: 0 none, 1 one part in a hundred through, 2 (62-2)
   edgeLamp: number;           // the dish lit from its sides, so only rims show: 0 the lamp below, 1 three side lamps alone, to 2 more light; a drum swings a torch round one rim (lib/edgeLamp.ts, 62-4)
+  clockGlow: number;          // the chemical clock by luminol chemiluminescence: 0 the lamp below, 1 the lamp out and blue light on the BZ activator wave front alone (wgsl/plateClockGlow.ts, 62-5)
   uvFade: number;             // how fast the dyes bleach under it, 0 never to 1 half a second (lib/blackLight.ts, 62-1)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
@@ -1544,6 +1545,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   fireFlicker: 1,
   inkWater: 0,
   edgeLamp: 0,
+  clockGlow: 0,
   meniscus: 0,
   foamCoarsen: 0,
   foamOptics: 0,

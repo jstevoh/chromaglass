@@ -89,18 +89,18 @@ export function nightGlass(night: number, warmth = 0): [number, number, number] 
  * How much of the dial reaches a look: all of it, unless the look is lit by a
  * light of its own that is already a night's. Glow Ink's dyes shine by
  * themselves in the dark, Embers burns at a flame's colour at a night's
- * brightness, and Edge Light is rims on black; the glass over those would take
- * a third of a picture that is nearly black. A room left on Night all evening
- * shows them as they are made.
+ * brightness, and Edge Light is rims on black, and Night Rings is luminol on
+ * black; the glass over those would take a third of a picture that is nearly
+ * black. A room left on Night all evening shows them as they are made.
  */
-export function nightOn(s: { night?: number; uvLamp?: number; fireLamp?: number; edgeLamp?: number }): number {
+export function nightOn(s: { night?: number; uvLamp?: number; fireLamp?: number; edgeLamp?: number; clockGlow?: number }): number {
   const own = (v: number | undefined) => 1 - Math.max(0, Math.min(1, Number.isFinite(v) ? v as number : 0));
-  return held(s.night) * own(s.uvLamp) * own(s.fireLamp) * own(s.edgeLamp);
+  return held(s.night) * own(s.uvLamp) * own(s.fireLamp) * own(s.edgeLamp) * own(s.clockGlow);
 }
 
 const memo = { n: 0, w: 0, gain: [1, 1, 1] as [number, number, number] };
 /** What the finish multiplies the picture by (`U.nightLamp`), as display values: 1, 1, 1 with Night off. The same array until the dial or the lamp moves. */
-export function nightGain(s: { night?: number; uvLamp?: number; fireLamp?: number; edgeLamp?: number; lampWarmth?: number }): readonly [number, number, number] {
+export function nightGain(s: { night?: number; uvLamp?: number; fireLamp?: number; edgeLamp?: number; clockGlow?: number; lampWarmth?: number }): readonly [number, number, number] {
   const n = nightOn(s), w = Number.isFinite(s.lampWarmth) ? s.lampWarmth as number : 0;
   if (memo.n === n && memo.w === w) return memo.gain;
   const g = nightGlass(n, w);
@@ -114,7 +114,7 @@ export function nightGain(s: { night?: number; uvLamp?: number; fireLamp?: numbe
  * tracer (engine/frame/rays.ts), whose finish takes a dimmer and no colour: its
  * picture is as dark as the plate's and keeps the lamp's own colour (62-3b).
  */
-export const nightDim = (s: { night?: number; uvLamp?: number; fireLamp?: number; edgeLamp?: number }): number => NIGHT_STEP ** (nightOn(s) * DISPLAY_POWER);
+export const nightDim = (s: { night?: number; uvLamp?: number; fireLamp?: number; edgeLamp?: number; clockGlow?: number }): number => NIGHT_STEP ** (nightOn(s) * DISPLAY_POWER);
 
 /** What the readout says: the lamp the room is taken to be lit by, from a plain one (half its shift is what the wall gets, above), and the light left of white. */
 export const nightReadout = (v: number): string =>
