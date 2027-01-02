@@ -11754,7 +11754,7 @@
     {
       "name": "A bubble's rim wears the liquid touching it, not the next color along",
       "shard": "lab53",
-      "run": "npm run bubblerimdye -- --owed=near",
+      "run": "npm run bubblerimdye",
       "minutes": 1.6,
       "timeout": 12,
       "why": [
