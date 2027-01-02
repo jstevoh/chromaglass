@@ -10,6 +10,7 @@ import { DISH_METRES } from '../src/lib/turntable';
 import { FARADAY_DEPTH, FARADAY_G, FARADAY_WATER, faradayDamping, faradayK, faradayThreshold } from '../src/lib/faraday';
 import * as W from '../src/lib/walkers';
 import type { WebGPUFluid } from '../src/gpu/fluid';
+import * as P from '../src/gpu/wgsl/lenses/pilotWave';
 
 const lab = (window as unknown as { lab: { solver(): WebGPUFluid } }).lab;
 type Walkers = { drops: GPUBuffer; args: GPUBuffer; a: Float32Array };
@@ -35,6 +36,10 @@ const api = {
   numbers: {
     dish: DISH_METRES, depth: FARADAY_DEPTH, g: FARADAY_G, nu: W.WALKER_NU, sigma: W.WALKER_SIGMA, rho: W.WALKER_RHO, index: W.WALKER_INDEX,
     sin2: W.WALKER_SIN_PHASE, skid: W.WALKER_SKID, vibration: W.WALKER_VIBRATION, count: W.WALKERS, rim: W.WALKER_RIM,
+    lens: {
+      tilt: P.PILOT_LAMP_TILT, soft: P.PILOT_LAMP_SOFT, skirt: P.PILOT_SKIRT, lamps: P.PILOT_LAMPS, glint: P.PILOT_GLINT,
+      scatter: P.PILOT_PIGMENT_SCATTER, absorb: P.PILOT_PIGMENT_ABSORB, body: P.PILOT_BODY_LIGHT,
+    },
   },
   /** The threshold (g) of the drops' oil and of water, the wavelength (m), the wave's forgetting (s) and the drop's radius (m) at a pitch. */
   at(hz: number) {
@@ -64,14 +69,14 @@ const api = {
     device.queue.writeBuffer(w.args, 0, w.a as Float32Array<ArrayBuffer>);
     device.queue.writeBuffer(w.drops, 16, new Float32Array(drops.flat()));
   },
-  /** Run it `seconds` at `shake` g, and read the drops every `every` seconds. */
-  async run(seconds: number, shake: number, hz: number, every = seconds, walking = true) {
+  /** Run it `seconds` at `shake` g, and read the drops every `every` seconds. `second`: a second tone, (g, a second). */
+  async run(seconds: number, shake: number, hz: number, every = seconds, walking = true, second: [number, number] = [0, 0]) {
     const device = inner().device, step = 1 / 40, out: number[][] = [];
     device.pushErrorScope('validation');
     let due = every;
     for (let t = step; t < seconds + step / 2; t += step) {
       const enc = device.createCommandEncoder();
-      own!.step(enc, step, shake, hz, 0, null, 0, 0, 0, false, walking);
+      own!.step(enc, step, shake, hz, 0, null, 0, second[0], second[1], false, walking);
       device.queue.submit([enc.finish()]);
       if (t > due - step / 2) { out.push(await this.drops()); due += every; }
     }
@@ -96,6 +101,12 @@ const api = {
     const h = await bytes(inner().device, plateOf(solver)!.field.eta);
     let m = 0; for (const v of h) if (!(Math.abs(v) <= m)) m = Math.abs(v);
     return m;
+  },
+  /** The shaken surface to the bit, as one number. */
+  async hash(solver = false) {
+    const uv = await bytes(inner().device, (plateOf(solver) as unknown as { uv: GPUBuffer }).uv);
+    let h = 2166136261; for (const v of new Uint32Array(uv.buffer)) h = Math.imul(h ^ v, 16777619) >>> 0;
+    return h;
   },
   held: () => ({ dish: !!inner().faradayPlate, drops: !!inner().faradayPlate?.drops }),
   /** Every buffer, pass and dispatch the solver asks the device for while `n` steps run with these settings. */

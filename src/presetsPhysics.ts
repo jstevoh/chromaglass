@@ -587,7 +587,7 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       magnetWalk: 0.24,
       ferroLabyrinth: 0.98,
       mazeDetail: 0.92,
-      // Two tones a fifth apart, each a little past the shaking the walking drops' oil stands up at by itself (0.63 g at 20 a second, 1.06 g at 30: lib/faraday.ts), so the lattice stands and the drops ride it.
+      // Two tones a fifth apart, each a little past the shaking the walking drops' oil stands up at by itself (0.67 g at 20 a second, 1.06 g at 30: lib/faraday.ts), so the lattice stands and the drops ride it.
       faradayHz: 20,
       faraday: 0.7,
       faradayHz2: 30,
