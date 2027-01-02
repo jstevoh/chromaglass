@@ -8,4 +8,4 @@ Three lines follow it from end to end: the server is given the rig, its answer g
 
 ## Found
 
-- **19ak-98** (S): `Measure` was red on three pull requests between 3:41 and 3:57 AM PT on 2027-01-02 (the lights one twice) with nothing wrong in them: GitHub answered HTTP 403 to `pulls/<n>/commits` while `pulls/<n>` in the same step was read. `scripts/checkguard-api.mjs` could list the pull request's own commits from git when GitHub refuses (a fetch of its head without what the base already has gives the same list), and its error could quote GitHub's reason, which is thrown away today.
+- **19ak-97z** (S): `Measure` was red on three pull requests between 3:41 and 3:57 AM PT on 2027-01-02 (the lights one twice) with nothing wrong in them: GitHub answered HTTP 403 to `pulls/<n>/commits` while `pulls/<n>` in the same step was read. `scripts/checkguard-api.mjs` could list the pull request's own commits from git when GitHub refuses (a fetch of its head without what the base already has gives the same list), and its error could quote GitHub's reason, which is thrown away today.
