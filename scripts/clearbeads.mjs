@@ -67,7 +67,10 @@ const topUp = (beads) => beads.populate(CARPET, 1, undefined, true); // the plat
 
 /** A dish: two layers, three bubbles, a carpet of beads, and the stage's triggers. */
 function dish() {
-  const layer = () => ({ cleared: 0, drained: 0, clearAll() { this.cleared++; }, gpu: { drainStep: () => { l.drained++; } } });
+  // `bare` is where a layer is to remember that it was wiped by hand and not poured on since
+  // (PLAN 37x-12p, `npm run clearoil`). The stage will tell it at a Clear, and a dish without it
+  // would throw there and print nothing, as this one did when `dropMoveRef` arrived (below).
+  const layer = () => ({ cleared: 0, drained: 0, clearAll() { this.cleared++; }, bare: { hold() {} }, gpu: { drainStep: () => { l.drained++; } } });
   const l = { drained: 0 };
   const beads = new BeadField(GRID, makeRng(20270102, 'clearbeads')); // the same carpet every run
   topUp(beads);

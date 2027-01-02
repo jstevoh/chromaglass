@@ -38,7 +38,7 @@ export const PHYSICS_LENS_HINTS = [
   'Rheoscopic mica: pearlescent suspended flakes aligned by local shear and vortex currents',
   'Schlieren optics: knife-edge refractive plumes revealing invisible density and heat gradients',
   'Elastic turbulence: viscoelastic polymer filaments that stretch and snap back with the beat',
-  'Oobleck fingers: smooth when quiet, locking into sculptural ridges on heavy bass transients',
+  'Oobleck fingers: the dish seen as a pool of wet cornstarch under one lamp, its relief and glints the liquid\'s own surface (its standing waves today; fingers once the liquid grows them)',
   'Active nematics: self-propelled liquid-crystal defects that crawl and braid even in silence',
   'Cholesteric opal: helical Bragg iridescence snapping across emerald, violet and gold',
   'Pilot-wave walkers: bouncing droplets surfing their own decaying Faraday standing-wave interference field',

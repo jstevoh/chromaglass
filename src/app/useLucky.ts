@@ -5,6 +5,7 @@ import { stream } from '../lib/rng';
 import { canUseMoirePack } from '../lib/tierGates';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
+import { callOffGo } from '../lib/goWait';
 
 /**
  * Lucky: a whole new look from the bottles on the shelf. It replaces every
@@ -34,7 +35,9 @@ export function useLucky({
     // The room's light from the bottles' colours, but not a clear bottle's white (lib/liquidColour.ts): seven of them would make most rolls white.
     const next = luckyLook(settings, liquidTypes.filter(t => !(isNatural(t) && isClearLiquid(t))).map(t => t.color), undefined, canUseMoirePack());
     previousLook.current = { id: pinnedPresetId, settings: settingsRef.current };
-    // A look coming in, like a Go's: a take on the gel or the lumia stops.
+    // A look coming in, like a Go's: a take on the gel or the lumia stops,
+    // and a Go still waiting for the bar is called off (lib/goWait.ts).
+    callOffGo();
     lookTakesLevels();
     // Fade through useLookFades and release any back plate look before seeding
     // so plate 1 fades into the rolled look and pours its new dyes, never the

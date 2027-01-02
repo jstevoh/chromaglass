@@ -71,6 +71,8 @@ export const ROLL_LIFT_AFTER = 1.2;
 export const ROLL_UP = 1.5;
 /** How long the hand takes to settle its weight on the glass when it first comes down (s). */
 export const ROLL_ON = 0.3;
+/** Where round the dish a new hand starts, in radians: off both axes, so its first roll is along neither. */
+export const ROLL_FROM = 0.7;
 /** The beat the hand counts in before it has heard two kicks (s), and the shortest and longest it will take between them. */
 const BEAT_GUESS = 0.5, BEAT_LEAST = 0.25, BEAT_MOST = 1;
 
@@ -94,7 +96,7 @@ export class GlassRoll {
   private fromX = 0.5; private fromY = 0.5; private fromVX = 0; private fromVY = 0;
   private toX = 0.5; private toY = 0.5;
   private t = 1; private take = 1;
-  private angle = 0.7;
+  private angle = ROLL_FROM;
   /** Which way round it is rolling, and the kicks it has gone that way. */
   private way = 1; private gone = 0;
   private since = Infinity;
@@ -144,5 +146,28 @@ export class GlassRoll {
     this.depth = this.kick * ease * (this.hold + (1 - this.hold) * this.stroke(this.since));
   }
 
-  forget(): void { this.depth = 0; this.on = 0; this.since = Infinity; this.vx = this.vy = 0; }
+  /**
+   * A forgotten hand is a new hand: every field back where the class starts it.
+   *
+   * What was reported: the same song rendered twice from the same seed drew 232
+   * of 240 frames differently on the Mac, the pixels parting at the frame of the
+   * song's first kick (frame 8) and the plate's readings one frame after. What
+   * was measured: with both renders' GPU calls written down side by side, the
+   * only call that differed in that frame was the upload of the glass, and the
+   * hand under it stood at angle 3.1 with 2 kicks gone in one render and at 4.3
+   * with 3 gone in the next, starting from the very place the render before had
+   * been rolling to. A render forgets the glass when it begins, and this let the
+   * glass up and kept where the hand was on its way round the dish, which way it
+   * was going and how far it was from its turn. So a render's first kick came
+   * down wherever the last render (or the show before it) had left the hand. It
+   * is the same for a plate put back from a snapshot and for a cleared one: what
+   * is forgotten has to be all of it, or the same show is two different films.
+   */
+  forget(): void {
+    this.x = this.y = this.fromX = this.fromY = this.toX = this.toY = 0.5;
+    this.vx = this.vy = this.fromVX = this.fromVY = 0;
+    this.t = this.take = 1;
+    this.angle = ROLL_FROM; this.way = 1; this.gone = 0;
+    this.depth = this.kick = this.hold = this.on = 0; this.since = Infinity;
+  }
 }
