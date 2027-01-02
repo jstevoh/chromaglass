@@ -14,6 +14,7 @@
  *   remember  name and terms fill themselves in, on the desk
  *   version   the id and the version, for each of the five kinds of file
  *   phone     both, through the phone layout's own ways to the same sheet
+ *   remix     a friend's remix of your own file, sent back under your id (PLAN 61b-14)
  *
  * The lines that look fussy are each a mistake that is easy to make:
  *
@@ -36,6 +37,12 @@
  * is all an edit is by the time it is kept, and does not need a plate to draw.
  * A thing's file is read back from the browser's own download.
  *
+ * `remix` is a fault found in what is built: "yours if it has an id this device
+ * made" also holds for a remix a friend sends back, so saving it remembers
+ * their name as yours, and the next new thing you save is signed as them. Only
+ * the row that says so is owed; the rows round it run as usual, and hold the
+ * fix to still learning a name you did type.
+ *
  * `--owed=…` in scripts/checks.json names what is not built. While all of it is,
  * and nothing in src/ keeps a `chromaglass-maker`, this opens no browser. Whoever
  * builds it takes the ids out. `--only=phone` asks for one. Needs `npm run build`;
@@ -49,7 +56,7 @@ import { launchChromium, untilServing } from './chromium.mjs';
 import { port } from './ports.mjs';
 
 const PORT = port(5793, 'MAKERMEMORY_PORT');
-const WHAT = { remember: 'your name, the next time', version: 'an id and a version', phone: 'the same on the phone' };
+const WHAT = { remember: 'your name, the next time', version: 'an id and a version', phone: 'the same on the phone', remix: 'a friend’s remix of your own file' };
 const IDS = Object.keys(WHAT);
 const listed = (flag) => new Set((process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3) ?? '').split(',').filter(Boolean));
 const owed = listed('owed'), only = listed('only');
@@ -59,8 +66,16 @@ let passed = 0, failed = 0, waiting = 0;
 const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 function group(id, rows) {
   if (!rows) { waiting++; console.log(` owed  ${WHAT[id]} — nothing in src/ keeps a 'chromaglass-maker' yet`); return; }
-  for (const [name, ok, detail] of rows) check(`${WHAT[id]}: ${name}`, ok, detail);
-  if (owed.has(id)) check(`${WHAT[id]} is owed`, false, rows.every((r) => r[1]) ? `all ${rows.length} pass, so nothing is: take "${id}" out of --owed` : 'but it has been started: finish it, and take it out of --owed');
+  // A fourth value marks the one row that is a known fault: owed while the fault stands, and red once it does not.
+  let faults = 0;
+  for (const [name, ok, detail, fault] of rows) {
+    if (fault && owed.has(id)) {
+      faults++;
+      if (!ok) { waiting++; console.log(` owed  ${WHAT[id]}: ${name} — ${detail}`); }
+      else check(`${WHAT[id]}: ${name}`, false, `this passes now: take "${id}" out of --owed`);
+    } else check(`${WHAT[id]}: ${name}`, ok, detail);
+  }
+  if (owed.has(id) && !faults) check(`${WHAT[id]} is owed`, false, rows.every((r) => r[1]) ? `all ${rows.length} pass, so nothing is: take "${id}" out of --owed` : 'but it has been started: finish it, and take it out of --owed');
 }
 
 const [LOOK, SEQ, , SILK, SONGS] = [...readFileSync('kit/formats.md', 'utf8').matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]));
@@ -337,7 +352,27 @@ async function phoneRows(app) {
   return rows;
 }
 
-const ROWS = { remember: rememberRows, version: versionRows, phone: phoneRows };
+/** A look of yours that a friend remixed and sent back: your id on it, their name and terms. */
+async function remixRows(app) {
+  const rows = [], row = (...r) => rows.push(r);
+  const memory = () => app.page.evaluate(() => JSON.parse(localStorage.getItem('chromaglass-maker') ?? 'null'));
+  await app.start();
+  const mine = await app.save('look', ME);
+  const before = await memory();
+  row('your own first save is remembered, under an id made here', !!mine.made?.id && before?.by === ME.by && before.terms === ME.terms, told(mine.made));
+  await app.again({ looks: (l) => { l[0].made = { ...l[0].made, by: THEIRS.by, terms: THEIRS.terms, version: '2' }; } });
+  const remix = await app.save('look');
+  row('the remix opens with their words and goes out with them', remix.said.by === THEIRS.by && remix.made?.by === THEIRS.by && remix.made.id === mine.made?.id, told(remix));
+  const next = await app.peek('sequence');
+  row('the next new thing is still signed as you', next.by === ME.by && next.terms === ME.terms, told(next), 'fault');
+  await app.save('look', { by: 'A. Maker Again' });
+  const typed = await app.peek('set');
+  row('and a name you do type over it is remembered', typed.by === 'A. Maker Again', told(typed));
+  row('nothing on the page threw', !app.faults.length, app.faults[0] ?? '0 errors');
+  return rows;
+}
+
+const ROWS = { remember: rememberRows, version: versionRows, phone: phoneRows, remix: remixRows };
 const asked = IDS.filter((id) => !only.size || only.has(id)), built = asked.filter((id) => !owed.has(id) || begun), results = {};
 if (built.length) {
   const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });

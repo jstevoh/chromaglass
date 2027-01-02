@@ -139,6 +139,7 @@ export class HalfStep {
   private readonly argNames2 = new Map<string, string>();
   private readonly argNames3 = new Map<string, string>();
   private readonly stageNames2 = new Map<string, string>();
+  private readonly stageNames3 = new Map<string, string>();
   /** Cached 4-element `airPair` array for half 2 (`[field, field, give, in]`). */
   private readonly airTex2: GPUTexture[] = [];
 
@@ -178,11 +179,19 @@ export class HalfStep {
   beginTailPlan(): void { this.tailPlan = true; }
   endTailPlan(): void { this.tailPlan = false; }
 
-  /** Stage profiler label for the active half (unchanged on normal steps and half 1). */
+  /**
+   * Stage profiler label for the active half (unchanged on normal steps and half 1).
+   *
+   * The tail's restored plan is a second pass of the same name on a doubled
+   * step, outside both halves. Left as `carry plan` it was read as half one's
+   * own, and the profiler keeps one reading a name, so the two blended where
+   * they should add (PLAN 38h-16cy-6d). `#3`, as its uniforms are.
+   */
   stageLabel(label: string): string {
-    if (!this.active || this.index === 0) return label;
-    let out = this.stageNames2.get(label);
-    if (out === undefined) { out = `${label} #2`; this.stageNames2.set(label, out); }
+    if (!this.tailPlan && (!this.active || this.index === 0)) return label;
+    const names = this.tailPlan ? this.stageNames3 : this.stageNames2;
+    let out = names.get(label);
+    if (out === undefined) { out = `${label} ${this.tailPlan ? '#3' : '#2'}`; names.set(label, out); }
     return out;
   }
 

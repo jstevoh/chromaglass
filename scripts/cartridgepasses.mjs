@@ -146,6 +146,7 @@ const withPasses = (passes, code = `${TRAIL}\nfn cartridge(uv: vec2f) -> vec4f {
   owing('studio', 'the Studio’s reader keeps the passes of a file it opens', s.ok && same(pairs(s.cartridge?.passes), [['trail', 'half', 2]]), s.ok ? `kept ${JSON.stringify(s.cartridge.passes) ?? 'nothing'}` : s.errors.join(' '), s.ok && s.cartridge.passes === undefined);
 
   // The app says which level it reads, so the last it opens and the first it refuses are both asked for.
+  // At least 2 and not 2: each thing the format learns after the passes (34a-31, 34a-33) raises it by one.
   const own = (await import('../src/lib/cartridgeFile.ts')).CARTRIDGE_LEVEL;
   const newer = open({ ...kept, level: (own ?? 2) + 1 });
   const mine = open({ ...kept, level: own ?? 2 });

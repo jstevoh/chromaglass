@@ -886,6 +886,7 @@ export class WebGPUFluid extends FluidAirCarry {
       this.run(pass, 'confine', this.vel.write, list2(this.vel.read, w), this.arg8('confine', Math.min(2, p.vorticity ?? 0) * CONFINE, 0, 0, 0));
       this.vel.swap();
     }
+    this.besideForce(sP, perSecond);
     /*
       8.8. The spun dish's swirl (PLAN §22): only while something spins.
       Worked out ahead of either solve, because it reads nothing they write
