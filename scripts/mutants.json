@@ -421,6 +421,30 @@
       "expect": [
         "The engine lets go of no buffer while its map waits"
       ]
+    },
+    {
+      "id": "rolling-hand-keeps-its-walk",
+      "plan": "19ak-30j",
+      "fixed": "4b29949",
+      "file": "src/lib/glassRoll.ts",
+      "find": "    this.angle = ROLL_FROM; this.way = 1; this.gone = 0;\n",
+      "replace": "",
+      "fault": "The same song rendered twice from the same seed is two different films from its first kick on (232 of 240 frames on the Mac): a render forgets the glass, and the hand that rolls it keeps its place round the dish, its way and its count towards the turn from the render before.",
+      "expect": [
+        "A hand that rolls the clock glass moves the liquid for good"
+      ]
+    },
+    {
+      "id": "worker-wait-reads-its-clock-between-asks",
+      "plan": "19ak-30p",
+      "fixed": "4b29949",
+      "file": "scripts/engineside.mjs",
+      "find": "const v = await attempt(fn, arg, Math.max(1, timeout - (Date.now() - t0)));",
+      "replace": "const v = await attempt(fn, arg, 0);",
+      "fault": "A check with the engine in its worker stops at its job's timeout with nothing printed, where its own 20-second wait should have ended: the worker took a question and never answered, and the wait only looks at its clock between asks.",
+      "expect": [
+        "A question the engine's worker never answers ends, and says which it was"
+      ]
     }
   ]
 }

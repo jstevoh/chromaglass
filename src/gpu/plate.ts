@@ -314,7 +314,9 @@ export class WebGPUPlate {
     surfaceHeight: GPUTexture | null;
     mix: GPUTexture | null;
     nematicQ: GPUTexture | null;
-  } = { size: 0, dye: null, vel: null, derived: null, faradayEta: null, faradayN: 0, surfaceHeight: null, mix: null, nematicQ: null };
+    surface: GPUBuffer | null;
+    view: Float32Array;
+  } = { size: 0, dye: null, vel: null, derived: null, faradayEta: null, faradayN: 0, surfaceHeight: null, mix: null, nematicQ: null, surface: null, view: new Float32Array([1, 0, 1, 0.5, 0.5]) };
   /** Layer-0 packed fluid textures + auxiliary solver fields for solver-driven Cartridge passes (PLAN 34a-10, 34a-16, 34a-18). */
   get leadFields(): {
     readonly size: number;
@@ -326,6 +328,8 @@ export class WebGPUPlate {
     readonly surfaceHeight: GPUTexture | null;
     readonly mix: GPUTexture | null;
     readonly nematicQ: GPUTexture | null;
+    readonly surface: GPUBuffer | null;
+    readonly view: Float32Array;
   } | null {
     const l0 = this.layers[0];
     if (!l0) return null;
@@ -343,6 +347,8 @@ export class WebGPUPlate {
       readonly surfaceHeight: GPUTexture | null;
       readonly mix: GPUTexture | null;
       readonly nematicQ: GPUTexture | null;
+      readonly surface: GPUBuffer | null;
+      readonly view: Float32Array;
     };
   }
   /**
@@ -453,6 +459,11 @@ export class WebGPUPlate {
   private surfaceBuf: GPUBuffer | null = null;
   /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
   surfaceHeld = false;
+  /**
+   * A Physics Lens built on the real surface is drawn this frame (PLAN 34a-22, wgsl/lensSurface.ts): the painter sets
+   * it before `draw`, and the surface is then written under Classic light too, for the lens alone (`leadFields.surface`).
+   */
+  lensSurface = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
   private readonly bubbleCaustic: BubbleCausticHold = emptyBubbleCaustic();
   private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
@@ -1005,8 +1016,22 @@ export class WebGPUPlate {
     // ── Surface ─────────────────────────────────────────────────────
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
     // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
+    /*
+      A lens built on the real surface (lensSurface, PLAN 34a-22) asks for it
+      under Classic light too. The display and the caustics go on reading
+      `surfaceBuf`, which stays null unless Physical light asked, so Classic
+      with such a lens draws the plate it always drew (`npm run lensreal`
+      holds that to the byte) and pays one compute pass and the buffer, which
+      it did not before; with no such lens nothing here changes.
+    */
     this.surfaceBuf = null;
-    const surfaced = derive && !this.surfaceHeld && this.pack.scalar('lightModel') > 0.001 && this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001;
+    this.leadAux.surface = null;
+    const forDisplay = derive && !this.surfaceHeld && this.pack.scalar('lightModel') > 0.001 && this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001;
+    const surfaced = forDisplay || (derive && !this.surfaceHeld && this.lensSurface);
+    // The plate's view for the lens, as the display's uvToFluid maps a pixel (wgsl/plate/lighting.ts): the turn, then the shot.
+    const lensView = this.leadAux.view, turn = -this.pack.scalar('rotation0');
+    lensView[0] = Math.cos(turn); lensView[1] = Math.sin(turn); lensView[2] = this.pack.scalar('camZoom');
+    lensView[3] = this.pack.scalar('camCenter', 0); lensView[4] = this.pack.scalar('camCenter', 1);
     if (!surfaced) this.surface.drop();
     else {
       const n = Math.min(2, fields.length);
@@ -1027,7 +1052,9 @@ export class WebGPUPlate {
         s.beadTex = i === 0 ? beadTex : this.blank;
         s.layer = (i === 0 && f.layer) || this.blankSpecies;
       }
-      this.surfaceBuf = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'), layerDepthM);
+      const written = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'), layerDepthM);
+      this.surfaceBuf = forDisplay ? written : null;
+      this.leadAux.surface = written;
     }
 
     /*

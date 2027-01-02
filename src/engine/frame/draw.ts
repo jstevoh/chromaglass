@@ -98,6 +98,7 @@ import type { LivingMatterFrameInput } from '../../gpu/livingMatterPass';
 import type { OpticsFrameInput } from '../../gpu/opticsPass';
 import type { PourMapFrameInput } from '../../gpu/pourMapPass';
 import { BUILTIN_PHYSICS_CARTRIDGES } from '../../gpu/wgsl/physicsCartridges';
+import { REBUILT_LENSES } from '../../gpu/wgsl/lenses';
 import { PALETTE_RGB } from '../../constants';
 
 registerBuiltInCartridges(BUILTIN_PHYSICS_CARTRIDGES);
@@ -157,6 +158,9 @@ function writeHarmonyPalette(harmony: readonly number[] | undefined, fallback: r
     out[i * 3 + 2] = c.b;
   }
 }
+
+/** Whether the lens shader built last is one rebuilt on the plate's surface (PLAN 34a-22): the plate writes that surface until another is built. */
+const LENS_DRAWN = { rebuilt: false };
 
 const CARTRIDGE_FRAME: CartridgeFrameInput = {
   revision: 0,
@@ -568,6 +572,11 @@ export function makeDraw(
           }
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
+        // A rebuilt Physics Lens lights the liquid's real surface, so the plate writes it this frame whatever the light model (PLAN 34a-22).
+        // It stays while a rebuilt lens's shader is still the one drawn: the lens picked after it takes a few frames to build, and without its surface the old one drew the bare plate for those frames.
+        const lensBuilt = readLiveCartridgeState().compileStatus;
+        if (lensBuilt.ok) LENS_DRAWN.rebuilt = lensBuilt.revision >= 100000 && !!REBUILT_LENSES[lensBuilt.revision - 100000];
+        plate.lensSurface = (wantPhysicsLens || wantLiveCartridge) && (LENS_DRAWN.rebuilt || (!wantLiveCartridge && !!REBUILT_LENSES[Math.round(Number(view.settings.physicsLensType) || 0)]));
         plate.draw(
           encoder,
           plateTarget,
@@ -663,7 +672,8 @@ export function makeDraw(
               CARTRIDGE_FRAME.params = cs.params;
             } else {
               const kind = Math.max(0, Math.min(BUILTIN_PHYSICS_CARTRIDGES.length - 1, Math.round(view.settings.physicsLensType ?? 0)));
-              const builtIn = BUILTIN_PHYSICS_CARTRIDGES[kind];
+              // A lens rebuilt on the plate's real surface where there is one (gpu/wgsl/lenses), its formula otherwise.
+              const builtIn = REBUILT_LENSES[kind]?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
               const detail = CARTRIDGE_SMOOTH.detail;
               const scale0 = 0.45 + detail * 1.1;
               const scale1 = 0.65 + detail * 0.7;

@@ -372,7 +372,26 @@
         "own glass in a flow model of its own: straight, the liquid goes back where it",
         "was; rolled (Glass Roll), its own motion is three times that or more and under",
         "two fifths of what moves is the whole picture; at 0 the press is the old one",
-        "bit for bit, and the glass comes all the way up when the kicks stop."
+        "bit for bit, and the glass comes all the way up when the kicks stop. And a",
+        "forgotten hand is a new hand (19ak-30j): a song render forgets the glass when",
+        "it begins, the hand kept its place round the dish, and the same song and seed",
+        "drew 232 of 240 frames differently the second time."
+      ]
+    },
+    {
+      "name": "A question the engine's worker never answers ends, and says which it was",
+      "shard": "logic",
+      "run": "npm run engineside",
+      "timeout": 2,
+      "why": [
+        "PLAN 19ak-30p: the black box check with the engine in its worker stopped at its",
+        "12-minute timeout on the Mac, twice, with nothing printed for eleven minutes. A",
+        "wait in scripts/engineside.mjs read its timeout only between asks, so a worker",
+        "that took a question and never answered held the harness for the life of the",
+        "job, and the run could not say which question it was. On a stand-in page and",
+        "worker (no browser): a wait ends at its timeout, its error is not that of a",
+        "condition that stayed false, an evaluate given a limit names the question and",
+        "says whether the page still answers, and nothing that was only slow is failed."
       ]
     },
     {
@@ -12108,6 +12127,28 @@
         "and held to Kodak TRI-X 7266's published curve (data sheet H-1-7266), with only the",
         "exposure index and the screen's white free. A print made from the curve passes the",
         "same fit. --owed=curve until the stock is that curve; the build takes the id out."
+      ]
+    },
+    {
+      "name": "A rebuilt Physics Lens is the liquid, lit",
+      "shard": "lab",
+      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "minutes": 5,
+      "why": [
+        "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",
+        "clock, sound, music's colour, last frame or noise, and on a still, dyed, tilted plate",
+        "the clock, every sound value and the colours change no texel (a lab lens that reads",
+        "them must change, the control). The Oobleck lens on a level dish, plain, dyed, mixed",
+        "and on Physical, and on a known tilted plane at lift 1 and 14, is Kubelka-Munk,",
+        "Saunderson, Fresnel and Lambert worked by hand within 0.0005, and the room's dimmer",
+        "does not dim it (the finish does, once). A dye disc sits at the same place in the",
+        "plate's and the lens's pictures within 0.5 texels, at rest and turned, zoomed and",
+        "moved. Handing the surface leaves the Classic plate equal to the bit. A frame drawn",
+        "before a new lens's shader is built is the old lens with its old dials, and with its",
+        "surface when it is a rebuilt one (each fault put back must differ); a shader with a",
+        "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
+        "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
+        "types still drawn by formula; the session that rebuilds one takes its name out."
       ]
     },
     {
