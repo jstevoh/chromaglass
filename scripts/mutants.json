@@ -411,6 +411,19 @@
       ]
     },
     {
+      "id": "debug-report-cell-by-cell",
+      "plan": "13-native-11",
+      "fixed": "",
+      "file": "scripts/dawnplate-wire.mjs",
+      "find": "JSON.stringify(o, cut)",
+      "replace": "JSON.stringify(o)",
+      "fault": "The Mac helper writes its debug report with every solver array named cell by cell, a line of 100 MB: while the app takes it in no frame's answer is read, and a soak that asks twice a second sees the plate stand still after three seconds.",
+      "expect": [
+        "The Mac helper's engine lane",
+        "A desk drives the look on the Dawn plate"
+      ]
+    },
+    {
       "id": "readback-asks-a-read-it-destroys",
       "plan": "13-native-9e-5",
       "fixed": "#2743",
