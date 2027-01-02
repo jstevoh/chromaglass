@@ -69,7 +69,22 @@ the Metal readings wait in `docs/plan/needs/18g-8i-mac.md`. Each fault put back 
 (both are in `scripts/mutants.json`): the oil's share back at `c` reads 0.866 (3/4), the trough's water not
 counted reads 0.359 and −6.778% at half the step (2/4).
 
+`rimhold`'s lenses over their first 120 steps, `main` (4b9a22544) against this branch, oil kept in the
+dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow there, so that is a Mac reading, as are its pours):
+
+| lens | main | branch |
+| --- | --- | --- |
+| light glass, at the edge | 100.00% | 100.00% |
+| light glass, on the diagonal | 100.00% | 100.00% |
+| standard glass, in the middle | 100.00% | 100.00% |
+| standard glass, at the edge | 64.01% | 72.84% |
+| standard glass, on the diagonal | 81.46% | 92.09% |
+| light glass, a hundredth of the tension | 82.76% | 85.78% |
+
+So what the rim held it still holds, and oil the glass squeezes out now leaves more slowly than on `main`.
+
 **Tried and failed:**
+- `rimhold` whole, or one of its lenses whole, in software WebGPU: no reading after 28 minutes.
 - Halving `dt` alone runs twice the steps of the same size: `magnetSeconds` has to halve with it.
 
 ## Notes
