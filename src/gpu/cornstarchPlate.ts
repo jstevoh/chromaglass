@@ -112,11 +112,11 @@ export class CornstarchPlate {
     this.passes = [
       at('cornCurve', [this.depth, this.bend, this.ledger]),
       this.fluxPass(this.still),
-      at('cornAsk', [this.flux, z, this.depth]),
+      at('cornAsk', [this.flux, z, this.depth, this.bend]), // the curvature has been read: its room holds what the flow brings till the layer rises
       line(0, -1), line(1, -1),
       at('cornSettle', [z, this.ledger]),
       line(0, 1), line(1, 1),
-      at('cornRise', [this.depth, z, this.flux, eta, zu, this.ledger]),
+      at('cornRise', [this.depth, z, this.flux, eta, zu, this.ledger, this.bend]),
     ];
     this.fluxAt = 1;
     this.poked = at('cornPoke', [this.depth]).group;

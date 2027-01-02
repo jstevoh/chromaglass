@@ -1,8 +1,8 @@
 // Bundled into a page by scripts/lab.mjs for `npm run cornstarch` (PLAN.md
 // 34a-22d): the lab, and a way to lay a known dent in the cornstarch layer,
 // shake it at a known strength and read its height back, alone or in the
-// solver, with the lens pass (lab-lens.ts) to draw it. Its own entry, as lab-polymer.ts is, so the labs every other check
-// opens stay as they were.
+// solver, with the lens pass (lab-lens.ts) to draw it. Its own entry, as
+// lab-polymer.ts is, so the labs every other check opens stay as they were.
 import './lab-lens.ts';
 import { CornstarchPlate } from '../src/gpu/cornstarchPlate';
 import {
@@ -13,6 +13,7 @@ import { DISH_METRES } from '../src/lib/turntable';
 import { besideStep } from '../src/gpu/besidePlate';
 import { openingOf } from '../src/gpu/opening';
 import type { WebGPUFluid } from '../src/gpu/fluid';
+import { layKick } from '../src/sim/kickLay';
 
 const lab = (window as unknown as { lab: { solver(): WebGPUFluid; step(n: number, o: object): Promise<void> } }).lab;
 type Inner = { device: GPUDevice; cornPlate: CornstarchPlate | null; faradayPlate: unknown; groups: Map<string, unknown> };
@@ -73,13 +74,20 @@ const api = {
     for (let i = 0; i < d.length; i++) d[i] = Math.max(CORN_FILM, (d[i] + lift) * CORN_DEPTH);
     device.queue.writeBuffer(plate.depth, 0, d);
   },
-  /** Run it alone: `n` steps of `seconds`, at the Shake dial `dial`, the Shaker's `hz` and Shear Thickening `thick`. */
-  async run(n: number, dial: number, hz: number, thick: number, seconds = 1 / 60) {
+  /** Run it alone: `n` steps of `seconds`, at the Shake dial `dial`, the Shaker's `hz` and Shear Thickening `thick`; `right`, dishes a second the plate's flow goes along x. */
+  async run(n: number, dial: number, hz: number, thick: number, seconds = 1 / 60, right = 0) {
     const o = own!;
+    let flow: GPUTexture | null = null;
+    if (right) {
+      flow = o.device.createTexture({ size: [4, 4], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      const one = new Uint16Array(64); // 1 in half floats, on x alone
+      for (let i = 0; i < 16; i++) one[i * 4] = 0x3c00;
+      o.device.queue.writeTexture({ texture: flow }, one, { bytesPerRow: 32 }, [4, 4]);
+    }
     o.device.pushErrorScope('validation');
     for (let i = 0; i < n; i++) {
       const enc = o.device.createCommandEncoder();
-      o.plate.step(enc, seconds, dial, hz, thick);
+      o.plate.step(enc, seconds, dial, hz, thick, flow, right * seconds);
       o.device.queue.submit([enc.finish()]);
       if (i % 30 === 29) await o.device.queue.onSubmittedWorkDone();
     }
@@ -106,6 +114,37 @@ const api = {
   device: () => inner().device,
   code: CORN_KERNELS,
   reset() { own!.plate.reset(); },
+  poke(x: number, y: number, r: number, share: number) { own!.plate.poke(x, y, r, share); },
+  /** The app's own kick (sim/kickLay.ts) at (x, y) of 1, on the solver's plate. */
+  kick(x: number, y: number, amount: number) {
+    const s = lab.solver() as unknown as { L: number; puff(x: number, y: number, a: number): void };
+    layKick({ size: s.L, gpu: s, thinGap: false, kickRelease: { kick() {} }, applySquish() {} } as never, x * s.L - 0.5, y * s.L - 0.5, amount, 0, [64, 44, 24], 1, 0);
+  },
+  bowl(x: number, y: number, r: number, amount: number) {
+    const s = lab.solver() as unknown as { L: number; pressBowl(x: number, y: number, r: number, a: number): void };
+    s.pressBowl(x * s.L, y * s.L, r * s.L, amount);
+  },
+  /** Every texture, buffer, pass and dispatch the solver asks the device for while `n` steps run with these settings. */
+  async cost(n: number, over: object) {
+    const device = inner().device, seen = { textures: 0, buffers: 0, passes: 0, dispatches: 0, corn: 0 };
+    const was = { t: device.createTexture, b: device.createBuffer, e: device.createCommandEncoder };
+    const name = (d?: { label?: string }) => { if (/cornstarch/i.test(d?.label ?? '')) seen.corn++; };
+    device.createTexture = function (d) { seen.textures++; name(d); return was.t.call(device, d); };
+    device.createBuffer = function (d) { seen.buffers++; name(d); return was.b.call(device, d); };
+    device.createCommandEncoder = function (d) {
+      const enc = was.e.call(device, d), begin = enc.beginComputePass;
+      enc.beginComputePass = function (pd) {
+        seen.passes++; name(pd);
+        const pass = begin.call(enc, pd), go = pass.dispatchWorkgroups;
+        pass.dispatchWorkgroups = function (x, y, z) { seen.dispatches++; go.call(pass, x, y, z); };
+        return pass;
+      };
+      return enc;
+    };
+    try { await lab.step(n, over); }
+    finally { device.createTexture = was.t; device.createBuffer = was.b; device.createCommandEncoder = was.e; }
+    return seen;
+  },
   beside: (...a: unknown[]) => (besideStep as unknown as (...b: unknown[]) => Record<string, unknown>)(...a),
   opening: (s: object) => openingOf(s as never),
 };

@@ -184,15 +184,21 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_inde
 
   /*
     What the substep asks each cell to rise by, metres, as the FFT's complex
-    line: what the shake's flow brings less what it takes, and the height the
-    plate's flow carries in from upstream. The height is carried and the liquid
-    is not, because where the plate's flow spreads or gathers it is its glass
+    line: what the shake's flow brings less what it takes. And, kept apart
+    from it, what the plate's flow carries in from upstream, read where the
+    liquid here stood when the substep began, so a flick that crosses several
+    cells in one is followed too. It is kept apart because the easing below
+    answers for the shake's flow alone: with both in one line it held the
+    carrying back as well, and a hole went at 0.4 of the speed of the liquid it
+    is in ('npm run cornstarch', push). The height is carried and the liquid is
+    not, because where the plate's flow spreads or gathers it is its glass
     going down or coming up, and there is no glass on a shaken dish.
   */
   cornAsk: /* wgsl */ `${HEAD}
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> z: array<vec2f>;
 @group(0) @binding(3) var<storage, read> h: array<f32>;
+@group(0) @binding(4) var<storage, read_write> brought: array<f32>;
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = nOf();
@@ -202,11 +208,12 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let out = flux[i];
   let west = flux[wrap(x - 1, y, n)];
   let north = flux[wrap(x, y - 1, n)];
-  let c = h[i];
-  let shaken = out.x - west.x + out.y - north.y;
-  let carried = max(west.z, 0.0) * (c - h[wrap(x - 1, y, n)]) + min(out.z, 0.0) * (h[wrap(x + 1, y, n)] - c)
-    + max(north.w, 0.0) * (c - h[wrap(x, y - 1, n)]) + min(out.w, 0.0) * (h[wrap(x, y + 1, n)] - c);
-  z[i] = vec2f(-(shaken + carried) * C.grid.z * f32(n) / C.grid.y, 0.0);
+  let cells = C.grid.z * f32(n) / C.grid.y;
+  z[i] = vec2f(-(out.x - west.x + out.y - north.y) * cells, 0.0);
+  let back = vec2f(f32(x), f32(y)) - clamp(0.5 * (out.zw + vec2f(west.z, north.w)) * cells, vec2f(-8.0), vec2f(8.0));
+  let b = vec2i(floor(back));
+  let f = back - floor(back);
+  brought[i] = mix(mix(h[wrap(b.x, b.y, n)], h[wrap(b.x + 1, b.y, n)], f.x), mix(h[wrap(b.x, b.y + 1, n)], h[wrap(b.x + 1, b.y + 1, n)], f.x), f.y) - h[i];
 }`,
 
   /* Each ripple of it eased by what the stiffest line's surface tension and weight would do to it over the step. */
@@ -240,6 +247,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var<storage, read_write> eta: array<f32>;
 @group(0) @binding(5) var<storage, read_write> zu: array<vec2f>;
 @group(0) @binding(6) var<storage, read_write> ledger: array<atomic<u32>, 4>;
+@group(0) @binding(7) var<storage, read> brought: array<f32>;
 var<workgroup> held: atomic<u32>;
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) t: u32) {
@@ -255,7 +263,7 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_inde
   let weighed = f32(atomicLoad(&ledger[2])) * unit / f32(n * n);
   let owed = select(0.0, clamp(rest - weighed, -0.02 * rest, 0.02 * rest), weighed > 0.0);
   let was = h[i];
-  let now = clamp(was + z[i].x + owed * clamp(was / rest, 0.0, 1.0), C.more.x, rest * 8.0);
+  let now = clamp(was + z[i].x + brought[i] + owed * clamp(was / rest, 0.0, 1.0), C.more.x, rest * 8.0);
   h[i] = now;
   eta[i] = now - rest;
   let f = flux[i].xy;
