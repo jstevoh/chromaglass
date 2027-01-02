@@ -1,4 +1,5 @@
 import { PRESETS, type Preset } from '../presets';
+import { PHYSICS_LOOKS } from '../presetsPhysics';
 import { STACK_BASE } from '../presetsStacked';
 import type { VisualizerSettings } from '../types';
 import { at } from './basePath';
@@ -17,10 +18,11 @@ import { at } from './basePath';
  * no shipped file on disk and return `null` from `lookStill`.
  */
 
-export type LookGroup = 'Light show' | 'Photograph' | 'Closeup' | 'Moiré pack' | 'Stacked';
+export type LookGroup = 'Light show' | 'Liquid physics' | 'Photograph' | 'Closeup' | 'Moiré pack' | 'Stacked';
 
 export const LOOK_GROUP_ORDER: readonly LookGroup[] = [
   'Light show',
+  'Liquid physics',
   'Photograph',
   'Closeup',
   'Moiré pack',
@@ -38,10 +40,12 @@ export interface ShippedLookItem {
 }
 
 const SHIPPED_IDS = new Set<string>(PRESETS.map(p => p.id));
+const PHYSICS_IDS = new Set<string>(PHYSICS_LOOKS.map(p => p.id));
 
 /** Which group of the look pickers a shipped preset belongs to. */
 export function lookGroupOf(p: Pick<Preset, 'pack' | 'settings'> & { id?: string }): LookGroup {
   if (p.id && STACK_BASE.has(p.id)) return 'Stacked';
+  if (p.id && PHYSICS_IDS.has(p.id)) return 'Liquid physics';
   if (p.pack === 'moire') return 'Moiré pack';
   if (p.settings.macroMode) return 'Closeup';
   if (p.settings.renderStyle === 'photo') return 'Photograph';
@@ -70,7 +74,7 @@ export function shippedLooks(): ShippedLookItem[] {
   }));
 }
 
-/** Shipped looks grouped in display order (`Light show`, `Photograph`, `Closeup`, `Moiré pack`, `Stacked`). */
+/** Shipped looks grouped in display order (`Light show`, `Liquid physics`, `Photograph`, `Closeup`, `Moiré pack`, `Stacked`). */
 export function groupedShippedLooks(): { label: LookGroup; presets: ShippedLookItem[] }[] {
   const all = shippedLooks();
   return LOOK_GROUP_ORDER

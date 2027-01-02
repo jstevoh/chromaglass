@@ -101,6 +101,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'frameSway',
   // How loosely the top glass sits (lib/coverLean.ts): set by a hand; the rock it shows already hears the song.
   'rockDepth',
+  // Drop Amount scales a look's move at the drop (lib/dropMoves.ts); the move already hears the song's drops, so it is set by a hand rather than modulated on the beat.
+  'dropAmount',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).
   'slosh',
   // And the Tilt knobs (lib/handTilt.ts): the plate tipped on the beat is the sound moving the whole picture.
@@ -174,8 +176,10 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   // The water layer under a poured drop (PLAN 47g): each plate's own dish.
   'layerDepth',
   // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a),
-  // and how much that liquid thins where it is sheared (PLAN 53-17).
-  'thinGap', 'gapThickness', 'shearThinning',
+  // shear thinning (PLAN 53-17), two-way DST jamming + odd viscosity (PLAN 34a-15),
+  // oil/water dye partitioning + stick-slip glass kinematics (PLAN 34a-17),
+  // and live Beris–Edwards active nematic Q-tensor coupling (PLAN 34a-18).
+  'thinGap', 'gapThickness', 'shearThinning', 'shearThickening', 'oddViscosity', 'oilPartition', 'stickSlip', 'activeNematic',
   // The wind over the liquid, its slow gusts and its quick flutter, each for a different part of the sound.
   'wind', 'windFlutter', 'brushwork',
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).

@@ -38,8 +38,34 @@ export const TV_LOOKS_MAX = 400;
 export const TV_NAME_MAX = 80;
 
 /**
+ * The master dimmer at or under which the plate is dark because somebody
+ * pulled it there. The TV calls a picture dark under a mean luma of 0.03
+ * (src/lib/tvLooks.ts), and a dimmer of 0.02 puts every look under that.
+ */
+export const TV_DARK_DIMMER = 0.02;
+
+/**
+ * Is the plate dark on purpose? Blackout is on, or the master dimmer is at
+ * nothing.
+ *
+ * A TV lays a warm ember over a live picture that has been dark for a few
+ * seconds, so a record's side ending does not leave a dead black screen. It
+ * judged that from the picture alone, and a Blackout is the same picture:
+ * four and a half seconds after the performer took the room to black, the TV
+ * in it began to glow orange. Only the laptop knows which dark it is, so it
+ * says so here and the TV keeps its ember for the dark nobody asked for.
+ */
+export function tvDarkMeant(state) {
+  if (!state || typeof state !== 'object') return false;
+  if (state.blackout === true) return true;
+  const dimmer = state.settings && typeof state.settings === 'object' ? state.settings.dimmer : undefined;
+  return typeof dimmer === 'number' && dimmer <= TV_DARK_DIMMER;
+}
+
+/**
  * The presets and the live one, from the laptop's `state` message, cut to
- * what a TV needs. Null when the state carries no list (an old page).
+ * what a TV needs, and whether the plate is dark on purpose (`tvDarkMeant`).
+ * Null when the state carries no list (an old page).
  */
 export function tvLooksFrom(state) {
   if (!state || typeof state !== 'object' || !Array.isArray(state.presets)) return null;
@@ -52,7 +78,7 @@ export function tvLooksFrom(state) {
     presets.push({ id: p.id, name: String(typeof p.name === 'string' && p.name ? p.name : p.id).slice(0, TV_NAME_MAX) });
   }
   const active = typeof state.activePresetId === 'string' && seen.has(state.activePresetId) ? state.activePresetId : null;
-  return { type: 'tv-looks', presets, active };
+  return { type: 'tv-looks', presets, active, dark: tvDarkMeant(state) };
 }
 
 /**

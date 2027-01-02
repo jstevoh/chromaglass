@@ -25,10 +25,13 @@
  */
 import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
+import { dropMoveClone, dropMoveReset } from '../lib/dropMoves';
 import { queueInkTitle } from '../lib/inkTitleRun';
+import { seedPourImage } from '../lib/pourMapBridge';
 import { rgbToHex } from '../lib/layerSwatch';
 import { stepDisplacement } from '../lib/detailFlow';
 import { motionFromGrid, motionOf, type LayerMotion, type PlateMotion } from '../lib/liquidMotion';
+import { zonesFromLayers, type ZoneLayerGrid } from '../lib/plateZones';
 import { lookOrigin, registerSavedPresetOrigin } from '../lib/lookOrigin';
 import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
@@ -60,7 +63,7 @@ export interface ActsPage {
 export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHelpers, page: ActsPage): LiquidVisualizerHandle {
   const {
     drainFrameRef, fluidsRef, harmonyRef, backLookRef, harmonyLockRef, journeyRef, paletteWindowRef,
-    presetContractRef, backDyesRef, backHandoffRef, beadsRef, bubblesRef, externalTiltRef, modRef,
+    presetContractRef, backDyesRef, backHandoffRef, beadsRef, bubblesRef, dropMoveRef, externalTiltRef, modRef,
     inkTitleRef, markRef, videoFlowRef, videoPourRef, areaBottlesRef, areasRef, injectStyleRef,
     plateLiquidsRef, dishSpinRef, liquidSpinRef, rotationAnglesRef, spinVelRef, livePresetRef, kickCountRef,
     songShapeRef, melodyLineRef, noteVoicesRef, songEventsRef, voiceDropsRef, barGridRef, autoEventsRef,
@@ -143,8 +146,12 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       };
     },
     injectImage: (imageData: ImageData) => {
-      const fluid = fluidsRef.current[activeLayerRef.current];
-      if (fluid) fluid.injectImage(imageData);
+      const layer = activeLayerRef.current;
+      const fluid = fluidsRef.current[layer];
+      if (fluid) {
+        fluid.injectImage(imageData);
+        if (layer === 0) seedPourImage(imageData, rotationAnglesRef.current[0] ?? 0);
+      }
     },
     /*
       PLAN 14ab-1: the pour paused and played its video on every frame. The
@@ -248,6 +255,25 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         motionLayers.push(slot);
       }
       return motionLayers.length ? motionOf(motionLayers, motionOut) : null;
+    },
+    zonesReport: () => {
+      const fluids = fluidsRef.current;
+      const count = Math.min(fluids.length, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1)));
+      const grids: ZoneLayerGrid[] = [];
+      for (let i = 0; i < count; i++) {
+        const f = fluids[i];
+        if (!f || (f.gpu && f.gpu.rbDyeLanded < 0)) continue;
+        grids.push({
+          rgba: f.gpu ? f.gpu.rbDyeView : null,
+          r: f.gpu ? null : f.densityR,
+          g: f.gpu ? null : f.densityG,
+          b: f.gpu ? null : f.densityB,
+          size: f.size,
+          thinGap: f.thinGap,
+          angle: rotationAnglesRef.current[i] ?? 0,
+        });
+      }
+      return grids.length ? zonesFromLayers(grids) : null;
     },
     /*
       The same target the regulator holds the plate to (`stepDecay`), without
@@ -487,6 +513,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       journey: journeyRef.current, injectStyle: injectStyleRef.current, plateLiquids: plateLiquidsRef.current,
       areas: areasRef.current, melodyLine: melodyLineRef.current, rotationAngles: rotationAnglesRef.current,
       spinVel: spinVelRef.current, dishSpin: dishSpinRef.current, liquidSpin: liquidSpinRef.current, backDyes: backDyesRef.current,
+      dropMove: dropMoveRef.current,
     }) as PlateSnapshot,
     restoreSnapshot: (raw) => {
       const r = applyPlateSnapshot(fluidsRef.current, bubblesRef.current, beadsRef.current, raw as PlateSnapshotData);
@@ -496,6 +523,15 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       areasRef.current = r.areas as PlateArea[] | null; melodyLineRef.current = r.melodyLine as MelodyLine;
       rotationAnglesRef.current = r.rotationAngles; spinVelRef.current = r.spinVel; dishSpinRef.current = r.dishSpin;
       liquidSpinRef.current = r.liquidSpin; backDyesRef.current = r.backDyes; drainFrameRef.current = 0; handoffRef.current = null;
+      if (r.dropMove) {
+        const dst = dropMoveRef.current;
+        dst.length = fluidsRef.current.length;
+        for (let i = 0; i < fluidsRef.current.length; i++) {
+          const saved = r.dropMove[i];
+          if (saved) dst[i] = dropMoveClone(saved);
+          else if (dst[i]) dropMoveReset(dst[i]);
+        }
+      }
       lastClearTrigger.current = clearTriggerRef.current; lastDrainTrigger.current = drainTriggerRef.current; lastSeedCount.current = seedCountRef.current;
     },
   };

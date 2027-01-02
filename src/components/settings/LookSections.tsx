@@ -864,7 +864,7 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
           />
         </div>
         <Slider
-          label="Macro Zoom"
+          label="Zoom"
           value={scaleZoomOf(settings)}
           min={1}
           max={2}

@@ -107,7 +107,7 @@ export const AddonsPanel = memo(function AddonsPanel({
   touch?: boolean;
   className?: string;
 }) {
-  const { rows, error } = useAddonShelf();
+  const { rows, error, notice } = useAddonShelf();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -158,6 +158,16 @@ export const AddonsPanel = memo(function AddonsPanel({
           className="break-words rounded-md border border-live-border bg-live-bg px-2.5 py-1.5 text-[12px] leading-snug text-live"
         >
           {error}
+        </p>
+      )}
+
+      {notice && (
+        <p
+          role="status"
+          data-testid="addon-notice"
+          className="break-words rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[12px] leading-snug text-muted"
+        >
+          {notice}
         </p>
       )}
 

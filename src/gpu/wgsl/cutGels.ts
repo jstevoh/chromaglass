@@ -134,3 +134,108 @@ fn coverOf(in: VsOut) -> Cover {
   return vec4f(mix(pic, glass(in.pos.xy), G.amount) * c, c);
 }
 `;
+
+/**
+ * Logo stencil cut-gel: matte black card cut cleanly to the loaded logo's
+ * full-resolution alpha (or corner-keyed silhouette for opaque logos), letting
+ * the live liquid shine through with razor-sharp edges at Cut Lift 0 and optical
+ * lens defocus as Cut Lift rises. Saturated logo accents (e.g. a red guitar)
+ * act as subtractive coloured-gel windows scaled by Cut Colour Spread.
+ */
+export const GEL_LOGO_WGSL = `${GEL_STRUCT}
+@group(0) @binding(2) var<storage, read> pieces: array<vec4f>;
+@group(0) @binding(3) var markTex: texture_2d<f32>;
+@group(0) @binding(4) var markSamp: sampler;
+
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+fn turned(p: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(c * p.x + s * p.y, c * p.y - s * p.x); }
+
+fn sampleLogo(uv: vec2f, opaqueBg: bool, bgRgb: vec3f) -> vec4f {
+  let inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
+  let s = textureSampleLevel(markTex, markSamp, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0);
+  if (!inside) { return vec4f(0.0); }
+  if (!opaqueBg) { return vec4f(s.rgb, s.a); }
+  let dist = length(s.rgb - bgRgb);
+  return vec4f(s.rgb, smoothstep(0.11, 0.28, dist));
+}
+
+@fragment fn logo(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let a = pieces[0];
+  let b = pieces[1];
+  let p = unitOf(pos.xy);
+  let q = turned(p - a.xy, b.x);
+  let mdim = vec2f(textureDimensions(markTex, 0));
+  let hasMark = mdim.x > 1.5 || mdim.y > 1.5;
+  let lift = clamp(b.w, 0.0, 1.0);
+  let spread = clamp(b.z, 0.0, 1.0);
+  let px = 2.0 * G.hs.y / max(1.0, G.res.y);
+
+  var cover = 0.0;
+  var tint = vec3f(1.0);
+
+  if (hasMark) {
+    let aspect = max(0.05, mdim.x / max(1.0, mdim.y));
+    let fitH = min(G.hs.y * 0.90, (G.hs.x * 0.92) / aspect);
+    let halfH = fitH * clamp(a.z * 1.15, 0.15, 1.15);
+    let halfW = halfH * aspect;
+    // unitOf has +y up; markTex has v=0 at the top row.
+    let uv = vec2f(0.5 + q.x / (2.0 * halfW), 0.5 - q.y / (2.0 * halfH));
+    let corner = textureSampleLevel(markTex, markSamp, vec2f(0.01, 0.01), 0.0);
+    let opaqueBg = corner.a > 0.95;
+
+    var acc = sampleLogo(uv, opaqueBg, corner.rgb);
+    if (lift > 0.02) {
+      let r = 0.022 * lift;
+      let duv = vec2f(r / max(2.0 * halfW, 0.05), r / max(2.0 * halfH, 0.05));
+      // Smooth 24-tap Vogel spiral bokeh disc for true isotropic overhead-projector lens defocus.
+      var sum = vec4f(0.0);
+      var wsum = 0.0;
+      for (var k = 0u; k < 24u; k++) {
+        let frac = (f32(k) + 0.5) / 24.0;
+        let rad = sqrt(frac);
+        let ang = f32(k) * 2.39996322973;
+        let w = 1.0 - 0.35 * frac;
+        let off = vec2f(cos(ang), sin(ang)) * rad * duv;
+        sum += sampleLogo(uv + off, opaqueBg, corner.rgb) * w;
+        wsum += w;
+      }
+      acc = sum / wsum;
+    } else {
+      // Crisp 4-tap supersample around the texel for razor-clean edges without jagged aliasing.
+      let d = vec2f(px / (4.0 * max(halfW, 0.05)), px / (4.0 * max(halfH, 0.05)));
+      let s0 = sampleLogo(uv + vec2f(-d.x, -d.y), opaqueBg, corner.rgb);
+      let s1 = sampleLogo(uv + vec2f( d.x, -d.y), opaqueBg, corner.rgb);
+      let s2 = sampleLogo(uv + vec2f(-d.x,  d.y), opaqueBg, corner.rgb);
+      let s3 = sampleLogo(uv + vec2f( d.x,  d.y), opaqueBg, corner.rgb);
+      acc = 0.4 * acc + 0.15 * (s0 + s1 + s2 + s3);
+    }
+
+    let sharpCover = smoothstep(0.37, 0.53, acc.a);
+    let softBlend = smoothstep(0.02, 0.18, lift);
+    cover = mix(sharpCover, acc.a, softBlend) * pieces[2].a;
+    // Saturated logo accents become subtractive coloured lighting gel windows; neutral lettering stays clear.
+    let hi = max(acc.r, max(acc.g, acc.b));
+    let lo = min(acc.r, min(acc.g, acc.b));
+    let sat = select(0.0, (hi - lo) / max(hi, 1e-4), hi > 0.10);
+    let gelCol = clamp(acc.rgb / max(hi, 1e-4), vec3f(0.08), vec3f(1.0));
+    let gelAmt = smoothstep(0.22, 0.48, sat) * spread * 0.82;
+    tint = lit(mix(vec3f(1.0), gelCol, gelAmt));
+  } else {
+    // Fallback crisp aperture cutout when no logo is loaded yet.
+    let r = min(G.hs.x, G.hs.y) * clamp(a.z * 0.82, 0.18, 0.82);
+    let ang = atan2(q.y, q.x);
+    let star = r * (0.76 + 0.24 * cos(5.0 * ang));
+    let d = length(q) - star;
+    let soft = px + 0.045 * lift;
+    cover = (1.0 - smoothstep(-0.5 * soft, 0.5 * soft, d)) * pieces[2].a;
+  }
+
+  let pic = max(textureLoad(picture, vec2i(pos.xy), 0).rgb, vec3f(0.0));
+  let through = mix(pic, glass(pos.xy) * tint, G.amount);
+  return vec4f(through * cover, cover);
+}
+`;

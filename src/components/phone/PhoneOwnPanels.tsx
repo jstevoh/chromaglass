@@ -466,6 +466,7 @@ function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
             {own.songNow && <MenuRow onClick={() => itemAct('link-song')}>Goes up when “{own.songNow}” plays</MenuRow>}
             {c?.song && <MenuRow onClick={() => itemAct('unlink-song')}>Unlink from {c.song}</MenuRow>}
             <MenuRow onClick={() => itemAct('capture')}>Keep the controls as they are now</MenuRow>
+            <MenuRow onClick={() => itemAct('keep-addons')} testId="phone-tab-cue-menu-addons">Keep the add-ons that are on now</MenuRow>
             <MenuRow onClick={() => itemAct('up')}>Move up</MenuRow>
             <MenuRow onClick={() => itemAct('down')}>Move down</MenuRow>
             <MenuRow onClick={() => itemAct('remove')}>Remove from the set</MenuRow>

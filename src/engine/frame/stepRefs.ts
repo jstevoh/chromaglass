@@ -32,12 +32,13 @@ import type { NoteVoices, VoiceDrop, VoiceTool } from '../../lib/noteVoices';
 import type { Phrase } from '../../lib/phrasing';
 import type { PlateArea } from '../../lib/plateAreas';
 import type { RockHand, CoverGlass } from '../../lib/plateRock';
+import type { DropMoveState } from '../../lib/dropMoves';
 import type { RemoteHandsState } from '../../lib/remoteHands';
 import type { Rng } from '../../lib/rng';
 import type { RoomStir } from '../../lib/roomStir';
 import type { PaceSample } from '../../lib/scenePacing';
 import type { BeatClock } from '../../lib/beatClock';
-import type { SongShape } from '../../lib/songShape';
+import type { SongEvent, SongShape } from '../../lib/songShape';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { LookPhase } from '../../sim/frameTypes';
 import type { KeepFullState } from '../../sim/keepFull';
@@ -65,6 +66,7 @@ export interface StepRefs {
   journeyRef: Box<{ lead: number; lastAt: number; }>;
   backDyesRef: Box<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[]; } | null>;
   backHandoffRef: Box<{ start: number; dur: number; last: number; poured: number; seed: Float32Array[] | null; } | null>;
+  platesScratchRef: Box<(VisualizerSettings | null)[]>;
   harmonyOf: (layer: number) => number[];
   stylesOf: (layer: number) => string[];
   liquidsOf: (layer: number) => string[];
@@ -81,6 +83,7 @@ export interface StepRefs {
   beadsRef: Box<BeadField>;
   rockRef: Box<RockHand & { lastBass: number; }>;
   coverRef: Box<CoverGlass>;
+  dropMoveRef: Box<DropMoveState[]>;
   externalTiltRef: Box<{ x: number; y: number; at: number; }>;
   handTiltRef: Box<Float64Array>;
   roomStirRef: Box<RoomStir>;
@@ -124,6 +127,7 @@ export interface StepRefs {
   musicDropsRef: Box<{ x: number; y: number; }[]>;
   musicAirRef: Box<AirAt>;
   songShapeRef: Box<SongShape>;
+  songEventsRef: Box<(SongEvent & { seq: number })[]>;
   melodyQueueRef: Box<MelodyDrop[]>;
   melodyLineRef: Box<MelodyLine>;
   noteVoicesRef: Box<NoteVoices>;

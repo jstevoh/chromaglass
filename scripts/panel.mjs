@@ -1041,7 +1041,7 @@ check('and one action has one name',
 */
 const RENAMED = {
   camera: 'Lens', layerCount: 'Layers', kaleidoSpin: 'Kaleido Spin', kaleidoZoom: 'Kaleido Zoom',
-  macroZoom: 'Macro Zoom', macroLacing: 'Macro Lacing', damping: 'Momentum',
+  macroZoom: 'Zoom', macroLacing: 'Macro Lacing', damping: 'Momentum',
   grainScale: 'Grain Fineness', airVelocity: 'Updraft', vibrationFrequency: 'Vibration',
 };
 const misnamed = Object.entries(RENAMED).filter(([k, name]) =>
@@ -1049,7 +1049,7 @@ const misnamed = Object.entries(RENAMED).filter(([k, name]) =>
 check('a renamed control has its new name on the sheet and on every desk, fader and stage',
   misnamed.length === 0,
   misnamed.map(([k, name]) => `${k}: sheet "${sliders.find(s => s.key === k)?.label}", registry "${PIN_RANGE.get(k)?.label}", wanted "${name}"`).join(' · '));
-check('and on the phone', /<Slider label="Macro Zoom" field="macroZoom"/.test(remote));
+check('and on the phone', /<Slider label="Zoom" field="macroZoom"/.test(remote));
 check('and no reason a control is greyed names one by its old name',
   !/needs Camera above 0|Projector Layers|add a patch under The Room|add a mapping under The Room/.test(panel));
 check('and the room camera flips rather than mirrors',

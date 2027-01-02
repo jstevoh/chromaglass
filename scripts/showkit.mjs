@@ -82,6 +82,9 @@ const NOT_STORES = new Set([
   // will hold a person's add-ons is a store, and has to be carried or left out
   // by its own name when it is built.
   'chromaglass-addon',
+  // File format tag inside `.chromaglass-rig.json` (src/lib/lightsRig.ts, 63-3);
+  // never a localStorage store (the machine's venue rig store is `chromaglass.lightsOut`).
+  'chromaglass-rig',
 ]);
 const files = [];
 (function walk(dir) {

@@ -898,7 +898,7 @@ export default function App() {
     docId, setDocId, docDirty, setDocDirty,
     saveCurrentPreset, replacePresetById, replaceLookById, replaceLook, deleteSavedLook,
   } = useLookDocument({
-    visualizerRef, getSettings: () => settingsRef.current, userPresets, currentSong,
+    visualizerRef, getSettings: () => ride.shown(settingsRef.current), userPresets, currentSong,
     pinnedPresetId, setPinnedPresetId, setToast, openSaveSheet: on => setShowSave(on),
   });
 
@@ -1165,8 +1165,6 @@ export default function App() {
     laid.
   */
   ride.observe(settings as unknown as Record<string, unknown>);
-  /** Tells the cast's throttle a ride moved (`castNudge` below): a receiver hears it at the cast's own rate. */
-  const castNudgeRef = useRef<() => void>(() => {});
   const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
     if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
@@ -1177,7 +1175,6 @@ export default function App() {
     driftGlide.current.delete(k);
     laterWrites.mark([String(key)], showNow());
     if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
-    castNudgeRef.current();
     if (rideFlush.current) return;
     const wait = Math.max(0, rideMark.current + RIDE_VIEW_MS - performance.now());
     rideFlush.current = setTimeout(() => { rideFlush.current = null; flushRide(); }, wait);
@@ -1415,7 +1412,7 @@ export default function App() {
   } = useCastFeed({
     wallLook, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount,
     clearTrigger, drainTrigger, activePresetId, presetSeq, paletteLock, pictureDyes, shownOutput, castSend,
-    mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef, castNudgeRef,
+    mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef,
     isCasting, ear, hear, songChange, stageRef, settingsRef, renderAudioRef, renderAudio,
   });
 

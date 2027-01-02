@@ -304,6 +304,47 @@ export class WebGPUPlate {
 
   private layers: LayerTargets[] = [];
   private stagedLayers: { size: number; layers: LayerTargets[] } | null = null;
+  private readonly leadAux: {
+    size: number;
+    dye: GPUTexture | null;
+    vel: GPUTexture | null;
+    derived: GPUTexture | null;
+    faradayEta: GPUBuffer | null;
+    faradayN: number;
+    surfaceHeight: GPUTexture | null;
+    mix: GPUTexture | null;
+    nematicQ: GPUTexture | null;
+  } = { size: 0, dye: null, vel: null, derived: null, faradayEta: null, faradayN: 0, surfaceHeight: null, mix: null, nematicQ: null };
+  /** Layer-0 packed fluid textures + auxiliary solver fields for solver-driven Cartridge passes (PLAN 34a-10, 34a-16, 34a-18). */
+  get leadFields(): {
+    readonly size: number;
+    readonly dye: GPUTexture;
+    readonly vel: GPUTexture;
+    readonly derived: GPUTexture;
+    readonly faradayEta: GPUBuffer | null;
+    readonly faradayN: number;
+    readonly surfaceHeight: GPUTexture | null;
+    readonly mix: GPUTexture | null;
+    readonly nematicQ: GPUTexture | null;
+  } | null {
+    const l0 = this.layers[0];
+    if (!l0) return null;
+    this.leadAux.size = l0.size;
+    this.leadAux.dye = l0.dye;
+    this.leadAux.vel = l0.vel;
+    this.leadAux.derived = l0.derived;
+    return this.leadAux as {
+      readonly size: number;
+      readonly dye: GPUTexture;
+      readonly vel: GPUTexture;
+      readonly derived: GPUTexture;
+      readonly faradayEta: GPUBuffer | null;
+      readonly faradayN: number;
+      readonly surfaceHeight: GPUTexture | null;
+      readonly mix: GPUTexture | null;
+      readonly nematicQ: GPUTexture | null;
+    };
+  }
   /**
    * Per-layer state last packed, so unchanged layers skip `pack` when `writes` is passed (PLAN H2c-9).
    * With the textures it was packed from: a solver hands over another texture with no write to count
@@ -449,8 +490,8 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share, spec), displayRecipe(device, f, toTexture, aux, mask, share, spec), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass and a slit-scan camera (post.ts), the five that hold a chain from the first frame.
-    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit;
+    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass, a slit-scan camera, Living Matter and the optics (post.ts), the seven that hold a chain from the first frame.
+    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit || open.living || open.optics;
     const targetFormat = open.camera ? camFormat : chain ? picture : format;
     const targetTex = open.camera || chain;
     const targetAux = open.camera;
@@ -753,7 +794,7 @@ export class WebGPUPlate {
     encoder: GPUCommandEncoder,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; nematicQ?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     /** True when this frame goes into a texture another pass will sample. */
     toTexture = false,
@@ -954,6 +995,13 @@ export class WebGPUPlate {
         pass.end();
       }
     }
+    // Expose Layer-0 live Faraday, SurfaceHeight, oil-mix, and active nematic Q-tensor fields read-only to WebGPUCartridgePass (PLAN 34a-16, 34a-18).
+    const f0 = fields[0];
+    this.leadAux.faradayEta = f0?.faraday?.eta ?? null;
+    this.leadAux.faradayN = f0?.faraday?.n ?? 0;
+    this.leadAux.surfaceHeight = f0?.surfaceHeight ?? null;
+    this.leadAux.mix = f0?.mix ?? null;
+    this.leadAux.nematicQ = f0?.nematicQ ?? null;
     // ── Surface ─────────────────────────────────────────────────────
     // Each layer's one real surface, from its own physics (PLAN 52-4, surface.ts): Physical light only.
     // Gated as the display's surfOn() reads it (the projector's view only), so the photograph and the closeup encode no pass nobody reads.
@@ -1194,7 +1242,7 @@ export class WebGPUPlate {
     kind: string,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; nematicQ?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     format = this.format,
   ): void {
@@ -1337,7 +1385,7 @@ export class WebGPUPlate {
     uniforms: GPUBuffer,
     /** What `uniforms` was written from: which of the display's effects this draw turns on. */
     bytes: ArrayBuffer,
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; nematicQ?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps: GPURenderPassTimestampWrites | undefined,
     toTexture: boolean,
     format: GPUTextureFormat,

@@ -150,19 +150,20 @@ function musicHandsFoldEqual(a: MusicHandsFoldProps, b: MusicHandsFoldProps): bo
 */
 export const MusicHandsFold = React.memo(function MusicHandsFold({ roles, open, onToggle }: MusicHandsFoldProps) {
   if (roles.length === 0) return null;
-  const names = [...new Set(roles)].map(r => ROLE_NAMES[r] ?? r).join(', ');
+  const names = [...new Set(roles)].map(r => ROLE_NAMES[r] ?? r).join(' · ');
   return (
     <button
       onClick={onToggle}
       aria-expanded={open}
-      className="w-full text-left rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 p-2"
+      title={`${names}, on Sound Drive`}
+      className="w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/10"
       data-testid="music-hands-fold"
     >
       <div className="flex items-center justify-between text-[12px] font-medium text-text">
-        <span>The music's hands, {roles.length} cords</span>
+        <span>Music hands · {roles.length}</span>
         <span className={open ? 'text-text-2' : 'text-dim'}>{open ? 'Fold' : 'Open'}</span>
       </div>
-      <div className="text-[12px] text-dim mt-0.5">{names}, on Sound Drive</div>
+      <div className="mt-0.5 truncate text-[12px] text-dim">{names}</div>
     </button>
   );
 }, musicHandsFoldEqual);

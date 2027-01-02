@@ -138,6 +138,56 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
             settingKey="shearThinning"
           />
         )}
+        {/* Two-way thin-gap solver coupling (PLAN 34a-15): Wyart–Cates DST jamming and parity-breaking odd/Hall viscosity. */}
+        {(settings.thinGap ?? 1) > 0.5 && (
+          <>
+            <Slider
+              label="Shear Thickening"
+              value={settings.shearThickening ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ shearThickening: v })}
+              settingKey="shearThickening"
+            />
+            <Slider
+              label="Odd Viscosity"
+              value={settings.oddViscosity ?? 0}
+              min={-1}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ oddViscosity: v })}
+              settingKey="oddViscosity"
+            />
+            <Slider
+              label="Oil Partition"
+              value={settings.oilPartition ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ oilPartition: v })}
+              settingKey="oilPartition"
+            />
+            <Slider
+              label="Stick-Slip"
+              value={settings.stickSlip ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ stickSlip: v })}
+              settingKey="stickSlip"
+            />
+            <Slider
+              label="Active Nematic"
+              value={settings.activeNematic ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ activeNematic: v })}
+              settingKey="activeNematic"
+            />
+          </>
+        )}
         {/* The wind over the liquid in two speeds, each its own dial so each can follow its own part of the sound. */}
         {(settings.thinGap ?? 1) > 0.5 && (
           <>
@@ -748,6 +798,67 @@ export const ReactionsSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ turingDrift: v })}
           settingKey="turingDrift"
+        />
+        {/* Real-physics GPU Living Matter solvers (PLAN 34a-21): Lagrangian tracers, Physarum chemotaxis & DLA crystal dendrites. */}
+        <div className="col-span-full mt-2 pt-2 border-t border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Living Matter &amp; GPU Particles
+        </div>
+        <Slider
+          label="Lagrangian Tracers"
+          value={settings.particleTracers ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ particleTracers: v })}
+          settingKey="particleTracers"
+        />
+        <Slider
+          label="Mica Shimmer"
+          value={settings.tracerShimmer ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ tracerShimmer: v })}
+          settingKey="tracerShimmer"
+          disabled={settingDisabledReason('tracerShimmer', settings)}
+        />
+        <Slider
+          label="Slime Network"
+          value={settings.physarum ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ physarum: v })}
+          settingKey="physarum"
+        />
+        <Slider
+          label="Forage Reach"
+          value={settings.physarumSense ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ physarumSense: v })}
+          settingKey="physarumSense"
+          disabled={settingDisabledReason('physarumSense', settings)}
+        />
+        <Slider
+          label="Crystal Growth"
+          value={settings.dlaGrowth ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dlaGrowth: v })}
+          settingKey="dlaGrowth"
+        />
+        <Slider
+          label="Dendrite Branching"
+          value={settings.dlaBranching ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dlaBranching: v })}
+          settingKey="dlaBranching"
+          disabled={settingDisabledReason('dlaBranching', settings)}
         />
       </section>
       )}

@@ -15,6 +15,7 @@ import type { useUserPresets } from '../hooks/useUserPresets';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import { setEditDoor } from './editNow';
 import { readSetNow } from './setNow';
+import { runningAddonIds } from './addonShelf';
 
 /**
  * The set list's own edits: add an item, import a file into the set, the set
@@ -128,6 +129,11 @@ export function useSetActions({
           if (i.id !== id) return i;
           if (a === 'link-song') return currentSong ? { ...i, song: currentSong } : i;
           if (a === 'unlink-song') { const { song: _s, ...rest } = i; void _s; return rest; }
+          if (a === 'keep-addons') {
+            const running = runningAddonIds();
+            if (running.length) return { ...i, addons: running };
+            const { addons: _a, ...rest } = i; void _a; return rest;
+          }
           return { ...i, ...captureSetItemRides(rideKeys, settingsRef.current) };
         }),
       };

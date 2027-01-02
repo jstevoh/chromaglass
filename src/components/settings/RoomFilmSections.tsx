@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Wind, Camera, Film, Video, MonitorPlay, ScanEye, Maximize } from 'lucide-react';
 import { groupOf } from '../../lib/settingsMap';
 import { Info } from '../Info';
@@ -5,7 +6,42 @@ import { Toggle, LIT } from '../ui';
 import { CameraPicker } from '../CameraPicker';
 import { VideoShelf } from '../VideoShelf';
 import { Slider, PinChips } from './controls';
-import type { SectionCtx } from './props';
+import type { ScenePanelProps, SectionCtx } from './props';
+
+const NOOP_SUB = () => () => {};
+const ZERO_TELEMETRY = { ms: 0, energy: 0, raw: 0, people: 0 };
+const GET_ZERO = () => ZERO_TELEMETRY;
+
+/** Leaf meter subscribed to the 120 ms camera telemetry store so only this readout re-renders (PLAN 46i). */
+function SceneMeter({
+  active,
+  telemetry,
+  fallback,
+}: {
+  active: boolean;
+  telemetry?: ScenePanelProps['sceneTelemetry'];
+  fallback?: ScenePanelProps['sceneState'];
+}) {
+  const live = useSyncExternalStore(
+    telemetry ? telemetry.subscribe : NOOP_SUB,
+    telemetry ? telemetry.get : GET_ZERO,
+  );
+  const energy = telemetry ? live.energy : (fallback?.energy ?? 0);
+  const people = telemetry ? live.people : (fallback?.people ?? 0);
+  const ms = telemetry ? live.ms : (fallback?.ms ?? 0);
+  const hasReadout = Boolean(telemetry || fallback);
+  return (
+    <>
+      <div className="mt-2 h-1 rounded-full bg-white/10 overflow-hidden">
+        <div className="h-full bg-white/70 transition-[width] duration-100" style={{ width: `${Math.round(energy * 100)}%` }} />
+      </div>
+      <div className="mt-1 flex items-center justify-between text-[12px] font-mono text-dim">
+        <span>{active ? `${people} tracked` : 'opening…'}</span>
+        <span>{hasReadout ? `${ms.toFixed(1)} ms` : ''}</span>
+      </div>
+    </>
+  );
+}
 
 /*
   Feed: the two pictures a show can be driven by, the motion camera and the film.
@@ -21,7 +57,7 @@ export const RoomSection = ({ c }: { c: SectionCtx }) => {
   const {
     settings, onUpdate, scene, cameras, focusSection, keep, shown, goTo, listens, CARD, GRID, TITLE,
   } = c;
-  const { sceneOn = false, onSceneToggle, sceneState = null, sceneDeviceId = '', onSceneDevice, scenePreviewRef } = scene ?? {};
+  const { sceneOn = false, onSceneToggle, sceneState = null, sceneTelemetry = null, sceneDeviceId = '', onSceneDevice, scenePreviewRef } = scene ?? {};
   return (
     <>
 
@@ -77,15 +113,7 @@ export const RoomSection = ({ c }: { c: SectionCtx }) => {
             {sceneState?.error ? (
               <p className="mt-2 text-[12px] leading-relaxed text-amber-300/80" data-testid="scene-error">{sceneState.error}</p>
             ) : (
-              <>
-                <div className="mt-2 h-1 rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full bg-white/70 transition-[width] duration-100" style={{ width: `${Math.round((sceneState?.energy ?? 0) * 100)}%` }} />
-                </div>
-                <div className="mt-1 flex items-center justify-between text-[12px] font-mono text-dim">
-                  <span>{sceneState?.active ? `${sceneState.people} tracked` : 'opening…'}</span>
-                  <span>{sceneState ? `${sceneState.ms.toFixed(1)} ms` : ''}</span>
-                </div>
-              </>
+              <SceneMeter active={Boolean(sceneState?.active)} telemetry={sceneTelemetry} fallback={sceneState} />
             )}
             <p className="mt-2 text-[12px] leading-relaxed text-dim">
               Frames are read in this page and never leave it. Nothing is recorded, and the camera stops the moment this is switched off.
