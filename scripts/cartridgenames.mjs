@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Whether ChromaGlass still keeps its promise to people who write cartridges (PLAN 34a-32).
+ * Whether the lines every cartridge is compiled behind still read as they did (PLAN 34a-32).
  *
- *   npm run cartridgepromise                 the lines below, from the text: plain Node, about a second
- *   npm run cartridgepromise -- --compile    the kept cartridges built by the real compiler (a browser, about ten seconds)
+ *   npm run cartridgenames                 the lines below, from the text: plain Node, about a second
+ *   npm run cartridgenames -- --compile    the kept cartridges built by the real compiler (a browser, about ten seconds)
  *
  * What was asked. The owner (2027-01-02), after a comparison with the other places people write
- * visuals for: a written promise of what will not change, so an update of ours does not break
- * somebody's cartridge. The promise is docs/cartridge-promise.md. A promise nobody checks lasts
- * until the first tidy-up of the shader's opening lines, so this file is the other half: it reads
+ * visuals for: an update of ours should not break somebody's cartridge. The owner then chose to say
+ * little about it in public while the format is young, so docs/cartridge-reference.md only describes
+ * what a cartridge reads today and commits to nothing. This file is an internal test, not a public
+ * undertaking: it keeps that surface from moving by accident, so that moving it is always somebody's
+ * decision. A description nobody checks lasts until the first tidy-up of the shader's opening lines.
+ * It reads
  * the lines every cartridge is compiled behind (`CARTRIDGE_PREAMBLE_WGSL`, src/gpu/wgsl/cartridge.ts)
  * and holds them to a list written down once, scripts/cartridge-frozen.json.
  *
@@ -21,8 +24,8 @@
  *                                                     namespace for a module's functions, globals
  *                                                     and types, and ours are pasted above theirs)
  *
- * The third is the one a tidy-up never sees, because nothing of ours fails. So the promise gives
- * the cartridge writer a fence: every name we add from now on starts `cg_`, and they never start
+ * The third is the one a tidy-up never sees, because nothing of ours fails. So there is a fence:
+ * every name we add from now on starts `cg_`, and the page advises a cartridge writer never to start
  * one of theirs that way. This file holds us to our side of it.
  *
  * What is held:
@@ -41,20 +44,20 @@
  *               function; the wrapper adds exactly one fragment stage to the first and none to the
  *               second; the picture's `uv` still arrives at location 0.
  *   `fence`     every name the opening lines declare is either in the frozen list or starts `cg_`.
- *   `kept`      the cartridges kept from the day of the promise (scripts/fixtures/cartridge-promise/) are byte for
+ *   `kept`      the cartridges kept from 2027-01-02 (scripts/fixtures/cartridge-kept/) are byte for
  *               byte what they were, and between them use every frozen number, binding and helper: so "it still
- *               compiles", which `-- --compile` asks of the real compiler, is asked about every promised name.
+ *               compiles", which `-- --compile` asks of the real compiler, is asked about every listed name.
  *   `format`    the file's name and number, its renderers, control types, sound sources and tiers are all still
  *               accepted, and no limit is lower than it was.
  *   `file`      the kept cartridge file still opens with no complaint and reads the same: its nine controls, its
  *               look's values, its code to the byte.
  *   `written`   the frozen list has nothing in it the extractor cannot find a kind for, and the
- *               promise's page names every frozen name (a name frozen here and missing there is a
- *               promise nobody was told).
+ *               page names every frozen name (a name held here and missing there is one a
+ *               cartridge writer was never told of).
  *
- * The list is changed by hand, and only by adding. There is no flag that rewrites it: a removal is
- * a broken promise and has to be a person's decision, with a new `level` and the old one still
- * opened (the page says how).
+ * The list is changed by hand, and only by adding. There is no flag that rewrites it: a removal breaks
+ * cartridges already written and has to be a person's decision, made knowingly and named under
+ * `Check changes:` in its pull request.
  *
  * The controls are faults planted in a copy of the opening lines: a number dropped, two swapped, a
  * type changed, a binding moved, a helper's argument changed, a new bare name. Each has to turn its
@@ -71,13 +74,13 @@ const root = process.cwd();
 // looks for (scripts/checks.mjs): built from parts, an edit to a kept cartridge would select no check.
 const at = (file) => `${root}/${file}`;
 const frozen = JSON.parse(readFileSync(at('scripts/cartridge-frozen.json'), 'utf8'));
-const page = readFileSync(at('docs/cartridge-promise.md'), 'utf8');
-const KEPT = at('scripts/fixtures/cartridge-promise');
+const page = readFileSync(at('docs/cartridge-reference.md'), 'utf8');
+const KEPT = at('scripts/fixtures/cartridge-kept');
 const kept = readdirSync(KEPT).filter((f) => f.endsWith('.wgsl')).sort().map((f) => ({ file: f, text: readFileSync(`${KEPT}/${f}`, 'utf8') }));
 const COMPILE = process.argv.includes('--compile');
 
 /** sha256 of the list's level 1 entries as written on 2027-01-02 (see the `written` line). */
-const LEVEL_1 = '8c156513bd1929bbe047934e9d6d5f6216db5a4d4fcf60c514cc9a4376230eec';
+const LEVEL_1 = 'b25dc0933b1a530e0d2e25e3a3efda06e40719a75dfa826cbf53c9f61be6478a';
 
 let passed = 0;
 let failed = 0;
@@ -123,7 +126,7 @@ function namesOf(text) {
   return [...flat.matchAll(/\b(?:fn|struct|alias|const|override)\s+(\w+)|\bvar\s*(?:<[^>]*>)?\s*(\w+)/g)].map((n) => n[1] ?? n[2]);
 }
 
-/** What the opening lines promise, read off their text. */
+/** What the opening lines hand a cartridge, read off their text. */
 function read(wgsl) {
   const src = strip(wgsl);
   const out = { uniforms: [], size: 0, bindings: [], helpers: [], names: [], stage: {} };
@@ -155,7 +158,7 @@ function read(wgsl) {
   return out;
 }
 
-/** The lines of the promise, as [id, ok, detail]. One function so the planted faults run the same lines. */
+/** The held lines, as [id, ok, detail]. One function so the planted faults run the same lines. */
 function hold(wgsl, wrap) {
   const got = read(wgsl);
   const lines = [];
@@ -246,7 +249,7 @@ for (const [id, ok, detail] of lines) check(NAMES[id], ok, detail);
   const unlisted = [...frozen.bindings.map((b) => b[2]), ...frozen.helpers.map((h) => h[0])].filter((n) => !listed.has(n));
   const untold = [...frozen.uniforms.map((u) => `U.${u[0]}`), ...frozen.bindings.map((b) => b[2]).filter((n) => n !== 'U'), ...frozen.helpers.map((h) => h[0])]
     .filter((n) => !new RegExp(`\`${n.replace('.', '\\.')}[\`(]`).test(page));
-  // The list is the promise, so it cannot be let drift with the source: its level 1 entries are pinned here, in the
+  // The list is what is held, so it cannot be let drift with the source: its level 1 entries are pinned here, in the
   // order they were written. A later level adds after them and gets its own pin beside this one.
   const f = frozen.format;
   const one = JSON.stringify([frozen.uniforms.slice(0, 23), frozen.bindings.slice(0, 14), frozen.helpers.slice(0, 12), frozen.names.slice(0, 30), frozen.fence,
@@ -259,9 +262,9 @@ for (const [id, ok, detail] of lines) check(NAMES[id], ok, detail);
     ...(frozen.names.length === shape.length && shape.every((n) => listed.has(n)) ? [] : ['the list\'s names are not exactly its bindings, its helpers and the four other names the opening lines declare']),
     ...stray.map((n) => `the list names ${n}, which the opening lines do not declare`),
     ...unlisted.map((n) => `${n} is frozen as a binding or helper and missing from the list's names`),
-    ...untold.map((n) => `docs/cartridge-promise.md does not name ${n}`),
+    ...untold.map((n) => `docs/cartridge-reference.md does not name ${n}`),
   ];
-  check('The frozen list is sound and the promise\'s page names all of it', misses.length === 0, misses.length ? misses.slice(0, 5).join('; ') : `${frozen.names.length} names, level ${frozen.level}`);
+  check('The frozen list is sound and the page names all of it', misses.length === 0, misses.length ? misses.slice(0, 5).join('; ') : `${frozen.names.length} names, level ${frozen.level}`);
 }
 
 // The kept cartridges. Pinned by hash because the tempting repair, the day one stops compiling, is to the cartridge.
@@ -282,11 +285,11 @@ function keptLine(files, list) {
 }
 {
   const misses = keptLine(kept, frozen);
-  check('The kept cartridges are untouched and between them use every promised name', misses.length === 0, misses.length ? misses.slice(0, 4).join('; ') : `${kept.length} shaders, ${frozen.uniforms.length + frozen.bindings.length - 1 + frozen.helpers.length} names`);
-  // Controls: an edited kept file, and a promised name no kept file uses, each turn the line red.
+  check('The kept cartridges are untouched and between them use every listed name', misses.length === 0, misses.length ? misses.slice(0, 4).join('; ') : `${kept.length} shaders, ${frozen.uniforms.length + frozen.bindings.length - 1 + frozen.helpers.length} names`);
+  // Controls: an edited kept file, and a listed name no kept file uses, each turn the line red.
   const edited = keptLine(kept.map((k, i) => (i ? k : { ...k, text: `${k.text}\n` })), frozen);
   const unused = keptLine(kept, { ...frozen, helpers: [...frozen.helpers, ['cg_new', 'x:f32', 'f32']] });
-  check('An edited kept cartridge and a promised name nobody kept a use of are both seen', edited.some((m) => m.includes('was edited')) && unused.some((m) => m.includes('cg_new')), `${edited.length} and ${unused.length} misses`);
+  check('An edited kept cartridge and a listed name nobody kept a use of are both seen', edited.some((m) => m.includes('was edited')) && unused.some((m) => m.includes('cg_new')), `${edited.length} and ${unused.length} misses`);
 }
 
 // The file. What the Studio writes and the app opens is one format; these are the words in it a maker has typed.
@@ -300,7 +303,7 @@ function formatLine(F, f) {
   for (const [k, least] of Object.entries(f.atLeast)) if (!(F[k] >= least)) misses.push(`${k} was ${least}, is ${F[k]}`);
   return misses;
 }
-/** What the reader does at the ends of what the page promises, which the exported numbers alone do not say. */
+/** What the reader does at the ends of what the page says, which the exported numbers alone do not say. */
 function endsLine(F, f) {
   const misses = [];
   const A = f.atLeast;
@@ -383,7 +386,7 @@ function fileLine(F) {
     less((c, r) => { if (c.renderer === 'milk') { r.ok = false; r.errors = ['MilkDrop is no longer read']; } }),
     less((c) => { c.code = c.code.slice(0, 1000); }),
   ].map((m) => m.length);
-  check('A reader that takes fewer controls, looks, sources, renderers or bytes than promised is seen', quiet.every((n) => n > 0), `misses ${quiet.join(', ')}`);
+  check('A reader that takes fewer controls, looks, sources, renderers or bytes than the page says is seen', quiet.every((n) => n > 0), `misses ${quiet.join(', ')}`);
   // Controls: a word dropped, a limit lowered, and a validator that forgets a control type, each seen.
   const dropped = formatLine({ ...FORMAT, CONTROL_TYPES: FORMAT.CONTROL_TYPES.filter((t) => t !== 'tilt'), MAX_LOOKS: frozen.format.atLeast.MAX_LOOKS - 1, RENDERERS: ['wgsl'] }, frozen.format);
   const deaf = fileLine({ ...FORMAT, validateCartridge: (raw) => { const r = FORMAT.validateCartridge(raw); r.cartridge.panels[0].controls.pop(); r.cartridge.looks[0].values.depth = 0.5; return r; } });
@@ -438,7 +441,7 @@ if (COMPILE) {
   const { chromium } = await import('playwright');
   const { launchChromium } = await import('./chromium.mjs');
   const { createServer } = await import('node:http');
-  const server = createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>promise</title>'); }).listen(0);
+  const server = createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>cartridge</title>'); }).listen(0);
   const browser = await launchChromium(chromium, {
     args: process.platform === 'darwin' ? [] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader'],
   });
@@ -452,7 +455,7 @@ if (COMPILE) {
       ['the kept file\'s code', wrapCartridgeWgsl(cartridge), true],
       ['no code at all', wrapCartridgeWgsl(''), true],
       // Controls. The first is the reason for the fence: one namespace, so a maker's `hue` and a later `hue` of ours
-      // cannot both stand. Were this to build, the fence would be guarding nothing and the promise's page would be wrong.
+      // cannot both stand. Were this to build, the fence would be guarding nothing and the page would be wrong.
       ['control: a maker\'s function under a name the opening lines use', wrapCartridgeWgsl(`fn fluidPx() -> f32 { return 1.0; }\n${fn}`), false],
       ['control: a texture the opening lines no longer declare', wrapCartridgeWgsl(fn).replace('var noiseTex:', 'var grainTex:'), false],
       ['control: a number taken out of the struct', wrapCartridgeWgsl(fn).replace(/\n\s*lamp: f32,/, ''), false],

@@ -1,4 +1,4 @@
-// A cartridge kept from 2027-01-02 (docs/cartridge-promise.md), written the long way: its own
+// A cartridge kept from 2027-01-02 (docs/cartridge-reference.md), written the long way: its own
 // `@fragment fn fs`, which the app uses as it stands and adds nothing after. Never edited.
 fn glow(c: vec3f, k: f32) -> vec3f { return c * (1.0 + k); }
 

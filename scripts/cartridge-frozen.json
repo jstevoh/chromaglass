@@ -1,7 +1,7 @@
 {
   "about": [
-    "What ChromaGlass promised people who write cartridges, on 2027-01-02 (docs/cartridge-promise.md, PLAN 34a-32).",
-    "Read by `npm run cartridgepromise`, which holds the app's own lines to it. Changed by hand and only by adding:",
+    "What a cartridge reads, as it stood on 2027-01-02 (docs/cartridge-reference.md, PLAN 34a-32).",
+    "Read by `npm run cartridgenames`, which holds the app's own lines to it. Changed by hand and only by adding:",
     "a new entry goes at the end of its list, `level` goes up by one, and nothing here is removed or reworded.",
     "uniforms are [name, type, byte offset]; bindings are [group, binding, name, type, address space]; helpers are",
     "[name, arguments, answer]; names are every name the opening lines declare, which a cartridge cannot reuse."
@@ -108,8 +108,8 @@
     }
   },
   "kept": {
-    "level-1-fragment.wgsl": "68ca4c1d1423b6c44094420b58cafdc976fd15d616eb2e99a8b630c7bf0fc966",
-    "level-1-function.wgsl": "6d8843e00ca93a734fa0b2f83b8d5bb6594f8461a5bdb080db3912c6b220317d",
-    "level-1.cartridge.json": "766b6e90826b374c23a163727fc6dfdf0c1c962a5d19bd9d54265bfcf6d3e8cd"
+    "level-1-fragment.wgsl": "9334a9349c23f826ea1b3f7da3d523298c9db23b56f61afc76098424fdd824fa",
+    "level-1-function.wgsl": "c03e1d5b74d88a04a16cb4194d0b5b753443e626cd8bfdeb62681752a6885136",
+    "level-1.cartridge.json": "1cc98b0edee5dab1633abd9d2885b76dc832674e4557160eb10c0d02c7f5a714"
   }
 }

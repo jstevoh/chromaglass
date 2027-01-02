@@ -1,8 +1,8 @@
-// A cartridge kept from 2027-01-02, the day the promise was written (docs/cartridge-promise.md).
+// A cartridge kept from 2027-01-02, the day this surface was written down (docs/cartridge-reference.md).
 // It is written the short way, as `fn cartridge(uv)`, and it uses every number, texture, sampler,
-// buffer and helper the promise names at level 1. `npm run cartridgepromise` holds that it still
+// buffer and helper the list names at level 1. `npm run cartridgenames` holds that it still
 // does, and `-- --compile` builds it with the real compiler. It is never edited: a change of ours
-// that stops it compiling is a broken promise, and the fix is to our lines, not to this file.
+// that stops it compiling breaks cartridges already written, and the fix is to our lines, not to this file.
 fn cartridge(uv: vec2f) -> vec4f {
   let fu = fluidUv(uv);
   let px = fluidPx();

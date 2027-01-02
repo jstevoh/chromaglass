@@ -1,8 +1,8 @@
 {
   "schema": "chromaglass-cartridge",
   "version": 2,
-  "id": "kept-promise-one",
-  "name": "Kept from the day of the promise",
+  "id": "kept-level-one",
+  "name": "Kept from 2027-01-02",
   "description": "A cartridge file in the format of 2027-01-02. It must always open, and read the same.",
   "author": "ChromaGlass",
   "renderer": "wgsl",
