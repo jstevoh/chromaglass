@@ -104,8 +104,9 @@ const api = {
   },
   /** The shaken surface to the bit, as one number. */
   async hash(solver = false) {
-    const uv = await bytes(inner().device, (plateOf(solver) as unknown as { uv: GPUBuffer }).uv);
-    let h = 2166136261; for (const v of new Uint32Array(uv.buffer)) h = Math.imul(h ^ v, 16777619) >>> 0;
+    // All a step leaves for the next one and for the picture: the amplitudes in space are worked out again from the spectrum.
+    let h = 2166136261;
+    for (const b of (plateOf(solver) as unknown as { waves: GPUBuffer[] }).waves) for (const v of new Uint32Array((await bytes(inner().device, b)).buffer)) h = Math.imul(h ^ v, 16777619) >>> 0;
     return h;
   },
   held: () => ({ dish: !!inner().faradayPlate, drops: !!inner().faradayPlate?.drops }),

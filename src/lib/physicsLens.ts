@@ -41,7 +41,7 @@ export const PHYSICS_LENS_HINTS = [
   'Oobleck fingers: the dish seen as a pool of wet cornstarch under one lamp, its relief and glints the liquid\'s own surface (its standing waves today; fingers once the liquid grows them)',
   'Active nematics: the dish\'s living liquid crystal between crossed polarizers, dark where its rods lie along either one, its colors the depth and order of the rods',
   'Cholesteric opal: helical Bragg iridescence snapping across emerald, violet and gold',
-  'Pilot-wave walkers: bouncing droplets surfing their own decaying Faraday standing-wave interference field',
+  'Pilot-wave walkers: drops of silicone oil bouncing on a shaken bath, each pushed along by the wave its own landings leave; turn Shaker on',
   'Odd viscosity: strictly unidirectional emerald-and-gold chiral waves gliding around boundaries with zero back-scatter',
   'Contact-line pearls: wetting hysteresis and Plateau–Rayleigh capillary necking snapping into refracting glass pearls',
   'Sonoluminescence: sub-bass acoustic cavitation trees collapsing in 15,000 K UV-cyan star-flashes and shockwaves',

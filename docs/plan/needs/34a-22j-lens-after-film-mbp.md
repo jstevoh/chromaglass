@@ -10,3 +10,6 @@ The "before" films of the seventeen lens looks were taken at e017c48 in the nati
 5, 10 s at 60 fps, 1024 by 1024, 600 of 600 frames each, no sound). Each look is filmed the same
 way once its lens is rebuilt, under maclock, so the two sit side by side on one page. Oobleck
 Drop is the first; the other looks follow as 34a-22's sub-items land.
+
+Quantum Walkers and Magnetic Lattice (34a-22-pilotwave) are ready to film: `--look quantum-walkers` and
+`--look magnetic-lattice`.
