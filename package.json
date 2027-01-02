@@ -31,6 +31,7 @@
     "reviewfaults": "node scripts/reviewfaults.mjs",
     "tunnelsteady": "node scripts/tunnelsteady.mjs",
     "cartridgepasses": "node scripts/cartridgepasses.mjs",
+    "cartridgescript": "node scripts/cartridgescript.mjs",
     "cartridgepictures": "node scripts/cartridgepictures.mjs",
     "oscout": "npm run build && node --experimental-strip-types scripts/oscout.mjs",
     "oscdoor": "node scripts/oscdoor.mjs",

@@ -3227,6 +3227,27 @@
       ]
     },
     {
+      "name": "A cartridge's script sets its own numbers and nothing else, and ends when it goes wrong",
+      "shard": "lab",
+      "run": "npm run cartridgescript -- --owed=file,studio,where,starts,hears,sets,late,ends,stops,shader,passes,swap,wired,sealed",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-31 (scripts/cartridgescript.mjs, scripts/cartridgescript-entry.ts). A shader sees one frame and",
+        "cannot count eight kicks. A cartridge may bring a small script that can: it hears the music about twenty",
+        "times a second and every kick, and sets up to sixteen numbers the shader reads as cg_values. It is a",
+        "stranger's script, so it runs behind the wall the add-ons run behind and the page believes nothing it",
+        "says. Held today: a cartridge with no script starts no worker, loads none of the wall, and is compiled",
+        "from the same text behind one group. The fourteen owed lines are the feature to build: the file, the",
+        "Studio keeping it, where it runs, when it starts, what it hears, what it may set, a second projector",
+        "told where the numbers stand, ten ways to go wrong that each end the script and not the picture, eight",
+        "ways to stop it, the numbers bit for bit in the shader and its passes, one cartridge's never in the next,",
+        "the frame, and the site's own rule for the worker's file. The app's half runs in Node with the real",
+        "shelf, bridge, wall and interpreter and a stand-in Worker. Each line is owed only for the miss it has",
+        "with nothing built. Proved against a trial build: 18 of 18 pass, and 56 planted faults each fail."
+      ]
+    },
+    {
       "name": "A cartridge plays with the performer's own picture or video",
       "shard": "lab",
       "run": "npm run cartridgepictures -- --owed=file,studio,docs,reads,empty,cost,late,sixteen,pick,film,carried,wired,panel",
