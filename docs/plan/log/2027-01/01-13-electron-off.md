@@ -12,6 +12,7 @@ Measured: `node scripts/macretry.mjs --selftest` went from 26 lines to 29, all o
 
 - **13-electron-off-b** (XS, owner, open): whether a repository variable named `ELECTRON_BUILDS` already existed could not be read from a cloud session (the variables are not readable there). The name was made up for this change, so it is almost certainly unset; a glance at the repository's Actions variables confirms it.
 - **13-electron-off-c** (XS, Claude, open): `promote` can still make the held draft `desktop-v1.3.4026` live, which would hand the site's button an older app. It is left able to (a promote is also how a rollback is made); `docs/handoff.md` says never to. A guard that refuses to promote an Electron draft older than the live one would be the check for it.
+- **13-electron-off-d** (S, Claude, open): `npm run quick` does not run "The Mac app's updates" (`npm run updates`) for a change to `desktop.yml`, though that check reads the workflow's lines whole. It went red on this PR's first run on its one line about the release job's condition (the clause this PR adds), which the quick run in a cloud session had no way to show first; the line now compares the new condition whole (the old line, an `||` before the switch and the run-on-main clause dropped each read red). Give `scripts/updates.mjs` a reach row for `.github/workflows/desktop.yml`, and look at the other scripts that read the workflow (`macshell-plate.mjs` does, for the native release's condition).
 
 ## Notes
 
