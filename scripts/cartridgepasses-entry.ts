@@ -8,7 +8,7 @@
  * buffers, a new size does too, and a cartridge with no passes gives the last one's textures back.
  *
  * The frame object is loose (`as unknown as CartridgeFrameInput`) so this page builds both before and after
- * the pass learns `passes`. What that hides, a field nobody reads, is what the numbers read back are for.
+ * the pass learns `passes` and `values`. What that hides, a field nobody reads, is what the numbers read back are for.
  *
  * The plate is a picture whose every pixel says where it is (red its column, green its row), so a picture
  * turned over or a texture read from the wrong place is seen and not only a wrong brightness.
@@ -25,7 +25,9 @@ export interface PassStep {
   revision: number;
   wgsl: string;
   passes?: Array<{ name: string; size: string }>;
-  /** Takes the shader and the passes from the app's own live cartridge in place of `wgsl` and `passes`. */
+  /** What a cartridge's script has set (34a-31, `npm run cartridgescript`, which draws on this page too). */
+  values?: Array<{ name: string; value: number }>;
+  /** Takes the shader, the passes and the values from the app's own live cartridge in place of `wgsl`, `passes` and `values`. */
   live?: boolean;
   width: number;
   height: number;
@@ -219,6 +221,7 @@ const api = {
         revision: s.revision, id: `step-${s.revision}`,
         wgsl: s.live ? state.wgsl : s.wgsl,
         passes: s.live ? (state as unknown as { passes?: unknown }).passes : s.passes,
+        values: s.live ? (state as unknown as { values?: unknown }).values : s.values,
         usesFeedback: s.live ? state.usesFeedback : s.feedback === true,
         time: 0, frame: 0, bpm: 0, beatPhase: 0, barPhase: 0, onset: 0, energy: 0, bass: 0, mid: 0, treble: 0, level: 0, hit: 0,
         gain: 1, speed: 1, lamp: 1, night: 0, mix: 1, physical: false,
