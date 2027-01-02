@@ -41,6 +41,12 @@
  *   in the surface by Fresnel's law (optSpecular), which appears only where
  *   a slope is steep enough to throw the lamp at the eye. One radiance
  *   serves both, so the gloss is as bright against the body as it would be.
+ *   The lamp is a soft box half a metre across, not a bulb, and that was
+ *   measured, not chosen by taste: the pool is dark, so nearly all that
+ *   shows of a wave is the lamp's image in it, and under a 0.2 m disc the
+ *   lab's shaken dish (slopes of 0.15 rms) showed a handful of burnt-out
+ *   specks and no relief, where the soft box lays a sheen on every slope
+ *   between about 0.1 and 0.55 that faces it, which is the wave's shape.
  *   The lamp is fixed to the room: on a turning plate it stays put while
  *   the liquid turns under it.
  *
@@ -80,7 +86,9 @@ export const OOBLECK_PIGMENT_ABSORB = 120;
 /** Share of diffuse light from air that a flat water surface turns back (n = 1.333; Egan and Hilgeman 1979). */
 export const OOBLECK_AIR_DIFFUSE = 0.066;
 /** The lamp: a disc of this radius, this far from the dish's centre, this high above the horizon, at this bearing on the screen (radians from +x toward +y). */
-export const OOBLECK_LAMP = { radius: 0.1, distance: 0.6, elevation: 50 * Math.PI / 180, bearing: -2.2 };
+/** The spread, in radians, of the lamp's image in the wet surface (the grains under the film roughen it). */
+export const OOBLECK_GLOSS_ROUGH = 0.04;
+export const OOBLECK_LAMP = { radius: 0.25, distance: 0.6, elevation: 55 * Math.PI / 180, bearing: -2.2 };
 /**
  * The lamp's radiance, set so that a level, perfectly white, matt surface at
  * the dish's centre reads 1 under a lamp at full: R E / pi with E the disc's
@@ -110,6 +118,8 @@ const OOBLECK_LAMP_OFFSET = vec3f(${f(LAMP_OFFSET[0])}, ${f(LAMP_OFFSET[1])}, ${
 const OOBLECK_DENSITY_SCALE: f32 = 8.0;
 // Oil thicker than this (a wavelength or two) is the surface the light meets, with the oil's index.
 const OOBLECK_OIL_SKIN_M: f32 = 1.0e-6;
+// How far (radians) the wet grains at the surface scatter the lamp's image: a slurry's film is not a mirror.
+const OOBLECK_GLOSS_ROUGH: f32 = ${f(OOBLECK_GLOSS_ROUGH)};
 
 // Kubelka and Munk: what a thick layer of the pool and its dyes gives back, per band.
 fn oobleckBody(raw: vec4f) -> vec3f {
@@ -153,9 +163,15 @@ fn cartridge(uv: vec2f) -> vec4f {
 
   // The gloss: the lamp's image in the surface, its edge softened by how far the normal turns across this pixel.
   let pixelM = LENS_DISH_M / (max(max(U.res.x, U.res.y), 64.0) * 1.5 * max(U.plateView.z, 1e-3));
-  let gloss = optSpecular(S, vec3f(0.0, 0.0, -1.0), at, lamp, 0.01 + 2.0 * lift * abs(cell.kappa) * pixelM);
+  let gloss = optSpecular(S, vec3f(0.0, 0.0, -1.0), at, lamp, OOBLECK_GLOSS_ROUGH + 2.0 * lift * abs(cell.kappa) * pixelM);
 
-  return vec4f(mix(plateCol, body * light + gloss, clamp(U.mixAmount, 0.0, 1.0)), 1.0);
+  // The chain carries light on Physical and a picture on Classic (wgsl/physicalLight.ts): the two are mixed as light,
+  // and on Classic the sum is encoded as the plate's own display encodes (plateLight.ts, displayOf).
+  let shade = body * light + gloss;
+  let amount = clamp(U.mixAmount, 0.0, 1.0);
+  if ((u32(U.flags) & 2u) != 0u) { return vec4f(mix(plateCol, shade, amount), 1.0); }
+  let under = pow(max(plateCol, vec3f(0.0)), vec3f(2.2));
+  return vec4f(pow(mix(under, shade, amount), vec3f(1.0 / 2.2)), 1.0);
 }
 `;
 
