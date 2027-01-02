@@ -22,7 +22,7 @@ import { UniformPack } from './uniforms';
 import { copyPicture, type PictureSource } from './pixels';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { DERIVE_WGSL, DISPLAY_MAIN, plateWgsl } from './wgsl/plate';
-import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl } from './displayLean';
+import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl, maskOr, wholeDisplayTooBig } from './displayLean';
 import { PACK_KERNELS, PACKED_DYE_FORMAT, PACKED_VEL_FORMAT, OIL_PACK_WORDS } from './wgsl/pack';
 import { FerroDrop } from './ferroDrop';
 import { groupOf, viewOf } from './groupCache';
@@ -267,13 +267,40 @@ function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: b
  * harness's control only, which draws lean whatever the draw wants (`npm run leandisplay`).
  */
 type LeanMode = 'behind' | 'asked' | 'forced';
-interface Lean { mask: number; mode: LeanMode }
+interface Lean {
+  mask: number;
+  mode: LeanMode;
+  /** `mask` and every gate a draw has needed since, on a device that cannot build the whole display (`widerLean`). */
+  wide: number;
+}
 const leans = new WeakMap<GPUDevice, Lean>();
+
+/**
+ * The display to draw a frame needing `needs` with on a device whose compiler
+ * cannot build the whole one (SwiftShader, `wholeDisplayTooBig` in
+ * displayLean.ts: the draw would end the GPU process), or null everywhere
+ * else and for a harness's forced lean display.
+ *
+ * It is the opening's lean mask with every gate a draw has needed since
+ * added to it, and it only grows until the next opening sets a new one: a
+ * control moved back and forth builds one wider display, not one for each
+ * place it stops. Where nothing past the opening has been needed it is the
+ * opening's own mask, so the display the opening built is the one that
+ * draws. A display this names that is not built yet is built on the frame,
+ * in a third of the whole one's time; on this renderer the frame is already
+ * seconds long, and the other choice is no GPU at all. Every gate needed at
+ * once is the whole display by another name, and is left to be named so.
+ */
+function widerLean(device: GPUDevice, lean: Lean, needs: number): number | null {
+  if (lean.mode === 'forced' || !wholeDisplayTooBig(device)) return null;
+  if (!leanCovers(lean.wide, needs)) lean.wide = maskOr(lean.wide, needs);
+  return lean.wide === WHOLE_DISPLAY ? null : lean.wide;
+}
 
 /** Which lean display this device draws with (`WebGPUPlate.prepare` sets it; the lab sets its own). Null: always whole. */
 export function setLeanDisplay(device: GPUDevice, _format: GPUTextureFormat, mask: number | null, mode: LeanMode = 'asked'): void {
   if (mask === null || (mask === WHOLE_DISPLAY && mode !== 'forced')) { leans.delete(device); return; }
-  leans.set(device, { mask, mode });
+  leans.set(device, { mask, mode, wide: mask });
 }
 
 /** The display the plate last drew with, by name, for a harness (`npm run leandisplay`). */
@@ -1470,6 +1497,14 @@ export class WebGPUPlate {
    */
   private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean, spec = false): GPURenderPipeline | null {
     const lean = leans.get(this.device);
+    const wide = lean ? widerLean(this.device, lean, displayNeeds(bytes)) : null;
+    if (wide !== null) {
+      // Built here if it is not: nothing prepares a widened display, and the whole one this would fall to cannot be drawn.
+      const name = nameOf(wide);
+      const pipe = this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, wide, share, spec));
+      if (pipe) lastDisplay = name;
+      return pipe;
+    }
     const behind = this.pipelines.isBehind || lean?.mode === 'behind';
     const get = (mask: number) => {
       const name = nameOf(mask);
@@ -1494,6 +1529,8 @@ export class WebGPUPlate {
     const lean = leans.get(this.device);
     const wholeName = displayName(format, toTexture, aux);
     if (!lean) return { name: wholeName, recipe: displayRecipe(this.device, format, toTexture, aux) };
+    const wide = widerLean(this.device, lean, displayNeeds(bytes));
+    if (wide !== null) return { name: displayName(format, toTexture, aux, wide), recipe: displayRecipe(this.device, format, toTexture, aux, wide) };
     const leanName = displayName(format, toTexture, aux, lean.mask);
     if (lean.mode === 'behind') {
       const hasLean = lean.mask !== WHOLE_DISPLAY && this.pipelines.hasRender(leanName);

@@ -75,7 +75,7 @@
  *      the cap.
  */
 import { imageGate, DrawGate } from '../src/lib/drawGate';
-import { FramesAhead, FRAMES_AHEAD, AHEAD_STALE_MS, aheadAsked, nativeShow } from '../src/lib/framesAhead';
+import { FramesAhead, FRAMES_AHEAD, AHEAD_STALE_MS, aheadAsked, aheadWaitAsked, nativeShow } from '../src/lib/framesAhead';
 
 const checks = [];
 const check = (n, ok, d = '') => { checks.push(!!ok); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${n}${d ? ' — ' + d : ''}`); };
@@ -216,6 +216,16 @@ for (const [name, cost] of [['frames of 17 ms at 60 Hz (just over a refresh)', f
   check(`5b. answers that never come hold offers for ${AHEAD_STALE_MS} ms and no longer`,
     c.full(500) && c.full(AHEAD_STALE_MS - 1) && !c.full(AHEAD_STALE_MS + 1),
     `full at 500 ms ${c.full(500)}, at ${AHEAD_STALE_MS - 1} ${c.full(AHEAD_STALE_MS - 1)}, at ${AHEAD_STALE_MS + 1} ${c.full(AHEAD_STALE_MS + 1)}`);
+
+  // `?aheadwait=`, for the checks on a renderer a frame slower than a second (19ak-a9b): through the gate, as the page sets it.
+  const waits = ['?aheadwait=60000', '', '?aheadwait=5', '?aheadwait=999999', '?aheadwait=banana'].map(aheadWaitAsked);
+  const w = new FramesAhead();
+  imageGate({ current: { stepRate: 60 } }, w, '?ahead=2&aheadwait=60000');
+  w.sent(never, 0);
+  w.sent(never, 16.7);
+  check(`5b2. ?aheadwait=60000 holds them for a minute; nothing, nonsense, less than ${AHEAD_STALE_MS} and more than two minutes are ${AHEAD_STALE_MS}`,
+    waits.join() === `60000,${AHEAD_STALE_MS},${AHEAD_STALE_MS},${AHEAD_STALE_MS},${AHEAD_STALE_MS}` && w.full(AHEAD_STALE_MS + 1) && w.full(59_999) && !w.full(60_001),
+    `read ${waits.join(', ')}; full at ${AHEAD_STALE_MS + 1} ms ${w.full(AHEAD_STALE_MS + 1)}, at 59999 ${w.full(59_999)}, at 60001 ${w.full(60_001)}`);
 
   let lateAnswer;
   const old = { onSubmittedWorkDone: () => new Promise((r) => { lateAnswer = r; }) };

@@ -1,14 +1,20 @@
 /**
  * `npm run cartridge -- --live`: Fractal Tunnel switched on in the built app itself, from the desk and from
- * the phone's More sheet (PLAN 34a-10b). It is a reading for a machine with a real GPU, not one of the check's
- * groups, and `scripts/cartridge.mjs` runs it only when asked.
+ * the phone's More sheet (PLAN 34a-10b). It is an entry of its own in scripts/checks.json, and
+ * `scripts/cartridge.mjs` runs it only when asked.
  *
- * Why it is apart: the groups draw the cartridge in the app's own pass on a bare device, which a Linux box's
- * software adapter can do. The whole app cannot be read there. With the plate running, software WebGPU loses
- * its device while it builds the pipeline of any lens or cartridge (PLAN 19ak-a9b: main's own tunnel through
- * its look, a four-line shader and this one all end the same way, on the desk and on the phone), so in the
- * cloud this reading ends red at "it plays", with the words the row showed. On a Mac it is Metal, and the
- * rows below say whether the panel, the engine and the picture agree.
+ * Why it is apart: the groups draw the cartridge in the app's own pass on a bare device in fifteen seconds.
+ * This opens the whole app twice, which on software WebGPU is about six minutes. Until 19ak-a9b it could not
+ * be read there at all: turning on any lens or cartridge ended the GPU process, because the plate then drew
+ * with its whole display, which that renderer cannot compile (`wholeDisplayTooBig`, src/gpu/displayLean.ts).
+ * It is the check that holds that fix: with the plate asking for the whole display again, "it plays" and
+ * "kept its GPU device" are red here on both the desk and the phone.
+ *
+ * `&ahead=2&aheadwait=60000` (Linux only) keeps the page from handing the processor more than two frames it
+ * has not drawn (`aheadWaitAsked`, src/lib/framesAhead.ts). Without it hundreds were queued in the first
+ * seconds, the tunnel's shader waited behind them, and the row stayed at `starting` past its two minutes on
+ * some runs and not on others. In a cloud session run it with `PW_WEBGPU=1`, as its entry does: without it
+ * the app is drawn at four times the size (`engineQuery`) and the same row is late for that reason alone.
  *
  * What it judges: the row is there and off, with its looks and dials; the switch brings it to `playing`
  * (a `failed` row prints what the graphics card said); on the desk the picture changes by at least twice
@@ -60,7 +66,7 @@ async function one(browser, at, phone, lines) {
   const shot = async (n) => { const png = await page.screenshot(); writeFileSync(`node_modules/.cache/cartridge-live-${where}-${n}.png`, png); return png; };
   const press = (l) => (phone ? l.tap() : l.click());
   try {
-    await page.goto(`http://127.0.0.1:${at}/?debug&gpu=mid&tier=local&look=classic${phone ? '&play=0' : ''}${process.platform === 'darwin' ? '' : `&sim=256${engineQuery()}`}`, { waitUntil: 'load' });
+    await page.goto(`http://127.0.0.1:${at}/?debug&gpu=mid&tier=local&look=classic${phone ? '&play=0' : ''}${process.platform === 'darwin' ? '' : `&sim=256&ahead=2&aheadwait=60000${engineQuery()}`}`, { waitUntil: 'load' });
     await waitForEngine(page);
     if (phone) {
       await page.getByTestId('phone-open-more').tap();
