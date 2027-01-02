@@ -18,6 +18,10 @@ const FOUR_PI = 4 * Math.PI;
 const FOUR_PI_OVER_50 = FOUR_PI / 50;
 const TESLA_PER_SHARE = SPIKE_B_REF * MAGNET_BR;
 
+// A face's mobility in the separation, 0..1 of A.b.x: nothing where either of
+// its cells holds one liquid only, full across the edge (phaseCHVolume, and why).
+const PHASE_MOB = /* wgsl */`fn mob(cp: f32, cq: f32) -> f32 { return min(1.0, 8.0 * min(cp * (1.0 - cp), cq * (1.0 - cq))); }`;
+
 export const LABYRINTH_KERNELS: Record<string, string> = {
   /*
     The ferrofluid under a strong field: labyrinths (Ohta–Kawasaki).
@@ -150,6 +154,8 @@ var<workgroup> tcGate: f32;
 const GATHER_RADIUS = 0.08;
 const GATHER_FROM = 0.5;
 const GATHER_FULL = 0.75;
+// The double well's scale, so its edge keeps the tension and the width it had (below).
+const EDGE_WELL = 0.8432;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
   let lid = vec2i(local_id.xy);
   let tid = local_id.y * 8u + local_id.x;
@@ -234,6 +240,46 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     rather than .g (Cahn–Hilliard diffusion in phaseCH / phaseCHVolume), so
     uniform-coil stripes stay sharp instead of diffusing into a grey film
     (PLAN 9h).
+
+    And what stood between the fingers was made here (PLAN 9aa-13, "npm run
+    fingers"). Reported: the gaps between the magnet's fingers are drawn
+    nearly as black as the fingers, 13% of full where a clear dish is 55%.
+    Measured on the circle 0.09 past the pool's edge after six seconds, 80%
+    of it held ferrofluid at 2% to 20% of the gap, and with the separation
+    off and all else the same the gaps read 36%: the step that is here to
+    keep the two liquids apart was what mixed them. The quartic well,
+    c²(1 − c)², is a well for two liquids that dissolve a little in each
+    other. Below a share of 0.21 it curves upward, so there μ rises with c
+    and its own gradient spreads a thin film out, like ink in water: a
+    finger pulled thinner than that could only fade into the gap beside it.
+    Ferrofluid's carrier and the liquid round it do not dissolve in each
+    other at any share. The well for that is the deep-quench limit's, the
+    double obstacle c(1 − c) (Blowey and Elliott 1991): it curves downward
+    all the way to nothing, so a film of any thinness is unstable and is
+    drawn back into the nearest black, and a clear dish holds none at all.
+
+    It is used on the clear side of the edge, c under a half. Used on both
+    sides it cleared the gaps as well, but inside the black it drew a faint
+    grain: it has no bottom to rest in at full, where a share just short of
+    one is a pool not quite up to the glass and no mixture, and a still
+    drop's flat black spread 8 levels of 255 against 3 ("npm run
+    ferrodrop"). The quartic's rounded well holds that side even. The two
+    meet at a half with the same height, W/16, so neither liquid is the
+    cheaper and a straight edge stands still, and with the same slope,
+    nothing, so μ is continuous.
+
+    EDGE_WELL keeps the edge itself as it was. A tension is ∫√(2f) dc: the
+    quartic's half is √(2W)/12 and the obstacle's π√(W/2)/16, 8.9% more in
+    all than √(2W)/6, which the repulsion below is scaled by and the maze's
+    period was measured at. Both halves are scaled by the square of the
+    ratio, 0.8432, which gives the same tension back, and the width with it
+    (10% to 90% in 3.12 cells at W = 1, 3.11 before: "npm run ferroedge").
+    Left unscaled, with the repulsion scaled by the larger tension to match,
+    it was tried: gaps a point brighter, but the maze's black carried a grain
+    of the grid's own (0.0105, bar 0.01, "npm run maze") and a pool stood 7
+    domes under the magnet where it stands 12 ("npm run standing").
+    It is the same μ that moves the liquid (.r) as separates it (.g), since
+    there is one surface between them and not two.
   */
   let alphaRaw = textureLoad(mazeK, p, 0).g * A.b.y;
   let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
@@ -241,7 +287,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let wellNeed = mix(baseWell, 2.0 * sqrt(max(alpha * chi, 0.0)) / STRIPE_CURVE, close * gate);
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let sigma = sqrt(2.0 * well) / 6.0;
-  let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
+  let local = EDGE_WELL * well * select(2.0 * c * (1.0 - c) * (1.0 - 2.0 * c), 0.25 - 0.5 * c, c < 0.5) - lap;
   let repel = alphaRaw * sigma * chi * w;
   let outVal = vec4f(local + repel, local, 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));
@@ -295,30 +341,28 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   phaseCH: `${HEAD}
+${PHASE_MOB}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var mu: texture_2d<f32>;
 @group(0) @binding(4) var stand: texture_2d<f32>;
 @group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 fn uu(p: vec2i, n: f32) -> f32 { return textureLoad(mu, clampP(p, n), 0).g; }
+fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
 ${STAND_ASIDE}
 // The flux from q into p, less where a standing layer's film steps it (see STAND_ASIDE) or across the thin-gap rim.
 fn face(p: vec2i, q: vec2i, n: f32) -> f32 {
   let ni = i32(n);
   if (q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni) { return 0.0; }
   if (phaseOut(p) != phaseOut(q)) { return 0.0; }
-  return aside(p, q, n) * (uu(q, n) - uu(p, n));
+  return aside(p, q, n) * mob(cc(p, n), cc(q, n)) * (uu(q, n) - uu(p, n));
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
-  var lap = uu(p + vec2i(1, 0), n) + uu(p - vec2i(1, 0), n) + uu(p + vec2i(0, 1), n) + uu(p - vec2i(0, 1), n) - 4.0 * uu(p, n);
-  // Face by face near a film or on a thin gap so no phase crosses the unprojected dish rim.
-  let st = max(max(textureLoad(stand, clampP(p + vec2i(1, 0), n), 0).r, textureLoad(stand, clampP(p - vec2i(1, 0), n), 0).r),
-               max(max(textureLoad(stand, clampP(p + vec2i(0, 1), n), 0).r, textureLoad(stand, clampP(p - vec2i(0, 1), n), 0).r), textureLoad(stand, p, 0).r));
-  if (st > 0.0 || S.thinGap > 0.5) {
-    lap = face(p, p + vec2i(1, 0), n) + face(p, p - vec2i(1, 0), n) + face(p, p + vec2i(0, 1), n) + face(p, p - vec2i(0, 1), n);
-  }
+  // Face by face, so nothing crosses a standing film or the thin gap's rim, and
+  // at each face's own mobility (PHASE_MOB).
+  let lap = face(p, p + vec2i(1, 0), n) + face(p, p - vec2i(1, 0), n) + face(p, p + vec2i(0, 1), n) + face(p, p - vec2i(0, 1), n);
   // Not clamped: Cahn–Hilliard dips a little either side of an edge and
   let outVal = textureLoad(src, p, 0).r + A.b.x * lap;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
@@ -359,8 +403,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     resting drop holds 90 of 100 half-full cells, its peak holds 0.975,
     and its halo grows by +94 (324 → 418); on the dragged drop the cells
     over 0.01 fall from 1602 to 1238 (the remaining trailing-rim loss to
-    the oil's return flow is PLAN 29c-8). The deep plate's \`phaseCH\` stays
-    as on main (PLAN 29c-1).
+    the oil's return flow is PLAN 29c-8). The deep plate's \`phaseCH\`
+    had the constant rate until PLAN 9aa-13 (below).
 
     The mean share was still a leak (PLAN 9aa-5 and 9aa-3). Ferro Paint's
     clear dish shrank by 8.0% of the plate in the forty steps after its
@@ -397,6 +441,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     both: the clear dish, and a scalloped pool pulling itself round.
     Squaring the mean share's stopped only a part of the leak (6.6%), because
     the face into the empty cell stayed open.
+
+    Both plates use it now, and it is twice that, held at 1 (PHASE_MOB, PLAN
+    9aa-13). The leak that was left was the well's and not the mobility's
+    (phaseMu), and with the well mended the mobility has one thing to do: be
+    nothing where a cell holds one liquid only. So it is full across the
+    edge, from a share of 0.15 to 0.85, and falls to nothing outside. At the
+    old rate the mended well rounded an edge more slowly (65% of a scalloped
+    pool's extra line gone in "npm run ferrofilter", bar 70%); at this one it
+    is quicker than it was. The doubled rate with the old well leaked more
+    (the gaps on a thin plate 22% lit, against 26%). The deep plate's own
+    step had the constant rate this comment begins with until then.
   */
   phaseCHVolume: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -408,9 +463,7 @@ ${STAND_ASIDE}
 fn uu(p: vec2i, n: f32) -> f32 { return textureLoad(mu, clampP(p, n), 0).g; }
 fn hh(p: vec2i, n: f32) -> f32 { return max(textureLoad(sq, clampP(p, n), 0).r, 0.004); }
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
-// A face's mobility, 0..1 of A.b.x: the smaller of its two cells' 4c(1 - c), so
-// nothing where either holds one liquid only (the comment above).
-fn mob(cp: f32, cq: f32) -> f32 { return 4.0 * min(cp * (1.0 - cp), cq * (1.0 - cq)); }
+${PHASE_MOB}
 var<workgroup> chC: array<f32, 100>;
 var<workgroup> chU: array<f32, 100>;
 var<workgroup> chH: array<f32, 100>;

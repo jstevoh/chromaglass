@@ -949,7 +949,13 @@ jobs:
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # The bound the parts have, for the parts' reason. The checks take about six
     # minutes; a change to several slow checks at once has added up to fourteen.
-    timeout-minutes: 35
+    # 50, not 35, from 2027-01-02 (PLAN 14z-17): a change to the ear runs every
+    # sound check, 259 of them with the quick ones, and was cut off at 35 with
+    # nine to go and none red. The longest, the desk's, now uses all the cores
+    # (scripts/deskPairs.mjs), which leaves about 33 minutes on the same runner,
+    # and the runners differ by half from one to the next. Nothing a check
+    # measures changes; only the wall clock the job may use.
+    timeout-minutes: 50
     steps:
       - name: Every part is green
         if: ${{ github.event_name != 'pull_request' }}

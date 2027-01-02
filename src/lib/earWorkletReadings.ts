@@ -54,6 +54,8 @@ export class EarWorkletReadings {
     const r = msg.reading;
     for (const name of SOURCE_NAMES) this.fold(this.onsets[name], r.onsets[name], now, room, name);
     if (r.beat) this.fold(this.beat, r.beat, now, room, null);
+    // The worklet hears samples and cannot say where they came from.
+    r.live = room;
     this.latest = r;
   }
 

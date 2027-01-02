@@ -9,7 +9,7 @@
  * come was read on the recordings: PLAN 14z-15 has both tables.
  */
 import { playStyle } from './rhythmstyles.mjs';
-import { SR, rng } from './arrangement.mjs';
+import { SR, rng, arrange, bassNote, kick } from './arrangement.mjs';
 
 const rms = (x, a, b) => {
   let s = 0;
@@ -98,4 +98,76 @@ export function gig(style, { drift = 0.03, wet = 0.9, seed = 1, bars = 36, noise
   const g = 0.16 / loud * 10 ** (gain / 20);
   for (let i = 0; i < x.length; i++) x[i] = Math.max(-1, Math.min(1, x[i] * g));
   return { pcm: x, beats: truth.beats, end };
+}
+
+/*
+  What people do between songs, each a sound of `L` seconds on its own. The
+  strings are a bass's four, each plucked and left to ring while the peg turns;
+  the drummer's foot is an idle one, no beat in it; the guitar tries a figure
+  with nothing under it, which is the sound of a breakdown if the band is
+  forgotten.
+*/
+const BETWEEN = {
+  talk: (L, seed) => voice(Math.round(L * SR), seed, 0, L - 0.5, 0.31),
+  tuning: (L) => {
+    const out = new Float32Array(Math.round(L * SR));
+    for (let t = 0.2, k = 0; t < L - 2.2; t += 2.4, k++) bassNote(out, t, 2, [41.2, 55, 73.4, 98][k % 4], 1);
+    return out;
+  },
+  foot: (L, seed) => {
+    const out = new Float32Array(Math.round(L * SR)), r = rng(seed);
+    for (let t = 0.3; t < L - 0.5; t += 1.9 + 1.4 * r()) kick(out, t, 0.7 + 0.3 * r());
+    return out;
+  },
+  guitar: (L, seed) => {
+    const out = new Float32Array(Math.round(L * SR)), r = rng(seed);
+    for (let t = 0.1; t < L - 0.5; t += 0.27) {
+      const f = [330, 392, 440, 523, 659][Math.floor(r() * 5)], s0 = Math.round(t * SR);
+      for (let i = 0; i < 0.5 * SR && s0 + i < out.length; i++) for (let h = 1; h < 5; h++) out[s0 + i] += Math.exp(-i / SR / 0.15) * Math.sin(2 * Math.PI * f * h * i / SR) / h;
+    }
+    return out;
+  },
+};
+
+/**
+ * A night: songs with what happens between them, one feed from end to end.
+ *
+ * `plan` is a list in order. A song is `{ song, db }`, `song` either a style
+ * of `playStyle` or a list of `arrange`'s sections for the band; a gap is
+ * `{ gap: [[what, seconds, db], ...] }`, `what` from BETWEEN and `db` how its
+ * loudest half second stands against the night's first song. `wet` and `noise` are the room and its
+ * crowd, as in `gig`. Returns the samples and `parts`, each
+ * `{ song: bool, from, to, sections, returns }` in the night's seconds.
+ */
+export function night(plan, { wet = 0.9, noise = 0.05, seed = 1 } = {}) {
+  const parts = [], sounds = [];
+  let t = 0, loud = 0;
+  const add = (x, at, g) => { sounds.push({ x, at: Math.round(at * SR), g }); };
+  for (const [i, p] of plan.entries()) {
+    const from = t;
+    if (p.song) {
+      const styled = typeof p.song === 'string', made = styled ? playStyle(p.song, { bars: p.bars ?? 30, seed: seed + i, drift: 0.03 }) : arrange({ bpm: 118, style: 'band', sections: p.song, seed: seed + i });
+      const pcm = made.pcm, first = made.truth.beats[0], end = made.truth.beats.at(-1) + 0.5;
+      const body = rms(pcm, first + 8, first + 18);
+      if (!loud) loud = 0.16;
+      add(pcm, t, loud / body * 10 ** ((p.db ?? 0) / 20));
+      parts.push({ song: true, from: t + first, to: t + end, sections: (made.truth.sections ?? []).map((s) => ({ ...s, start: t + s.start, end: t + s.end })), returns: (made.truth.returns ?? []).map((r) => t + r) });
+      t += end + 1;
+    } else {
+      for (const [what, L, db] of p.gap) {
+        const y = BETWEEN[what](L, seed + 31 * i + sounds.length);
+        let top = 0;
+        for (let a = 0; a < L - 0.5; a += 0.25) top = Math.max(top, rms(y, a, a + 0.5));
+        add(y, t, loud / top * 10 ** (db / 20));
+        t += L;
+      }
+      parts.push({ song: false, from, to: t });
+    }
+  }
+  const dry = new Float32Array(Math.round((t + 2) * SR));
+  for (const { x, at, g } of sounds) for (let i = 0; i < x.length && at + i < dry.length; i++) dry[at + i] += x[i] * g;
+  const out = wet ? room(dry, { wet }) : dry, people = crowd(out.length, seed + 5);
+  const back = wet ? 0.16 / rms(out, parts[0].from + 8, parts[0].from + 18) : 1, hum = 0.16 * noise / rms(people, 5, 30);
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(-1, Math.min(1, out[i] * back + people[i] * hum));
+  return { pcm: out, parts };
 }

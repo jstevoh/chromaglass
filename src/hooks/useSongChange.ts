@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AudioData } from './useAudioAnalyzer';
 import { SongBoundary, SongChangeGate, BEAT_WAIT_SEC } from '../lib/songBoundary';
+import { LiveSongStart } from '../lib/bandStopped';
 
 /**
  * Fires a counter when a new song starts, landed on a beat of it.
@@ -39,6 +40,8 @@ export function useSongChange(
 ): SongChange | null {
   const [change, setChange] = useState<SongChange | null>(null);
   const boundary = useRef(new SongBoundary());
+  /** From a microphone or an interface, the band's return is the start: nothing falls silent on a stage (PLAN 14z-16). */
+  const stage = useRef(new LiveSongStart());
   const gate = useRef(new SongChangeGate());
   const lastTrackKey = useRef<string | null>(null);
   /** An identification waiting for a hit to land on: until when (s, the ear's clock). */
@@ -53,7 +56,7 @@ export function useSongChange(
   };
 
   useEffect(() => {
-    if (!enabled) { boundary.current.reset(); gate.current.reset(); trackLanding.current = null; }
+    if (!enabled) { boundary.current.reset(); stage.current.reset(); gate.current.reset(); trackLanding.current = null; }
   }, [enabled]);
 
   useEffect(() => onReading((a) => {
@@ -61,7 +64,9 @@ export function useSongChange(
     const f = a.features;
     if (!f) return;
     const hit = f.onsets.kick.hit || f.onsets.level.hit;
-    const start = boundary.current.update({ time: f.time, levelDb: f.db[0], hit });
+    const fell = boundary.current.update({ time: f.time, levelDb: f.db[0], hit });
+    if (!f.live) stage.current.reset();
+    const start = f.live ? stage.current.update(f, fell) : fell;
     if (start) { trackLanding.current = null; fire('gap', start.onBeat, f.time); return; }
     const landing = trackLanding.current;
     if (landing !== null) {

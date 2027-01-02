@@ -208,7 +208,10 @@ try {
   {
     const worst = (a) => Math.max(...a.after.ring.map((v, b) => Math.abs(v - still.after.ring[b])));
     // Where a pool is half full, in ring widths from its centre: the last ring past half and the next, joined by a line (ring b's own middle is b + 0.5).
-    const half = (a) => { const g = a.after.ring; let b = g.length - 1; while (b > 0 && g[b - 1] < 0.5) b--; return b > 0 && b < g.length ? b - 0.5 + (g[b - 1] - 0.5) / (g[b - 1] - g[b]) : NaN; };
+    // A pool with no ring past half has no half-full circle, so its size is nought. It read NaN until 9aa-13, and NaN is neither near 1 nor far from
+    // it: with thin ferrofluid drawn together the pool carried by area is left with no ring past half (0.698 off its worst one), and the control
+    // that should have read "not the same size" failed the line instead. A real pool left like that reads 0 too, and fails the 2%.
+    const half = (a) => { const g = a.after.ring; let b = g.length - 1; while (b > 0 && g[b - 1] < 0.5) b--; return b === 0 ? 0 : b < g.length ? b - 0.5 + (g[b - 1] - 0.5) / (g[b - 1] - g[b]) : NaN; };
     const size = (a) => half(a) / half(still);
     check('when the glass lifts the pool comes back to the size of the one never pressed, to 2%, its volume to 1% and every ring to 0.08; carried by area it does not',
       thin.after.off < 0.05 * thin.held.off && Math.abs(size(thin) - 1) < 0.02 && Math.abs(thin.after.vol / still.after.vol - 1) < 0.01 && worst(thin) < 0.08 && Math.abs(size(area) - 1) > 0.1,

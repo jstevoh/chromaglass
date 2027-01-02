@@ -341,6 +341,8 @@ export function useAudioAnalyzer(
           nowSec,
           room && handSounds.covers(nowSec),
         );
+        // A stage between songs is not silent (`bandStopped.ts`); the worklet's readings say so themselves.
+        if (!clocked) reading.live = room;
         if (onsetLog) onsetLog(reading, clocked !== null);
         if (reading.onsets.kick.hit) { kicksHeard++; lastKickAt = nowSec; }
         const win = levels.calibrate(floatData, dt, autoCal);
