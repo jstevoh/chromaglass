@@ -405,6 +405,8 @@ export const PHYSICS_FRONTIER_LOOKS: Preset[] = [
       sceneMappings: [
         shakeCord(0.18),
         { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.34 },
+        // The snare turns the liquid. It was the tune bending the shaking's pitch, which took the oil far off its threshold and stopped every drop.
+        { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.22, attack: 0.03, release: 0.24 },
       ],
     },
   },

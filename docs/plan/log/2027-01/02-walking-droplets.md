@@ -59,7 +59,8 @@ dish's waves are handed to every other (`ownField`), so a cartridge keeps its fi
 7 to 9 mm a second at the median. Magnetic Lattice's old shaking was water's (0.032 g), and oil lay flat
 under it. Now it is one tone, 20 a second at 0.7 g, a twentieth past the threshold: a lattice stands and
 the drops walk over it at 8 to 10 mm a second. A second tone pinned every drop (0.5 mm a second), so it
-is gone. Both are bounded (85 and 230 µm at the most).
+is gone. Both are bounded (85 and 230 µm at the most). Quantum Walkers' tune no longer bends the shaking's
+pitch, which took the oil far off its threshold; the snare turns the liquid there instead.
 
 **Shortcuts, stated**, under Found.
 
