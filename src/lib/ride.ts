@@ -78,6 +78,8 @@ interface HeldWrite { key: string; value: number; hold: Hold }
  */
 export interface RideSlot { base: Live | null; version: number; out: Live | null; desk?: boolean }
 export const rideSlot = (): RideSlot => ({ base: null, version: -1, out: null });
+/** A view that takes every key the ride carries (`shown`). */
+const everyKey = (): boolean => true;
 
 /**
  * The Input Delay a ride is held by, in ms, from whatever a settings object holds for it:
@@ -277,8 +279,27 @@ export class SettingRide {
     this.notifyNow();
   }
 
+  /**
+   * A timer says what it has just handed React for its keys (a row fade's
+   * flush, a few times a second, while the overlay carries every tick).
+   *
+   * `observe` drops a key's overlay when React's value for it changes to
+   * something the overlay does not hold, which is how a slider, a preset or
+   * a phone takes the key from a running fade. The fade's own flush is such a
+   * change whenever React renders it a tick late (a busy page): the overlay
+   * has stepped on, the flushed value matches neither, the overlay was
+   * dropped, and the plate stepped back to the flushed value until the next
+   * tick laid it again. Remembering what was told lets `observe` know its
+   * own echo from somebody else's edit.
+   */
+  toldReact(patch: Record<string, number>): void {
+    for (const k in patch) this.keyTold.set(k, patch[k]);
+  }
+  private keyTold = new Map<string, number>();
+
   /** Drop a key's timer overlay immediately (e.g. a hand took over). */
   clearKeyOverlay(key: string): void {
+    this.keyTold.delete(key);
     this.keyPendingClear.delete(key);
     if (!this.keyOverlay.delete(key)) return;
     this.version++;
@@ -456,15 +477,47 @@ export class SettingRide {
     return out;
   }
 
-  /** Where the setting is, as the fader should understand it. */
+  /**
+   * Where the setting is, as the fader should understand it.
+   *
+   * During a Go the look fade's overlay is where the plate is, and `live`
+   * (React's settings) still holds the look the Go left until its last tick
+   * (53-13-4b). A fader's soft takeover that compared itself with `live`
+   * picked the dial up at the old look's value, so a knob resting where the
+   * old look had the setting took hold at once and pulled the plate back to
+   * it in the middle of the fade. So the overlay is asked before `live`, in
+   * the order `over` lays them: the fader's own write, a key's timer, the
+   * look fade, and only then what React last heard.
+   */
   read(key: string, live: Live): number | undefined {
     const mine = this.shadow.get(key);
     if (mine !== undefined) return mine;
     const timerVal = this.keyOverlay.get(key);
     if (timerVal !== undefined) return timerVal;
+    const fading = this.fadeOverlay?.[key];
+    if (typeof fading === 'number') return fading;
     const v = live[key];
     return typeof v === 'number' ? v : undefined;
   }
+
+  /**
+   * The look as the desk's plate has it this instant: `live` with the look
+   * fade, the keys' timers and the faders' newest writes laid over it, every
+   * key, nothing held back.
+   *
+   * For whoever needs the look itself rather than a plate to draw: Save, and
+   * whatever stops a fade where it stands (a film render begun during a Go).
+   * Both used to read React's settings, which since the fades left React
+   * (53-13-4b, 4c) are the look the fade began from until its last tick: a
+   * look saved two seconds into a four-second Go was the old look, and a
+   * render begun there snapped the plate back to it. The wall's own overlay
+   * is left out, as it is for the desk's plate: it is the wall's look on its
+   * way, not the desk's.
+   */
+  shown<S extends object>(live: S): S {
+    return this.over(live as unknown as Live, everyKey, this.shownSlot, null) as unknown as S;
+  }
+  private shownSlot: RideSlot = { ...rideSlot(), desk: true };
 
   /** Is anything waiting to be handed over? */
   get waiting(): boolean {
@@ -509,6 +562,7 @@ export class SettingRide {
       for (const k of this.keyPendingClear) {
         if (live[k] !== undefined) {
           this.keyOverlay.delete(k);
+          this.keyTold.delete(k);
           this.keyPendingClear.delete(k);
           this.version++;
         }
@@ -516,9 +570,12 @@ export class SettingRide {
     }
     if (prevLive && this.keyOverlay.size > 0) {
       // A React edit to a key outside the overlay (slider drag, preset, remote) drops its timer overlay.
+      // The timer's own word to React is not one (`toldReact`): by the time React has rendered it the
+      // timer may have stepped on, and the value arriving is then neither the old one nor the overlay's.
       for (const [k, v] of this.keyOverlay) {
-        if (live[k] !== prevLive[k] && live[k] !== v) {
+        if (live[k] !== prevLive[k] && live[k] !== v && live[k] !== this.keyTold.get(k)) {
           this.keyOverlay.delete(k);
+          this.keyTold.delete(k);
           this.keyPendingClear.delete(k);
           this.version++;
         }
@@ -547,6 +604,7 @@ export class SettingRide {
     this.flushed.clear();
     this.held.clear();
     this.keyOverlay.clear();
+    this.keyTold.clear();
     this.keyPendingClear.clear();
     this.version++;
   }

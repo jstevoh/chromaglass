@@ -98,7 +98,7 @@ const deskEntry = `
   const engines = () => [];
   const relayed = [];
   function Desk() {
-    const ready = useRef(() => {}), nudge = useRef(() => {}), toast = useRef(() => {});
+    const ready = useRef(() => {}), toast = useRef(() => {});
     const stage = useRef(null), mark = useRef(null), settings = useRef(DEFAULT_SETTINGS), render = useRef(null);
     const [mirrors, setMirrors] = useState(0);
     const cast = useCastSender(() => ready.current(), (size) => { stage.current = size; });
@@ -106,7 +106,7 @@ const deskEntry = `
       wallLook: null, wallSettings: DEFAULT_SETTINGS, effectiveSettings: DEFAULT_SETTINGS, isActive: true, isAutomated: false,
       activeLayer: 0, seedCount: 0, clearTrigger: 0, drainTrigger: 0, activePresetId: null, presetSeq: 0, paletteLock: null,
       shownOutput: undefined, castSend: cast.send, mirrorCount: mirrors, ridePlate: ride, markUrlRef: mark, bothEngines: engines,
-      setToastRef: toast, castReadyRef: ready, castNudgeRef: nudge, isCasting: cast.isCasting, ear, hear: nothing, songChange: null,
+      setToastRef: toast, castReadyRef: ready, isCasting: cast.isCasting, ear, hear: nothing, songChange: null,
       stageRef: stage, settingsRef: settings, renderAudioRef: render, renderAudio: null,
     });
     feed.relaySendRef.current = (m) => { relayed.push(m); };
