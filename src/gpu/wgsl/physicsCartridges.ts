@@ -15,11 +15,23 @@
 
 import { FRACTAL_TUNNEL_CARTRIDGE } from './fractalTunnelCartridge';
 
+/** A field one built-in lens has to itself, by its name in the pass's fields (gpu/cartridgePass.ts, `PlateFluidFields`). */
+export type LensOwnField = 'sonoLight' | 'sonoGlow';
+
 export interface BuiltInPhysicsCartridge {
   readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly usesFeedback: boolean;
+  /**
+   * The lens's own fields, by the place they stand in while it draws: the last
+   * frame's (7) and the noise's (9), which a rebuilt lens never reads. A shader
+   * may read sixteen textures and no more on many a machine, and a person's own
+   * cartridge needs the free ones for its passes and pictures, so a field only
+   * one lens reads takes no place of its own. The lens declares them in its own
+   * source, and WGSL lets two names share a place where a shader reads only one.
+   */
+  readonly ownPlaces?: Readonly<Partial<Record<7 | 9, LensOwnField>>>;
   readonly defaultParams: readonly number[];
   /** True when only slot 0 follows a look's Lens Detail dial and every later slot is sent as written (the tunnel's own dials). */
   readonly detailOnly?: boolean;

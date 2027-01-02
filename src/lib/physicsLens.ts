@@ -44,7 +44,7 @@ export const PHYSICS_LENS_HINTS = [
   'Pilot-wave walkers: drops of silicone oil bouncing on a shaken bath, each pushed along by the wave its own landings leave; turn Shaker on',
   'Odd viscosity: strictly unidirectional emerald-and-gold chiral waves gliding around boundaries with zero back-scatter',
   'Contact-line pearls: wetting hysteresis and Plateau–Rayleigh capillary necking snapping into refracting glass pearls',
-  'Sonoluminescence: sub-bass acoustic cavitation trees collapsing in 15,000 K UV-cyan star-flashes and shockwaves',
+  'Sonoluminescence: tiny bubbles in a dish on a sounder, each one flashing blue-white as the sound crushes it, drifting into threads and tinted by the dye they cross; Lens Detail is how loud the sound is',
   'Kaleidoscopic fractal tunnel: 3D raymarched triangular-prism KIFS corridor and morphing sacred-geometry mandala fed by live fluid dyes',
 ] as const;
 

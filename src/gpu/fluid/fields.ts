@@ -1036,6 +1036,9 @@ export class FluidFields extends FluidCore {
       polymerC: this.polymerPlate?.field ?? null,
       /** The walking drops: (radius, how many, the dish's width, 1) then (x, y, vx, vy) each, metres (PLAN 34a-22-pilotwave), or null when their lens or the shaker is off. */
       walkers: this.faradayPlate?.drops ?? null,
+      /** The bubbles' light and its glow in the liquid (`r16float`, `rgba16float`, PLAN 34a-22-sonoluminescence), or null when their lens is off. */
+      sonoLight: this.sonoPlate?.light ?? null,
+      sonoGlow: this.sonoPlate?.glow ?? null,
     };
   }
 
@@ -1062,6 +1065,8 @@ export class FluidFields extends FluidCore {
     this.nematicPlate = null;
     this.polymerPlate?.dispose();
     this.polymerPlate = null;
+    this.sonoPlate?.dispose();
+    this.sonoPlate = null;
     this.cornPlate?.dispose();
     this.cornPlate = null;
     this.slosh = null;

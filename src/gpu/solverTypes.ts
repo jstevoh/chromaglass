@@ -119,6 +119,8 @@ export interface GpuStepParams {
   polymer?: boolean;
   /** Physics Lens 6 shows: the shaken dish holds silicone oil with drops walking on it (PLAN 34a-22-pilotwave, gpu/walkers.ts). Absent on every other look. */
   walkers?: boolean;
+  /** Physics Lens 9 shows: how hard the sounder pushes, atmospheres (lib/sono.ts sonoDrive, PLAN 34a-22-sonoluminescence). Absent on every other look. */
+  sono?: number;
   /** The nematic lens is on: the liquid crystal is there to be seen with Active Nematic at 0, still but for what moves it (PLAN 34a-22-nematics). */
   nematicSeen?: boolean;
   oilBodies?: number;
