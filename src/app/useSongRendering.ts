@@ -2,6 +2,7 @@ import { useMemo, useState, useCallback, useRef, useEffect, type RefObject, type
 import type { AudioData } from '../hooks/useAudioAnalyzer';
 import { clearShowInterval, type ShowIntervalHandle } from '../lib/showClock';
 import { clearLookFadeRing } from '../lib/lookFadeRing';
+import { activePlateRide } from '../lib/ride';
 import { flushSync } from 'react-dom';
 import { useSongRender } from '../hooks/useSongRender';
 import { useLoopRender } from './loopRender';
@@ -87,6 +88,24 @@ export function useSongRendering({
       const el = musicElRef.current;
       if (showSequencerRef.current.status.sequenceId !== null) showSequencerRef.current.stop();
       songRuntimeRef.current.stop();
+      /*
+        A Go or a row fade stopped here stops where it stands. Their ticks no
+        longer go through React (53-13-4b, 4c): they lay an overlay on the
+        ride, and React's settings are the look the fade began from until its
+        last tick. Stopping the Go dropped the overlay with the ring, so a
+        render begun two seconds into a four-second Go snapped the plate back
+        to the old look, filmed that, and put the old look back afterwards.
+        So the look as the plate has it now is read first (`shown`), held on
+        the ride until React has it, and that is what is kept and restored.
+      */
+      const plateRide = activePlateRide();
+      const stood = plateRide && (lookFadeRef.current || rowFadeTimer.current)
+        ? plateRide.shown(settingsRef.current)
+        : settingsRef.current;
+      if (stood !== settingsRef.current) {
+        plateRide?.setFadeOverlay(stood as unknown as Record<string, unknown>, true);
+        setSettings(stood);
+      }
       if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; clearLookFadeRing(); }
       if (fadeRef.current) { clearShowInterval(fadeRef.current); fadeRef.current = null; }
       for (const t of glidesRef.current.values()) clearShowInterval(t);
@@ -98,7 +117,7 @@ export function useSongRendering({
       driftGlide.current.clear();
       // A render plans its own moves from the start, as the show would on this song.
       slowEvolveRef.current = null;
-      const kept = { settings: settingsRef.current, anchor: driftAnchor.current, active: isActiveRef.current, playing: !!el && !el.paused };
+      const kept = { settings: stood, anchor: driftAnchor.current, active: isActiveRef.current, playing: !!el && !el.paused };
       if (el && !el.paused) el.pause();
       renderHoldRef.current = true;
       flushSync(() => { setRenderHold(true); setIsActive(true); });

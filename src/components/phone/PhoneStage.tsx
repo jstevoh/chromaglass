@@ -57,6 +57,7 @@ import { PhoneReady } from './PhoneReady';
 import { PhoneGadgets } from './PhoneGadgets';
 import { GadgetsStopAll } from '../GadgetsList';
 import { PhoneAddons } from './PhoneAddons';
+import { PhoneCartridges } from './PhoneCartridges';
 import { AddonsStopAll } from '../AddonsPanel';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
@@ -541,7 +542,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             />
           </div>
           <Slider
-            label="Macro Zoom"
+            label="Zoom"
             value={zoomInMode}
             {...pinSlider('macroZoom', zoomInMode)}
             step={0.05}
@@ -1648,6 +1649,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <SectionLabel>Ready for the show</SectionLabel>
           <PhoneReady />
           <PhoneGadgets />
+          <PhoneCartridges />
           <PhoneAddons />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
@@ -1790,7 +1792,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           <button
             onClick={p.onToggleZoom}
             aria-expanded={p.zoomOpen}
-            aria-label="Macro Zoom"
+            aria-label="Zoom"
             data-testid="phone-zoom"
             className={`flex h-12 w-12 items-center justify-center rounded-full ${p.zoomOpen || p.zoomed ? LIT : 'text-text-2 active:bg-active'}`}
           >

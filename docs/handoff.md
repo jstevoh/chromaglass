@@ -1,5 +1,7 @@
 # Two tools on one repo: handing work across
 
+> **Latest session handover (2027-01-01):** See [`docs/handoff-2027-01-01.md`](handoff-2027-01-01.md) for current PR/release state (PRs #2715, #2717, #2716), Web/Mac releases, and this week's Claude Code ↔ Antigravity work split ahead of the 2027-01-13 Native Metal go/no-go and 2027-01-19 live show.
+
 Sessions on this repo come from two tools: Claude Code (branches `claude/…`) and
 Antigravity (branches `antigravity/…`). Whichever one has credit carries on with the plan,
 and when both do, they split it by what each job needs. Everything in `CLAUDE.md` applies to both.
@@ -60,6 +62,43 @@ where the moved bars came from). One escape (a revert, `main` red, a live bug, a
 bar found after merge) puts that class of PR back on review before merge for a week.
 When the same check is red on two deploys running, only the fix for it merges, from
 either tool, until a deploy is green.
+
+**A client's artwork never goes in the repository** (PLAN.md 37x-12k). The repository is
+public, and what is built from it is on every visitor's screen. A client's logo, picture,
+name or show material is loaded into the app on the show Mac ("Load a mark" keeps it in
+that Mac's own storage) and kept in the project's private files, never as a file under
+`src/` or `docs/`, a built-in row, a fixture, a film or still in a PR, or a word in a
+commit. Either tool that finds one in a diff holds the PR, as under "Ready, review,
+merge", before anything else. On 2027-01-01 a client's logo merged as a second built-in
+of the Saved Logo shelf and was live for an hour and a half; it is still in the history.
+
+## Mac releases are the native app only
+
+Since 2027-01-01 no new Electron app is built or released, by either tool (the owner, that
+day: "yes" to stopping new Electron builds now and planning the removal for after the show;
+PLAN.md 13-electron-off). The native app in `mac/` is the Mac app the shows run on and the
+only one a release makes.
+
+- **A Mac release** is `desktop.yml` run by hand on `main` with `native_release` ticked, and
+  `hold_feed` with it for a held draft. Never tick `release`, and never start the run with
+  no box ticked: both used to build the Electron app. A run that does either now builds
+  nothing of Electron and says so in a warning (the job "Mac app (Electron, stopped)"); its
+  native jobs run as they always did.
+- **The switch** is the repository variable `ELECTRON_BUILDS`. It is the owner's: only the
+  owner sets it to `on`, for one Electron release the owner asked for, and takes it off after.
+- **Nothing of the Electron app is deleted**: not `desktop/`, not its checks, not a release
+  or a draft, not the `latest-mac.yml` feed the installed copies read, and not the copies on
+  the owner's Macs, which are the spare for the show on 01-19. The deleting waits for the
+  owner's own word after that show, in the order written in `docs/plan/60-native-app-2.md`
+  ("Taking the Electron app out").
+- **The held draft `desktop-v1.3.4026` is never promoted.** It is older than the live
+  1.3.4038, and GitHub would mark it the latest release, which is what the site's Download
+  for Mac button and the Electron app's updater both follow.
+- **The Electron app takes no new work.** A change under `desktop/` is only what the native
+  app's own build and checks need: they still read files there (the plan section lists them),
+  so a file in `desktop/` is not dead because Electron stopped.
+- **What the site's Download for Mac button offers** (today the Electron app, 1.3.4038) is
+  the owner's to change, not a session's.
 
 ## Claiming
 
@@ -383,6 +422,29 @@ the same way, pinned to its green head, by Antigravity or by any Claude Code ses
 finds it green; no `PASS` is written for it. A clean merge of `main` after a `PASS` (no
 conflict to resolve) needs no new review, only the green; a merge that resolved a
 conflict does, of the resolution alone.
+
+**Holding a PR.** A comment does not hold a merge. PR 2716 was `Review owed: none`; the
+owner was asked about a file in it and answered that it comes out, both on the PR, and
+it merged on its green head a few minutes later with the file in, because a pinned merge
+reads the head and the checks and nothing else. So a hold is a label (PLAN.md 37x-12k):
+whoever needs a PR to wait, a session of either tool or the owner, adds `review-owed` and
+posts one comment whose first line is
+
+```
+HOLD #2716 head 5e68d109ba9b...
+```
+
+then the reason and what lifts it. From that moment the PR owes a review before merge
+whatever its body says: nobody merges it but a Claude Code session, on a `PASS` that
+names the hold and how it was met, and the `PASS` takes the label off. A hold is for
+what a merge cannot take back (something private or a client's in a public repository, a
+key, a deploy the owner has said no to), not for a doubt about the physics: that is a
+review comment and the PR merges. And whoever merges a PR that owes none reads its
+labels in the same step as the merge, not from memory of an earlier look:
+
+```
+gh pr view <n> --json labels,headRefOid
+```
 
 ## Claude Code's review pass
 

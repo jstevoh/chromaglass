@@ -113,6 +113,32 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   { key: 'stockGrainSize', label: 'Grain Size', min: 1, max: 16, curve: 2, wanderSpan: 5 },
   { key: 'stockWeave', label: 'Gate Weave', min: 0, max: 12, curve: 2, wanderSpan: 3 },
   { key: 'stockGate', label: 'Gate Edge', min: 0, max: 1 },
+  // Liquid physics lenses (PLAN 34a-11): solver-driven WGSL material optics over fluidVel/fluidField.
+  { key: 'physicsLens', label: 'Physics Lens', min: 0, max: 1 },
+  { key: 'physicsLensDetail', label: 'Lens Detail', min: 0, max: 1 },
+  // Real-physics 3D optics, chromatic photon caustics, dipole SSS & spatial falloffs (PLAN 34a-20).
+  { key: 'ssfrDroplets', label: '3D Droplets', min: 0, max: 1 },
+  { key: 'ssfrGloss', label: 'Droplet Gloss', min: 0, max: 1 },
+  { key: 'photonCaustics', label: 'Photon Caustics', min: 0, max: 1 },
+  { key: 'causticDispersion', label: 'Prism Spread', min: 0, max: 1 },
+  { key: 'subsurfaceGlow', label: 'Subsurface Glow', min: 0, max: 1 },
+  { key: 'falloffRadius', label: 'Zone Reach', min: 0.05, max: 1 },
+  { key: 'falloffSoftness', label: 'Zone Feather', min: 0.05, max: 1 },
+  // Real-physics GPU Living Matter solvers (PLAN 34a-21).
+  { key: 'particleTracers', label: 'Lagrangian Tracers', min: 0, max: 1 },
+  { key: 'tracerShimmer', label: 'Mica Shimmer', min: 0, max: 1 },
+  { key: 'physarum', label: 'Slime Network', min: 0, max: 1 },
+  { key: 'physarumSense', label: 'Forage Reach', min: 0, max: 1 },
+  { key: 'dlaGrowth', label: 'Crystal Growth', min: 0, max: 1 },
+  { key: 'dlaBranching', label: 'Dendrite Branching', min: 0, max: 1 },
+  // Two-way thin-gap rheology coupling (PLAN 34a-15): Wyart–Cates DST jamming & Darcy–Hall odd viscosity.
+  { key: 'shearThickening', label: 'Shear Thickening', min: 0, max: 1 },
+  { key: 'oddViscosity', label: 'Odd Viscosity', min: -1, max: 1 },
+  // Marbling partitioning & hand-on-glass stick-slip kinematics (PLAN 34a-17).
+  { key: 'oilPartition', label: 'Oil Partition', min: 0, max: 1 },
+  { key: 'stickSlip', label: 'Stick-Slip', min: 0, max: 1 },
+  // Live 2D Beris–Edwards active nematic Q-tensor solver (PLAN 34a-18).
+  { key: 'activeNematic', label: 'Active Nematic', min: 0, max: 1 },
   { key: 'transmission', label: 'Light Through Dye', min: 0, max: 1 },
   { key: 'exposure', label: 'Exposure', min: 0, max: 1 },
   { key: 'filmMix', label: 'Film Mix', min: 0, max: 1 },

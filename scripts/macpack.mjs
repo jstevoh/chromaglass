@@ -333,7 +333,7 @@ async function pack() {
   // half away with the runner), as the Electron build's `checkKey`: the packed app opens only
   // on a key, so the check of the built app must open it on one. Nobody holds it after.
   if (process.env.CHROMAGLASS_BUILD_CHECK_KEY) setPlist(plist, 'ChromaGlassCheckKey', 'string', process.env.CHROMAGLASS_BUILD_CHECK_KEY);
-  cpSync(join(root, 'desktop', 'resources', 'icon.icns'), join(res, 'AppIcon.icns'));
+  cpSync(join(root, 'mac', 'packaging', 'AppIcon.icns'), join(res, 'AppIcon.icns'));
 
   // Sparkle, without the XPC services a non-sandboxed app does not use.
   const fw = join(contents, 'Frameworks', 'Sparkle.framework');
@@ -485,12 +485,13 @@ async function checkPacked(app) {
   // bundle's own CFBundleShortVersionString.
   const pageVersion = /<meta name="chromaglass-version" content="([^"]*)"/.exec(readFileSync(join(res, 'dist', 'index.html'), 'utf8'))?.[1] ?? null;
   check('version: the page inside the app is built as the app\'s version', !!pageVersion && pageVersion === plist('CFBundleShortVersionString'), `the app is ${plist('CFBundleShortVersionString')}, its page ${pageVersion ?? 'says no version'}`);
-  // icon: the bundle names AppIcon and carries, byte for byte, the .icns `npm run brand` drew
-  // (desktop/resources/icon.icns, the one the Electron app ships), so the Dock never shows
-  // the generic app icon and the two apps never wear different ones.
-  const drawn = readFileSync(join(root, 'desktop', 'resources', 'icon.icns'));
+  // icon: the bundle names AppIcon and carries, byte for byte, the Native .icns `npm run brand`
+  // drew (mac/packaging/AppIcon.icns, in the magenta palette so it reads apart from the Electron
+  // app's blue/teal desktop/resources/icon.icns in the Dock).
+  const drawn = readFileSync(join(root, 'mac', 'packaging', 'AppIcon.icns'));
+  const electronIcon = readFileSync(join(root, 'desktop', 'resources', 'icon.icns'));
   const shipped = existsSync(join(res, 'AppIcon.icns')) ? readFileSync(join(res, 'AppIcon.icns')) : null;
-  check('icon: the app names AppIcon and carries the Mac icon npm run brand drew', plist('CFBundleIconFile') === 'AppIcon' && !!shipped && shipped.equals(drawn), `${plist('CFBundleIconFile')}; ${shipped ? `${shipped.length} bytes in the app, ${drawn.length} drawn` : 'no AppIcon.icns'}`);
+  check('icon: the app names AppIcon and carries the Native Mac icon npm run brand drew (distinct from Electron)', plist('CFBundleIconFile') === 'AppIcon' && !!shipped && shipped.equals(drawn) && !shipped.equals(electronIcon), `${plist('CFBundleIconFile')}; ${shipped ? `${shipped.length} bytes in the app, ${drawn.length} drawn` : 'no AppIcon.icns'}`);
   // no debugger: a debug build makes its web view inspectable (ShowWindow.swift, under
   // #if DEBUG), which lets Safari's Develop menu attach to the show's page and run anything
   // in it, licence state included. The release build must not even hold the call: its

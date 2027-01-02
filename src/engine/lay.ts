@@ -20,6 +20,8 @@
  * They stay boxes because the stages that call them take a box.
  */
 import { endLogoReveal } from '../lib/logoReveal';
+import { dropMoveReset } from '../lib/dropMoves';
+import { clearPourMap } from '../lib/pourMapBridge';
 import { melodyLine } from '../lib/melodyWalk';
 import { phasePour, phasePourLevel } from '../lib/phasePour';
 import { plateAreas, layAngle, OWN_SEED_AREAS } from '../lib/plateAreas';
@@ -42,7 +44,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
   const {
     drainFrameRef, fluidsRef, harmonyRef, harmonyLockRef, journeyRef, paletteWindowRef, presetContractRef, backDyesRef,
     backHandoffRef, bubblesRef, areaBottlesRef, areaKicksRef, areasRef, injectStyleRef, plateLiquidsRef, dishSpinRef,
-    liquidSpinRef, rotationAnglesRef, spinVelRef, autoSpinRef, livePresetRef, melodyLineRef, macroCamRef,
+    liquidSpinRef, rotationAnglesRef, spinVelRef, autoSpinRef, dropMoveRef, livePresetRef, melodyLineRef, macroCamRef,
     phasePendingRef, laidPresetRef, phaseByHandRef, phaseLaysRef, inkTitleRef,
   } = state;
   const { settingsRef } = inbox;
@@ -90,8 +92,10 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
     const keepBack = !!backDyesRef.current && !layBack;
     const laid = keepBack ? fluidsRef.current.slice(0, 1) : fluidsRef.current;
     for (const fluid of laid) fluid.clearAll();
+    for (let i = 0; i < laid.length; i++) if (dropMoveRef.current[i]) dropMoveReset(dropMoveRef.current[i]);
     // A Logo Reveal held on the lead plate went with what was on it: end it without rods, which would only stir the new look (lib/logoReveal.ts, endLogoReveal).
     endLogoReveal(inkTitleRef.current.reveal);
+    clearPourMap();
     bubblesRef.current.clear();
     fluidsRef.current[0]?.gpu?.clearChemistry?.();
     rotationAnglesRef.current = rotationAnglesRef.current.map((a, i) => (i < laid.length ? layAngle(presetId, DICE.lay.angle()) : a));

@@ -48,6 +48,7 @@
  */
 
 import { FIELD_USAGE, PingPong } from '../kit';
+import type { LiquidBehaviour } from '../../types';
 import { R32, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import type { FieldCarry } from './constants';
 import type { GpuStepParams, SolverCarry } from '../solverTypes';
@@ -55,6 +56,7 @@ import { WATER_DENSITY } from '../wgsl/spikes';
 import { OPEN_RIM } from '../../lib/turntable';
 import { ETHANOL_SIGMA, WATER_SIGMA } from '../../lib/alcohol';
 import { SOAP_DROP, soapStrength } from './soap';
+import { LAYER_H_STEPS } from '../wgsl/fluid/layer';
 import { FluidWet, POUR_FILM_DESORB_SECONDS } from './wet';
 
 /** Alcohol Bursts' top: twice the real mixture's pull (re-exported by alcohol.ts). */
@@ -98,6 +100,12 @@ interface LayerGrid {
 /** Length scale of the levelling clock, metres: a bump the size of a poured drop's ring. */
 const LAYER_SETTLE_SCALE = 0.01;
 
+/** Quantise a depth to `1 / LAYER_H_STEPS` (2^-20, exact in f32 up to 16 pools; PLAN 47g-20). */
+function quantLayerH(raw: number): number {
+  const v = Number.isFinite(raw) && raw > 0 ? raw : 0;
+  return v >= 16 ? v : Math.round(v * LAYER_H_STEPS) / LAYER_H_STEPS;
+}
+
 /** Seconds the layer keeps levelling after its film is spent, for a resting depth `h0` (m) and viscosity `mu` (Pa·s). */
 export function layerSettleSeconds(h0: number, mu: number): number {
   const tau = (3 * mu * LAYER_SETTLE_SCALE ** 2) / (WATER_DENSITY * 9.81 * h0 ** 3);
@@ -114,6 +122,8 @@ export class FluidLayer extends FluidWet {
   private layerWarm = false;
   /** True once every kernel of the solve is compiled (`carrierWetWanted` asks until then). */
   private layerBuilt = false;
+  /** Reused one-texture read list for `addLayerCap` so a held pour allocates no array per step. */
+  private readonly layerReads: GPUTexture[] = [];
 
   private driveShares(p: GpuStepParams, thin: boolean): [number, number] {
     const soap = this.mix && this.mixLive ? soapStrength(p.surfactantFlow, this.soapPoured) : 0;
@@ -343,6 +353,56 @@ export class FluidLayer extends FluidWet {
     return fine.st.read;
   }
 
+  /**
+   * Lay a pour's surfactant film (super, widened past the heap) and add the
+   * pour's own volume to the pool as a rounded cap (PLAN 47g-17). Oil and
+   * ferrofluid keep their own immiscible layers and are not added to the pool.
+   */
+  override layPourSurface(
+    x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>,
+    pool?: number, depthMm?: number,
+  ): void {
+    super.layPourSurface(x, y, radius, take, what, pool, depthMm);
+    const vol = pool ?? take;
+    if (!(radius > 0) || !(vol > 0)) return;
+    if (what.interfacial !== undefined || (what.magnetic ?? 0) > 0) return;
+    const mm = Math.min(LAYER_DEPTH_MAX_MM, depthMm ?? this.layerDepthM * 1000);
+    if (!(mm > 0)) return;
+    this.addLayerCap(x, y, radius, vol, mm / 1000);
+  }
+
+  /**
+   * Add a pour's volume to `dropLayer` as `peak * max(0, 1 - d²)` in units of
+   * H = h / h₀, uncapped so a heavy stream on a shallow pool stands as tall as
+   * its volume demands. Makes the layer at rest first when none exists yet
+   * (for example syrup or water, which lay no film).
+   */
+  private addLayerCap(x: number, y: number, radius: number, peak: number, h0: number): void {
+    const enc = this.device.createCommandEncoder({ label: 'pour layer' });
+    const pass = enc.beginComputePass({ label: 'pour layer' });
+    this.simF[0] = this.N;
+    this.simF[1] = this.L;
+    this.simWrite();
+    const settle = layerSettleSeconds(h0, Math.max(1000 * thinGapViscosity(THIN_GAP_THICKNESS), 0.05));
+    if (!this.layerLive || !this.dropLayer || this.dropLayer.size[0] !== this.N) {
+      this.restLayer(pass);
+      this.layerLive = true;
+      this.layerSettle = settle;
+    } else {
+      this.layerSettle = Math.max(this.layerSettle, settle);
+    }
+    this.layerDepthM = h0;
+    this.layerWarm = false;
+    const h = this.dropLayer!;
+    const reads = this.layerReads;
+    reads[0] = h.read;
+    this.run(pass, 'layerSplat', h.write, reads, this.arg4('layer splat', x, y, radius, peak));
+    reads.length = 0;
+    h.swap();
+    pass.end();
+    this.submit(enc);
+  }
+
   /** The layer at rest (H = 1 everywhere), made on first use. */
   private restLayer(pass: GPUComputePassEncoder): void {
     if (!this.dropLayer || this.dropLayer.size[0] !== this.N) {
@@ -369,21 +429,18 @@ export class FluidLayer extends FluidWet {
       this.dropLayer = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'marangoni layer');
     }
     const n = this.N;
-    let data: Float32Array;
+    const data = new Float32Array(n * n);
     if (fill instanceof Float32Array) {
       if (fill.length !== n * n) throw new Error(`setLayer: expected ${n * n} floats, got ${fill.length}`);
-      data = fill;
+      for (let k = 0; k < n * n; k++) data[k] = quantLayerH(fill[k]);
+    } else if (typeof fill === 'number') {
+      data.fill(quantLayerH(Number.isFinite(fill) ? fill : 1));
     } else {
-      data = new Float32Array(n * n);
-      if (typeof fill === 'number') {
-        data.fill(Math.max(0, Number.isFinite(fill) ? fill : 1));
-      } else {
-        for (let j = 0; j < n; j++) {
-          const y = (j + 0.5) / n;
-          for (let i = 0; i < n; i++) {
-            const x = (i + 0.5) / n;
-            data[j * n + i] = Math.max(0, fill(x, y, n));
-          }
+      for (let j = 0; j < n; j++) {
+        const y = (j + 0.5) / n;
+        for (let i = 0; i < n; i++) {
+          const x = (i + 0.5) / n;
+          data[j * n + i] = quantLayerH(fill(x, y, n));
         }
       }
     }

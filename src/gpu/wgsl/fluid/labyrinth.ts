@@ -337,8 +337,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     of the difference is at most the plain step's, so its stability limit
     is unchanged. The gap is the one the phase has now moved into.
 
-    And the mobility is degenerate, 4m(1 − m) at each face's mean share
-    m = ½(c_p + c_q), with no floor (Elliott & Garcke 1996; PLAN 29c).
+    And the mobility is degenerate, with no floor (Elliott & Garcke 1996;
+    PLAN 29c): first 4m(1 − m) at each face's mean share m = ½(c_p + c_q),
+    and now each cell's own, multiplied (the last paragraph here).
     With a constant mobility at Cahn number ≈ 0.5 (an eight-cell drop on
     384², R = 0.022, Phase Edge 0.75), a curved edge's Gibbs–Thomson
     chemical potential shifts the bulk equilibrium to c_eq ≈ 0.021 and
@@ -360,6 +361,42 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     over 0.01 fall from 1602 to 1238 (the remaining trailing-rim loss to
     the oil's return flow is PLAN 29c-8). The deep plate's \`phaseCH\` stays
     as on main (PLAN 29c-1).
+
+    The mean share was still a leak (PLAN 9aa-5 and 9aa-3). Ferro Paint's
+    clear dish shrank by 8.0% of the plate in the forty steps after its
+    pour, and by 1.6% with no separation at all (\`npm run ferrofilter\`'s
+    look, 128²), so this step was making the thin film it is here to
+    gather. Two reasons. A face between a full cell and an empty one has a
+    mean share of a half, the largest mobility there is, and one between an
+    empty cell and a cell at 0.1 still has a fifth of it, so an edge kept
+    handing liquid to cells that had none. And between two cells of thin
+    film the mobility falls only as c does, while the well below c ≈ 0.21
+    is convex, so what it handed over was spread on, not drawn back. That
+    second part is known of a mobility this shape with this well: it leaves
+    a diffusion through the bulk, where a mobility squared leaves the
+    interface moving along itself and nothing else (Lee, Münch and Süli,
+    2015 and 2016), which is what two liquids that do not mix do.
+
+    So a face carries what the less mobile of its two cells would, the
+    smaller of their 4c(1 − c): nothing at all when either holds one liquid
+    only, and the same number from both sides and never over 1, so Σc·h and
+    the stability limit are as they were. The clear dish now shrinks by 3.4%.
+    What the edge may enter it is carried into by the flow.
+
+    That paper's answer, a mobility squared, was tried first: the product of
+    the two cells' own. It stops the leak too (3.2%) but it slows everything,
+    and in the maze this step is the only one that rounds an edge (the tension
+    of phaseCapillary is off there, PLAN 9h). Filmed on Metal with the band
+    playing, both ferrofluid looks came out torn: a line as long as the bodies'
+    size asks for and 5 to 8% more, and in Magnet Garden thin film, too slow to be
+    drawn back in, stood as a net of dark threads across the dish. The smaller
+    of the two adds 2% in Ferro Paint and draws no net; Magnet Garden's line is
+    still 7% longer than it was, over 28% more clear dish (0.345 to 0.440). Along an edge the two cells
+    hold much the same, so there the smaller of the two is the full rate, and
+    that is the direction an edge is smoothed in. \`npm run ferrofilter\` holds
+    both: the clear dish, and a scalloped pool pulling itself round.
+    Squaring the mean share's stopped only a part of the leak (6.6%), because
+    the face into the empty cell stayed open.
   */
   phaseCHVolume: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -371,9 +408,9 @@ ${STAND_ASIDE}
 fn uu(p: vec2i, n: f32) -> f32 { return textureLoad(mu, clampP(p, n), 0).g; }
 fn hh(p: vec2i, n: f32) -> f32 { return max(textureLoad(sq, clampP(p, n), 0).r, 0.004); }
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
-// A face's mobility, 0..1 of A.b.x: 4c(1 - c) at the two cells' mean share, 1 at
-// an edge and nothing between two cells of one liquid (the comment above).
-fn mob(cp: f32, cq: f32) -> f32 { let m = 0.5 * (cp + cq); return 4.0 * m * (1.0 - m); }
+// A face's mobility, 0..1 of A.b.x: the smaller of its two cells' 4c(1 - c), so
+// nothing where either holds one liquid only (the comment above).
+fn mob(cp: f32, cq: f32) -> f32 { return 4.0 * min(cp * (1.0 - cp), cq * (1.0 - cq)); }
 var<workgroup> chC: array<f32, 100>;
 var<workgroup> chU: array<f32, 100>;
 var<workgroup> chH: array<f32, 100>;
