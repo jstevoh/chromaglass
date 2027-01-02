@@ -38,6 +38,8 @@ not a number on some cards. They are now drawn at the screen's edge.
 **Shortcuts, stated.** The five under Found: none is in the optics.
 
 ## Found
+- **34a-22-polymer** (L, open): Physics Lens 2 as an elastic liquid, its stress carried by the solver and
+  seen between crossed polarizers (one of 34a-22's sub-items, built here).
 - **34a-22-polymer-b** (M, open): the wall drag stays the look's own viscosity. The threads' own
   viscosity, which falls by a hundred as they are sheared, sets only how fast they can pull.
 - **34a-22-polymer-c** (M, open): one layer stands for the depth. The shear from glass to glass is
@@ -52,6 +54,6 @@ not a number on some cards. They are now drawn at the screen's edge.
 
 ## Notes
 - **34a-22**: `polymer` is out of `lensreal`'s `--owed`; eight lens types are still formula.
-- **34a-22-nematics**: the nematic field's push goes in `besideForce` (`src/gpu/fluid/cover.ts`), one
+  A field that pushes the liquid (the nematic one next) goes in `besideForce` (`src/gpu/fluid/cover.ts`), one
   line a field.
 - **34a-22j**: Polymer Whip and Velvet Whip join the looks to film again.
