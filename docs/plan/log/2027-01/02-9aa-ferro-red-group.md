@@ -41,6 +41,14 @@ edge. Whether each moves is the owner's call.
 - `ferropour`'s "worked through the whole plate": its control, the old ring pour, now reads 72% to
   77% of the tiles against a bar of 70%. The scatter it is compared with reads 100%.
 
+- `standing`, line 4 (peak 1.24 after the field is turned down, bar 1.2) and `fingers`, line 3 (gaps
+  lit 13%, bar 33%): the same on Metal with the fix as on main, so the fix is not their cause. Still
+  being traced: `docs/plan/needs/9aa-11-ferro-reds-left.md`.
+
+**On Metal with the fix** (an M4, 2027-01-02): domes 4/4, spikes 7/7, ferrohold 5/5, ferrorest 6/6,
+maze 4/4, so nothing that stands, rests or is dragged got worse. ferropour 15/16 (11836.4 → 11836.4),
+ferropress 6/7, standing 4/5, fingers 6/7: one line each, the ones above.
+
 ## Found
 
 - **9aa-11** (M): the magnet's standing film filled cells the carry had left just below empty and so
