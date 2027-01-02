@@ -50,7 +50,7 @@ const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PO
 const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
 process.on('exit', stop);
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => process.exit(130));
-await untilServing(`http://localhost:${PORT}/`, { child: server });
+await untilServing(PORT, { child: server });
 
 /** In the page: the stretch and the gap on the stress field's own cells, and the speed there in metres a second. */
 const read = async () => {

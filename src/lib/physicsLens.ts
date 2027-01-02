@@ -39,7 +39,7 @@ export const PHYSICS_LENS_HINTS = [
   'Schlieren optics: knife-edge refractive plumes revealing invisible density and heat gradients',
   'Elastic turbulence: a liquid of long threads the flow pulls taut and that pulls back, its stress seen as colour between crossed polarizers and dark at rest',
   'Oobleck fingers: the dish seen as a pool of wet cornstarch under one lamp, its relief and glints the liquid\'s own surface (its standing waves today; fingers once the liquid grows them)',
-  'Active nematics: self-propelled liquid-crystal defects that crawl and braid even in silence',
+  'Active nematics: the dish\'s living liquid crystal between crossed polarizers, dark where its rods lie along either one, its colors the depth and order of the rods',
   'Cholesteric opal: helical Bragg iridescence snapping across emerald, violet and gold',
   'Pilot-wave walkers: bouncing droplets surfing their own decaying Faraday standing-wave interference field',
   'Odd viscosity: strictly unidirectional emerald-and-gold chiral waves gliding around boundaries with zero back-scatter',

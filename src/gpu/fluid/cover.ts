@@ -459,48 +459,35 @@ export class FluidCover extends FluidReads {
     this.oilPartitionNow = oilPartitionStrength(p.oilPartition ?? 0);
     super.stepBeside(enc, p);
     this.stepPolymer(enc, p);
+    /*
+      The active liquid crystal (PLAN 34a-22-nematics): while Active Nematic is
+      up, or the lens that looks at it is on (besidePlate.ts, nematicSeen).
+      Otherwise it is let go, and a step is the step it always was.
+    */
     const nem = activeNematicStrength(p.activeNematic ?? 0);
-    if (nem <= 0.001) {
+    if (nem <= 0.001 && !p.nematicSeen) {
       if (this.nematicPlate) { this.nematicPlate.dispose(); this.nematicPlate = null; }
       return;
     }
     if (!this.nematicPlate) this.nematicPlate = new NematicPlate(this.device);
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
     const oilTex = this.mix && this.mixLive ? this.mix.read : null;
-    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem, travel, this.particleTiming);
-  }
-
-  /** The elastic liquid's stress (PLAN 34a-22-polymer, gpu/polymerPlate.ts): made the first step its lens shows, dropped the step it does not. */
-  private stepPolymer(enc: GPUCommandEncoder, p: GpuStepParams): void {
-    if (!p.polymer) {
-      if (this.polymerPlate) {
-        // The groups `besideForce` kept were made over this plate's buffer: dropped with it, or a lens switched on and off all night would keep every one.
-        for (const key of this.groups.keys()) if (key.startsWith('addPolymer:')) this.groups.delete(key);
-        this.polymerPlate.dispose(); this.polymerPlate = null;
-      }
-      return;
-    }
-    if (!this.polymerPlate) this.polymerPlate = new PolymerPlate(this.device, this.dishMetres);
-    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
-    this.polymerPlate.step(enc, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, this.particleTiming);
+    this.nematicPlate.step(enc, p.magnetSeconds ?? 1 / 60, this.velForced, oilTex, nem > 0.001 ? nem : 0, travel, this.particleTiming);
   }
 
   /**
-   * What the fields beside the plate push the liquid with, one line a field.
-   * Called once a step by fluid.ts, after the thin gap's `hsMid` copy and the
-   * confinement and ahead of either solve, so what is added to `vel` here is
-   * the speed that push would hold the liquid to against the glass at the
-   * rest gap, which is how the solve takes the current and the swirl too: it
-   * corrects it to the gap each place has and makes it conserve liquid.
-   * `perSecond` is this step's solver units to a plate width a second, so a
-   * speed of u metres a second is u * perSecond / dishMetres. With no such
-   * field up it opens no pass and writes nothing.
-   *
-   * On the old open plate there is no glass for that speed to be held
-   * against (a push is kept there, step on step), so the elastic stress is
-   * carried and seen but does not push.
+   * What the solvers beside the plate push its liquid with, called ahead of
+   * either solve (gpu/fluid.ts), so the pressure makes the push conserve
+   * liquid. A velocity written here is read as the speed the force drives the
+   * liquid to against the glass at the rest gap (hsPrep, `vel - mid`); the
+   * solve then gives it each cell's own drag, the gap's and the oil's. No pass
+   * is opened with nothing to push. `perSecond` is this step's solver units
+   * to a plate width a second, so u metres a second is
+   * u * perSecond / dishMetres.
    */
   protected besideForce(p: GpuStepParams, perSecond: number): void {
+    if (this.nematicPlate?.pushes && this.nematicPlate.drive(this.stage('nematic force'), this.vel.read, this.vel.write)) this.vel.swap();
+    // The elastic liquid's stress. On the old open plate there is no glass for that speed to be held against (a push is kept there, step on step), so the stress is carried and seen but does not push.
     if (this.polymerPlate && (p.thinGap ?? 0) > 0.5) {
       // The shaken dish's kernel: it lays a field of metres a second over the flow, inside the rim, whose field it is.
       const pipe = this.pipeline('addFaraday', VEL);
@@ -521,6 +508,21 @@ export class FluidCover extends FluidReads {
         this.vel.swap();
       }
     }
+  }
+
+  /** The elastic liquid's stress (PLAN 34a-22-polymer, gpu/polymerPlate.ts): made the first step its lens shows, dropped the step it does not. */
+  private stepPolymer(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    if (!p.polymer) {
+      if (this.polymerPlate) {
+        // The groups `besideForce` kept were made over this plate's buffer: dropped with it, or a lens switched on and off all night would keep every one.
+        for (const key of this.groups.keys()) if (key.startsWith('addPolymer:')) this.groups.delete(key);
+        this.polymerPlate.dispose(); this.polymerPlate = null;
+      }
+      return;
+    }
+    if (!this.polymerPlate) this.polymerPlate = new PolymerPlate(this.device, this.dishMetres);
+    const travel = p.dt * p.advection * ((this.N - 2) / this.N);
+    this.polymerPlate.step(enc, p.magnetSeconds ?? 1 / 60, travel, this.velForced, this.squeeze.read, this.particleTiming);
   }
 
   protected override disperseWanted(dm: number, kappaT: number, dispCells: number, bodies: boolean): boolean {

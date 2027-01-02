@@ -333,7 +333,7 @@
     {
       "name": "Clear leaves bare glass until the next pour",
       "shard": "logic",
-      "run": "npm run clearoil -- --owed=off,stale,bare",
+      "run": "npm run clearoil",
       "why": [
         "With the Beads dial up a new carpet of oil beads was on the glass half a",
         "second after Clear, and the app itself poured a dose of dye on the empty",
@@ -460,8 +460,8 @@
       "shard": "logic",
       "run": "npm run needle",
       "why": [
-        "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
-        "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
+        "PLAN 62-1: Glow Ink's needle cords on the real hands. One slow stroke at a time, over",
+        "in 1.9 s, which a beat that falls during it leans on; none in silence, on the other drum or with Sound Drive at nothing; the",
         "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
         "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
         "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame.",
@@ -1663,6 +1663,24 @@
         "late beat, lines that move, no tempo, no plate and stalled readings",
         "each do what the module says; the fade moves to whole bars; and the",
         "default is Now, which makes no lander. About twenty seconds."
+      ]
+    },
+    {
+      "name": "The plate keeps a live band's beat",
+      "shard": "sound2",
+      "pr": "own",
+      "run": "npm run livebeat",
+      "why": [
+        "A live band's beat (PLAN 14z-15). Ten recordings of bar bands said the",
+        "beat clock pressed about half the beats and put about half its",
+        "presses between them; where the bar grid is sure the clock now keeps",
+        "to the grid's beat (src/lib/beatFollow.ts). Six made styles with a",
+        "wandering tempo, from the mixer and in a hall with a crowd, a feed 30",
+        "dB quiet and one clipped, a bass drum between beats still pressed,",
+        "talking after a song pressing no more than before, and Beat Prediction",
+        "at nothing the show it was. The clock alone is the control and must",
+        "fail most of the bars. About half a minute, and it is about the ear, so a",
+        "PR that touches neither does not wait for it."
       ]
     },
     {
@@ -3129,7 +3147,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,georef,past512",
+      "run": "npm run reviewfaults -- --owed=past512",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3140,6 +3158,22 @@
         "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
         "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
         "still started at 30%."
+      ]
+    },
+    {
+      "name": "The lens pass makes, shades and draws no more than it must",
+      "shard": "lab",
+      "run": "npm run lenspass -- --owed=kept,own,half,noplate",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 34a-rev-3, 34a-rev-5, 34a-rev-6 (scripts/lenspass.mjs). Three costs of the Physics Lens that land on a",
+        "projector in the middle of a show. The app's own painter draws frames in the lab with a watch on the device,",
+        "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
+        "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
+        "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
+        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other twelve lines hold today and keep a fix",
+        "honest: the plate is there on every frame that shows or remembers it, and a mistake in a cartridge is told."
       ]
     },
     {
@@ -3190,6 +3224,45 @@
         "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
         "nothing built, so a half built feature fails. Proved against a trial build: all 34 lines pass, two",
         "right builds written another way pass too, and 33 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge's script sets its own numbers and nothing else, and ends when it goes wrong",
+      "shard": "lab",
+      "run": "npm run cartridgescript -- --owed=file,studio,where,starts,hears,sets,late,ends,stops,shader,passes,swap,wired,sealed",
+      "minutes": 0.3,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-31 (scripts/cartridgescript.mjs, scripts/cartridgescript-entry.ts). A shader sees one frame and",
+        "cannot count eight kicks. A cartridge may bring a small script that can: it hears the music about twenty",
+        "times a second and every kick, and sets up to sixteen numbers the shader reads as cg_values. It is a",
+        "stranger's script, so it runs behind the wall the add-ons run behind and the page believes nothing it",
+        "says. Held today: a cartridge with no script starts no worker, loads none of the wall, and is compiled",
+        "from the same text behind one group. The fourteen owed lines are the feature to build: the file, the",
+        "Studio keeping it, where it runs, when it starts, what it hears, what it may set, a second projector",
+        "told where the numbers stand, ten ways to go wrong that each end the script and not the picture, eight",
+        "ways to stop it, the numbers bit for bit in the shader and its passes, one cartridge's never in the next,",
+        "the frame, and the site's own rule for the worker's file. The app's half runs in Node with the real",
+        "shelf, bridge, wall and interpreter and a stand-in Worker. Each line is owed only for the miss it has",
+        "with nothing built. Proved against a trial build: 18 of 18 pass, and 56 planted faults each fail."
+      ]
+    },
+    {
+      "name": "A cartridge plays with the performer's own picture or video",
+      "shard": "lab",
+      "run": "npm run cartridgepictures -- --owed=file,studio,docs,reads,empty,cost,late,sixteen,pick,film,carried,wired,panel",
+      "minutes": 0.2,
+      "timeout": 6,
+      "why": [
+        "PLAN 34a-33 (scripts/cartridgepictures.mjs, scripts/cartridgepictures-entry.ts). A cartridge with no",
+        "pictures is compiled from the text it is compiled from today, behind one group, with the same five",
+        "textures, and asks the device for nothing while it runs. The thirteen owed lines are the feature to",
+        "build: a file asks for one or two places by name, the performer picks a file for each on the device, and",
+        "the shader reads it pixel for pixel, the right way up and nothing outside itself. A still is uploaded",
+        "once and a video once a frame; what plays keeps its own picture; a bitmap is closed when it goes; a file",
+        "that will not open is refused in a sentence; nothing is kept in the browser or sent anywhere. Each is",
+        "owed only for the miss it has with nothing built, so a half built feature fails. Proved against a trial",
+        "build: all 17 lines pass, and 86 planted faults each fail."
       ]
     },
     {
@@ -5062,9 +5135,10 @@
       "timeout": 12,
       "why": [
         "PLAN 62-2 (lib/fireLamp.ts, gpu/wgsl/plateFireLight.ts), the Embers look: a made song",
-        "played to the fire. It rises into the chorus in about two seconds and sinks in five, as",
+        "played to the fire. It rises into the chorus in about three seconds and sinks in six, as",
         "far for a quiet record; no thirtieth of a second moves the picture by 2% of white, next",
-        "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
+        "to nothing moves near ten a second, and a drum wakes one ember. Slow (62-2m): a flame",
+        "swells at most twice a second and a coal outlasts a beat. Its colour is Planck's.",
         "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
         "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
       ]
@@ -5101,6 +5175,23 @@
         "behind; three places left to run 3 to 10% of white; a thirtieth of a second under 2%), hit",
         "(every cord the look has under a loud song lights the two places and next to nothing else).",
         "About 2 min 40 s on SwiftShader here alone."
+      ]
+    },
+    {
+      "name": "Black Mirror: spikes lit only by the glints on them",
+      "shard": "lab50",
+      "run": "npm run blackmirror -- --owed=look,plate,hit",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 62-6 (scripts/blackmirror.mjs), Black Mirror: ferrofluid in the dark, lit by a few small",
+        "lamps far off. Held today: the spikes the plate draws are the ones laid, today's lamp lights",
+        "them, and the Magnet tool's magnet is past the onset. Owed until built, each word taken out by",
+        "the build: look (a Night look named Black Mirror, nothing pressing the glass, no cord on the",
+        "whole dish), plate (the dial at 0 is the plate to the byte; a level pool, water, dye and oil",
+        "exactly black; 80% of the light in six small patches of slope, where a shaded relief has half;",
+        "over 90% black; the glints creep), hit (a kick and a snare each stand spikes at a place of",
+        "their own within 0.3 s, hold them a second, sink them slowly and never flutter)."
       ]
     },
     {
@@ -9265,6 +9356,20 @@
       ]
     },
     {
+      "name": "Embers' liquid goes at under half the speed it was called very fast at",
+      "shard": "fifth",
+      "run": "npm run embersflow",
+      "timeout": 15,
+      "why": [
+        "PLAN 62-2m (scripts/embersflow.mjs): the owner called Embers very fast, and turning its Speed",
+        "down by a third slowed the clock to 44% and the liquid not at all (filmed: 3.9% of the picture's",
+        "width a second before, 5.0 after). What moves it is the snare's breath on water, and a real push",
+        "goes as far whatever Speed says. The look is syrup now: 0.44% of the dish a second at the middle",
+        "cell for December's 1.30. The control is December's water at today's Speed, 92% as fast as it was.",
+        "On a Mac shard, since Linux runners have no Vulkan; about 3 minutes on Mesa's in a cloud session."
+      ]
+    },
+    {
       "name": "Night Sea under a held breath stirs, and is calm when the breath stops",
       "shard": "fifth",
       "run": "npm run nightair",
@@ -11864,7 +11969,7 @@
     {
       "name": "The dye beside a drop of oil stays the pool's when a bubble grows by it",
       "shard": "lab53",
-      "run": "npm run bubbleoilside -- --owed=beside",
+      "run": "npm run bubbleoilside",
       "minutes": 1.6,
       "timeout": 12,
       "why": [
@@ -12271,7 +12376,7 @@
     {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,nematics,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",
@@ -12288,6 +12393,37 @@
         "mistake leaves the last good one drawing under live dials. Oobleck Drop's own shake",
         "stands waves the lens shows; its old shake (0.14) was flat. --owed names the lens",
         "types still drawn by formula; the session that rebuilds one takes its name out."
+      ]
+    },
+    {
+      "name": "The nematic lens is a liquid crystal between crossed polarizers, and is not there when off",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=1,2,3,7",
+      "minutes": 3,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: rods laid at known angles,",
+        "orders, dials, dyes and plate turns are drawn as sin^2(2(t-p)) sin^2(pi R/w) worked by",
+        "hand, within 0.003 as light; a half-charge defect shows two dark brushes and a whole one",
+        "four (the control). A turning liquid turns the rods at its rate; a shear tumbles them",
+        "with Jeffery's period. And the show's own line: a plate without it makes no texture, pass",
+        "or dispatch for it, the lens on with no activity changes no bit of the dye or velocity,",
+        "switched off it is let go, it makes no bind group once under way, and of every shipped",
+        "look only Living Silk asks for it, never on the back plate."
+      ]
+    },
+    {
+      "name": "The liquid crystal drives the plate, buckles and tears as the theory says",
+      "shard": "lab",
+      "run": "npm run lensnematics -- --only=4,5,6",
+      "minutes": 4.5,
+      "timeout": 12,
+      "why": [
+        "PLAN 34a-22-nematics (scripts/lensnematics.mjs), in the lab: a bend in the rods drives the",
+        "flow -Z div Q screened by the glass (Brinkman), and the plate's velocity takes it; at",
+        "Active Nematic 0 the liquid lies still. A slight bend grows at the linear theory's rate at",
+        "0.92 and dies at 0.05, a splay dies at either; nearly straight rods tear into half-charge",
+        "defects of both signs with none laid, and with no activity make none; a close pair at rest",
+        "meets and vanishes."
       ]
     },
     {
@@ -12319,6 +12455,68 @@
         "oil's capillary history (capLast, passes.ts). Dispatch counts are held exactly.",
         "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
         "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs)."
+      ]
+    },
+    {
+      "name": "A poured logo or picture is sharp, and goes when it should",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=pour",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f and 37x-12e-k, scripts/showlogo.mjs: the picture PR 2716 lays over the",
+        "poured dye at its own sharpness, in the Mac app's own plate helper. `enginehelper`'s",
+        "Logo Reveal passes with that pass missing, because the dye alone changes the picture.",
+        "Stripes two and a half screen pixels wide read near -190 levels with it and 0 without",
+        "(the control here). Held: a still and a logo land sharp, upright and in place on a dish",
+        "laid at any angle; a new look, Clear and the drain each take it away; the logo keeps",
+        "still while it is held and is swirled off by the liquid once let go. On a Mac shard,",
+        "since Linux runners have no Vulkan; a cloud session runs it on Mesa's software driver,",
+        "about a minute and a half. Not read: how it looks on Metal or a wall."
+      ]
+    },
+    {
+      "name": "A kept logo stays sharp until the next look",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=kept",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: Logo Reveal with Logo keep on, which is how the",
+        "show's set list asks for it, in the Mac app's own plate helper. The sharp picture",
+        "fades itself out from 17.7 s and is gone at 26, and only the hold stops that clock:",
+        "a hold that never reached it would lose the logo in the middle of an interval. Drawn",
+        "twenty seconds of show on, it reads the stripes it was poured with (-206 levels, then",
+        "-209). On a Mac shard, since Linux runners have no Vulkan; about 70 seconds on a cloud",
+        "session's software driver."
+      ]
+    },
+    {
+      "name": "The black card is cut to the logo that is loaded",
+      "shard": "fifth",
+      "run": "npm run showlogo -- --part=stencil",
+      "timeout": 6,
+      "why": [
+        "PLAN 50l-4f, scripts/showlogo.mjs: the Logo Stencil look of PR 2716, which `cutgels`",
+        "leaves out. A made logo that no turn or mirror maps to itself is loaded in the Mac",
+        "app's plate helper, and the places that should be black and lit are read: the right way",
+        "up, a logo on a white ground the same as one with a transparent ground, coloured parts",
+        "as coloured windows, out of focus with Lift, the same with the camera on (another path",
+        "in the frame), a star when no logo is loaded, and the look laid as a desk lays it. 40",
+        "seconds in a cloud session, 90 with no shaders kept from a run before."
+      ]
+    },
+    {
+      "name": "A logo loaded once stays on the shelf",
+      "shard": "browser4",
+      "run": "npm run logoshelf",
+      "timeout": 4,
+      "why": [
+        "PLAN 50l-4f, scripts/logoshelf.mjs: the saved logos of PR 2716, in the panel's own",
+        "section with the show's own handler, a plate that writes down the picture it is handed.",
+        "A client's logo is not built in, so this shelf is all that keeps it on the show's Mac.",
+        "A loaded logo is still there after a reload, one click hands the plate that picture,",
+        "the same picture is never kept twice and two with one file name are, a removed one stays",
+        "gone, a file that is no picture is never kept, and the free tier keeps nothing. Once on",
+        "the browser's database and once on the store used without one. Chromium, no GPU, 8 s."
       ]
     }
   ]
