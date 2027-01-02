@@ -74,7 +74,15 @@ const read = async () => {
     const v = q(L) * 4;
     out.push([r, Math.hypot(c[k] - c[k + 2], 2 * c[k + 1]), sq.gap[q(sq.n)], Math.hypot(vel[v], vel[v + 1]) * travel * dish / Math.max(seconds, 1e-6), (g.phaseIsLive ? ferro.data[q(ferro.n)] : 0) + (oil ? oil[v] : 0)]);
   }
-  return { cells: out, detail: window.chromaglassSettings().physicsLensDetail, adapter: window.chromaglassDebug().status?.renderer, steps: window.chromaglassDebug().status?.stepsPerSec };
+  return { cells: out, detail: window.chromaglassSettings().physicsLensDetail, adapter: window.chromaglassDebug().status?.renderer, steps: window.chromaglassDebug().status?.stepsPerSec, grid: L };
+};
+/** In the page: the share of a picture's pixels that are a plain middle grey, which no single lag gives: Newton's own greys are lighter or darker than it. */
+const greyIn = async (b64) => {
+  const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), cv = new OffscreenCanvas(im.width, im.height), x = cv.getContext('2d');
+  x.drawImage(im, 0, 0);
+  const d = x.getImageData(0, 0, im.width, im.height).data; let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]); if (hi - lo < 26 && hi > 110 && hi < 200) n++; }
+  return n / (d.length / 4);
 };
 const at = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(q * (a.length - 1))] : NaN);
 const mean = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
@@ -92,11 +100,13 @@ try {
     if (patch) await page.evaluate((p) => window.chromaglassSettings(p), patch);
     if (music) { await page.mouse.click(480, 360); await page.evaluate(() => window.chromaglassMusic?.()); }
     await page.waitForTimeout(settle * 1000);
-    const all = [], changes = [], names = [];
+    const all = [], changes = [], greys = [];
     let last = null, told = null;
     for (let k = 0; k < samples; k++) {
       const r = await page.evaluate(read);
-      if (shots) await page.screenshot({ path: join(shots, `${look}-${pi}-${k}.png`) });
+      // The middle of the plate, clear of the controls round it.
+      const shot = await page.screenshot({ clip: { x: 264, y: 144, width: 432, height: 432 }, ...(shots ? { path: join(shots, `${look}-${pi}-${k}.png`) } : {}) });
+      greys.push(await page.evaluate(greyIn, shot.toString('base64')));
       if (!r) { await page.waitForTimeout(1000); continue; }
       told = r;
       const scale = POLYMER_PASSES * (0.45 + 1.1 * (r.detail ?? 0.5));
@@ -113,7 +123,8 @@ try {
     const share = (rs, f) => rs.filter(f).length / Math.max(1, rs.length);
     const tell = (rs) => `lag ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.lag), q).toFixed(0)).join('/')} nm, speed ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.speed), q).toFixed(2)).join('/')} mm/s, gap ${at(rs.map((c) => c.gap), 0.5).toFixed(2)} mm`;
     const coloured = share(rows, (c) => c.chroma > 0.4 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
-    console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s, ${(other * 100).toFixed(0)}% of the dish ferrofluid or oil`);
+    console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s, solver ${told?.grid}, ${(other * 100).toFixed(0)}% of the dish ferrofluid or oil`);
+    console.log(`  drawn   ${(mean(greys) * 100).toFixed(0)}% of the middle of the picture plain grey (${greys.map((v) => (v * 100).toFixed(0)).join(' ')})`);
     console.log(`  whole   ${tell(rows)} (the tenth, the middle, the ninetieth)`);
     console.log(`  middle  ${tell(rows.filter((c) => c.r < 0.18))}`);
     console.log(`  outer   ${tell(rows.filter((c) => c.r > 0.32))}`);
