@@ -17,3 +17,6 @@ steps a second, half that at sixty; say what frame rate the take ran at)? On the
 clean along its whole length, and does the stroke still read as a needle drawn through ink and not as a line laid
 on still liquid? And do loud passages still run the threads together (62-1g), or was that this fault too? One page,
 both takes side by side.
+
+Since 2027-01-02 a stroke takes 1.9 s and not 0.42 (the owner found the look "very fast"), so the needle moves about
+a fifth as far in a step: count the teeth's spacing on main from before that change, and look at a stroke's first two seconds.

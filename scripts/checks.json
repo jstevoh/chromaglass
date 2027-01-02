@@ -460,8 +460,8 @@
       "shard": "logic",
       "run": "npm run needle",
       "why": [
-        "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
-        "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
+        "PLAN 62-1: Glow Ink's needle cords on the real hands. One slow stroke at a time, over",
+        "in 1.9 s, which a beat that falls during it leans on; none in silence, on the other drum or with Sound Drive at nothing; the",
         "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
         "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
         "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame.",
@@ -5062,9 +5062,10 @@
       "timeout": 12,
       "why": [
         "PLAN 62-2 (lib/fireLamp.ts, gpu/wgsl/plateFireLight.ts), the Embers look: a made song",
-        "played to the fire. It rises into the chorus in about two seconds and sinks in five, as",
+        "played to the fire. It rises into the chorus in about three seconds and sinks in six, as",
         "far for a quiet record; no thirtieth of a second moves the picture by 2% of white, next",
-        "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
+        "to nothing moves near ten a second, and a drum wakes one ember. Slow (62-2m): a flame",
+        "swells at most twice a second and a coal outlasts a beat. Its colour is Planck's.",
         "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
         "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
       ]
@@ -9262,6 +9263,20 @@
         "and 512 their third under 0.035 (0.011; 0.087 read in straight lines, the control). The stripes",
         "tell a 1024 film and no other width, so the film's own line is held at 2048 or more as well.",
         "About 2 minutes on SwiftShader: four films of forty frames at 1920."
+      ]
+    },
+    {
+      "name": "Embers' liquid goes at under half the speed it was called very fast at",
+      "shard": "fifth",
+      "run": "npm run embersflow",
+      "timeout": 15,
+      "why": [
+        "PLAN 62-2m (scripts/embersflow.mjs): the owner called Embers very fast, and turning its Speed",
+        "down by a third slowed the clock to 44% and the liquid not at all (filmed: 3.9% of the picture's",
+        "width a second before, 5.0 after). What moves it is the snare's breath on water, and a real push",
+        "goes as far whatever Speed says. The look is syrup now: 0.44% of the dish a second at the middle",
+        "cell for December's 1.30. The control is December's water at today's Speed, 92% as fast as it was.",
+        "On a Mac shard, since Linux runners have no Vulkan; about 3 minutes on Mesa's in a cloud session."
       ]
     },
     {
