@@ -456,7 +456,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // PLAN 50c-7d-5), made once per effect run beside the clocks; the frame's values its arguments.
   const drainFrame = makeDrain({
     fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
-    macroCamRef, activeLayerRef, dropMoveRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
+    beadsRef, macroCamRef, activeLayerRef, dropMoveRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
   });
   // The frame's grid and governor's rung, moved to the engine as they were (src/engine/frame/grid.ts,
   // PLAN 50c-7d-6), made once per effect run beside the drain; the frame's values its arguments.

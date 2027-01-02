@@ -666,7 +666,9 @@ export function makeDraw(
               CARTRIDGE_FRAME.wgsl = cs.wgsl;
               CARTRIDGE_FRAME.usesFeedback = cs.usesFeedback;
               CARTRIDGE_FRAME.mix = cs.mix;
-              CARTRIDGE_FRAME.paletteRgb = cs.paletteRgb;
+              // A built-in played from the shelf wears the look's colours, as it does when a look uses it as a lens (34a-10b).
+              if (cs.lookColours) writeHarmonyPalette(view.harmony, cs.palette, LENS_PALETTE_SCRATCH);
+              CARTRIDGE_FRAME.paletteRgb = cs.lookColours ? LENS_PALETTE_SCRATCH : cs.paletteRgb;
               CARTRIDGE_FRAME.params = cs.params;
             } else {
               const kind = Math.max(0, Math.min(BUILTIN_PHYSICS_CARTRIDGES.length - 1, Math.round(view.settings.physicsLensType ?? 0)));
@@ -678,7 +680,7 @@ export function makeDraw(
               LENS_PARAMS_SCRATCH.fill(0);
               for (let i = 0; i < builtIn.defaultParams.length; i++) {
                 const base = builtIn.defaultParams[i];
-                LENS_PARAMS_SCRATCH[i] = i === 0 ? base * scale0 : (i === 1 ? base * scale1 : base);
+                LENS_PARAMS_SCRATCH[i] = i === 0 ? base * scale0 : (i === 1 && !builtIn.detailOnly ? base * scale1 : base);
               }
               writeHarmonyPalette(view.harmony, builtIn.palette, LENS_PALETTE_SCRATCH);
               CARTRIDGE_FRAME.revision = 100000 + kind;

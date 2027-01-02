@@ -13,16 +13,19 @@ export interface MadeDraft {
   by: string;
   about: string;
   terms: string;
+  version?: string;
 }
 
 export interface MadeExportRequest {
   title: string;
   /** Optional guidance (for instance when exporting multiple items at once). */
   note?: string;
-  /** Pre-filled ONLY from the exported object's own `made` block — never from the account. */
+  /** Pre-filled from the item's own `made` block (or `chromaglass-maker` for your own unattributed item) — never from the account. */
   initial?: Made;
-  /** Several things in one file: what is typed goes only on those that say nothing about their maker. */
+  /** Several things in one file (or a built-in item): starts empty with no Version box, and remembers nothing. */
   multi?: boolean;
+  /** Initial value for the Version box (`made-export-version`); omitted when `multi` or unset. */
+  version?: string;
   onExport: (draft: MadeDraft) => void;
 }
 
@@ -31,10 +34,11 @@ const listeners = new Set<() => void>();
 const notify = () => { for (const fn of listeners) fn(); };
 
 export const emptyMadeDraft = (): MadeDraft => ({ by: '', about: '', terms: '' });
-export const draftOfMade = (made?: Made): MadeDraft => ({
+export const draftOfMade = (made?: Made, version?: string): MadeDraft => ({
   by: made?.by ?? '',
   about: made?.about ?? '',
   terms: made?.terms ?? '',
+  ...(version !== undefined ? { version } : {}),
 });
 
 export function askMadeExport(req: MadeExportRequest): void {

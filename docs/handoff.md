@@ -63,6 +63,15 @@ bar found after merge) puts that class of PR back on review before merge for a w
 When the same check is red on two deploys running, only the fix for it merges, from
 either tool, until a deploy is green.
 
+**A client's artwork never goes in the repository** (PLAN.md 37x-12k). The repository is
+public, and what is built from it is on every visitor's screen. A client's logo, picture,
+name or show material is loaded into the app on the show Mac ("Load a mark" keeps it in
+that Mac's own storage) and kept in the project's private files, never as a file under
+`src/` or `docs/`, a built-in row, a fixture, a film or still in a PR, or a word in a
+commit. Either tool that finds one in a diff holds the PR, as under "Ready, review,
+merge", before anything else. On 2027-01-01 a client's logo merged as a second built-in
+of the Saved Logo shelf and was live for an hour and a half; it is still in the history.
+
 ## Mac releases are the native app only
 
 Since 2027-01-01 no new Electron app is built or released, by either tool (the owner, that
@@ -413,6 +422,29 @@ the same way, pinned to its green head, by Antigravity or by any Claude Code ses
 finds it green; no `PASS` is written for it. A clean merge of `main` after a `PASS` (no
 conflict to resolve) needs no new review, only the green; a merge that resolved a
 conflict does, of the resolution alone.
+
+**Holding a PR.** A comment does not hold a merge. PR 2716 was `Review owed: none`; the
+owner was asked about a file in it and answered that it comes out, both on the PR, and
+it merged on its green head a few minutes later with the file in, because a pinned merge
+reads the head and the checks and nothing else. So a hold is a label (PLAN.md 37x-12k):
+whoever needs a PR to wait, a session of either tool or the owner, adds `review-owed` and
+posts one comment whose first line is
+
+```
+HOLD #2716 head 5e68d109ba9b...
+```
+
+then the reason and what lifts it. From that moment the PR owes a review before merge
+whatever its body says: nobody merges it but a Claude Code session, on a `PASS` that
+names the hold and how it was met, and the `PASS` takes the label off. A hold is for
+what a merge cannot take back (something private or a client's in a public repository, a
+key, a deploy the owner has said no to), not for a doubt about the physics: that is a
+review comment and the PR merges. And whoever merges a PR that owes none reads its
+labels in the same step as the merge, not from memory of an earlier look:
+
+```
+gh pr view <n> --json labels,headRefOid
+```
 
 ## Claude Code's review pass
 
