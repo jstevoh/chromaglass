@@ -3,7 +3,7 @@
 Ships: 19ak-108
 
 Eighteen liquid checks were red in the full runs of late December. Ten of them have a cause now.
-Two were faults, and six described a look as it was before the owner changed it. The owner said
+Two were faults in the counting, one is a fault in the oil at the rim, and six described a look as it was before the owner changed it. The owner said
 yes to bringing those six up to date (2027-01-02); no pass mark was made easier.
 
 **Kick bubbles counted one kick twice** (`npm run kickbubbles`). The kick's air has been a cord's
@@ -18,10 +18,15 @@ both now.
 **The dish.** On 2026-12-26 the owner flattened Lava Pop's dish (Plate Shape 0.5, then 0.2, then
 0.05). Three checks took the dish from the look, though what they ask is about the glass and the oil,
 and their marks were measured on the domed one. Each names the dish (0.5) now:
-MEASURED_DISH
+- `npm run edgesteps`' control at 384² read 0.058 and asks 0.08; on the domed dish 0.117.
+- `npm run macrodish` asks that over 5% of a stir is left: 1.4% on the flat dish, 6.0% on the domed one.
+- `npm run oilkept` asks that a press spreads the oil by over 20%. It read 19.9%: the look's oil has been
+  thinner since 1e87b7a4 and runs past the rim into the beads (63.6% to 29.0% on the domed dish),
+  and the flat dish took the rest. On the domed dish that line passes, and **another line is red for
+  a real fault the flat dish was hiding** (19ak-113, below). It is left red.
 
 **The closeup bubble's film** (`npm run filmlook`). The closeup's bubble was about 60% see-through
-until 98ec642e made it solid, so its film shows more: colour added 2.70 to 4.57 in the cloud, and
+until 98ec642e made it solid, so its film shows more: colour added 2.70 to 4.6 in the cloud, and
 4.7 on a Mac against a limit of 3.1. That limit is a quarter of the rainbow bubbles wore before
 38h-6, read on the see-through bubble (12.5). The same rainbow put back reads 13.7 on the old
 bubble and 22.5 on the new, 1.64 times as much, so the reference is 20.5; still a quarter of it.
@@ -33,7 +38,14 @@ Collapse wears a blue side gel at 0.90. Each is named; any other look that sets 
 
 ## Found
 
-- **19ak-108** (S, shipped here): the eight reds above.
+- **19ak-108** (S, shipped here): the reds above, but for `oilkept`'s rim line.
+- **19ak-113** (M, open, physics): a kicked glass packs the oil at the rim of a domed dish past full.
+  Most looks wear that dish (Plate Shape 0.5). Largest share, `npm run oilkept` line 2, at most 1.05
+  (Lava Pop with its older, thicker oil, the same plate at each commit): 1.010 through 8a6b316f;
+  1.96 at 0fe81d9f (38w-19e, the held press's rim, `wgsl/fluid/gap.ts`), in the middle of the plate;
+  1.062 by 590a7706 (59-57m), at the rim; 1.110 at 2d5bae8a (38h-16cy, `capFace.ts`); 1.113 on main,
+  and 1.122 with today's thinner oil. Two causes, so two fixes: what the held press left at the
+  rim, then the capillary step's share of it.
 - **19ak-109** (M, open): `npm run fx` on the newer GPU. With no effect on, drawing through the effects
   changes single pixels by 29 to 43 steps of 255 (limit 10), and 1 step on the older Mac. Two runs
   of the same build differ by 8. It is not the HDR screen (`&screen=sdr` reads the same), nor the

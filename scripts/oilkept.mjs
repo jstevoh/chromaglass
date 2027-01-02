@@ -148,10 +148,18 @@ const REST = 0.03;
 /*
   Plate Shape, named here and not taken from the look. The three asks are how
   the glass keeps, moves and gives back its oil, and SPREAD was measured on
-  the domed dish of the default (0.5). On 2026-12-26 the owner flattened Lava
-  Pop's own dish (0.05, presetsCrowd.ts): a press on a flat dish drives less
-  oil out of the middle (+19.9% against +60.5% at 0.2), so ask 3 went red
+  the domed dish of the default (0.5). Since 2026-12-26 Lava Pop's own dish is
+  all but flat (0.05, presetsCrowd.ts) and its oil a thinner lamp oil. The
+  thinner oil runs on past the rim into the beads, so the area on the plate
+  grows less (+63.6% to +29.0% on the domed dish), and the flat dish takes the
+  rest (+23.1% at 0.2, +19.9% at 0.05): ask 3 was red by a tenth of a percent
   with nothing wrong in the glass or the oil.
+
+  ASK 2 IS RED ON THIS DISH, AND THAT IS A FAULT IN THE APP (PLAN 19ak-113):
+  the oil at the rim packs to 1.12 of full, with the old thick oil 1.11, where
+  it packed to 1.01 until 0fe81d9f (the held press, 1.06 once 590a7706 had
+  mended its worst) and 2d5bae8a (the capillary step, 1.11). Lava Pop's flat
+  dish hid it. Most looks wear the domed one, so the dish stays 0.5 here.
 */
 const DOMED = 0.5;
 /*
