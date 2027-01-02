@@ -45,8 +45,14 @@ import { VIDEO_BASE } from '../presetsVideo';
  * Moiré Star after Classic is the same dish twice. The look now on the plate
  * and the last `RECENT` picks are left out by that liquid, which is what makes
  * a run of presses read as a tour of the looks rather than a coin with seven
- * faces landing on the same one. When everything is excluded (a pool of two),
- * the memory gives way before the pick does.
+ * faces landing on the same one. When a pool has no more liquids than `RECENT`,
+ * remembering all `RECENT` empties the pool and drops straight to anything but
+ * the plate — bouncing between two looks — so the filter gives way from the
+ * oldest end to half the pool's liquids (`floor(n / 2)`), keeping the pick
+ * random while touring the pool. Pools larger than `RECENT` (the shipped set
+ * among them) keep the full `RECENT` memory. When everything is still excluded
+ * (a pool of one liquid, or a `currentId` outside a tiny pool), the memory
+ * gives way before the pick does.
  *
  * Every pick is a whole shipped look, tuned by hand, so a random pick is as
  * physically plausible as choosing one from the menu: nothing here mixes them.
@@ -82,12 +88,21 @@ export function pickLook(
   rand: () => number,
   { currentId = null, locked = () => false }: { currentId?: string | null; locked?: (pack: Preset['pack']) => boolean } = {},
 ): Preset | undefined {
-  const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
+  const playable: Preset[] = [];
+  const liquids = new Set<string>();
+  for (const p of pool) {
+    if (p.settings.macroMode || locked(p.pack)) continue;
+    liquids.add(liquidOf(p.id));
+    if (p.id !== currentId) playable.push(p);
+  }
   const dishSize = new Map<string, number>();
   for (const p of playable) if (!p.pack) dishSize.set(liquidOf(p.id), (dishSize.get(liquidOf(p.id)) ?? 0) + 1);
   const houseWeight = (p: Preset): number => 1 / (dishSize.get(liquidOf(p.id)) ?? 1);
 
-  const away = new Set(recent);
+  // Only pools up to RECENT need a smaller window; larger pools keep the full
+  // RECENT memory (not floor(n / 2), which would cut a 70-liquid pool to 35).
+  const memory = liquids.size > RECENT ? RECENT : Math.floor(liquids.size / 2);
+  const away = new Set(memory > 0 ? recent.slice(-memory) : []);
   if (currentId) away.add(liquidOf(currentId));
   let fresh = playable.filter(p => !away.has(liquidOf(p.id)));
   if (!fresh.length && currentId) fresh = playable.filter(p => liquidOf(p.id) !== liquidOf(currentId));
@@ -107,7 +122,12 @@ export function pickLook(
   let chosen = fresh[fresh.length - 1];
   for (const p of fresh) { r -= weight(p); if (r < 0) { chosen = p; break; } }
 
-  recent.push(liquidOf(chosen.id));
+  // Keep one entry per liquid, newest last, without shrinking the shared show
+  // memory when one pick comes from a smaller pool.
+  const picked = liquidOf(chosen.id);
+  const prior = recent.indexOf(picked);
+  if (prior !== -1) recent.splice(prior, 1);
+  recent.push(picked);
   if (recent.length > RECENT) recent.shift();
   return chosen;
 }

@@ -190,7 +190,7 @@ export function makeLoop(refs: LoopRefs) {
 
       // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
       stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
-        magnetFor, roomDrive, roomReading, filmDrive, filmReading);
+        magnetFor, roomDrive, roomReading, filmDrive, filmReading, realDt);
 
       // GPU fields come back to the CPU once per frame for the readers below
       for (const fluid of fluidsRef.current) fluid.syncFromGpu();
