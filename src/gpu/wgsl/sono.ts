@@ -427,7 +427,13 @@ const SPREAD: f32 = ${f(SONO_STAR_M)};
   return out;
 }
 // The normal law's sum up to x (the tanh form is within 2% of it, which no eye sees in a star's edge).
-fn upTo(x: f32) -> f32 { return 0.5 + 0.5 * tanh(0.8 * x + 0.045 * x * x * x); }
+// Six widths out it has long been 0 or 1, and held there: a graphics chip makes tanh from two exponentials,
+// and past about 90 both are infinite and their ratio is not a number. A bubble that crossed 3 mm in a step
+// left black dashes along its trail that way, in the first picture this lens ever drew.
+fn upTo(at: f32) -> f32 {
+  let x = clamp(at, -6.0, 6.0);
+  return 0.5 + 0.5 * tanh(0.8 * x + 0.045 * x * x * x);
+}
 @fragment fn fs(q: Out) -> @location(0) vec4f {
   let len = max(q.line.x, 1e-3);
   let run = select((upTo(q.at.x) - upTo(q.at.x - len)) / len, exp(-0.5 * q.at.x * q.at.x) * 0.39894228, len < 0.05);

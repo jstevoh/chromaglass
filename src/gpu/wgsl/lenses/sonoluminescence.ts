@@ -43,9 +43,21 @@ import { LENS_SURFACE_WGSL } from '../lensSurface';
 import { SONO_FLASH } from '../../../lib/sono';
 
 /** How long the picture is exposed for: what a bubble light of one on a square millimetre comes to on screen. */
-export const SONO_EXPOSURE = 0.9;
+export const SONO_EXPOSURE = 3.4;
 /** How much of the loose light a unit of dye sends up out of the liquid, each primary. */
 export const SONO_SCATTER = 2.4;
+
+/**
+ * The loose light against a star's, as the eye gets them. A bubble shines every
+ * way: what leaves the liquid straight up is its light over a whole sphere,
+ * thinned by the square of the liquid's index as it fans out at the surface
+ * (1 / (4 pi n2)). Of the rest, the share outside the two cones that get out,
+ * cos(asin(1 / n)) = 0.66, is shut in the sheet by total reflection, and a dye
+ * that scatters it sends half of it up, as evenly as paper does (1 / pi). So
+ * the glow has 0.66 * 0.5 * 4 * 1.333^2 = 2.35 of a star's brightness for the
+ * same light: most of what a dish of these shows is its dye, lit from within.
+ */
+export const SONO_LOOSE = 4 * 0.5 * Math.sqrt(1 - 1 / 1.333 ** 2) * 1.333 ** 2;
 
 const f = (v: number) => {
   const s = v.toPrecision(9);
@@ -57,6 +69,7 @@ export const SONOLUMINESCENCE_BODY_WGSL = /* wgsl */ `
 const SONO_FLASH: vec3f = vec3f(${SONO_FLASH.map(f).join(', ')});
 const SONO_EXPOSURE: f32 = ${f(SONO_EXPOSURE)};
 const SONO_SCATTER: f32 = ${f(SONO_SCATTER)};
+const SONO_LOOSE: f32 = ${f(SONO_LOOSE)};
 
 // The loose light through a cubic B-spline: its cells are two and a half millimetres, and read straight they showed as squares.
 fn sonoGlowAt(fuv: vec2f) -> vec3f {
@@ -93,7 +106,7 @@ fn cartridge(uv: vec2f) -> vec4f {
     let most = max(dye.r, max(dye.g, dye.b));
     let body = 1.0 - exp(-SONO_SCATTER * most * max(cell.liquid, 0.0) / LENS_REST_M);
     let hue = vec3f(1.0) - 0.9 * dye / max(most, 1e-4);
-    light = (stars + sonoGlowAt(fuv) * body * hue) * SONO_FLASH;
+    light = (stars + SONO_LOOSE * sonoGlowAt(fuv) * body * hue) * SONO_FLASH;
   }
   // An eye and a film both close up on a strong light: a crowd of bubbles comes up to white and not past it.
   let shade = vec3f(1.0) - exp(-SONO_EXPOSURE * max(param(0u), 0.0) * max(light, vec3f(0.0)));
