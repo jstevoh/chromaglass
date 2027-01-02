@@ -60,7 +60,9 @@ export function FavPickToggle() {
 }
 
 /** A look chip's star: a mark on a starred look, and in the starring mode the button that takes the chip's tap. */
-export function FavMark({ id, name }: { id: string; name: string }) {
+// It takes the look whole and under a two-letter name, not its id and name
+// apiece: PhoneStage had seventeen bytes fewer once main's own work had landed in it.
+export function FavMark({ of: { id, name } }: { of: { id: string; name: string } }) {
   const on = useFavorites().includes(id);
   const pick = usePicking();
   if (!pick && !on) return null;

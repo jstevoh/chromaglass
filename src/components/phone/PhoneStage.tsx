@@ -1040,7 +1040,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                     >
                       {/* A pack's look without the pack wears the lock its row wore (PLAN 49j), over the chip's foot. */}
                       {locked && <TierLockBadge label="Pro" className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 text-[11px]" />}
-                      <FavMark id={l.id} name={l.name} />
+                      <FavMark of={l} />
                     </LookChip>
                       {own && (p.onExportLook || p.onDeleteLook) && (
                       <div className="flex">
