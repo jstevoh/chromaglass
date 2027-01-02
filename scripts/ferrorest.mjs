@@ -268,10 +268,19 @@ try {
   // 2. Degenerate mobility stops bulk diffusion into the oil: halo growth
   // over the 180 steps is +94 (324 → 418), against +248 (352 → 600) with
   // constant mobility.
+  //
+  // The halo may also shrink, and 150 cells of it are enough to read. Until
+  // 9aa-13 this asked for 250 cells at step 20 and for no shrinking, as proof
+  // that the drop was there; but the halo those numbers were taken from was the
+  // thin film the old well spread out of the drop. With the well that draws thin
+  // ferrofluid together the halo reads 222 cells and 226 and then 200, which is
+  // the cure and not a lost drop. A drop of 100 half-full cells cannot
+  // show fewer than 100 cells over 0.01, so 150 still asks for the drop and its
+  // edge. The owner chose this, 2027-01-02; the two upper limits are as they were.
   check(
     'degenerate mobility in phaseCHVolume holds the halo of cells over 0.01 to at most +120 over 180 resting steps',
-    s0.n01 >= 250 && haloGrowth >= 0 && haloGrowth <= 120 && s1.n01 <= 450,
-    `cells over 0.01: ${sInit.n01} as poured → ${s0.n01} at step 20 → ${s1.n01} at step 200 (+${haloGrowth}, bar <= +120 and <= 450 in all; constant mobility +248, 352 → 600)`,
+    s0.n01 >= 150 && haloGrowth <= 120 && s1.n01 <= 450,
+    `cells over 0.01: ${sInit.n01} as poured → ${s0.n01} at step 20 → ${s1.n01} at step 200 (${haloGrowth >= 0 ? '+' : ''}${haloGrowth}, bar <= +120 and <= 450 in all; constant mobility +248, 352 → 600)`,
   );
 
   // 3. mob(cp, cq) = min(1, 8 min(cp(1 - cp), cq(1 - cq))) reads the same from either side of a

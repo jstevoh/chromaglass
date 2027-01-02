@@ -38,15 +38,15 @@ spikes 7/7, domes 4/4, ferrohold 5/5, ferrolook 10/10, ferrofront 12/12, ferroki
 7/7, ferrofilter 21/21, thickwalls 6/6, bondmaze 5/5, ferrohands 4/4, ferrodroplook 7/7, magnetgain
 5/5. Red on the same lines as `main`: ferropour 15/16, ferropress 6/7, ferrodye 3/5, standing 4/5.
 
-**Three guards it crosses, each set while the haze was there.** Whether they move is the owner's call
-(`docs/plan/needs/9aa-13-three-guards.md`).
+**Three guards moved, each set while the haze was there.** The owner chose all three, 2027-01-02.
 
 - `ferrorest`, the thin halo: 222 cells, then 226, then 200. The guard wants 250 or more and no
   shrinking; on `main` the halo grew 222, 256, 286. A shrinking halo is the fix.
+  Now 150 or more, and it may shrink; the two upper limits stay.
 - `ferrodrag`, line 3: the dragged body keeps 55 of 112 half-full cells and the guard wants half, 56.
-  `main` keeps 55 of 110.
+  `main` keeps 55 of 110. Now 45%.
 - `ferrodrop`, the drop's height: 1.277 against 1.359, 6.0% low where 6% is allowed. `main` reads
-  1.291, 5.0% low. The drop is 6.5 cells in radius, so its edge is much of it.
+  1.291, 5.0% low. The drop is 6.5 cells in radius, so its edge is much of it. Now 7%.
 
 ## Found
 
