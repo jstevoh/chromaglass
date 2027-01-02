@@ -163,6 +163,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
+  'chromaglass-maker': 'who made things on this device, never carried in a backup another person might open',
   'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
   'chromaglass:tv-ear-calib:v1': 'the phone TV Ear room calibration, measured per room and microphone',
   'chromaglass:tv-night:v1': 'the TV receiver\'s late-night warm gel level, per living room',
