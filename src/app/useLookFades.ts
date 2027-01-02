@@ -528,14 +528,18 @@ export function useLookFades({
 
   /** For the debug hook (`useCheckHooks`), which is installed once and calls through this. */
   const goLookNowRef = useRef<((presetId: string, seconds?: number) => void) | null>(null);
-  /** The same, for a look that was never armed — the palette's ⇧⏎. */
-  const goLookNow = useCallback((presetId: string, seconds = fadeSeconds) => {
+  /**
+   * The same, for a look that was never armed — the palette's ⇧⏎. At once,
+   * unless `on` asks for a place in the music: Shuffle's timer hands the
+   * room's Go On here (lib/shuffle.ts, PLAN 14z-9).
+   */
+  const goLookNow = useCallback((presetId: string, seconds = fadeSeconds, on: GoOn = 'now') => {
     const up = isUserPresetId(presetId) ? userPresetsRef.current.find(p => p.id === presetId) : null;
     const built = up ? undefined : findPreset(presetId);
     const look = up ? { id: presetId, name: up.name, settings: up.settings }
       : built ? { id: built.id, name: built.name, settings: built.settings } : null;
-    if (look) sendLook(look, seconds);
-  }, [fadeSeconds, sendLook]);
+    if (look) landLook(look, seconds, on);
+  }, [fadeSeconds, landLook]);
   goLookNowRef.current = goLookNow;
 
   /*

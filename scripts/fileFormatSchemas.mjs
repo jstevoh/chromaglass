@@ -105,6 +105,7 @@ function stringSettingSchema(key, mod) {
   if (key === 'dropMove') return { type: 'string', enum: [...mod.DROP_MOVE_IDS] };
   if (key === 'plateScale') return { type: 'string', enum: [...mod.PLATE_SCALES] };
   if (key === 'onNewSong') return { type: 'string', enum: [...mod.ON_NEW_SONG_MODES] };
+  if (key === 'lookShuffle') return { type: 'string', enum: [...mod.LOOK_SHUFFLE_MODES] };
   if (key === 'goOn') return { type: 'string', enum: [...mod.GO_ON_MODES] };
   if (key === 'renderStyle') return { type: 'string', enum: [...mod.RENDER_STYLES] };
   if (key.endsWith('Blend')) return { type: 'string', enum: [...mod.MIX_BLENDS] };

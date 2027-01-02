@@ -144,6 +144,7 @@ const OTHERS = {
   'chromaglass-song-shows': '[{"id":"s1","song":{"title":"Dark Star"},"actions":[]}]',
   'chromaglass-action-sets': '[{"id":"a1","name":"Kick blooms","actions":[]}]',
   'chromaglass-follow-songs': '0',
+  'chromaglass-favorites': '["classic","user-x"]',
   'chromaglass-custom-liquids': '[{"id":"custom-honey","name":"Honey"}]',
   'chromaglass-tool-amounts': '{"dropper":0.4}',
   'chromaglass-music-settings': '{"drive":0.7}',
