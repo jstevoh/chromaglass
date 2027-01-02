@@ -30,8 +30,9 @@
  * (frames a second, the helper's footprint) is the soak's own reading there:
  * docs/plan/needs/54r-1n-s2-wall-mbp.md.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 
 export function minuteCore({ check, probeSays, root }) {
   const run = (events) => {
@@ -85,7 +86,7 @@ export function minuteCore({ check, probeSays, root }) {
   const app = join(root, 'mac/Sources/ChromaGlassNative');
   // The plate is one file today and is being split (13-native-6b-22c): every file of its
   // name is read, so a pure move between them keeps these lines true.
-  const plate = tight(readdirSync(app).filter((f) => /^DawnPlate.*\.swift$/.test(f)).sort().map((f) => readFileSync(join(app, f), 'utf8')).join('\n'));
+  const plate = tight(dawnPlateSource(root));
   const meter = tight(readFileSync(join(app, 'PlateMinuteReport.swift'), 'utf8'));
   const show = tight(readFileSync(join(app, 'ShowWindow.swift'), 'utf8'));
   const page = readFileSync(join(root, 'scripts/nativesoakPage.mjs'), 'utf8');

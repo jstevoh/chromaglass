@@ -3,7 +3,7 @@ Need: mac
 Mac: any
 Item: 19ak-30h
 Run: npm run startup
-Waits: 19ak-30h's reading on a real GPU (the cloud proves the lens list in the lab on software WebGPU, where the app loses its device too often to finish the list built behind the show, 19ak-30j)
+Waits: 19ak-30h's reading on a real GPU (the cloud proves the lens list in the lab on software WebGPU, where the app loses its device too often to finish the list built behind the show, 19ak-30r)
 Added: 2027-01-02
 
 With 19ak-30h in, the line "no pipeline was built on a frame, opening or across all N

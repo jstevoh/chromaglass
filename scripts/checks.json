@@ -372,7 +372,26 @@
         "own glass in a flow model of its own: straight, the liquid goes back where it",
         "was; rolled (Glass Roll), its own motion is three times that or more and under",
         "two fifths of what moves is the whole picture; at 0 the press is the old one",
-        "bit for bit, and the glass comes all the way up when the kicks stop."
+        "bit for bit, and the glass comes all the way up when the kicks stop. And a",
+        "forgotten hand is a new hand (19ak-30j): a song render forgets the glass when",
+        "it begins, the hand kept its place round the dish, and the same song and seed",
+        "drew 232 of 240 frames differently the second time."
+      ]
+    },
+    {
+      "name": "A question the engine's worker never answers ends, and says which it was",
+      "shard": "logic",
+      "run": "npm run engineside",
+      "timeout": 2,
+      "why": [
+        "PLAN 19ak-30p: the black box check with the engine in its worker stopped at its",
+        "12-minute timeout on the Mac, twice, with nothing printed for eleven minutes. A",
+        "wait in scripts/engineside.mjs read its timeout only between asks, so a worker",
+        "that took a question and never answered held the harness for the life of the",
+        "job, and the run could not say which question it was. On a stand-in page and",
+        "worker (no browser): a wait ends at its timeout, its error is not that of a",
+        "condition that stayed false, an evaluate given a limit names the question and",
+        "says whether the page still answers, and nothing that was only slow is failed."
       ]
     },
     {
@@ -1587,12 +1606,15 @@
         "half-time, shuffle, tumbao, funk, waltz, a slow six-eight, five-four,",
         "seven-eight, samba, dembow, drum-and-bass, and a slow-six-eight under",
         "70 a dotted beat), each on a click and with the tempo wandering 3 %.",
-        "The six added by 57-36 wait in --owed until the ear learns them; an",
-        "owed style whose every line passes fails the run so the flag comes",
-        "off. The beat a real beat, the bar the style's own length, the one",
+        "The six added by 57-36 wait in --owed until the ear learns them, line",
+        "by line as each reads today (scripts/barweight.owed.json): an owed",
+        "line that passes fails the run, so does one that is red with other",
+        "numbers, and so does any other line of theirs that goes red. The beat a",
+        "real beat, the bar the style's own length with the one placed, the one",
         "never called on another beat; every full press on the half beat the",
-        "low end lands hardest on, none taken for the end of a fill, and the",
-        "phone's line naming it. The control weighs the same kicks from the",
+        "low end lands hardest on, none taken for the end of a fill by an ear",
+        "that pressed something, and the phone's line naming it. The control",
+        "weighs the same kicks from the",
         "one, as it was, and presses nothing in the two styles that leave the",
         "one empty. And the off-beat (57-34): the hits that answer the weight,",
         "on the style's own places and never on the weight, where a hand on",
@@ -3015,7 +3037,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=holdzero,bind,matrix,georef,order,past512,oscroot,oscrange",
+      "run": "npm run reviewfaults -- --owed=holdzero,bind,georef,order,past512,oscroot,oscrange",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3187,8 +3209,18 @@
         "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
         "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
         "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
-        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
-        "three lines in about twenty seconds. No GPU, so `browser`."
+        "another version, a silent TV, a TV switched off, a late failure, two starts. A second",
+        "pass gives the stand-in the listener the phone apps have (`listen`, `stopListening`,",
+        "`listeningState`, `level`, `listening`), for listening with the screen off: the page",
+        "asks nothing of the screen when it opens, Listen goes to that listener with the link's",
+        "token and never to the web view's microphone, its level moves the meter, a call is",
+        "said, also one that came behind a locked screen, Stop stops it, and a late answer",
+        "stops nothing. The room's profile is read there too, since on a phone that listener",
+        "is the only ear: a saved profile goes to it with `listen`, is taken away for a",
+        "calibration run and the run's own given after, the run is made of the unshaped",
+        "readings the listener tells, and a run that heard nothing saves nothing (the second",
+        "review found an empty profile saved over a good one). Forty-six lines in about twenty",
+        "seconds. No GPU, so `browser`."
       ]
     },
     {
@@ -3422,6 +3454,32 @@
         "Art-Net out and in, MIDI through CoreMIDI and a Link session, in",
         "scripts/macshell-rig.mjs) needs a Mac on macOS 26: that part is",
         "`npm run macshell` by hand there until 13-native-4 packs the app."
+      ]
+    },
+    {
+      "name": "The checks read the Mac app's plate as one class, every file of it",
+      "shard": "logic",
+      "run": "npm run dawnplatesource",
+      "always": true,
+      "why": [
+        "PLAN 13-native-6b-22d: the Mac app's plate is one Swift class in six files named for it (the class itself in",
+        "four, the types it is made with in two), and sixteen reads in ten check scripts took its text. Thirteen of",
+        "them, in eight scripts, named the class's own file alone, so a function moved to a file beside it fell out",
+        "of what those checks hold, and that file, 431 bytes under the size limit on 2027-01-02, could not be split",
+        "without a check going red or blind. The other three listed the files, each with a pattern and a sort of its",
+        "own. scripts/dawnPlateSource.mjs is now the one reader: every DawnPlate*.swift of the folder, the class's",
+        "own file first, the rest by name, a new line between two. Nine lines: the order is one answer for every",
+        "order a folder could list five names in; a stray file is left out; names with no class file are refused; a",
+        "function that lives only in a second file, or behind a link, is read, once; the text begins with the class's",
+        "own file whole, so a check that finds its place by position finds the place it found before; a comment on a",
+        "file's last line does not take the next file's first line with it; a part of the class written anywhere else",
+        "under mac/ is named; the repository's own folder is read whole, each file in order, with no part of the",
+        "class outside it; and no script but the reader names the class's own file or lists its files outside a",
+        "comment, and the reader hands out no name to build a path from. Then eleven faults are written into copies",
+        "of the reader, one at a time, and each has to turn its lines red, so every one of the nine has been seen red",
+        "by the end of each run. What it cannot see: a path built from pieces, one name picked out of the reader's",
+        "list, and an extension made under another name for the class. The last of the nine reads every script, which",
+        "no trace can name, so the check runs on every pull request (under a second)."
       ]
     },
     {
@@ -4300,6 +4358,28 @@
         "deep drop still standing two seconds on with the film thinned ahead of it. Owed until a pour brings",
         "its volume. Held today: Pool Depth 0 makes no pool, and the same drop laid by hand makes the shape",
         "only when the film reaches past the drop's edge."
+      ]
+    },
+    {
+      "name": "A shallow pool keeps what was poured on it when its levelling clock runs out",
+      "shard": "lab",
+      "run": "npm run poolkeep -- --owed=hill,water,rest",
+      "minutes": 7,
+      "timeout": 20,
+      "why": [
+        "PLAN 47g-21: the pool's layer lives on a clock, five levelling times of a small bump on the pool at",
+        "rest and never more than two minutes, and is dropped when it runs out whatever stands on it. Syrup",
+        "from the Pour tool, held two seconds, read in the texture the plate is handed: on a tenth of a",
+        "millimetre a hill 0.38 mm high is drawn one frame and gone the next at 120 s, on one millimetre",
+        "0.27 mm at 7.7 s, and with it all the water the pour brought. Asked: the pool handed at every look",
+        "half a second apart with no more than a quarter of its hill gone between two, its top going down",
+        "past the clock's end at six tenths or more of the pace it had before, the water kept to half a",
+        "percent, and a pool that is level costing a step a twentieth of the layer's work at the most",
+        "(workgroups counted on the device's own compute passes), a poured one too, 3 s after it is level:",
+        "so a longer clock, a pool frozen at the clock's end and a layer that never stops each fail a line.",
+        "Owed until the pool's life is its surface and not a clock. Held today: a level pool handed as deep",
+        "as laid, a drop and a film added to the pool as it stood, an uneven pool still being levelled ten",
+        "seconds on, and Pool Depth 0 ending the pool at once."
       ]
     },
     {
@@ -12055,6 +12135,37 @@
         "and held to Kodak TRI-X 7266's published curve (data sheet H-1-7266), with only the",
         "exposure index and the screen's white free. A print made from the curve passes the",
         "same fit. --owed=curve until the stock is that curve; the build takes the id out."
+      ]
+    },
+    {
+      "name": "The air's bookkeeping costs nothing where there is no air",
+      "shard": "lab8",
+      "home": "software",
+      "run": "npm run airoffair -- --owed=idle,same",
+      "minutes": 4.9,
+      "timeout": 10,
+      "why": [
+        "PLAN 52-13a-9 (scripts/airoffair.mjs): on a made 128^2 thin-gap plate with oil, dye,",
+        "heat and one push (7 substeps on none/small, 9 on half with the heat patch), always",
+        "run on software WebGPU so readings compare. Compares no air, one small bubble (1/256",
+        "tiles = 0.39%), and a plate half covered in air (49.8% cells, 140/256 tiles = 54.7%).",
+        "Prints median step times and spread over nine interleaved turns; GPU cell counts",
+        "divided by 128^2 * expected dispatches carry line idle (owed) because SwiftShader",
+        "spread exceeds gap/3 and even an immediate tile early-exit still reads 2.489 on",
+        "SwiftShader. Line air (control) holds half-air at valid substeps, slower by more than",
+        "small's spread, every expected dispatch run, and >= 45% of plate cells on all 8",
+        "kernels with small > 0. A dispatch is counted on the GPU, by the invocation at the",
+        "origin: the air kernels are dispatched indirectly, so the page encodes 131 where 27",
+        "run, and a count of calls passed with every third one dropped. Line same (owed)",
+        "fails if idle passes without solver.airAllTiles, and once present checks bit-for-bit",
+        "equality over 30 steps across dye, oilDye, mix, vel and heat (each required non-zero)",
+        "plus >95% forced coverage, the donor's own skip included. Its arms are fresh plates",
+        "made by the same calls, and a setup line holds the skipping arm, run twice, to 0",
+        "differing words with its air carried and 7 substeps at the push: two runs from one",
+        "snapshot differ after one step (31,579 words), because a snapshot does not carry the",
+        "oil's capillary history (capLast, passes.ts). Dispatch counts are held exactly.",
+        "An audit line fails if any air-texture kernel in airDonor.ts, airCarry.ts or fluid.ts",
+        "is not listed. 4.7 to 4.9 minutes in a cloud session (2027-01-02, three whole runs)."
       ]
     }
   ]
