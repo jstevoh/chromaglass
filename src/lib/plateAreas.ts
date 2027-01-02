@@ -48,7 +48,7 @@ import type { Rng } from './rng';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
 import { KIND_BASE } from '../presetsKinds';
-import { CUT_LOOKS } from '../presetsCut';
+import { CUT_LOOKS, LOGO_STENCIL_LOOK } from '../presetsCut';
 import { VIDEO_BASE } from '../presetsVideo';
 
 /** Which of the music's hands land in an area. `any` takes whatever no area claims. */
@@ -283,7 +283,7 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
 // and its dish (presetPlate.ts, PLAN 45a): its cords are the house look's.
 for (const m of MOIRE_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
 // So has one with gels or card on the glass, or filmed through a slit (presetsCut.ts, PLAN 59-20).
-for (const m of CUT_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
+for (const m of [...CUT_LOOKS, LOGO_STENCIL_LOOK]) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
 // A stacked look's front plate is its front look's (presetsStacked.ts), and a video look's or a kind look's is its house look's.
 for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRESET_AREAS[front]) PRESET_AREAS[id] = PRESET_AREAS[front];
 /*
@@ -319,9 +319,9 @@ for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRES
   into empty yellow water with pale lines.
 */
 PRESET_AREAS['lace-mandala'] = [
-  { x: 0.21, y: 0.44, r: 0.09, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.28 },
-  { x: 0.5, y: 0.5, r: 0.15, liquid: 'glycerine', dye: 0, dyes: [0], band: 'bass', fill: 0.2 },
-  { x: 0.5, y: 0.78, r: 0.07, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
+  { x: 0.79, y: 0.52, r: 0.10, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.28 },
+  { x: 0.5, y: 0.5, r: 0.12, liquid: 'glycerine', dye: 0, dyes: [0], band: 'bass', fill: 0.2 },
+  { x: 0.62, y: 0.78, r: 0.08, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
 ];
 
 /**

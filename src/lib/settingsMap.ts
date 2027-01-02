@@ -171,7 +171,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     and the controls that stayed are the ones the name was always about.
   */
   { id: 'squish', name: 'Squish Plate', category: 'chemistry',
-    terms: 'plate pressure press squeeze film hele-shaw gap thin gap thickness plate shape dome depth drag press lift viscosity thick thin smear glass drip rain' },
+    terms: 'plate pressure press squeeze film hele-shaw gap thin gap thickness plate shape dome depth drag press lift viscosity thick thin smear glass drip rain shear thinning thickening oobleck jamming odd hall chiral spiral oil partition marbling ebru suminagashi stick-slip friction adhesion' },
   { id: 'oil', name: 'Oil & Soap', category: 'chemistry',
     terms: 'oil tension bodies soap bursts breakdown half-life surfactant clear film lace hold apart polarity repulsion repel immiscible mix dyes water alcohol surface tension' },
   { id: 'ferro', name: 'Ferrofluid', category: 'chemistry',

@@ -421,6 +421,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 
 |Key|Name|Range|Default|Unit|
 |---|---|---|---|---|
+|`activeNematic`|Active Nematic|0 to 1|0|level|
 |`advection`|Advection|0 to 2|0.45|level|
 |`airVelocity`|Updraft|0 to 1|0|level|
 |`alcoholBurst`|Alcohol Bursts|0 to 2|0|level|
@@ -451,6 +452,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`bzReaction`|BZ Reaction|0 to 1|0|level|
 |`camera`|Lens|0 to 1|0|level|
 |`cameraShutter`|Shutter|0 to 2|0|seconds|
+|`causticDispersion`|Prism Spread|0 to 1|0.45|level|
 |`cellophaneAngle`|Cellophane Angle|0 to 180|45|degrees|
 |`cellophaneLayers`|Cellophane|0 to 6|0|steps (step 1)|
 |`cells`|Plate Cells|0 to 1|0|level|
@@ -490,6 +492,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`dishSpread`|Dish Spread|0 to 1|0|level|
 |`dishStress`|Dish Stress|0 to 1|0|level|
 |`dishVignette`|Round Dish|0 to 1|0|level|
+|`dlaBranching`|Dendrite Branching|0 to 1|0.5|level|
+|`dlaGrowth`|Crystal Growth|0 to 1|0|level|
 |`doubleDiffusion`|Heat Spread|0 to 2|0|level|
 |`dropAmount`|Drop Amount|0 to 2|1|level|
 |`dropHeight`|Drop Height|0 to 2|0|level|
@@ -507,6 +511,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`env2On`|Envelope 2 Trigger|0 to 4|0|steps (step 1)|
 |`evaporationRate`|Evaporation Rate|0 to 0.5|0.003|level|
 |`exposure`|Exposure|0 to 1|0|level|
+|`falloffRadius`|Zone Reach|0.05 to 1|0.55|level|
+|`falloffSoftness`|Zone Feather|0.05 to 1|0.35|level|
 |`faraday`|Shake|0 to 2|0|level|
 |`faraday2`|Second Shake|0 to 2|0|level|
 |`faradayGain`|Wave Strength|1 to 8|1|level|
@@ -614,7 +620,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`macroLacing`|Macro Lacing|0 to 1|0|level|
 |`macroRelief`|Relief / 3D|0 to 1|0.7|level|
 |`macroSync`|Macro Music Sync|0 to 1|0.5|level|
-|`macroZoom`|Macro Zoom|1 to 2|1|level|
+|`macroZoom`|Zoom|1 to 2|1|level|
 |`magnetHeight`|Magnet Height|0.02 to 1|0.25|level|
 |`magnetStrength`|Magnet Strength|0 to 3|0|level|
 |`magnetWalk`|Magnet Walk|0 to 1|0|level|
@@ -632,18 +638,24 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`moireRatio`|Moiré Scale|0.5 to 2|1|level|
 |`moireSlide`|Moiré Slide|-0.5 to 0.5|0|level|
 |`moireSpin`|Moiré Spin (rpm)|-30 to 30|0|turns a minute|
+|`oddViscosity`|Odd Viscosity|-1 to 1|0|level|
 |`oilBodies`|Oil Bodies|0 to 1|0|level|
+|`oilPartition`|Oil Partition|0 to 1|0|level|
 |`oilTension`|Oil Tension|0 to 1|0|level|
 |`oilThickness`|Oil Thickness|0 to 1|0.5663233347786729|level|
 |`oilWeight`|Oil Weight|-1 to 1|-0.05|level|
 |`openingVariety`|Opening Variety|0 to 1|0|level|
 |`particleMix`|Particle Colour|0 to 1|0.6|level|
+|`particleTracers`|Lagrangian Tracers|0 to 1|0|level|
 |`particles`|Dye Particles|0 to 1|0|level|
 |`phIndicator`|pH Indicator|0 to 1|0|level|
 |`phaseAmount`|Ferrofluid|0 to 1|0|level|
 |`phaseDisplace`|Pushes Dye|0 to 1.2|0|level|
 |`phaseScale`|Domain Size|0 to 1|0.4|level|
 |`phaseSharp`|Phase Edge|0 to 1|0.35|level|
+|`photonCaustics`|Photon Caustics|0 to 1|0|level|
+|`physarum`|Slime Network|0 to 1|0|level|
+|`physarumSense`|Forage Reach|0 to 1|0.5|level|
 |`physicsLens`|Physics Lens|0 to 1|0|level|
 |`physicsLensDetail`|Lens Detail|0 to 1|0.5|level|
 |`plateCurve`|Plate Shape|-1 to 1|0.5|level|
@@ -680,6 +692,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`secondLamp`|Second Lamp|0 to 1|0|level|
 |`shapeImpact`|Shapes Impact|0 to 1|1|level|
 |`sharpness`|Sharpness|0 to 1|0|level|
+|`shearThickening`|Shear Thickening|0 to 1|0|level|
 |`shearThinning`|Shear Thinning|0 to 1|0|level|
 |`sideLight`|Side Light|0 to 1|0|level|
 |`sideLightAngle`|Side Angle|0 to 360|160|degrees|
@@ -714,11 +727,15 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`spinImpulse`|Flick Strength|0 to 2|0.5|level|
 |`spinRpm`|Spin Rate|-45 to 45|6|turns a minute|
 |`spinWander`|Spin Wander|0 to 1|0|level|
+|`ssfrDroplets`|3D Droplets|0 to 1|0|level|
+|`ssfrGloss`|Droplet Gloss|0 to 1|0.65|level|
+|`stickSlip`|Stick-Slip|0 to 1|0|level|
 |`stock`|Film Stock|0 to 1|0|level|
 |`stockGate`|Gate Edge|0 to 1|0.35|level|
 |`stockGrain`|Grain|0 to 3|0.5|level|
 |`stockGrainSize`|Grain Size|1 to 16|2|level|
 |`stockWeave`|Gate Weave|0 to 12|0.6|level|
+|`subsurfaceGlow`|Subsurface Glow|0 to 1|0|level|
 |`surfactantFlow`|Soap Bursts|0 to 1|0|level|
 |`surge`|Surge|0 to 1|0.55|level|
 |`tank`|Tank|0 to 1|0|level|
@@ -738,6 +755,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`thinFilm`|Thin Film|0 to 1|0|level|
 |`thinGap`|Thin Gap|0 to 1|1|switch (step 1)|
 |`tiltDirection`|Tilt Direction|0 to 360|180|degrees|
+|`tracerShimmer`|Mica Shimmer|0 to 1|0.5|level|
 |`transmission`|Light Through Dye|0 to 1|1|level|
 |`turbulenceDetail`|Turbulence Detail|1 to 4|3|steps (step 1)|
 |`turbulenceScale`|Turbulence|0 to 1|0.5|level|

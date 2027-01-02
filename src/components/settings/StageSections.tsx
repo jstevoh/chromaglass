@@ -13,6 +13,8 @@ import { Slider, PinChips } from './controls';
 import { GpuPassReadout } from './GpuPassReadout';
 import { askLogoReveal, LOGO_REVEAL_BEATS } from '../../lib/logoReveal';
 import { showShowWarning } from '../../lib/showWarning';
+import { closeWallWindow, openWallWindow, useProjectorNow } from '../../app/projectorNow';
+import { SavedLogoShelf } from './SavedLogoShelf';
 import type { SectionCtx } from './props';
 
 /*
@@ -32,6 +34,8 @@ export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
     focusSection, phone, keep, shown, CARD, GRID, TITLE,
   } = c;
   const { output, onOutput, onOutputReset, wallTest, onWallTest } = wall ?? {};
+  const projNow = useProjectorNow();
+  const casting = !!projNow.cast?.casting;
   return (
     <>
 
@@ -49,6 +53,28 @@ export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
         <h3 className={TITLE}>
           <Projector size={12} /> Wall
         </h3>
+        {!phone && (
+          <div className="mb-4 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => { openWallWindow(); }}
+              data-testid="wall-open-window"
+              className="flex-1 rounded-lg border border-accent-border bg-accent-soft px-3 py-1.5 text-[13px] font-medium text-accent transition-all hover:bg-accent/25"
+            >
+              {casting ? 'Bring wall window forward' : 'Open wall window (⌘⏎)'}
+            </button>
+            {casting && (
+              <button
+                type="button"
+                onClick={() => { closeWallWindow(); }}
+                data-testid="wall-close-window"
+                className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[13px] font-medium text-white/80 transition-all hover:bg-white/10"
+              >
+                Close
+              </button>
+            )}
+          </div>
+        )}
         {onProjectorMode && (
           <div className="flex flex-col gap-2 mb-5">
             <div className="text-[13px] font-medium text-text">Second Screen</div>
@@ -155,7 +181,8 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
             </div>
           </div>
         ) : (
-          <div className="flex gap-2 mb-5">
+          <>
+          <div className="flex gap-2 mb-3">
             <input
               ref={markInputRef}
               id="mark-file"
@@ -167,10 +194,10 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
             <button
               onClick={() => markInputRef.current?.click()}
               className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-2 py-2 text-[13px] font-medium hover:bg-white/10"
-              title="A PNG with transparency sits on the plate; anything else sits in its own rectangle"
+              title="A PNG with transparency sits on the plate; uploaded logos are automatically added to Saved Logos below"
               data-testid="mark-load"
             >
-              <Image size={13} /> {markLoaded ? 'Replace' : 'Load a mark'}
+              <Image size={13} /> {markLoaded ? 'Add / Replace' : 'Add / Load logo'}
             </button>
             <button
               onClick={() => onMarkClear?.()}
@@ -181,6 +208,8 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
               Take it off
             </button>
           </div>
+          <SavedLogoShelf markLoaded={!!markLoaded} onSelectFile={onMarkFile} />
+          </>
         )}
         <Slider label="Logo Opacity" value={settings.markMix ?? 1} min={0} max={1} step={0.01}
           onChange={(v: number) => onUpdate({ markMix: v })} settingKey="markMix" />

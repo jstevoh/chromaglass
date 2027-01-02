@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — 3D Fractal Tunnel look, Saved Logo Library, Logo Stencil & HD Pour Map
+
+- **Fractal Tunnel** (`fractal-tunnel`, `physicsLensType: 10`): real-time 3D WebGPU raymarched 3-fold Menger-KIFS fractal cathedral corridor + morphing Kali-set sacred-geometry mandala apex tinted live by the fluid plate and driven smoothly by bass, mid, treble, and energy
+- **Saved Logo Library** (`Settings → Stage → Mark`): persists uploaded logos locally (pre-loaded with the high-resolution School of Rock logo and ChromaGlass mark) for one-click switching during a show
+- **Logo Stencil** (`cutKind: 'logo'`, `logo-stencil` preset): 4-tap supersampled black-card logo cutout with 24-tap Vogel spiral optical defocus and coloured-gel accent windows over Soap Film
+- **Pixel-accurate HD Pour Map (`WebGPUPourMapPass`)**: lazy 512² `rgba32float` RK2 Lagrangian Reference-Map pass with raised 1024² Mac IPC picture ceilings so poured stills and Logo Reveals stay razor-sharp during hold and marble cleanly along the live velocity field on stir
+
+### Changed & Fixed — January Show 95-look audit, WGSL shader fixes, 3×6 Bottles grid & Zoom rename
+
+- **Full 95-look visual audit & Rounds 1–5 polish**: fixed GPU `FLIP_Y` inversion, un-retired and upgraded all 13 previously retired looks, split `black-opal` obsidian flashes from `opal-lava` Voronoi Bragg cells, eliminated `STICK_SLIP_STEP` NaN white washout (`glass-slip`), switched dark oil rim sampling to continuous `rim0` (`cell-bloom`, `edge-light`), doubled slit-scan resolution (`SLIT_WIDE` 1024 → 2048) with 2D supersampling and C² cubic B-spline sampling (`slit-gate`, `slit-tunnel`), fixed `magnetic-lattice` white specular flare and `stardust-collapse` warm periphery tint, and tightened `ferro-drop` into thinner branching channels
+- **3×6 Bottles grid & Zoom rename**: upgraded the Desk Bottles panel to a compact 3×6 grid with ≤ 12-character bottle names and renamed `Macro Zoom` → `Zoom` across Desk, Phone, MIDI, Settings, and docs
+
 ### Added — Frontier Liquid Physics engines & 4 new looks (PLAN 34a-12)
 
 - **4 Frontier Liquid Physics engines** in **Settings → Motion → Fluid Physics → Physics Lens**: **Pilot Wave** (Couder–Bush Faraday quantum walkers), **Odd Visc** (Avron–Vitelli unidirectional chiral edge waves), **Pearls** (De Gennes wetting hysteresis & Plateau–Rayleigh refracting glass pearls), and **Sonolum** (acoustic cavitation Lichtenberg trees & 15,000 K Rayleigh–Plesset star-flashes), plus sculpted liquid-bronze relief polish on **Oobleck** and smoothed director crosses on **Nematics**

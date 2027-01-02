@@ -1548,7 +1548,7 @@
     {
       "name": "The groove is heard, or nothing is said",
       "shard": "sound2",
-      "run": "npm run groove -- --owed=five,five-fast,seven,three,four,split,swing,feel,floor,strikes,phrase",
+      "run": "npm run groove -- --owed=five-fast,split,swing,feel,floor,strikes,phrase",
       "why": [
         "More kinds of bar and beat than three or four (PLAN 57-90): nineteen",
         "made songs with known answers through the real ear. A bar of five",
@@ -1562,7 +1562,7 @@
         "worth: one told the truth passes all, one that says nothing fails",
         "every answer, one that always says the usual four fails in every group",
         "and is caught on every unusual song. The groups named in --owed are",
-        "the ears not built yet (57-91 to 57-94); a group comes out of the list",
+        "the ears not built yet (five-fast of 57-91, and 57-92 to 57-94); a group comes out of the list",
         "in the pull request that builds it, and the run fails if it is left in.",
         "About twenty seconds."
       ]
@@ -4147,7 +4147,7 @@
     {
       "name": "A pour on a shallow pool adds its own liquid and stands on it",
       "shard": "lab17",
-      "run": "npm run pourheap -- --owed=volume,heap",
+      "run": "npm run pourheap",
       "minutes": 0.8,
       "timeout": 8,
       "why": [
@@ -8395,9 +8395,13 @@
         "and across an edge it moved liquid out as film: Ferro Paint's film went from 38% to 50%",
         "of the plate in 40 steps, and drew black once 38j gave ferrofluid its real absorption.",
         "Both kernels alone on a pool's edge and three grains, then Ferro Paint itself. Fails on",
-        "the filter everywhere (3 of 12) and on no filter at all (6 of 12).",
-        "Its last line holds the clear part of the dish: it fails when that shrinks, as a",
-        "smearing carry makes it (minmod loses 14.6% of the plate, superbee 8.0%, bar 11%)."
+        "the filter everywhere (3 of the 12 lines it had) and on no filter at all (6 of those).",
+        "Two lines hold the clear part of the dish, which shrinks when the carry smears or",
+        "the separation leaks into empty cells (9aa-5: 8.0% of the plate lost with the leak, 3.4%",
+        "without, bar 5.5%), and the same with Thin Gap off, where the plain carry runs (9aa-7).",
+        "And one that six pours lift the glass and take none of the ferrofluid (9aa-6). And one",
+        "that the separation alone pulls a scalloped pool round: a mobility that stopped the leak",
+        "by slowing everything left both looks torn, and smooths 66% of it where 70% is asked."
       ]
     },
     {
@@ -8461,8 +8465,8 @@
         "The closeup's ferrofluid drop at rest on the thin gap (PLAN 29c):",
         "degenerate mobility in phaseCHVolume holds its half-full core and",
         "halo against Ostwald ripening into the clear oil, conserves Σc·h, and",
-        "does not move without a field, and sheds its half-full cells more",
-        "slowly in a second window (steps 200 to 380)."
+        "does not move without a field, and comes to rest: the area inside its",
+        "edge holds within one cell in a second window (steps 200 to 380)."
       ]
     },
     {

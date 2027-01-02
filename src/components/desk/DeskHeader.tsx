@@ -304,7 +304,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
       <StatusDot
         on={wallOn}
         label="Wall" tight={t}
-        title={wallOn ? 'Showing on a wall' : 'Not on a wall'}
+        title={wallOn ? 'Showing on a wall window (⌘⏎)' : 'Not on a wall — use Full screen or Wall window on the plate bar, or press ⌘⏎'}
         testId="dot-wall"
       />
       <StatusDot

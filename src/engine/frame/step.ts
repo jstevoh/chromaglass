@@ -75,7 +75,8 @@
  */
 import { pickHarmony } from '../../constants';
 import { stepInkTitle } from '../../lib/inkTitleRun';
-import { LOGO_REVEAL_BEATS, newLogoRevealRun, queueLogoReveal, takeLogoReveal } from '../../lib/logoReveal';
+import { LOGO_REVEAL_BEATS, LOGO_REVEAL_WIDTH, newLogoRevealRun, queueLogoReveal, takeLogoReveal } from '../../lib/logoReveal';
+import { seedPourLogo, setPourLogoHolding } from '../../lib/pourMapBridge';
 import type { PatchBay, PatchContext } from '../../lib/sceneMap';
 import type { SceneReading } from '../../lib/sceneSense';
 import { showNow } from '../../lib/showClock';
@@ -148,7 +149,10 @@ export function makeStep(refs: StepRefs) {
     // A Logo Reveal asked for (PLAN 37x-12): the loaded logo, held for the song show's beats or the Logo hold setting's. No logo loaded, nothing.
     // With Logo keep on, a press (no beats named) holds it until the next look starts instead (lib/logoReveal.ts, "held until the next look").
     const reveal = takeLogoReveal();
-    if (reveal && markRef.current) queueLogoReveal(inkTitleRef.current.reveal ??= newLogoRevealRun(), markRef.current, reveal.beats ?? currentSettings.logoRevealBeats ?? LOGO_REVEAL_BEATS, reveal.beats === undefined && !!currentSettings.logoRevealKeep);
+    if (reveal && markRef.current) {
+      queueLogoReveal(inkTitleRef.current.reveal ??= newLogoRevealRun(), markRef.current, reveal.beats ?? currentSettings.logoRevealBeats ?? LOGO_REVEAL_BEATS, reveal.beats === undefined && !!currentSettings.logoRevealKeep);
+      seedPourLogo(markRef.current, LOGO_REVEAL_WIDTH, rotationAnglesRef.current[0] ?? 0);
+    }
     const beatPeriod = beatClockRef.current.period;
     // The look playing, for a kept reveal: made only while one is on the plate or asked for, so a show without one allocates nothing here.
     const revealRun = inkTitleRef.current.reveal;
@@ -160,6 +164,7 @@ export function makeStep(refs: StepRefs) {
     for (let simStep = 0; simStep < simSteps; simStep++) {
       // A title poured as ink, then its wash, on the lead plate (PLAN 37x-10); the Logo Reveal's hold lets go on the frame's kick.
       stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0, { periodMs: beatPeriod, kick: kickNow && simStep === 0 }, look);
+      if (inkTitleRef.current.reveal) setPourLogoHolding(inkTitleRef.current.reveal.phase === 'hold');
       // The room stirs the lead plate: it is ambient, not a tool, so it
       // goes where the show is rather than onto whichever layer happens to
       // be selected.

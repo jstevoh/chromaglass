@@ -72,6 +72,14 @@ const MULTIPHASE_MAX_M = 0.048;
 const POUR_FILM_MONOLAYERS = 12;
 export const POUR_FILM_DESORB_SECONDS = 3;
 const POUR_FILM_FLOOR = 0.02;
+/**
+ * How far past a pour's own heap radius its surfactant film reaches on a pool
+ * (PLAN 47g-17, 47g-19). `oilSpreadSplat`'s soft edge starts at 0.72 of its
+ * radius, so laid at the drop's own radius the film falls off inside the foot
+ * and never thins the thin film ahead of it; at 1.15 the whole heap sits under
+ * full coverage and the tension drop acts just past the heap's edge.
+ */
+const POUR_FILM_OVER = 1.15;
 /*
   Most sub-steps a step takes to spread the film, each one dispatch moving the
   colour and the film together. It was 24 of two dispatches each, for the same
@@ -268,13 +276,16 @@ export class FluidWet extends FluidCover {
   }
 
   /**
-   * The pour film alone, with no volume: an open dish's pour on a pool (Pool
-   * Depth, PLAN 47g-9; sim/pourLay.ts). On a thin gap `pour` lays it with
-   * the volume; the open dish has no volume solve, so without this its
-   * pours laid no film and the layer never started.
+   * The pour film for an open dish's pool (Pool Depth, PLAN 47g-9, 47g-17;
+   * sim/pourLay.ts). Laid `POUR_FILM_OVER` past `radius` so the film clears the
+   * heap's foot (47g-19). `FluidLayer` overrides this to also add the pour's
+   * uncapped volume cap (`pool`, in pool depths at `depthMm`) to the layer.
    */
-  layPourSurface(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
-    if (radius > 0 && take > 0) this.layPourFilm(x, y, radius, take, what);
+  layPourSurface(
+    x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>,
+    _pool?: number, _depthMm?: number,
+  ): void {
+    if (radius > 0 && take > 0) this.layPourFilm(x, y, radius * POUR_FILM_OVER, take, what);
   }
 
   /** The most coverage any cell of the pour film can hold now: every lay since, decayed at the desorption rate. */
@@ -592,7 +603,8 @@ export class FluidWet extends FluidCover {
       ['oilSpreadFlux', [dye], false],
       ['multiPhaseMu', [RGBA32], false],
       ['multiPhaseStep', [RGBA32], false],
-      // The Marangoni drop's layer (layer.ts, PLAN 47g): its thickness, and the dye and film it moves.
+      // The Marangoni drop's layer (layer.ts, PLAN 47g, 47g-17): its volume cap, thickness, and the dye and film it moves.
+      ['layerSplat', [R32], false],
       ['layerH', [R32], false],
       ['layerMove', [dye, RGBA32], false],
     ];

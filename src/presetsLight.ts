@@ -69,10 +69,28 @@ import { LIGHT_PHYSICAL } from './lib/lightModel';
   setting (a Go to a saved look sets it back to that look's own); a look
   laid from one of these (presetsMoire.ts's Quasicrystal Garden starts from
   Milk Marbling) is laid before this runs and keeps Light 0 (it read 0.00%).
-*/
-const RESTS_ON_LIGHT: readonly string[] = ['milk-marble', 'cyberpunk', 'soapy-mess', 'crowd-plate'];
 
-/** Lay Light 1 on the looks that clip at Classic (PLAN 52-2a). */
+  Backlit oil-and-water dishes with forward ray-traced caustics (PLAN 34a-14,
+  presetsOptics.ts): once PlateCaustics focuses light through curved oil lenses,
+  focal arcs exceed 1.0 linear light and clip flat at Light 0; Physical Light
+  feeds the 3D PlateSurface ray mesh (`causticRaysSurface`) and preserves
+  incandescent caustic highlights cleanly.
+*/
+const RESTS_ON_LIGHT: readonly string[] = [
+  'milk-marble',
+  'cyberpunk',
+  'soapy-mess',
+  'crowd-plate',
+  'clock-glass',
+  'splodascope',
+  'bead-mandala',
+  'broken-signal',
+  'foam-cells',
+  'ferro-drop',
+  'opal-lava',
+];
+
+/** Lay Light 1 on the looks that clip at Classic (PLAN 52-2a, 34a-14). */
 export function layLightLooks(looks: Preset[]): void {
   for (const look of looks) {
     if (RESTS_ON_LIGHT.includes(look.id)) look.settings = { ...look.settings, lightModel: LIGHT_PHYSICAL };

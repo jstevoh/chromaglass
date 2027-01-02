@@ -12,6 +12,7 @@ import {
   RENDER_STYLES,
   STOCK_TYPES,
   PHYSICS_LENS_TYPES,
+  FALLOFF_MODES,
   type AudioFeature,
   type SceneMapping,
   type VisualizerSettings,
@@ -55,6 +56,7 @@ const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as AudioSlot[];
 const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: number }> = {
   stockType: { min: 0, max: STOCK_TYPES.length - 1, step: 1 },
   physicsLensType: { min: 0, max: PHYSICS_LENS_TYPES.length - 1, step: 1 },
+  falloffMode: { min: 0, max: FALLOFF_MODES.length - 1, step: 1 },
   macroZoom: { min: 1, max: MACRO_BASE_ZOOM * SCALE_ZOOM_MAX },
   // The song title's three dials are drawn by the title's own panel, not the
   // registry, so a file could give one 1e308 (PLAN 61b-1): 0 to 1, as there.

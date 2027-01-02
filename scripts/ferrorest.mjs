@@ -16,11 +16,13 @@
  * halo of cells over 0.01 grew by +248 (352 → 600, from 222 as poured),
  * step for step as on main with thinGap 1.
  *
- * `phaseCHVolume` now multiplies each face's flux by the degenerate mobility
- * mob(cp, cq) = 4m(1 − m) at the face's mean share m = ½(cp + cq), with no
- * floor (Elliott & Garcke 1996): symmetric across each face so Σc·h is kept,
- * at most 1 so the explicit stability limit (≤ M₀) is unchanged, and zero
- * between cells of pure oil or pure ferrofluid.
+ * `phaseCHVolume` now multiplies each face's flux by a degenerate mobility,
+ * with no floor (Elliott & Garcke 1996): symmetric across each face so Σc·h
+ * is kept, at most 1 so the explicit stability limit (≤ M₀) is unchanged,
+ * and zero between cells of pure oil or pure ferrofluid. It was 4m(1 − m) at
+ * the face's mean share m = ½(cp + cq), which is at its highest across a clean
+ * edge; since PLAN 9aa-5 it is the smaller of the two cells' own,
+ * 4 min(cp(1 − cp), cq(1 − cq)), nothing where either cell is pure.
  *
  * What this holds, on `ferrodrag`'s resting scene (384², R = 0.022 at
  * (0.36, 0.5), 20 settling steps then 180 resting steps):
@@ -46,8 +48,11 @@
  *  4. A symmetry guard (it holds that the step pushes nothing sideways, not
  *     that the drop holds): with no magnet the centroid stays within half a
  *     cell of its settled position and within a cell of (0.36, 0.5).
- *  5. The loss slows: a second window, steps 200 to 380, loses at most half
- *     the half-full cells the first (20 to 200) did, or at most 3.
+ *  5. The drop comes to rest: over a second window, steps 200 to 380, the
+ *     area inside its edge (the line where the share is a half, read between
+ *     the cells) changes by at most one cell, either way. Until 2026-12-26
+ *     this counted whole cells over a half and allowed 3, or half of what
+ *     the first window lost. See the line's comment for why it changed.
  *  6. A stretched body rounds in seconds, not in steps (PLAN 9ae, owed):
  *     the same stretched ferrofluid body on the thin gap, rounded for 2 s at
  *     60 steps a second and at 30 (the governor's two rates), and at 256²
@@ -115,7 +120,7 @@ try {
       const sq = await lab.squeeze();
       if (!p || p.n !== N) throw new Error(`phase: ${p ? `${p.n}² read for ${N}²` : 'no phase field'}`);
       if (!sq || sq.n !== N) throw new Error(`squeeze: ${sq ? `${sq.n}² read for ${N}²` : 'no squeeze field'}`);
-      let halfCount = 0, n01 = 0;
+      let halfCount = 0, n01 = 0, area = 0;
       let sumPhase = 0, sumVol = 0, peak = 0;
       let weightPhase = 0, sumX = 0, sumY = 0;
       for (let j = 0; j < N; j++) {
@@ -133,10 +138,23 @@ try {
             sumX += ((i + 0.5) / N) * val;
             sumY += ((j + 0.5) / N) * val;
           }
+          // The area inside the half line, in cells: the share is read between
+          // four cell centres (bilinear) at 8 × 8 points.
+          if (i === N - 1 || j === N - 1) continue;
+          const a = val, b = p.data[k + 1], c = p.data[k + N], d = p.data[k + N + 1];
+          if (Math.max(a, b, c, d) <= 0.5) continue;
+          if (Math.min(a, b, c, d) > 0.5) { area++; continue; }
+          for (let v = 0; v < 8; v++) {
+            for (let u = 0; u < 8; u++) {
+              const fx = (u + 0.5) / 8, fy = (v + 0.5) / 8;
+              if ((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy > 0.5) area += 1 / 64;
+            }
+          }
         }
       }
       return {
         halfCount,
+        area,
         n01,
         sumPhase,
         vol: sumVol,
@@ -236,7 +254,6 @@ try {
   const volDriftAll = Math.abs(s1.vol - sInit.vol) / sInit.vol;
   const volDrift2 = Math.abs(s2.vol - sInit.vol) / sInit.vol;
   const moved = Math.hypot(s1.cx - s0.cx, s1.cy - s0.cy);
-  const lost1 = s0.halfCount - s1.halfCount, lost2 = s1.halfCount - s2.halfCount;
 
   // 1. Holds its half-full core and peak share at rest (90 of 100 and 0.975,
   // against 84 of 100 and 0.946 with constant mobility in phaseCHVolume). The
@@ -256,22 +273,35 @@ try {
     `cells over 0.01: ${sInit.n01} as poured → ${s0.n01} at step 20 → ${s1.n01} at step 200 (+${haloGrowth}, bar <= +120 and <= 450 in all; constant mobility +248, 352 → 600)`,
   );
 
-  // 3. Face-symmetric mob(cp, cq) = 4m(1 - m) keeps Σc·h across every face.
+  // 3. mob(cp, cq) = 4 min(cp(1 - cp), cq(1 - cq)) reads the same from either side of a
+  // face, so what leaves one cell enters the next and Σc·h is kept.
   check(
     'the antisymmetric face mobility conserves the ferrofluid volume Σc·h within 0.1%',
     s0.vol > 3.0 && volDrift <= 1e-3 && volDriftAll <= 1e-3 && volDrift2 <= 1e-3,
     `Σc·h ${sInit.vol.toFixed(5)} → ${s0.vol.toFixed(5)} → ${s1.vol.toFixed(5)} → ${s2.vol.toFixed(5)} at step 380 (${(volDrift2 * 100).toFixed(3)}% from pour; drift ${(volDrift * 100).toFixed(3)}% over 180 steps, ${(volDriftAll * 100).toFixed(3)}% from pour, bar <= 0.1%); Σc ${sInit.sumPhase.toFixed(2)} → ${s1.sumPhase.toFixed(2)}`,
   );
 
-  // 5. The second window: the loss slows. With constant mobility the drop
-  // shed cells at the same pace to the end; with the degenerate mobility the
-  // step-20-to-200 loss is the settling of the pour and the next 180 steps
-  // lose at most half as many (or at most 3 cells). The loss is signed: a
-  // second window that gained more than 3 cells is not a drop at rest either.
+  // 5. The second window: the drop is at rest. With constant mobility it
+  // sheds ferrofluid at the same pace to the end; with the degenerate one the
+  // first window is the settling of the pour, and after it the edge stands.
+  // This line counted the cells over a half until 2026-12-26, bar 3, or half
+  // of the first window's loss. A drop this size is about 104 cells with some
+  // 36 more along its edge, so a creep far under a cell can carry several
+  // across a half at once: the 9aa-5 mobility read a gain of 4 cells
+  // while the area inside the edge moved 0.3 of a cell, and three more pours
+  // a fraction of a cell aside read 0 to 3 cells against 0.6 (Metal). The
+  // area is what the line is about, so the area is read, and the owner chose
+  // it with the bar brought in from 3 cells to 1 (2026-12-26). It is held in
+  // both directions, and the half-of-the-first-loss way out is gone: a drop
+  // that lost 20 cells and then 10 passed by it, and is not at rest. On Metal
+  // it reads +0.36, and -1.98 with constant mobility put back. Lines 1 and 2
+  // no longer catch that control on today's solver (PLAN 9aa-10), so this is
+  // the line that catches it.
+  const areaDrift = s2.area - s1.area;
   check(
-    'the resting drop\'s loss slows: steps 200 to 380 lose at most half the cells steps 20 to 200 did (or at most 3)',
-    lost2 >= -3 && (lost2 <= 3 || lost2 <= lost1 / 2),
-    `half-full ${s0.halfCount} → ${s1.halfCount} (−${lost1}) → ${s2.halfCount} at step 380 (−${lost2}, bar <= max(${(lost1 / 2).toFixed(1)}, 3)); peak ${s2.peak.toFixed(3)}, cells over 0.01 ${s2.n01}`,
+    'the resting drop comes to rest: the area inside its edge changes by at most 1 cell from step 200 to 380',
+    s1.area > 80 && Math.abs(areaDrift) <= 1,
+    `area ${s0.area.toFixed(2)} cells at step 20 → ${s1.area.toFixed(2)} at 200 → ${s2.area.toFixed(2)} at 380 (${areaDrift >= 0 ? '+' : ''}${areaDrift.toFixed(2)}, bar ±1); cells over a half ${s0.halfCount} → ${s1.halfCount} → ${s2.halfCount}; peak ${s2.peak.toFixed(3)}, cells over 0.01 ${s2.n01}`,
   );
 
   // 4. A symmetry guard, not a drop-holding check: with no magnet nothing

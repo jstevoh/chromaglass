@@ -16,12 +16,17 @@ import { viewOf } from './groupCache';
 import { CARTRIDGE_UNIFORM_FLOATS, wrapCartridgeWgsl } from './wgsl/cartridge';
 import { CARTRIDGE_AUDIO_BINS, CARTRIDGE_MAX_PARAMS, reportCartridgeCompile } from '../lib/cartridgeBridge';
 
-/** Layer-0 fluid textures exposed read-only by `WebGPUPlate.leadFields`. */
+/** Layer-0 fluid textures & live auxiliary solver fields exposed read-only by `WebGPUPlate.leadFields`. */
 export interface PlateFluidFields {
   readonly size: number;
   readonly dye: GPUTexture;
   readonly vel: GPUTexture;
   readonly derived: GPUTexture;
+  readonly faradayEta?: GPUBuffer | null;
+  readonly faradayN?: number;
+  readonly surfaceHeight?: GPUTexture | null;
+  readonly mix?: GPUTexture | null;
+  readonly nematicQ?: GPUTexture | null;
 }
 
 /** Per-frame inputs filled into a reused scratch object by `engine/frame/draw.ts`. */
@@ -101,6 +106,9 @@ export class WebGPUCartridgePass {
   private readonly noiseTex: GPUTexture;
   private readonly audioTex: GPUTexture;
   private readonly blankTex: GPUTexture;
+  private readonly blankStore: GPUBuffer;
+  private readonly blankSurface: GPUTexture;
+  private readonly blankNematic: GPUTexture;
 
   private prevTex: GPUTexture | null = null;
   private prevW = 0;
@@ -110,13 +118,17 @@ export class WebGPUCartridgePass {
   private uploadedAudioRev = -1;
   private disposed = false;
 
-  // Cached bind group keyed by texture identity to avoid per-frame bind group allocations.
+  // Cached bind group keyed by texture/buffer identity to avoid per-frame bind group allocations.
   private cachedBg: GPUBindGroup | null = null;
   private cachedPlate: GPUTexture | null = null;
   private cachedVel: GPUTexture | null = null;
   private cachedDye: GPUTexture | null = null;
   private cachedDerived: GPUTexture | null = null;
   private cachedPrev: GPUTexture | null = null;
+  private cachedFaraday: GPUBuffer | null = null;
+  private cachedSurface: GPUTexture | null = null;
+  private cachedMix: GPUTexture | null = null;
+  private cachedNematic: GPUTexture | null = null;
 
   constructor(private readonly device: GPUDevice, private readonly pictureFormat: GPUTextureFormat) {
     this.ubo = this.disposer.track(device.createBuffer({
@@ -144,6 +156,10 @@ export class WebGPUCartridgePass {
         { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
       ],
     });
     this.pipelineLayout = device.createPipelineLayout({
@@ -183,6 +199,39 @@ export class WebGPUCartridgePass {
       { texture: this.blankTex },
       zeroPx.buffer as ArrayBuffer,
       { bytesPerRow: 4, rowsPerImage: 1 },
+      [1, 1],
+    );
+
+    this.blankStore = this.disposer.track(device.createBuffer({
+      label: 'cartridge blank faraday',
+      size: 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    }));
+    device.queue.writeBuffer(this.blankStore, 0, new Float32Array([0]));
+
+    this.blankSurface = this.disposer.track(device.createTexture({
+      label: 'cartridge blank surface',
+      size: [1, 1],
+      format: 'r32float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }));
+    device.queue.writeTexture(
+      { texture: this.blankSurface },
+      new Float32Array([0]).buffer,
+      { bytesPerRow: 4, rowsPerImage: 1 },
+      [1, 1],
+    );
+
+    this.blankNematic = this.disposer.track(device.createTexture({
+      label: 'cartridge blank nematic',
+      size: [1, 1],
+      format: 'rgba32float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }));
+    device.queue.writeTexture(
+      { texture: this.blankNematic },
+      new Float32Array([0, 0, 0, 0]).buffer,
+      { bytesPerRow: 16, rowsPerImage: 1 },
       [1, 1],
     );
   }
@@ -243,7 +292,17 @@ export class WebGPUCartridgePass {
     return this.prevTex;
   }
 
-  private bindGroupFor(plateTex: GPUTexture, vel: GPUTexture, dye: GPUTexture, derived: GPUTexture, prev: GPUTexture): GPUBindGroup {
+  private bindGroupFor(
+    plateTex: GPUTexture,
+    vel: GPUTexture,
+    dye: GPUTexture,
+    derived: GPUTexture,
+    prev: GPUTexture,
+    faradayEta: GPUBuffer,
+    surfaceHeight: GPUTexture,
+    mixTex: GPUTexture,
+    nematicQ: GPUTexture,
+  ): GPUBindGroup {
     if (
       this.cachedBg
       && this.cachedPlate === plateTex
@@ -251,6 +310,10 @@ export class WebGPUCartridgePass {
       && this.cachedDye === dye
       && this.cachedDerived === derived
       && this.cachedPrev === prev
+      && this.cachedFaraday === faradayEta
+      && this.cachedSurface === surfaceHeight
+      && this.cachedMix === mixTex
+      && this.cachedNematic === nematicQ
     ) {
       return this.cachedBg;
     }
@@ -259,6 +322,10 @@ export class WebGPUCartridgePass {
     this.cachedDye = dye;
     this.cachedDerived = derived;
     this.cachedPrev = prev;
+    this.cachedFaraday = faradayEta;
+    this.cachedSurface = surfaceHeight;
+    this.cachedMix = mixTex;
+    this.cachedNematic = nematicQ;
     this.cachedBg = this.device.createBindGroup({
       label: 'cartridge bg',
       layout: this.bindGroupLayout,
@@ -273,6 +340,10 @@ export class WebGPUCartridgePass {
         { binding: 7, resource: viewOf(prev) },
         { binding: 8, resource: viewOf(this.audioTex) },
         { binding: 9, resource: viewOf(this.noiseTex) },
+        { binding: 10, resource: { buffer: faradayEta } },
+        { binding: 11, resource: viewOf(surfaceHeight) },
+        { binding: 12, resource: viewOf(mixTex) },
+        { binding: 13, resource: viewOf(nematicQ) },
       ],
     });
     return this.cachedBg;
@@ -322,7 +393,11 @@ export class WebGPUCartridgePass {
     u[16] = frame.lamp;
     u[17] = frame.night;
     u[18] = frame.mix;
-    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0);
+    const faradayEta = fields?.faradayEta ?? null;
+    const surfaceHeight = fields?.surfaceHeight ?? null;
+    const mixTex = fields?.mix ?? null;
+    const nematicQ = fields?.nematicQ ?? null;
+    u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0);
     // col0, col1, col2 (vec4f each)
     u[20] = frame.paletteRgb[0]; u[21] = frame.paletteRgb[1]; u[22] = frame.paletteRgb[2]; u[23] = 1;
     u[24] = frame.paletteRgb[3]; u[25] = frame.paletteRgb[4]; u[26] = frame.paletteRgb[5]; u[27] = 1;
@@ -347,7 +422,17 @@ export class WebGPUCartridgePass {
     const velTex = fields ? fields.vel : this.blankTex;
     const dyeTex = fields ? fields.dye : this.blankTex;
     const derivedTex = fields ? fields.derived : this.blankTex;
-    const bg = this.bindGroupFor(srcTex, velTex, dyeTex, derivedTex, prev);
+    const bg = this.bindGroupFor(
+      srcTex,
+      velTex,
+      dyeTex,
+      derivedTex,
+      prev,
+      faradayEta ?? this.blankStore,
+      surfaceHeight ?? this.blankSurface,
+      mixTex ?? this.blankTex,
+      nematicQ ?? this.blankNematic,
+    );
 
     const pass = encoder.beginRenderPass({
       label: 'cartridge',

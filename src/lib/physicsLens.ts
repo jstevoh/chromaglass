@@ -17,6 +17,7 @@ export const PHYSICS_LENS_TYPES = [
   'Odd Visc',
   'Pearls',
   'Sonolum',
+  'Fractal Tunnel',
 ] as const;
 
 export const PHYSICS_LENS_IDS = [
@@ -30,6 +31,7 @@ export const PHYSICS_LENS_IDS = [
   'odd-viscosity',
   'contact-pearls',
   'sonoluminescence',
+  'fractal-tunnel',
 ] as const;
 
 export const PHYSICS_LENS_HINTS = [
@@ -43,6 +45,7 @@ export const PHYSICS_LENS_HINTS = [
   'Odd viscosity: strictly unidirectional emerald-and-gold chiral waves gliding around boundaries with zero back-scatter',
   'Contact-line pearls: wetting hysteresis and Plateau–Rayleigh capillary necking snapping into refracting glass pearls',
   'Sonoluminescence: sub-bass acoustic cavitation trees collapsing in 15,000 K UV-cyan star-flashes and shockwaves',
+  'Kaleidoscopic fractal tunnel: 3D raymarched triangular-prism KIFS corridor and morphing sacred-geometry mandala fed by live fluid dyes',
 ] as const;
 
 export interface PhysicsLensSettings {
