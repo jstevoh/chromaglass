@@ -192,7 +192,13 @@ export const DIAL = (i: number): number => i + 0.25;
 export const COLOUR = (i: number): number => (i + 1) / 16;
 
 const api = {
-  /** One pass object through every step. `afterDispose` is what it still held once it was disposed. */
+  /**
+   * One pass object through every step. `afterDispose` is what it still held once it was disposed.
+   *
+   * One picture may outlive the pass: the 256 by 256 noise, which since 34a-rev-3 is made once for a graphics card and
+   * shared by every pass on it. One and no more, so a second pass is made and taken down before the count: a noise of
+   * each pass's own that nobody lets go is two by then, and the second is counted as left.
+   */
   async steps(steps: PassStep[]): Promise<{ results: StepResult[]; afterDispose: number }> {
     const dev = await realDevice();
     const errors: string[] = [];
@@ -303,7 +309,9 @@ const api = {
     pass.dispose();
     solver.drop();
     dev.removeEventListener('uncapturederror', onErr);
-    return { results, afterDispose: w.alive.size };
+    new WebGPUCartridgePass(w.device, 'rgba8unorm').dispose();
+    const noise = [...w.alive.keys()].filter((t) => t.label === 'cartridge noise' && t.width === 256 && t.height === 256).length;
+    return { results, afterDispose: w.alive.size - Math.min(1, noise) };
   },
 
   /** What today's wrapper makes of a shader, for the page's own shader text to be held against. */

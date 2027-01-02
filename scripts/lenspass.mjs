@@ -47,6 +47,14 @@
  *    feedback or a video signal remembers the plate for later frames (a cord
  *    into one counts with its dial at 0), and under a person's own cartridge. And the
  *    liquid's own passes run under a hidden plate, so it comes back current;
+ *  - a plate that is hidden costs nothing and is charged nothing. Auto quality
+ *    steers on the sum of the profiler's places (src/lib/gpuPasses.ts), so a
+ *    place asked for and not begun goes on reading the frame that last wrote it
+ *    (`PassTiming`, src/gpu/kit.ts): the plate would be skipped and still be
+ *    billed. And the screen-size picture the plate keeps between two steps is
+ *    let go, as it is under any other lens;
+ *  - whatever draws the half-size lens onto the 4K picture is built ahead of
+ *    the show with the lenses, not on the frame that first needs it;
  *  - a cartridge whose text changed is compiled, and one with a mistake in it
  *    says so every time it is loaded: keeping a failure and saying nothing
  *    would leave the designer looking at the last good one.
@@ -162,7 +170,13 @@ const LIQUID = async () => {
   // Two whirls that turn the same way, side by side: between them, in the middle of the picture, the liquid is sheared, which is what most of the lenses draw.
   for (const x of [0.45, 0.55]) lab.whirl(x, 0.5, 0.05, 1.5);
   lab.flush();
-  await lab.step(8, {});
+  /*
+    `nematicSeen` is what the app's own step is told while the nematic lens is up: the solver then keeps a liquid
+    crystal, which that lens draws and without which it shows the plate as it is. Living Silk was rebuilt on it
+    (34a-22-nematics) the night this check was written, and from then on the lens stood 0 of 255 from the bare plate
+    here: a lens that was not drawing was being compared with itself at two sizes.
+  */
+  await lab.step(8, { nematicSeen: true });
 };
 /** A frame, drawn to the end and with no compile of its own left running. */
 const frame = (page, ask) => page.evaluate((a) => lensPass.frame(a), ask);
@@ -316,6 +330,22 @@ async function small() {
     const stale = apart(after, clean);
     say(() => check('the liquid\'s own passes run under a hidden plate, and the plate that comes back is current', shown.compute.length > 0 && full.compute.length === shown.compute.length && count(full, 'derive 0') === count(shown, 'derive 0') && stale.most <= SAME && spread(clean) > 20,
       `${full.compute.length} compute passes at full strength and ${shown.compute.length} at 0.99; the plate after the lens is ${stale.most} of 255 from one never covered (${spread(clean)} from dark to bright)`));
+    // ── A plate kept from before the lens ──
+    // With nothing after it the plate is drawn to the screen, and its picture is kept for the frames the liquid does not step on. The tunnel comes on in one frame, with no frame of plate under a lens between, which is where the picture could be forgotten.
+    await page.evaluate(() => lensPass.open(160, 90));
+    const ready = await page.evaluate(() => lensPass.prepare());
+    for (let i = 0; i < 3; i++) await frame(page, { settings: {}, seconds: 42, n: 12 });
+    const keptBare = await page.evaluate(() => lensPass.held('plate kept'));
+    const under1 = [];
+    for (let i = 0; i < 2; i++) under1.push(await frame(page, { settings: lens(hider, 1), seconds: 42, n: 12 }));
+    const keptUnder = await page.evaluate(() => lensPass.held('plate kept'));
+    say(() => check('the picture the plate keeps between steps is let go under a lens, hidden or not', ready && keptBare.length === 1 && under1.every((s) => count(s, 'cartridge') === 1) && !keptUnder.length,
+      `${keptBare.join(', ') || 'nothing'} kept with no lens; under ${lenses[hider].id} ${keptUnder.join(', ') || 'nothing'}`));
+
+    // ── The profiler ──
+    const timed = await page.evaluate(() => lensPass.places());
+    say(() => check('no pass is given a place in the profiler and then left out of the frame', timed.asked > 100 && !timed.empty.length,
+      `${timed.asked} places asked for; ${timed.empty.length ? `asked for and never begun: ${timed.empty.join(', ')}` : 'every one begun'}`));
     const wrongs = await page.evaluate(() => lensPass.errors());
     say(() => check('the GPU refused nothing in the small frames', !wrongs.length, wrongs.length ? `${wrongs.length} errors, the first: ${wrongs[0]}` : 'no error'));
   } finally { await close(); }
@@ -341,17 +371,21 @@ async function large() {
       for (let kind = 0; kind < lenses.length; kind++) {
         const seen = await frame(page, { settings: lens(kind, 0.9) });
         const own = seen.passes.filter((p) => p.label === 'cartridge');
-        out.push({ id: lenses[kind].id, n: own.length, w: own[0]?.w ?? 0, h: own[0]?.h ?? 0, errors: seen.errors });
+        out.push({ id: lenses[kind].id, made: [...seen.modules, ...seen.pipelines], n: own.length, w: own[0]?.w ?? 0, h: own[0]?.h ?? 0, errors: seen.errors });
       }
       // The frames are drawn out before the errors are read: a refused one is told of late.
       await picture(page);
       out[0].errors.push(...(await page.evaluate(() => lensPass.taken())).errors);
       return out;
     };
+    // What the app builds behind the show is built, as it is by the time a look with a lens comes round, and the first lens on a 4K picture then finds all it draws with.
+    const ahead = await page.evaluate(() => lensPass.prepare());
     const hd = await sizes(1920, 1080);
     say(() => check('on a picture 1920 wide every lens is drawn whole', built.every(Boolean) && hd.every((s) => s.n === 1 && s.w === 1920 && s.h === 1080),
       `${hd.filter((s) => s.w === 1920 && s.h === 1080).length} of ${lenses.length} at 1920x1080; ${hd.flatMap((s) => s.errors)[0] ?? 'no GPU error'}`));
     const uhd = await sizes(3840, 2160);
+    const late = uhd.flatMap((s) => s.made.map((m) => `${m} (${s.id})`));
+    say(() => check('on a 4K picture every lens is drawn from what was built ahead of the show', ahead && built.every(Boolean) && !late.length, late.length ? `built on the frame: ${late.slice(0, 4).join(', ')}` : `nothing built on the first frame of any of ${uhd.length}`));
     const halved = uhd.every((s) => s.n === 1 && s.w === 1920 && s.h === 1080);
     const wholeStill = uhd.every((s) => s.n === 1 && s.w === 3840 && s.h === 2160);
 
