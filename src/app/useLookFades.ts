@@ -259,6 +259,29 @@ export function useLookFades({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /*
+    Stop the look change on its way and leave the plate reading `back`: for an
+    Undo, which puts whole settings back at once (usePlateUndo). Without it
+    the fade's timer ran on under the restore and its last tick wrote the new
+    look over it: Undo pressed 0.3 s after a mash-up put everything back, and
+    five seconds later six settings were the mash's again, the dyes among
+    them, over a plate restored to the old liquid (PLAN 10-mash; Randomise and
+    the phone's random look had the same path). A change still waiting inside
+    a rack (`dissolve`) has not begun, and is called off too. `back` stands in
+    the fade's overlay only until React has the same settings.
+  */
+  const cutFade = useCallback((back: VisualizerSettings) => {
+    stopWait(frontWait);
+    if (!lookFadeRef.current) return;
+    clearShowInterval(lookFadeRef.current);
+    lookFadeRef.current = null;
+    fadeRingTargetRef.current = null;
+    ride.endFade(ride.readsFadeOverlay ? { ...back } as unknown as Record<string, unknown> : null, clearLookFadeRing);
+    setFading(0);
+    // Refs, the one ride and React's own setter: nothing here changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** A user look's dyes, for the back plate to register as the front's Go does. */
   const backExtras = (id: string) => {
     const up = isUserPresetId(id) ? userPresetsRef.current.find(p => p.id === id) : null;
@@ -528,14 +551,18 @@ export function useLookFades({
 
   /** For the debug hook (`useCheckHooks`), which is installed once and calls through this. */
   const goLookNowRef = useRef<((presetId: string, seconds?: number) => void) | null>(null);
-  /** The same, for a look that was never armed — the palette's ⇧⏎. */
-  const goLookNow = useCallback((presetId: string, seconds = fadeSeconds) => {
+  /**
+   * The same, for a look that was never armed — the palette's ⇧⏎. At once,
+   * unless `on` asks for a place in the music: Shuffle's timer hands the
+   * room's Go On here (lib/shuffle.ts, PLAN 14z-9).
+   */
+  const goLookNow = useCallback((presetId: string, seconds = fadeSeconds, on: GoOn = 'now') => {
     const up = isUserPresetId(presetId) ? userPresetsRef.current.find(p => p.id === presetId) : null;
     const built = up ? undefined : findPreset(presetId);
     const look = up ? { id: presetId, name: up.name, settings: up.settings }
       : built ? { id: built.id, name: built.name, settings: built.settings } : null;
-    if (look) sendLook(look, seconds);
-  }, [fadeSeconds, sendLook]);
+    if (look) landLook(look, seconds, on);
+  }, [fadeSeconds, landLook]);
   goLookNowRef.current = goLookNow;
 
   /*
@@ -692,7 +719,7 @@ export function useLookFades({
   useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); ride.setFadeOverlay(null); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
-    fadeSettingsTo, sendLook, landLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
+    fadeSettingsTo, cutFade, sendLook, landLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
     goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   };
 }

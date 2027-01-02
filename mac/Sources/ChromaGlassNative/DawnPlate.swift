@@ -96,156 +96,23 @@ import WebKit
 /// asked for until it answers `resized`, so nothing is drawn into a surface of the wrong size.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
-    struct Options {
-        var out: URL
-        var seconds = 20.0
-        var grid = 512
-        var size = 1024
-        var steps = 1
-        /// Frames asked of the helper at once (see above); 1 is the first version.
-        var inFlight = 2
-        /// A PNG of the last frame the wall presented, read from its IOSurface (`--png`).
-        var png: URL?
-        /// The page's plate in place of Classic (`--from-page`, above): the show opens beside this.
-        var page = false
-        /// 8-bit surfaces even on a display with headroom (`--sdr`), to set the two side by side (6b-9).
-        var sdr = false
-        /// A PNG of a frame grabbed through the helper's engine at each report (`--grab`, 6b-10):
-        /// the path snapshot and Record take, where the `--png` is the surface the wall showed.
-        var grab: URL?
-        /// The frames drawn at the plate's size and shown `upscale` times larger (`--upscale`,
-        /// 13-native-6b-21): the window and its drawable grow, the surfaces do not, so the wall
-        /// enlarges every frame. 1 (the default) shows them pixel for pixel.
-        var upscale = 1.0
-        /// The wall enlarges through MetalFX's spatial scaler (`--metalfx`, 6b-21) instead of
-        /// bilinearly. With `--upscale 2`, a run with it and one without are MetalFX on and off:
-        /// the report's wall `gpuMsMeanMetalFX` against `gpuMsMeanOther`.
-        var metalFX = false
-        /// Whose refresh asks for frames (see above): the wall's display link, stamped, or the
-        /// view's CADisplayLink on the main thread with no stamps (the first version).
-        var wallClock = true
-        /// The plate under the show's page (`--under-page`, implies `--from-page`; 6b-14).
-        var under = false
-        /// A film played into the plate as IOSurfaces (`--film <path>`, 13-native-6b-3), in page
-        /// mode: the desk's film turned on and fed from this file (FilmFrames.swift), for the
-        /// MacBook Pro's reading of the film path until the desk's own film reaches the app.
-        var film: URL?
-        /// A take of the surfaces into this .mp4 (`--record`, 13-native-9), for `recordSeconds`.
-        var record: URL?
-        var recordSeconds = 30.0
-        /// A stepped film (`--film-step <fps>`, above): the take's frames on the show's fixed
-        /// clock at this rate, 0 for a take at the screen's pace. Only with `--record`.
-        var filmStep = 0.0
-        /// The stepped film's frames drawn and not kept, in seconds of show time (`--film-warm`).
-        var filmWarm = 2.0
-        /// Opened for View → Plate Drawn by Metal, not a measuring run: a helper that cannot
-        /// start or ends turns the choice off and the show plays the page's own plate.
-        var chosen = false
-        /// The Design desk's Preview (the draft plate, PLAN 13-native-6c-2), not the wall: a
-        /// second plate with its own helper, its layer over the wall's and under the same
-        /// page, put away whenever its engine is closed (PlateUnderPage.init(over:layer:)).
-        var draft = false
-        /// The helper the signed app carries (DawnPlatePacked.swift), in place of the repository's.
-        var helper: URL?
-        /// A debug run only (`--plate-behind`): in page mode, leave the plate's own window at the
-        /// normal level, where the show's window opens over it and covers it whole, as every
-        /// `--from-page` run stood before 13-native-6b-22. It is that item's "before": the
-        /// arrangement that read 7 Hz and 4.5 frames a second on the MacBook Pro's 120 Hz screen.
-        var behind = false
-
-        /// The options of this wall's Preview plate, or nil when the wall is not under the
-        /// page (the measuring runs draw one plate in a window of their own). The same
-        /// helper, range and pacing as the wall, so the Preview reads as the wall will; its
-        /// numbers go beside the wall's, in `<name>-draft.json`. No film, take or picture:
-        /// those are the wall's. Never `chosen`: a Preview whose helper ends is a Preview
-        /// lost, not a reason to turn the performer's choice off for the wall.
-        var forDraft: Options? {
-            guard under else { return nil }
-            let name = out.deletingPathExtension().lastPathComponent + "-draft.json"
-            var o = Options(out: out.deletingLastPathComponent().appendingPathComponent(name))
-            o.seconds = seconds
-            o.size = size
-            o.inFlight = inFlight
-            o.page = true
-            o.sdr = sdr
-            o.wallClock = wallClock
-            o.under = true
-            o.draft = true
-            o.helper = helper
-            return o
-        }
-    }
-
-    /// The launch's own words, or nil. A packed app opens only the performer's choice, and
-    /// only when it carries the helper (6b-14d); the measuring runs are a debug build's.
-    static func options(packed: Bool) -> Options? {
-        let args = CommandLine.arguments
-        // View → Plate Drawn by Metal (13-native-6; what a launch plays unless told otherwise,
-        // 13-native-6g): the plate under the page, its numbers written where a check or a
-        // curious owner can read them, every twenty seconds.
-        if !args.contains("--dawn-plate"), PlateByMetalChoice.playing, !packed || PackedPlateHelper.folder != nil {
-            var o = Options(out: FileManager.default.temporaryDirectory.appendingPathComponent("chromaglass-plate.json"))
-            o.page = true
-            o.under = true
-            o.chosen = true
-            if packed { o.helper = PackedPlateHelper.folder }
-            return o
-        }
-        #if DEBUG
-        guard !packed else { return nil }
-        guard let at = args.firstIndex(of: "--dawn-plate"), at + 1 < args.count else { return nil }
-        var o = Options(out: URL(fileURLWithPath: args[at + 1]))
-        func number(_ name: String) -> Double? {
-            guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
-            return Double(args[i + 1])
-        }
-        if let v = number("--seconds") { o.seconds = v }
-        if let v = number("--grid") { o.grid = Int(v) }
-        if let v = number("--size") { o.size = Int(v) }
-        if let v = number("--steps") { o.steps = Int(v) }
-        if let v = number("--in-flight") { o.inFlight = max(1, min(3, Int(v))) }
-        if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
-        o.under = args.contains("--under-page")
-        o.page = args.contains("--from-page") || o.under
-        o.behind = args.contains("--plate-behind")
-        o.sdr = args.contains("--sdr")
-        if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
-        if let v = number("--upscale") { o.upscale = max(1, min(4, v)) }
-        o.metalFX = args.contains("--metalfx")
-        if let i = args.firstIndex(of: "--clock"), i + 1 < args.count { o.wallClock = args[i + 1] != "view" }
-        if let i = args.firstIndex(of: "--film"), i + 1 < args.count { o.film = URL(fileURLWithPath: args[i + 1]) }
-        if let i = args.firstIndex(of: "--record"), i + 1 < args.count { o.record = URL(fileURLWithPath: args[i + 1]) }
-        if let v = number("--record-seconds") { o.recordSeconds = max(1, v) }
-        // A stepped film only with a take to keep its frames in; one frame on its way at a
-        // time, so the frame the recorder copies is the one the next is stepped from.
-        if o.record != nil, let v = number("--film-step"), v > 0 {
-            o.filmStep = min(240, v)
-            o.inFlight = 1
-            if let w = number("--film-warm") { o.filmWarm = max(0, w) }
-        }
-        return o
-        #else
-        return nil
-        #endif
-    }
-
     let options: Options
     /// The square window of its own; nil under the page, where the show's window holds the layer.
     let window: NSWindow?
     /// The layer's place under the show's page (`under`): attached when the show opens.
     var under: PlateUnderPage?
-    private let layer = CAMetalLayer()
+    let layer = CAMetalLayer()
     let wall: CGMetalWall
     var surfaces: [IOSurfaceRef] = []
     /// The wall's number for the frame each surface last carried (0: none yet).
-    private var carried: [UInt32] = []
+    var carried: [UInt32] = []
     /// A second wall shown the same frames (PLAN 13-native-1h, `feedWall`), and that wall's
     /// own number for the frame each surface last carried. Both on `frames`.
     var feed: PlateFeed?
-    private var fedCarried: [UInt32] = []
+    var fedCarried: [UInt32] = []
     /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
     private var clock = PlateClock()
-    private var wallRate: WallRate?
+    var wallRate: WallRate?
     private let child = Process()
     let toChild = Pipe()
     private let fromChild = Pipe()
@@ -268,7 +135,7 @@ final class DawnPlate: NSObject {
     /// Whether to ask at all: the frames began and, in page mode, an engine said `ready`.
     var asking = false
     /// Frames asked of the helper and not yet heard drawn: surface → when asked.
-    private var asked: [Int: CFTimeInterval] = [:]
+    var asked: [Int: CFTimeInterval] = [:]
     /// The refreshes seen while asking, the gaps between their target times, and the gaps
     /// between the times the helper gave its engine for the frames it drew (the frame clock).
     var refreshes = 0
@@ -369,10 +236,10 @@ final class DawnPlate: NSObject {
     var pageDpr = 2.0
     var engineOpen = false
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
-    private var resizing = false
+    var resizing = false
     var resizes = 0
     /// One resize on its way at a time (13-native-6b-27c; the core's ResizeTurn).
-    private var turn = ResizeTurn()
+    var turn = ResizeTurn()
     /// The sets an engine's `open` has named to the helper and the helper has not answered
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
@@ -381,7 +248,7 @@ final class DawnPlate: NSObject {
     /// unless CG_SURFACE_PORTS=1. In the process that made it a number finds a surface for as
     /// long as anything here holds it, global or not (the two-process check's `local`), so a
     /// set an `open` named and the helper has not answered for is found without reading the hold.
-    private lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [weak self] id, pid in
+    lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [weak self] id, pid in
         guard let self, pid == self.child.processIdentifier else { return nil }
         return IOSurfaceLookup(id)
     }
@@ -402,8 +269,8 @@ final class DawnPlate: NSObject {
     /// in the helper starts with none (src/engine/state.ts). `stageTold` is what the open
     /// engine has been told, the pixels or nil for none, and is forgotten at every open.
     private(set) var stage: (width: Int, height: Int)?
-    private var stageLine: [String: Any]?
-    private var stageTold: (width: Int, height: Int)?
+    var stageLine: [String: Any]?
+    var stageTold: (width: Int, height: Int)?
     /// The engine's canvas on the last frame drawn, as the helper said it with that frame. On `frames`.
     private var canvas: (width: Int, height: Int)?
     /// The lowered rung the surfaces are made at (13-native-1h-2d, DawnPlateRung.swift). On `frames`.
@@ -562,176 +429,8 @@ final class DawnPlate: NSObject {
         child.standardError = FileHandle.standardError
     }
 
-    /// The surfaces the helper draws into, all of one size, in the format chosen above.
-    /// Made again when the page's canvas changes size (under the page); the wall keeps its
-    /// own hold on any it still shows, and the helper on any it imported.
-    private func makeSurfaces(width: Int, height: Int) -> Bool {
-        let half = format == "rgba16float"
-        // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
-        // the flag deprecated in favour of passing mach ports, which needs a channel this
-        // first version has not built (PLAN 13-native-6a-1).
-        // The row is the one the system says a surface of this width takes, not the width
-        // times the bytes of a pixel (PLAN.md 13-native-6b-25). What was reported: with the
-        // page's canvas 1326 pixels wide the helper ended at once with "IOSurface bytesPerRow
-        // (5304) must be aligned to 16 bytes", and the page took the plate back. 1326 × 4 is
-        // 5304, which is 8 bytes short of a multiple of 16 (5312). A surface is made with the
-        // row its maker writes, whatever that row is, so the unrounded product went through
-        // here unnoticed and was refused on the helper's side, where the surface becomes a
-        // texture. The product is a whole row only where the width is a multiple of 4 (of 2 in
-        // half float, at 8 bytes a pixel), and a window dragged by hand lands on any width:
-        // three widths in four are not whole rows in 8-bit, and every odd one in half float.
-        // That is also why 1326 itself passes on a display that takes half float (10608 is
-        // 663 × 16) and fails on one that does not.
-        //
-        // The size is asked for rather than rounded up to 16 here, because how far a row is
-        // rounded is the system's rule and not this file's: a second copy of the number 16
-        // would be right until the day it changes. Nothing else needs to follow: the helper is
-        // told a surface by its number and its pixels, never its row, and the app's readers
-        // (the grab below, the report) ask the surface for the row it has.
-        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * (half ? 8 : 4))
-        let props: [CFString: Any] = [
-            kIOSurfaceWidth: width, kIOSurfaceHeight: height,
-            kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: row,
-            kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
-            kIOSurfaceIsGlobal: ports == nil,
-        ]
-        var made: [IOSurfaceRef] = []
-        for _ in 0..<pool {
-            guard let s = IOSurfaceCreate(props as CFDictionary) else { return false }
-            made.append(s)
-        }
-        // `frames` reads the surfaces and owns the rest (13-native-7): all replaced in one step
-        // there, so a refresh never asks into a list half made. The main thread is the only
-        // one that writes `surfaces`, so its own reads of them need no hop.
-        frames.sync {
-            surfaces = made
-            carried = Array(repeating: 0, count: made.count)
-            fedCarried = carried
-            // A frame asked into an old surface is answered into nothing: its `drawn` finds no
-            // ask and is let go (tookFrame).
-            asked = [:]
-            shown = nil
-        }
-        return true
-    }
-
-    /// How many surfaces the helper is given (core `PlateWalls.pool`): a stage is up exactly while a wall is fed.
-    private var pool: Int { PlateWalls.pool(inFlight: options.inFlight, walls: stage == nil || options.draft ? 1 : 2) }
-
     /// The frames a second asked for now (core `PlateClock.rate`).
     func askedRate() -> Double { frames.sync { clock.rate(own: wall.refreshRate, fed: feed?.rate(), at: CACurrentMediaTime()) } }
-
-    /// Whether the surfaces are already this size (or the rung's held under it), and enough.
-    private func fits(_ whole: (width: Int, height: Int)) -> Bool {
-        guard let s = surfaces.first else { return false }
-        let px = atRung(whole)
-        return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height && surfaces.count >= pool
-    }
-
-    /// The show's window takes the layer, under its web view (AppDelegate.serverReady,
-    /// under the page only). A box the page gave before this is put at once.
-    func attachUnder(window: NSWindow, web: WKWebView) {
-        guard options.under, under == nil else { return }
-        let made = PlateUnderPage(window: window, web: web, layer: layer)
-        under = made
-        wallRate = WallRate(window: window, wall: wall)
-        made.onScale = { [weak self] from, to in self?.rescaled(from: from, to: to) }
-        if let p = place { made.put(p) }
-    }
-
-    /// The Preview's layer goes into the same window, over the wall's plate and under the
-    /// same web view (13-native-6c-2). Nothing shows until the Preview's engine opens.
-    func attachUnder(over theirs: DawnPlate) {
-        guard options.under, options.draft, under == nil, let below = theirs.under else { return }
-        let made = PlateUnderPage(over: below, layer: layer)
-        under = made
-        made.onScale = { [weak self] from, to in self?.rescaled(from: from, to: to) }
-        if let p = place { made.put(p) }
-    }
-
-    /// The window moved to a screen of another backing scale (13-native-6b-14b). What was
-    /// wrong: the layer's drawable followed the new scale (PlateUnderPage.fit), but the
-    /// helper's engine kept the dpr the page gave at its open, and its surfaces kept their
-    /// pixels, until the canvas's box next changed; dragged from a 2x screen to a 1x
-    /// projector, the plate drew four times the pixels the wall could show, scaled down,
-    /// and back again it drew a quarter of them, scaled up and soft. The page's own
-    /// devicePixelRatio follows the screen as well, but it posts no box when only the
-    /// scale changed, so nothing on the page's side would ever say so. Here the page's dpr
-    /// is carried by the same ratio as the screen's (a zoomed page keeps its zoom), and an
-    /// open engine is resized to it exactly as a new box would be: new surfaces at the new
-    /// pixels, frames held until the helper's `resized`.
-    ///
-    /// Under a stage (PLAN 13-native-1h-2) the pixels are the wall's, which a new scale on
-    /// the laptop's screen does not change (the Preview's can, its box being counted in
-    /// them): the guard's last condition sends that case to the stage's own fit, which
-    /// decides what the new scale moves and waits for the helper's `ready` by its own guard.
-    private func rescaled(from: Double, to: Double) {
-        pageDpr = PlateFallback.dpr(page: pageDpr, from: from, to: to)
-        guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
-              let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))),
-              stage == nil else { if stage != nil { fitToPlace() }; return }
-        guard turn.mayAsk() else { return }
-        guard makeSurfaces(width: px.width, height: px.height) else { resizeFailed("no surfaces of \(px.width)×\(px.height)", sent: false); return }
-        turn.sent(surfaces)
-        rescues.asked()
-        frames.sync { resizing = true }
-        send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
-    }
-
-    /// One resize to the canvas's latest box when the helper answers an open
-    /// (13-native-6b-27). While an open is unanswered the app sends no resize (`placed`,
-    /// `rescaled`): the helper is starting its engine and takes no line until that is done,
-    /// so every box the page reports in that time would be a set made here and a resize
-    /// queued behind the open, and all but the last would name surfaces already let go. The
-    /// box is only kept, and this brings the helper to it once: a new set, `resizing` up
-    /// before the first frame is asked, and frames again from the helper's `resized`. A box
-    /// the surfaces still fit costs nothing.
-    ///
-    /// The stage rides the same fit (13-native-1h-2): the pixels are the stage's while one
-    /// is held (the wall's own, or for the Preview the stage's shape inside its box), and
-    /// the engine is told the stage on the line before the resize, so by the time the helper
-    /// reads the resize its canvas is already the size of the surfaces the resize names.
-    /// The other order faults: the helper checks its canvas against the new surfaces as it
-    /// resizes, and an engine still unstaged has a canvas the box's shape, not the wall's.
-    /// `pixels` says the surfaces' size outright, which the box's points times the scale no
-    /// longer are. A stage that came or went while the surfaces already fit (a wall the
-    /// same size as the box) is only told.
-    ///
-    /// `again` is a resize the helper could not make, asked once more (13-native-6b-27h): the
-    /// surfaces already fit by then, being the ones made for the ask that failed, so that
-    /// guard would find nothing to do and the wall would stay on its last picture. A new set
-    /// is made all the same, since the failure may have been the old one's.
-    func fitToPlace(again: Bool = false) {
-        guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
-        let px = PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
-        guard again || !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
-        guard turn.mayAsk() else { return }
-        let at = atRung(px)
-        guard makeSurfaces(width: at.width, height: at.height) else { resizeFailed("no surfaces of \(at.width)×\(at.height)", sent: false); return }
-        turn.sent(surfaces)
-        rescues.asked()
-        frames.sync { resizing = true }
-        if let line = stageOwed(px) { send(line) }
-        var ask: [String: Any] = ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]
-        if stage != nil { ask["pixels"] = [at.width, at.height] }
-        if at != px { ask["rung"] = true }
-        send(["resize": ask])
-    }
-
-    /// The stage line the open engine is owed for surfaces of these pixels, or nil when it
-    /// has been told already: the page's own line with the size made the pixels the app is
-    /// about to draw at (the page's size is the wall's in its own count, which the cap on a
-    /// texture's side or the Preview's box can lower), or with no size when the stage is
-    /// lifted. Asking marks it told, so the caller sends what it is given.
-    private func stageOwed(_ px: (width: Int, height: Int)) -> [String: Any]? {
-        let want = stage == nil ? nil : px
-        if want?.width == stageTold?.width, want?.height == stageTold?.height { return nil }
-        guard var line = stageLine, var command = line["command"] as? [String: Any] else { return nil }
-        command["size"] = want.map { ["width": $0.width, "height": $0.height] as Any } ?? NSNull()
-        line["command"] = command
-        stageTold = want
-        return line
-    }
 
     /// The page's word for the stage (`fromPage`), or the wall's going (`feedWall`).
     private func staged(_ to: (width: Int, height: Int)?, by line: [String: Any]?) {

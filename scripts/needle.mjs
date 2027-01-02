@@ -12,12 +12,14 @@
  * real thread, into a sink that keeps what they laid.
  *
  *   1. Which cords, and what a hit does: one stroke a hit, begun on it and over
- *      in under half a second, nothing in silence, on the other drum, or with
+ *      in the time a stroke takes, nothing in silence, on the other drum, or with
  *      Sound Drive at nothing.
  *   2. What a stroke is: the same thread at 30, 60 and 120 steps a second, thin,
  *      a point at both ends, richer where it went in, shorter and thinner for
  *      a softer drum; a bar of them pushes the liquid no one way; a full dish
  *      gets less dye and the same drag.
+ *   2b. A hand that is drawing finishes: a kick on every beat is one thread a
+ *      bar, brighter where each beat leaned on the needle, and the tip is slow.
  *   3. The needle held down by the look's own wave walks in silence, and not
  *      when its wave is still.
  *   4. Dye Fade: 0, or no lamp, is exactly 1; the law is e^-kt with k as the
@@ -45,6 +47,7 @@ import { cordReading } from '../src/lib/sceneMap.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
 import { PRESETS } from '../src/presets.ts';
+import { lookSpeed } from '../src/lib/tempoPace.ts';
 import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
 
 const FAULT = (process.argv.find(a => a.startsWith('--fault=')) ?? '').slice(8);
@@ -58,13 +61,17 @@ const pct = (v) => `${(100 * v).toFixed(1)}%`;
 const L = 192;
 const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, complexity: 0, features: { bands: new Array(8).fill(0) } };
 
+/** Seconds between two hits that each find the hand free: a whole stroke, a second at rest, and up to the next whole second. */
+const GAP = Math.ceil(NEEDLE_S + 1);
+
 /**
- * `cord` alone for `hits` strikes of `drum` (or none), a second apart, at `hz`
- * steps a second. One entry a second, the one before the first hit first:
+ * `cord` alone for `hits` strikes of `drum` (or none), `gap` seconds apart, at `hz`
+ * steps a second. `every`: more of the same drum inside each gap, that many seconds
+ * apart. One entry a gap, the one before the first hit first:
  * the dye laid (its map, its total), the path of the needle, the liquid's
  * push, and when it first and last moved.
  */
-function play(cord, look, { drum = 'kick', strength = 1, drive = look.settings.audioImpact, hits = 1, hz = 60, fill = 0, wave = 0 } = {}) {
+function play(cord, look, { drum = 'kick', strength = 1, drive = look.settings.audioImpact, hits = 1, hz = 60, fill = 0, wave = 0, every = 0, gap = GAP } = {}) {
   const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5);
   const masters = setMasters({}, { audioImpact: drive, kickBloom: 1 }, { passage: 1 });
   const secs = Array.from({ length: hits + 1 }, () => ({ map: new Float64Array(L * L), sum: 0, path: [], mx: 0, my: 0, len: 0, first: null, last: null, runs: 0, down: false }));
@@ -77,13 +84,13 @@ function play(cord, look, { drum = 'kick', strength = 1, drive = look.settings.a
       if (FAULT === 'oneway') { mx = Math.abs(mx); my = Math.abs(my); }
       if (!s.down) s.runs++;
       s.down = true; s.path.push([x, y]); s.mx += mx; s.my += my; s.len += Math.hypot(mx, my);
-      const at = (step % hz) / hz; s.first ??= at; s.last = at;
+      const at = (step % (gap * hz)) / hz; s.first ??= at; s.last = at;
     },
   };
-  for (step = 0; step < hz * (hits + 1); step++) {
-    const time = 10 + step / hz, sec = Math.floor(step / hz);
+  for (step = 0; step < gap * hz * (hits + 1); step++) {
+    const time = 10 + step / hz, sec = Math.floor(step / (gap * hz)), into = step % (gap * hz);
     s = secs[sec];
-    const on = step % hz === 0 || (FAULT === 'twice' && step % hz === Math.round(hz * 0.55));
+    const on = into === 0 || (every > 0 && into % Math.round(every * hz) === 0) || (FAULT === 'twice' && into === Math.round(hz * (NEEDLE_S + 0.1)));
     if (drum && on && sec > 0) onset = { at: time, last: strength, strength };
     const none = { at: null };
     ear.update({ ...QUIET, onsets: { kick: (drum === 'kick' && onset) || none, snare: (drum === 'snare' && onset) || none, hats: none } }, time);
@@ -138,14 +145,33 @@ check('a softer drum draws a shorter and a thinner one', soft.len < 0.9 * a60.le
 const full = at(60, { fill: 3 });
 check('in a dish already full it is dry, and drags all the same', full.sum < 0.05 * a60.sum && Math.abs(full.len - a60.len) < 1e-9, `${pct(full.sum / a60.sum)} of the dye`);
 
+// ── 2b. A busy hand ─────────────────────────────────────────────────
+{
+  /*
+    What was reported (the owner, 2027-01-02, of Glow Ink and Embers): "actually
+    they are very fast". A stroke took 0.42 s and every drum began one, so a kick
+    on every beat at 120 was two new threads a second, each cut by the next.
+  */
+  const beats = play(kick, look, { hits: 8, every: 0.5, gap: 2 }).slice(1), one = play(kick, look, { hits: 8, gap: 2 }).slice(1);
+  const far = (a) => a.reduce((n, h) => n + h.len, 0), ink = (a) => a.reduce((n, h) => n + h.sum, 0);
+  // The thread's most, place for place against the same thread with no drum on it, wherever that is a fifth of its richest or more.
+  const rich = Math.max(...one[0].map), lit = one[0].map.reduce((m, v, i) => (v > 0.2 * rich ? Math.max(m, beats[0].map[i] / v) : m), 0);
+  check('a kick on every beat begins a thread a bar, not one each: the hand finishes what it is drawing', beats.every(h => h.runs === 1) && Math.abs(far(beats) / far(one) - 1) < 1e-6, `${beats.map(h => h.runs).join(' ')} in two seconds each, ${pct(far(beats) / far(one))} as far`);
+  check('  and the beats it does not start on show along it: the needle is leaned on and lets more dye go there', lit > 1.5 && lit < 2.5 && ink(beats) < 1.5 * ink(one), `${lit.toFixed(2)} times as rich at a beat, ${pct(ink(beats) / ink(one))} of the dye of a kick alone in all`);
+  // The tip at its fastest, in pictures across (the 16:9 picture is two thirds of the plate wide).
+  const top = Math.max(...a60.path.slice(1).map(([x, y], i) => Math.hypot(x - a60.path[i][0], y - a60.path[i][1]) * 60)) / (L * 2 / 3);
+  check('  and slowly: at its fastest the tip crosses less than 0.7 of the picture a second', top > 0.1 && top < 0.7, `${top.toFixed(2)} (2.5 before)`);
+}
+
 // ── 3. The one held down ────────────────────────────────────────────
 {
   const run = (wave, hz = 60) => play(held, look, { drum: null, wave, hz, hits: 9 });
+  const secs = 10 * GAP;
   const on = run(0.8), off0 = run(0);
   const dye = (r) => r.reduce((a, h) => a + h.sum, 0), len = (r) => r.reduce((a, h) => a + h.len, 0);
-  check('the held needle draws in silence, by the look\'s own wave', dye(on) > 0 && on.every(h => h.runs === 1), `${len(on).toFixed(0)} cells in ten seconds`);
+  check('the held needle draws in silence, by the look\'s own wave', dye(on) > 0 && on.every(h => h.runs === 1), `${len(on).toFixed(0)} cells in ${secs} seconds`);
   check('and stands still when the wave does', dye(off0) === 0 && len(off0) === 0);
-  check('slowly: a drum\'s stroke is at least five times as fast', len(on) / 10 < a60.len / NEEDLE_S / 5, `${(len(on) / 10).toFixed(1)} against ${(a60.len / NEEDLE_S).toFixed(0)} cells a second`);
+  check('slowly: a drum\'s stroke is at least five times as fast', len(on) / secs < a60.len / NEEDLE_S / 5, `${(len(on) / secs).toFixed(1)} against ${(a60.len / NEEDLE_S).toFixed(0)} cells a second`);
   const slow = run(0.8, 30);
   check('and at 30 steps a second, the same', Math.abs(dye(slow) / dye(on) - 1) < 0.03, pct(dye(slow) / dye(on) - 1));
 }
@@ -156,6 +182,8 @@ check('in a dish already full it is dry, and drags all the same', full.sum < 0.0
   const law = (s, t) => Math.exp(-BLEACH_PER_S * s.uvFade ** 2 * s.uvLamp * t);
   const after = (s, t, hz) => { let left = 1; for (let i = 0; i < t * hz; i++) left *= bleachLeft(s, FAULT === 'perframe' ? 1 / 60 : 1 / hz); return left; };
   const g = { uvFade: look.settings.uvFade, uvLamp: look.settings.uvLamp };
+  const pace = lookSpeed(look.settings), first = lookSpeed({ ...look.settings, globalSpeed: 0.01321 });
+  check('the look\'s own clock turns the dish at under half the speed it was "very fast" at', pace < 0.5 * first, `${pct(pace / first)} of it`);
   const reads = [30, 60, 120].map(hz => after(g, 4, hz));
   check('four seconds of Glow Ink\'s lamp leave the law\'s share, at any frame rate', reads.every(v => Math.abs(v - law(g, 4)) < 1e-9), `${reads.map(pct).join(', ')}, the law ${pct(law(g, 4))}`);
   const rate = (s) => -Math.log(after(s, 1, 60));

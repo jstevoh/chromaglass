@@ -6,6 +6,7 @@ import {
   MACRO_CAMERA_MODES,
   PLATE_SCALES,
   ON_NEW_SONG_MODES,
+  LOOK_SHUFFLE_MODES,
   GO_ON_MODES,
   MIX_BLENDS,
   VISCOSITY_MODES,
@@ -41,6 +42,7 @@ const VALID_ROCK_STYLE = new Set<string>(ROCK_STYLES);
 const VALID_DROP_MOVE = new Set<string>(DROP_MOVE_IDS);
 const VALID_PLATE_SCALE = new Set<string>(PLATE_SCALES);
 const VALID_ON_NEW_SONG = new Set<string>(ON_NEW_SONG_MODES);
+const VALID_LOOK_SHUFFLE = new Set<string>(LOOK_SHUFFLE_MODES);
 const VALID_GO_ON = new Set<string>(GO_ON_MODES);
 const VALID_ROW_BLEND = new Set<string>(MIX_BLENDS);
 const VALID_LIQUIDS = new Set<string>(DEFAULT_LIQUID_TYPES.map(l => l.id));
@@ -172,6 +174,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (VALID_PLATE_SCALE.has(value)) out.plateScale = value as VisualizerSettings['plateScale'];
       } else if (key === 'onNewSong') {
         if (VALID_ON_NEW_SONG.has(value)) out.onNewSong = value as VisualizerSettings['onNewSong'];
+      } else if (key === 'lookShuffle') {
+        if (VALID_LOOK_SHUFFLE.has(value)) out.lookShuffle = value as VisualizerSettings['lookShuffle'];
       } else if (key === 'goOn') {
         if (VALID_GO_ON.has(value)) out.goOn = value as VisualizerSettings['goOn'];
       } else if (key.endsWith('Blend')) {

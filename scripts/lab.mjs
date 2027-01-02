@@ -18,6 +18,19 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 let labSeq = 0;
 
 /**
+ * Vite's `?url` on a WebAssembly file is an address, and esbuild has no such thing. The add-on wall asks for
+ * one (src/addons/wall.ts), and the cartridge shelf reaches the wall once a cartridge can carry a script
+ * (PLAN 34a-31), so a lab that imports the shelf would not build. No lab starts a script: it gets no address.
+ */
+export const WASM_URL = {
+  name: 'wasm url',
+  setup(b) {
+    b.onResolve({ filter: /\/wasm\?url$/ }, () => ({ path: 'wasm-url', namespace: 'wasm-url' }));
+    b.onLoad({ filter: /.*/, namespace: 'wasm-url' }, () => ({ contents: "export default '';" }));
+  },
+};
+
+/**
  * `entry` swaps the page's script for one that imports lab-entry.ts and adds
  * to it (`npm run render-lab` adds the render's encoders).
  *
@@ -47,7 +60,7 @@ export async function openLab({ entry = 'scripts/lab-entry.ts', plugins = [], ta
     rmSync(out, { force: true });
     rmSync(`${out}.meta.json`, { force: true });
   };
-  const result = await build({ entryPoints: [entry], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', metafile: true, absWorkingDir: process.cwd(), plugins });
+  const result = await build({ entryPoints: [entry], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', metafile: true, absWorkingDir: process.cwd(), plugins: [...plugins, WASM_URL] });
   writeFileSync(`${out}.meta.json`, JSON.stringify(result.metafile));
   const js = readFileSync(out, 'utf8');
   if (process.env.LAB_ALL) console.log(`  [lab] bundle ${out}`);

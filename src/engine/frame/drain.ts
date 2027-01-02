@@ -16,8 +16,10 @@
  * beads laid during the drain go too). A press of Clear, the same kind of
  * counter, clears the active layer at once, and the bubbles, pour map and oil
  * beads with it on the lead plate (layer 0); clearing an upper layer leaves
- * the plate's bubbles and beads alone. With the Beads dial up, the bead step
- * lays a fresh carpet within half a second, which is right and stays.
+ * the plate's bubbles and beads alone. On a Clear of layer 0, `af.bare.hold()`
+ * keeps the look's own oil beads and housekeeping's emergency dye off until
+ * dye is seen on the glass again (PLAN 37x-12p, `src/sim/bareGlass.ts`); a
+ * Clear on an upper layer and a finished Drain hold nothing.
  *
  * Why this stage next. Every stage that leaves the component is a step on
  * the road to the engine on a thread of its own (50d) and to one engine with
@@ -112,6 +114,7 @@ export function makeDrain(refs: DrainRefs) {
       const dm = dropMoveRef.current[activeLayerRef.current];
       if (dm) dropMoveReset(dm);
       if (activeLayerRef.current === 0) {
+        if (af) af.bare.hold();
         bubblesRef.current.clear();
         clearPourMap();
         beadsRef.current.clear();

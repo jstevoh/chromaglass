@@ -29,7 +29,7 @@ const PAPER_GAP = 90;
 const rgbOf = (hex: string): [number, number, number] =>
   [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 
-const paperPair = (rand: () => number): { paperA: string; paperB: string } => {
+export const paperPair = (rand: () => number): { paperA: string; paperB: string } => {
   const paperA = DROPPER_COLORS[Math.floor(rand() * DROPPER_COLORS.length)];
   const [ar, ag, ab] = rgbOf(paperA);
   const far = DROPPER_COLORS.filter((hex) => {

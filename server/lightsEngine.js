@@ -66,7 +66,7 @@ const CURVE_SET = new Set(['linear', 'square']);
  * Reference Capture 2026 Student Edition small-club rig (docs/plan/63-club-lights.md).
  * Art-Net Universe 0, Ch 1–120: 6 RGBW wash pars, 2 six-cell RGBW pixel bars,
  * 4 eleven-channel moving heads (mirrored L/R inside safe pan/tilt bounds),
- * 2 single-channel blinders, and 1 two-channel hazer held at 30%.
+ * 2 single-channel blinders, and 1 two-channel hazer starting at 0% (raised by hand).
  */
 export const CAPTURE_REFERENCE_RIG = Object.freeze({
   ceiling: ENGINE_DEFAULT_CEILING,
@@ -128,7 +128,7 @@ export const CAPTURE_REFERENCE_RIG = Object.freeze({
       count: 1,
       slots: ['d', 'd'],
       stride: 2,
-      hold: 0.3,
+      hold: 0,
     },
   ],
 });
@@ -189,9 +189,14 @@ function normalizeBounds(raw, fallback) {
 export function normalizeFixtureGroup(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null;
   const role = ROLE_SET.has(raw.role) ? raw.role : 'wash';
+  const orderKey = typeof raw.order === 'string' ? raw.order.toLowerCase() : '';
   const rawSlots = Array.isArray(raw.slots)
     ? raw.slots
-    : (typeof raw.order === 'string' && LEGACY_ORDERS[raw.order.toLowerCase()]) || LEGACY_ORDERS.rgbw;
+    // Own properties only: inherited names such as `constructor`, `toString`,
+    // `hasOwnProperty` and `__proto__` exist on every plain object, so reading
+    // `LEGACY_ORDERS[orderKey]` directly returned a function (throwing on
+    // `.map`) or `Object.prototype` (no `.length`, dropping the group).
+    : (Object.hasOwn(LEGACY_ORDERS, orderKey) ? LEGACY_ORDERS[orderKey] : LEGACY_ORDERS.rgbw);
   if (!rawSlots.length) return null;
   const fixedMap = raw.fixed && typeof raw.fixed === 'object' ? raw.fixed : null;
   const defaultFixed = byte(raw.fixedValue ?? 0);
@@ -212,7 +217,10 @@ export function normalizeFixtureGroup(raw, index = 0) {
     stride,
     ceiling: unit(raw.ceiling, 1),
     shutterOpen: byte(raw.shutterOpen ?? 255),
-    hold: unit(raw.hold, 0.3),
+    // Hold fixtures start at 0 unless a level is written down (PLAN 63-rev-holdzero):
+    // a hazer with no level or an unreadable one must never fire at 30% unasked, and
+    // once an operator sets a level it is kept as written.
+    hold: unit(raw.hold, 0),
     holdValues,
     panBounds: normalizeBounds(raw.panBounds, [0.25, 0.75]),
     tiltBounds: normalizeBounds(raw.tiltBounds, [0.25, 0.75]),
