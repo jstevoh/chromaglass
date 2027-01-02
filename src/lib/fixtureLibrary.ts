@@ -121,19 +121,21 @@ export const CLUB_FIXTURE_PRESETS: readonly ClubFixturePreset[] = [
       stride: 14, shutterOpen: 20, panBounds: [0.25, 0.75], tiltBounds: [0.2, 0.65], mirrorPair: true,
     },
   },
+  // Built-in hazers start at 0 rather than 0.3: hold channels survive blackout and ignore
+  // Rig Ceiling, so patching one should never pump haze or trip smoke detectors unasked.
   {
     id: 'chauvet-hurricane-haze-4d',
     manufacturer: 'Chauvet DJ',
     model: 'Hurricane Haze 4D',
     modeName: '2ch Fan+Haze',
-    group: { name: 'Hurricane Haze 4D', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0.3 },
+    group: { name: 'Hurricane Haze 4D', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0 },
   },
   {
     id: 'look-unique-21',
     manufacturer: 'Look Solutions',
     model: 'Unique 2.1 Hazer',
     modeName: '2ch Pump+Fan',
-    group: { name: 'Unique 2.1 Hazer', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0.3 },
+    group: { name: 'Unique 2.1 Hazer', role: 'hold', universe: 0, count: 1, slots: ['d', 'd'], stride: 2, hold: 0 },
   },
 ];
 
@@ -191,7 +193,9 @@ function buildModeGroup(
     stride: channelCount,
     ...(pixel ? { cells: pixel.cells } : {}),
     ...(shutterOpen !== undefined ? { shutterOpen } : {}),
-    ...(role === 'hold' ? { hold: 0.3 } : {}),
+    // Imported fog, haze and fan channels stay a `hold` group the operator can raise,
+    // but start at 0 so patching never fires a hazer unasked (including through blackout).
+    ...(role === 'hold' ? { hold: 0 } : {}),
     ...(role === 'mover' ? { panBounds: [0.25, 0.75], tiltBounds: [0.2, 0.65], mirrorPair: true } : {}),
     ...(role === 'accent' ? { trigger: 'any' } : {}),
   };
