@@ -12,6 +12,7 @@ import type { LookPhase, FrameDigest, VisualizerRender, SongShapeReport } from '
 import type { MidiEvent, MidiTarget } from '../lib/midi';
 import type { DissolvePlan } from '../lib/focusDissolve';
 import type { PlateMotion } from '../lib/liquidMotion';
+import type { PlateZones } from '../lib/plateZones';
 import type { PresetExtras } from './messages';
 
 export interface PlateSnapshot {
@@ -77,6 +78,8 @@ export interface LiquidVisualizerHandle {
   layerReport: () => { index: number; fill: number; colour: string }[];
   /** How the live plates move together, in `docs/link.md`'s units, or null before any plate has a reading. */
   motionReport: () => PlateMotion | null;
+  /** Sampled spatial zone colours (5 areas + 8-point edge ring) for small-club stage lights (PLAN 63-4). */
+  zonesReport: () => PlateZones | null;
   /** What is left of the Dye Budget on the layer in hand, 0 to 1: the bottle's level (PLAN 35e). */
   dyeRoom: () => number;
   describePlate: () => { contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null };

@@ -112,6 +112,20 @@ export async function askProjector(m: { do?: unknown; on?: unknown; mode?: unkno
   return `projector: cast, mode, test, identify, wall or wall-reset on the page, not ${String(m.do)}`;
 }
 
+/** Open (or focus) the wall/projector window synchronously inside a click gesture (PLAN 34a-16c). */
+export function openWallWindow(): boolean {
+  if (!castDoor) return false;
+  castDoor.open();
+  return true;
+}
+
+/** Close the wall/projector window if open (PLAN 34a-16c). */
+export function closeWallWindow(): boolean {
+  if (!castDoor) return false;
+  castDoor.close();
+  return true;
+}
+
 /** Toggle the wall's alignment test pattern (PLAN 8e-1: phone remote and MIDI). */
 export function toggleWallTest(): boolean {
   if (!wallDoor) return false;

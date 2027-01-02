@@ -36,6 +36,13 @@ import type { LiquidType } from './types';
   with, the first thing a hand drops, and clear water dropped on a black
   ground shows nothing. Its own colour is clear (Natural).
 */
+/**
+ * Maximum character length for bottle names on the shelf so every bottle fits
+ * cleanly on a single line inside the 3-column Bottles grid at 12 px (`npm run
+ * plate`, `LiquidDesigner`).
+ */
+export const MAX_BOTTLE_NAME_LENGTH = 12;
+
 export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
   // The carrier, and therefore the zero of both scales.
   { id: 'water',   name: 'Water',   color: '#4488ff', own: '#ffffff', description: 'Flows freely, spreads evenly',         injectRadius: 3, injectAmount: 0.6, heatAmount: 0.05,
@@ -111,7 +118,7 @@ export const DEFAULT_LIQUID_TYPES: LiquidType[] = [
   // malonic acid, a pale straw from the free iodine, which is its colour out
   // of the box. The pattern it grows prints in starch-iodine indigo
   // (TURING_PRODUCT, lib/chemistry.ts). It poured a hot pink before.
-  { id: 'reagent', name: 'Turing Reagent', color: '#f5e69e', own: '#f5e69e', description: 'Feeds the Turing reaction where it lands', injectRadius: 3, injectAmount: 0.6, heatAmount: 0.0,
+  { id: 'reagent', name: 'Turing Mix', color: '#f5e69e', own: '#f5e69e', description: 'Feeds the Turing reaction where it lands', injectRadius: 3, injectAmount: 0.6, heatAmount: 0.0,
     behaviour: { reagent: 1, weight: 0.02 } },
   { id: 'soap',      name: 'Soap',      color: '#ffffff', own: '#ffffff',
     description: 'Breaks the film: colour runs away from it and curls into filaments',

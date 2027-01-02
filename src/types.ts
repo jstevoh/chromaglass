@@ -6,7 +6,12 @@ import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
 import type { RockStyle } from './lib/rockStyles.ts';
+import type { DropMoveId } from './lib/dropMoves.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
+import { PHYSICS_LENS_DEFAULTS, PHYSICS_LENS_TYPES, type PhysicsLensSettings } from './lib/physicsLens.ts';
+import { OPTICS_FX_DEFAULTS, FALLOFF_MODES, type OpticsFxSettings } from './lib/opticFX.ts';
+import { LIVING_MATTER_DEFAULTS, type LivingMatterSettings } from './lib/livingMatter.ts';
+export { PHYSICS_LENS_TYPES, FALLOFF_MODES };
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -31,6 +36,17 @@ export type AudioFeature = (typeof AUDIO_FEATURES)[number];
 
 export const ON_NEW_SONG_MODES = ['off', 'preset', 'random'] as const;
 export type OnNewSongMode = (typeof ON_NEW_SONG_MODES)[number];
+/** Shuffle (lib/shuffle.ts, PLAN 14z-8): the look moves on by itself, on a timer or on a drop. */
+export const LOOK_SHUFFLE_MODES = ['off', 'timer', 'drop'] as const;
+export type LookShuffle = (typeof LOOK_SHUFFLE_MODES)[number];
+
+/**
+ * When a Go lands (PLAN 10-go, lib/goOnMusic.ts): at once, on the next bar
+ * line the ear hears, in four, eight or sixteen bars, or at the next section
+ * the song's shape hears. `now` is the Go it always was.
+ */
+export const GO_ON_MODES = ['now', 'bar', 'bars4', 'bars8', 'bars16', 'section'] as const;
+export type GoOn = (typeof GO_ON_MODES)[number];
 
 export const VISCOSITY_MODES = ['thick', 'thin'] as const;
 export type ViscosityMode = (typeof VISCOSITY_MODES)[number];
@@ -134,7 +150,7 @@ export { MUSIC_ROLES } from './typesCord.ts';
 export type { AreaTarget, CordMaster, CordMode, MusicRole, SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings, PhysicsLensSettings, OpticsFxSettings, LivingMatterSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -176,6 +192,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   feedbackGlassTurn: number;  // that view's own turn, degrees
   feedbackEdge: number;       // how far the screen falls away round towards its edge: 0 a sharp frame
   onNewSong: OnNewSongMode;
+  lookShuffle: LookShuffle;
+  /** Seconds a shuffled look stays; on a drop, at least. */
+  lookShuffleEvery: number;
+  /*
+    When a Go lands (PLAN 10-go): the room's, like the fade's length, and no
+    look carries it (RIG_KEYS). `now` runs none of lib/goOnMusic.ts.
+  */
+  goOn: GoOn;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
     lib/inkTitle.ts). `inkTitle` is the switch: when the identified song
@@ -377,6 +401,16 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   thinGap: number;
   gapThickness: number;
   shearThinning: number;
+  /** Wyart–Cates discontinuous shear thickening (Oobleck jamming, 0..1, default 0; PLAN 34a-15). */
+  shearThickening: number;
+  /** Parity-breaking chiral odd/Hall viscosity (−1..1, default 0; PLAN 34a-15). */
+  oddViscosity: number;
+  /** Hydrophobic oil/water dye partitioning & conservative TVD marbling sharpening (0..1, default 0; PLAN 34a-17). */
+  oilPartition: number;
+  /** Hand-on-glass Coulomb/Stribeck stick-slip adhesion kinematics (0..1, default 0; PLAN 34a-17). */
+  stickSlip: number;
+  /** Live 2D Beris–Edwards active nematic Q-tensor solver docked to oil menisci (0..1, default 0; PLAN 34a-18). */
+  activeNematic: number;
   /*
     Wind over the plate (sim/windField.ts). `wind` is the gusts: slow streaks of
     air, seconds long, that drag the open liquid along and lean anything the
@@ -817,6 +851,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   rockStyle?: RockStyle;
   /** Rock Depth: how loosely the top glass sits, so the pool deepens and darkens on the low side of a rock (lib/coverLean.ts, PLAN 57-30f). 0, the default, clamped. */
   rockDepth?: number;
+  /** What the look does at a song's drop (lib/dropMoves.ts, PLAN 57-70). Optional: saved looks without it are 'none'. */
+  dropMove?: DropMoveId;
+  /** How strong the At the Drop move is, 0..2 (DROP_AMOUNT_RANGE in lib/dropMoves.ts, PLAN 57-70). 1 is the measured move. */
+  dropAmount?: number;
   /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
@@ -1154,6 +1192,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
 export const DEFAULT_SETTINGS: VisualizerSettings = {
   ...CUT_DEFAULTS,
   ...SLIT_DEFAULTS,
+  ...PHYSICS_LENS_DEFAULTS,
+  ...OPTICS_FX_DEFAULTS,
+  ...LIVING_MATTER_DEFAULTS,
   sensitivity: 0.4,
   bassBoost: 1.0,
   autoCalibrate: true,      // on by default — a fixed level can't serve every room
@@ -1192,6 +1233,11 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     keeps the look unless someone asks for more. `npm run music` holds this.
   */
   onNewSong: 'off',
+  // Off, so no show changes its look by itself until someone asks (lib/shuffle.ts).
+  lookShuffle: 'off',
+  lookShuffleEvery: 60,
+  // Now: a Go is immediate, as it was before there was a choice (PLAN 10-go). `npm run goland` holds the default to it.
+  goOn: 'now',
   // Off: no song is titled until Settings > Logo & Titles or the phone's Title switch turns it on (PLAN 37x-10).
   inkTitle: false,
   inkTitleColor: '',
@@ -1279,6 +1325,11 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   windFlutter: 0,
   brushwork: 0,             // nobody painting: every look but Windblown
   shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
+  shearThickening: 0,       // off: no Wyart–Cates DST jamming (PLAN 34a-15)
+  oddViscosity: 0,          // off: achiral Newtonian pressure flux (PLAN 34a-15)
+  oilPartition: 0,          // off: default unpartitioned dye dispersion (PLAN 34a-17)
+  stickSlip: 0,             // off: smooth Newtonian wall drag without static pinning (PLAN 34a-17)
+  activeNematic: 0,         // off: lazy Q-tensor active nematic solver stays unallocated (PLAN 34a-18)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
   plateSpring: 0.35,        // a press takes about a second to lift
@@ -1435,6 +1486,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   plateRock: 0.45,
   rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
   rockDepth: 0,             // the top glass clamped in its rim, the pool as deep everywhere (lib/coverLean.ts)
+  dropMove: 'none',         // nothing extra happens at the drop, as it was (lib/dropMoves.ts)
+  dropAmount: 1,            // the measured strength once a move is picked (DROP_AMOUNT_RANGE)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,

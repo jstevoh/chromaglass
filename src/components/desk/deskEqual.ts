@@ -36,7 +36,7 @@ export const MIXER_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = Array.f
 
 const AUDIO_INPUT_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
   'audioImpact', 'soundImpact', 'sensitivity', 'bassBoost', 'autoCalibrate',
-  'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong', 'audioMappings',
+  'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong', 'lookShuffle', 'lookShuffleEvery', 'audioMappings',
 ];
 
 const FILM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -315,6 +315,9 @@ export function cuesEqual(a: DeskProps, b: DeskProps): boolean {
     a.canBack === b.canBack &&
     a.onBack === b.onBack &&
     a.onGo === b.onGo &&
+    a.goOn === b.goOn &&
+    a.onGoOn === b.onGoOn &&
+    a.onGoBar === b.onGoBar &&
     a.onCue === b.onCue &&
     a.onCueNow === b.onCueNow &&
     a.onAddToSet === b.onAddToSet &&

@@ -64,6 +64,7 @@ const UNITS: Record<string, (v: number) => string> = {
   macroHold:  v => `${v.toFixed(1)}s`,
   beatLead:   v => `${Math.round(v)} ms`,
   inputDelay: v => `${Math.round(v)} ms`,
+  lookShuffleEvery: v => (v < 120 ? `${Math.round(v)} s` : `${(v / 60).toFixed(1)} min`),
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
   cutSpeed: v => `${v.toFixed(2)}×`,

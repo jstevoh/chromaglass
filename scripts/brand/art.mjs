@@ -15,13 +15,43 @@
 
 import { r1, rng, blob, spline, ribbon, radial, linear, blur } from './geometry.mjs';
 
-/** Three dyes, each from pale at the press to deep at the tip. */
-const DYES = [
-  [['0', '#b8f4ff'], ['0.5', '#2a7dff'], ['1', '#1433c9']],   // blue
-  [['0', '#cffff7'], ['0.5', '#15c9b4'], ['1', '#0a6f86']],   // teal
-  [['0', '#dcffb0'], ['0.5', '#2fd67e'], ['1', '#0b7d4f']],   // green
-];
-const INK = '#011322';                     // the dark of the pool and the ground's deepest point
+/** Color palettes: default blue/teal/green, plus magenta/violet/rose for ChromaGlass Native. */
+const PALETTES = {
+  default: {
+    dyes: [
+      [['0', '#b8f4ff'], ['0.5', '#2a7dff'], ['1', '#1433c9']],   // blue
+      [['0', '#cffff7'], ['0.5', '#15c9b4'], ['1', '#0a6f86']],   // teal
+      [['0', '#dcffb0'], ['0.5', '#2fd67e'], ['1', '#0b7d4f']],   // green
+    ],
+    ink: '#011322',                     // the dark of the pool and the ground's deepest point
+    ground: [['0%', '#062a47'], ['70%', '#020f1d'], ['100%', '#00060d']],
+    hotSpot: [['0%', '#f6fffd', 0.95], ['28%', '#a8fff0', 0.55], ['100%', '#1de0c0', 0]],
+    thread: '#e6fffb',
+    cStops: [['0', '#ffffff'], ['0.45', '#d9fff7'], ['1', '#5ef0d8']],
+    cGlow: '#7ff5e4',
+    dish: '#7ff0e0',
+  },
+  magenta: {
+    dyes: [
+      [['0', '#ffd0f8'], ['0.5', '#e628b8'], ['1', '#880c74']],   // magenta
+      [['0', '#e8d0ff'], ['0.5', '#9d38ff'], ['1', '#4810a8']],   // violet
+      [['0', '#ffd6e8'], ['0.5', '#ff3d8a'], ['1', '#9c0e4e']],   // rose
+    ],
+    ink: '#1a021c',
+    ground: [['0%', '#3b083c'], ['70%', '#160319'], ['100%', '#09010b']],
+    hotSpot: [['0%', '#fff6fd', 0.95], ['28%', '#ffa8ea', 0.55], ['100%', '#e01db4', 0]],
+    thread: '#ffe6fa',
+    cStops: [['0', '#ffffff'], ['0.45', '#ffd9f5'], ['1', '#f56cd8']],
+    cGlow: '#f57fe2',
+    dish: '#f07fe0',
+  },
+};
+
+const paletteOf = (name = 'default') => {
+  const p = PALETTES[name];
+  if (!p) throw new Error(`Unknown brand palette: ${name}`);
+  return p;
+};
 
 const DETAIL = {
   low: { samples: 28, threads: false, glow: false },
@@ -29,15 +59,15 @@ const DETAIL = {
   high: { samples: 150, threads: true, glow: true },
 };
 
-const ground = (id) => radial(id, [['0%', '#062a47'], ['70%', '#020f1d'], ['100%', '#00060d']], 'cx="50%" cy="50%" r="72%"');
-const hotSpot = (id) => radial(id, [['0%', '#f6fffd', 0.95], ['28%', '#a8fff0', 0.55], ['100%', '#1de0c0', 0]]);
+const ground = (id, pal = PALETTES.default) => radial(id, pal.ground, 'cx="50%" cy="50%" r="72%"');
+const hotSpot = (id, pal = PALETTES.default) => radial(id, pal.hotSpot);
 
 /**
  * The fingers of dye, about (cx, cy), `s` times the 512 design size. Each
  * finger's path is defined once and drawn twice through <use> — blurred for
  * the glow, then sharp — so the glow costs no bytes.
  */
-function burst({ cx = 256, cy = 256, s = 1, id = 'f', detail = 'high' }) {
+function burst({ cx = 256, cy = 256, s = 1, id = 'f', detail = 'high', pal = PALETTES.default }) {
   const { samples, threads, glow } = DETAIL[detail];
   const R = rng(9);
   const N = 13;
@@ -58,10 +88,10 @@ function burst({ cx = 256, cy = 256, s = 1, id = 'f', detail = 'high' }) {
     }
     const Q = spline(P, samples);
     const W = (u) => (wmax * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.08)), 0.8) * (1 - 0.5 * u) * (1 + 0.12 * Math.sin(11 * u + k)) + 2) * s;
-    defs += linear(`${id}g${k}`, [...P[0], ...P[8]], DYES[k % 3]) + `<path id="${id}${k}" d="${ribbon(Q, W)}"/>`;
+    defs += linear(`${id}g${k}`, [...P[0], ...P[8]], pal.dyes[k % 3]) + `<path id="${id}${k}" d="${ribbon(Q, W)}"/>`;
     if (glow) under += `<use href="#${id}${k}" fill="url(#${id}g${k})" opacity="0.45" filter="url(#${id}glow)"/>`;
     over += `<use href="#${id}${k}" fill="url(#${id}g${k})"/>`;
-    if (threads) lines += `<path d="${ribbon(Q, u => (3 * (1 - u) + 0.6) * s, u => W(u) * 0.42)}" fill="#e6fffb" opacity="0.7"/>`;
+    if (threads) lines += `<path d="${ribbon(Q, u => (3 * (1 - u) + 0.6) * s, u => W(u) * 0.42)}" fill="${pal.thread}" opacity="0.7"/>`;
   }
   return { defs, body: under + over + lines };
 }
@@ -76,16 +106,16 @@ function cRing(cx, cy, Ro, Ri, gapDeg = 42, rotDeg = 0) {
 }
 
 /** The hot spot, the dark pool under the press, and the C in it. */
-function hub({ cx = 256, cy = 256, s = 1, id = 'h', detail = 'high' }) {
+function hub({ cx = 256, cy = 256, s = 1, id = 'h', detail = 'high', pal = PALETTES.default }) {
   const C = cRing(cx, cy, r1(50 * s), r1(28 * s), 42, -8);
   const glow = DETAIL[detail].glow;
-  const defs = hotSpot(`${id}hot`)
-    + linear(`${id}c`, [cx - 56 * s, cy - 56 * s, cx + 54 * s, cy + 54 * s], [['0', '#ffffff'], ['0.45', '#d9fff7'], ['1', '#5ef0d8']])
+  const defs = hotSpot(`${id}hot`, pal)
+    + linear(`${id}c`, [cx - 56 * s, cy - 56 * s, cx + 54 * s, cy + 54 * s], pal.cStops)
     + (glow ? blur(`${id}well`, r1(6 * s)) + blur(`${id}cglow`, r1(7 * s)) : '');
   const body = `<circle cx="${cx}" cy="${cy}" r="${r1(104 * s)}" fill="url(#${id}hot)"/>`
-    + (glow ? `<circle cx="${cx}" cy="${cy}" r="${r1(62 * s)}" fill="${INK}" opacity="0.85" filter="url(#${id}well)"/>` : '')
-    + `<circle cx="${cx}" cy="${cy}" r="${r1(54 * s)}" fill="${INK}"/>`
-    + (glow ? `<path d="${C}" fill="#7ff5e4" opacity="0.8" filter="url(#${id}cglow)"/>` : '')
+    + (glow ? `<circle cx="${cx}" cy="${cy}" r="${r1(62 * s)}" fill="${pal.ink}" opacity="0.85" filter="url(#${id}well)"/>` : '')
+    + `<circle cx="${cx}" cy="${cy}" r="${r1(54 * s)}" fill="${pal.ink}"/>`
+    + (glow ? `<path d="${C}" fill="${pal.cGlow}" opacity="0.8" filter="url(#${id}cglow)"/>` : '')
     + `<path d="${C}" fill="url(#${id}c)"/>`;
   return { defs, body };
 }
@@ -117,10 +147,11 @@ function superellipse(cx, cy, r, n) {
  *           shadow under it, so in the Dock it sits with the other apps
  *           instead of as a flat square edge to edge
  */
-export function icon({ shape = 'tile', detail = 'high', scale = 1 } = {}) {
-  const b = burst({ s: scale, detail });
-  const h = hub({ s: scale, detail });
-  let defs = ground('ground') + b.defs + h.defs;
+export function icon({ shape = 'tile', detail = 'high', scale = 1, palette = 'default' } = {}) {
+  const pal = paletteOf(palette);
+  const b = burst({ s: scale, detail, pal });
+  const h = hub({ s: scale, detail, pal });
+  let defs = ground('ground', pal) + b.defs + h.defs;
   let frame, open = '<g>', close = '</g>';
   if (shape === 'circle') {
     defs += `<clipPath id="clip"><circle cx="256" cy="256" r="236"/></clipPath>`;
@@ -139,13 +170,13 @@ export function icon({ shape = 'tile', detail = 'high', scale = 1 } = {}) {
     const body = superellipse(256, 256, 206, 5);
     defs += `<clipPath id="clip"><path d="${body}"/></clipPath>`
       + `<filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.35"/></filter>`;
-    frame = `<path d="${body}" fill="${INK}" filter="url(#lift)"/>`;
+    frame = `<path d="${body}" fill="${pal.ink}" filter="url(#lift)"/>`;
     open = `<g clip-path="url(#clip)"><g transform="translate(50 50) scale(${412 / 512})"><rect width="512" height="512" fill="url(#ground)"/>`;
     close = '</g></g>';
   } else {
     frame = `<rect width="512" height="512" fill="url(#ground)"/>`;
   }
-  const dish = detail === 'low' ? '' : `<circle cx="256" cy="256" r="${r1(232 * scale)}" fill="none" stroke="#7ff0e0" stroke-width="3" opacity="0.18"/>`;
+  const dish = detail === 'low' ? '' : `<circle cx="256" cy="256" r="${r1(232 * scale)}" fill="none" stroke="${pal.dish}" stroke-width="3" opacity="0.18"/>`;
   return svg('0 0 512 512', defs, frame + open + dish + b.body + h.body + close);
 }
 

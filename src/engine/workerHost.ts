@@ -90,6 +90,7 @@ import type { installPageGlobals } from './workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
 import { askLogoReveal } from '../lib/logoReveal';
+import { applyCartridgeAsk, carryCartridgeReport } from '../lib/cartridgeBridge';
 import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
@@ -123,6 +124,8 @@ export function runEngine(
   crashLog.carryTo((carry) => post({ type: 'crashLog', carry }));
   // The opening picture is the page's and this frame loop has no document: say the first frame (`lib/intro.ts`).
   introCarry(() => emit({ type: 'event', at: performance.now(), event: { event: 'plateFrame' } }));
+  // What a cartridge's shader compiled to is the page's to show (`lib/cartridgeBridge.ts`, 34a-10b).
+  carryCartridgeReport((r) => emit({ type: 'event', at: performance.now(), event: { event: 'cartridge', id: r.id, ok: r.ok, error: r.error } }));
   // The film's acts are the page's (`components/plateFilm.ts`): a worker has no `<video>` (50d-5e-2).
   const noFilm = {
     loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {},
@@ -278,6 +281,8 @@ export function runEngine(
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       // The Logo Reveal's press, asked again here where the frame that takes it runs (lib/logoReveal.ts, "when the plate is not in this realm").
       case 'logoReveal': askLogoReveal(c.beats); break;
+      // The page's ask of the cartridge slot, done here where the frame reads it (lib/cartridgeBridge.ts, "when the plate is not in this realm").
+      case 'cartridge': applyCartridgeAsk(c.ask); break;
       case 'stage': acts.setStage(c.size); break;
       case 'snapshot':
         if (c.act === 'take') snapshots.set(c.snapshotId, acts.takeSnapshot?.() ?? null);
@@ -300,7 +305,7 @@ export function runEngine(
       case 'songShape': return { what: 'songShape', report: acts.songShape() };
       case 'macroCentre': return { what: 'macroCentre', centre: acts.macroCentre() };
       case 'layerReport': return { what: 'layerReport', layers: acts.layerReport() };
-      case 'motionReport': return { what: 'motionReport', motion: acts.motionReport() };
+      case 'motionReport': return { what: 'motionReport', motion: acts.motionReport(), zones: acts.zonesReport() };
       case 'dyeRoom': return { what: 'dyeRoom', room: acts.dyeRoom() };
       case 'describePlate': return { what: 'describePlate', ...acts.describePlate() };
       case 'plateReading': return { what: 'plateReading', reading: acts.plateReading(a.voices) };

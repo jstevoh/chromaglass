@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Sheet } from './ui';
-import { MADE_CUT, madeHasVisible, type Made } from '../lib/strangerFile';
+import { MADE_CUT, MADE_DROP, madeHasVisible, type Made } from '../lib/strangerFile';
 import {
   closeMadeExport,
   draftOfMade,
@@ -99,6 +99,20 @@ export function MadeForm({ value, onChange, prefix = 'made' }: {
           data-testid={`${prefix}-by`}
         />
       </label>
+      {value.version !== undefined && (
+        <label className="block">
+          <span className="mb-1 block text-[12px] text-muted">Version (optional)</span>
+          <input
+            type="text"
+            maxLength={MADE_DROP.version}
+            value={value.version}
+            onChange={(e) => onChange({ ...value, version: e.target.value })}
+            placeholder="1, 1.2, beta…"
+            className={fieldCls}
+            data-testid={`${prefix}-version`}
+          />
+        </label>
+      )}
       <label className="block">
         <span className="mb-1 block text-[12px] text-muted">About (optional)</span>
         <textarea
@@ -129,7 +143,7 @@ export function MadeForm({ value, onChange, prefix = 'made' }: {
 
 /** Modal form that initializes its draft synchronously from `req`, so fields never flash empty or wipe existing values. */
 function MadeExportSheet({ req }: { req: MadeExportRequest }) {
-  const [draft, setDraft] = useState<MadeDraft>(() => (req.multi ? emptyMadeDraft() : draftOfMade(req.initial)));
+  const [draft, setDraft] = useState<MadeDraft>(() => (req.multi ? emptyMadeDraft() : draftOfMade(req.initial, req.version)));
 
   const submit = () => {
     const done = req.onExport;
@@ -138,10 +152,12 @@ function MadeExportSheet({ req }: { req: MadeExportRequest }) {
   };
 
   return (
-    <Sheet title={req.title} onClose={closeMadeExport} width={480} height={440} testId="made-export-sheet" zIndex="z-[70]">
+    <Sheet title={req.title} onClose={closeMadeExport} width={480} height={520} testId="made-export-sheet" zIndex="z-[70]">
       <div className="flex h-full w-full flex-col gap-3 overflow-y-auto p-5">
         <p className="text-[12px] leading-relaxed text-muted">
-          {req.note ?? 'Leave blank to export without maker details. Only what you type here is added; any existing id, version and maker key are kept.'}
+          {req.note ?? (req.multi
+            ? 'Leave blank to export without maker details. Only what you type here is added to the file.'
+            : 'Leave blank to export without maker details. Your name and terms fill in next time; an id and version stay with the file so later saves can count up.')}
         </p>
         <MadeForm value={draft} onChange={setDraft} prefix="made-export" />
         <div className="mt-auto flex items-center justify-end gap-2 pt-2">

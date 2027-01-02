@@ -14,10 +14,11 @@
  * GPU side alone. What it reads from the rest of `src/sim/` is the grid and
  * the solver's constants (`constants.ts`) and the step (`stepping.ts`).
  */
-import { layFinger, handEdge } from '../lib/handSolid';
+import { layFinger, layFingerAlong, handEdge } from '../lib/handSolid';
 import { hypot } from '../lib/hypot';
 import { layBreath, holdBreath, breatheHeld, type HeldBreath } from '../lib/breath';
-import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
+import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
+import { carryFingerDye } from './fingerLay';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { seedBudgetOf } from './seedBudget';
@@ -1866,34 +1867,12 @@ export class FluidSimulation {
         this.vy[idx] += (uy + (i / rr) * sgn * FINGER_SWIRL) * strength * w;
       }
     }
-    /*
-      And the dye is carried, because adding velocity does not carry it.
-
-      The velocity above is kept — it disturbs the beads and feeds the flow —
-      but it is not what moves the liquid, and the commit that added this tool
-      claimed otherwise. It argued that a drag leaves a shear, which is
-      vorticity, which survives the projection. That was a hypothesis and it
-      was never measured. Measured now, against an idle plate over the same
-      window:
-
-        idle          speed 2.47e-1   dye moved 0.1382
-        addVelocity   speed 2.49e-1   dye moved 0.1012   (0.5 a cell, 250x the clamp)
-        blow          speed 2.52e-1   dye moved 0.1138
-        finger        speed 2.48e-1   dye moved 0.1182
-
-      Every tool leaves the plate at an idle plate's speed. Strength is not it
-      (a quarter-thousand times the speed clamp does nothing) and neither is
-      the clamp (raising it tenfold does nothing). It is the projection, for
-      the seventh time in this codebase: a localised blob of velocity is mostly
-      a gradient, and a gradient is what the projection exists to remove.
-
-      So the dye is moved the way the press moves it and the magnet moves the
-      phase — as transport, on the CPU, where the gesture's geometry is known.
-      Dye is taken from behind the finger and put in front of it, conserving
-      because both halves read the same mirror.
-    */
-    // More per act than it was: it acts once per current reading, not every step.
-    const carried = this.carryDye(x, y, r, ux, uy, Math.min(0.75, strength * 8));
+    // More per act than it was: it acts once per current reading, not every step (why in fingerLay.ts).
+    const carried = !!this.gpu && this.dyeMirrorCurrent();
+    if (carried && carryFingerDye(this.gpu!.rbDyeView, this.size, x, y, r, ux, uy, Math.min(0.75, strength * 8), { mul: this.mul, density: this.density, densityR: this.densityR, densityG: this.densityG, densityB: this.densityB })) {
+      this.dirty = true;
+      this.dyeMoved();
+    }
     /*
       With Oil Bodies the oil goes with its colour, the same take and the
       same hop (carryMix), and only when the colour went (the carry acts once
@@ -1922,22 +1901,27 @@ export class FluidSimulation {
   }
 
   /**
-   * Dye taken from behind a gesture and put in front of it.
-   *
-   * The conserving half of a drag: what leaves one cell arrives in another,
-   * because both are read from the same mirror in the same pass.
+   * A thin solid (Glow Ink's needle, PLAN 62-1h) drawn straight from `(x0, y0)`
+   * to `(x1, y1)` in unrounded plate cells, `radius` in `fingerDrag`'s units
+   * and rounded the same way. On a thin gap with no live ferrofluid (`phase`
+   * false), lays through `layFingerAlong` and stirs for the piece's own share
+   * of the step. Off a thin gap or with live ferrofluid, delegates to
+   * `fingerDrag` at the piece's rounded end with `phase = false`.
    */
-  private carryDye(cx: number, cy: number, r: number, ux: number, uy: number, take: number): boolean {
-    if (!this.gpu || !this.dyeMirrorCurrent()) return false;
-    // A short hop: far enough to read as carried, short enough that the dye
-    // lands somewhere the finger is still touching.
-    const hop = Math.max(1, Math.round(r * 0.45));
-    const out = { mul: this.mul, density: this.density, densityR: this.densityR, densityG: this.densityG, densityB: this.densityB };
-    if (carryDyeAlong(this.gpu.rbDyeView, this.size, cx, cy, r, ux, uy, take, hop, out) > 0) {
-      this.dirty = true;
-      this.dyeMoved();
+  fingerAlong(x0: number, y0: number, x1: number, y1: number, radius: number): void {
+    const r = Math.round(radius * GRID_SCALE);
+    const dx = x1 - x0, dy = y1 - y0;
+    if (!(hypot(dx, dy) > 1e-4)) return;
+    if (this.gpu && this.thinGap && !(this.gpu as { phaseIsLive?: boolean }).phaseIsLive) {
+      if (!this.hands) this.hands = new Float32Array(GRID_AREA * 4);
+      if (layFingerAlong(this.hands, this.size, x0, y0, x1, y1, r, handEdge(this.size, this.gpu.coverMetres)) > 0) {
+        this.rows.add(Math.min(y0, y1) - r - 1, Math.max(y0, y1) + r);
+        this.handsLaid = true;
+      }
+      this.liquid.stir(Math.round(x1), Math.round(y1), r, 0.1, this.dtSeconds / Math.max(1, Math.ceil(this.dtSeconds * 120 - 1e-6)));
+      return;
     }
-    return true;
+    this.fingerDrag(Math.round(x1), Math.round(y1), radius, 0.1, dx, dy, false, { x: dx, y: dy });
   }
 
   /** A puff with a direction: air pushed across the plate the way a straw or a pen tilt would. */

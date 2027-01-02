@@ -432,13 +432,15 @@ const api = {
    * up as well, since that is when it tells the solver no dent is held. The
    * sheet stays `sheetStep`'s, so the one handed over here is idle. A plate
    * that has not stepped as a thin gap keeps no dent, and takes the change for
-   * the next flush beside the sheet's.
+   * the next flush beside the sheet's. `thickness` is the look's Thickness,
+   * which sets how fast a breath's dent forms (57-31g: water's is 22 times the
+   * default oil's); left out, the app's own default for a look that names none.
    */
-  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
+  glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0, thickness?: number) {
     const l = lab!, gap = () => l.sheetGap ??= new Float32Array(l.L * l.L);
     if (!l.solver.thinGapLive) { if (l.glass?.live) l.glass.step(l.L, dt, spring, gap(), curve); return; }
     layGaps({
-      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve } as GpuStepParams,
+      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve, ...(thickness === undefined ? null : { gapThickness: thickness }) } as GpuStepParams,
       glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, airDents: l.airDents, sheet: new RhythmSheet(),
       pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'],
     }, new SheetGapSync(), gap);
@@ -1268,6 +1270,8 @@ const api = {
         attachment), and the render answers null.
       */
       into?: { texture: GPUTexture; format: GPUTextureFormat };
+      /** A Physics Lens rebuilt on the real surface is drawn after this plate (PLAN 34a-22): the plate writes its surface whatever the light. */
+      lensSurface?: boolean;
     } = {}) {
     const l = lab!;
     // A scene is this render's or none: never the frame before's, read by a caller that forgot to ask.
@@ -1276,6 +1280,7 @@ const api = {
     const fmt: GPUTextureFormat = cam.into?.format ?? 'rgba8unorm';
     const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, fmt);
     plate.surfaceHeld = surfaceHeld;
+    plate.lensSurface = !!cam.lensSurface;
     if (cam.keepPlate && !l.kept) l.kept = plate;
     // The closeup's drop kernels, built behind the show in the app; here before the one frame drawn (PLAN §29a).
     if (plate !== l.kept || !l.keptReady) { await plate.drop.prepare(); if (plate === l.kept) l.keptReady = true; }
@@ -1480,6 +1485,8 @@ const api = {
   /** The ferrofluid drop's surface the last render solved, in l_c, or null if it solved none (PLAN §29a). */
   dropHeight() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h) } : null; },
   /** Both the solved drop height h and the packed height z = min(h + domes, gap) in l_c (PLAN 29a-11). */
+  /** The kept plate itself, for an entry beside this one that draws a pass after it (scripts/lab-lens.ts). */
+  keptPlate() { return lab!.kept; },
   /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
   async plateSurface() {
     const plate = lab!.kept as unknown as { surfaceBuf: GPUBuffer | null } | undefined;

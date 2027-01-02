@@ -53,6 +53,8 @@ export interface TvNearState {
   looks: string[];
   look: number;
   lamp: TvNearLamp;
+  /** Optional Night warm-gel level (`0..2`) advertised by Lamp / compatible TVs. */
+  night?: number;
   facts: TvNearFacts;
   /** Absent while `locked` is true. */
   songs?: boolean;
@@ -60,8 +62,65 @@ export interface TvNearState {
   locked?: true;
 }
 
+export interface TvNearCalibrationPayload {
+  calibratedAt?: number;
+  noiseFloor: number;
+  inputGain: number;
+  bandEq: { bass: number; mid: number; treble: number };
+  summary?: string;
+}
+
+/**
+ * The five numbers of a profile and nothing else, for the app's own listener:
+ * the date and the sentence are the page's.
+ */
+function calibrationForListener(profile: TvNearCalibrationPayload | null): TvNearCalibrationPayload | null {
+  if (!profile) return null;
+  return {
+    noiseFloor: profile.noiseFloor,
+    inputGain: profile.inputGain,
+    bandEq: {
+      bass: profile.bandEq?.bass ?? 1,
+      mid: profile.bandEq?.mid ?? 1,
+      treble: profile.bandEq?.treble ?? 1,
+    },
+  };
+}
+
 export type TvNearPhase = 'idle' | 'hello' | 'linked';
 export type TvNearNotice = 'replaced' | 'version' | 'gone' | null;
+export type TvNearPlatform = 'ios' | 'android' | 'web';
+export type TvNearListenStopReason =
+  | 'stopped'
+  | 'replaced'
+  | 'gone'
+  | 'interrupted'
+  | 'closed'
+  | 'mic-refused'
+  | 'no-mic'
+  | 'mic-busy'
+  | 'error';
+
+export interface TvNearLevel {
+  level: number;
+  bass: number;
+  mid: number;
+  treble: number;
+  hit: number;
+  /**
+   * The same moment's reading before the room's profile shaped it, from the
+   * app's own listener. A calibration run is made of these and never of the
+   * four above: a profile worked out from readings that a profile had already
+   * gated and scaled would measure that profile, not the room. Absent when the
+   * listener sent none, and then the reading is no sample for a run.
+   */
+  raw?: { level: number; bass: number; mid: number; treble: number };
+}
+
+export interface TvNearListeningEvent {
+  active: boolean;
+  reason?: TvNearListenStopReason;
+}
 
 export interface TvNearListenerHandle {
   remove: () => Promise<void> | void;
@@ -73,6 +132,10 @@ export interface TvNearListenerHandle {
  * `measure` carries twelve small integers (`0..255`) rather than a typed array
  * because Capacitor bridges JS objects through JSON, where a `Uint8Array`
  * would serialize as an indexed object instead of an array.
+ *
+ * The native shells also implement `listen`, `stopListening`, `listeningState`
+ * and the `level`/`listening` events so capture, analysis, UDP sending and the
+ * `still` keepalive keep running with the screen off.
  */
 export interface TvNearPlugin {
   find(): Promise<void>;
@@ -82,9 +145,21 @@ export interface TvNearPlugin {
   measure(opts: { bytes: number[] }): Promise<void>;
   awake(opts: { on: boolean }): Promise<void>;
   unlink(): Promise<void>;
+  /**
+   * `calibration` is the room's profile the listener applies to each reading
+   * before it is sent (`applyRoomCalibration` in `tvRoomCalib.ts`, ported to
+   * both apps); null or absent is no profile.
+   */
+  listen?(opts: { token: string; tvName?: string; calibration?: TvNearCalibrationPayload | null }): Promise<void>;
+  /** Change, or with null take away, the listener's profile while it listens. */
+  setCalibration?(opts: { calibration: TvNearCalibrationPayload | null }): Promise<void>;
+  stopListening?(): Promise<void>;
+  listeningState?(): Promise<TvNearListeningEvent>;
   addListener(event: 'found', cb: (data: { tvs: TvNearFound[] }) => void): Promise<TvNearListenerHandle> | TvNearListenerHandle;
   addListener(event: 'line', cb: (data: { line: string }) => void): Promise<TvNearListenerHandle> | TvNearListenerHandle;
   addListener(event: 'closed', cb: (data: { why?: string }) => void): Promise<TvNearListenerHandle> | TvNearListenerHandle;
+  addListener(event: 'level', cb: (data: TvNearLevel) => void): Promise<TvNearListenerHandle> | TvNearListenerHandle;
+  addListener(event: 'listening', cb: (data: TvNearListeningEvent) => void): Promise<TvNearListenerHandle> | TvNearListenerHandle;
 }
 
 export const TV_NEAR_MESSAGES = {
@@ -95,10 +170,15 @@ export const TV_NEAR_MESSAGES = {
   locked: 'One look is open on this TV. Tap another and the TV shows how to open the rest.',
   privacy: 'The sound stays on this phone. The TV gets eight numbers, thirty times a second.',
   keepOpen: 'Keep ChromaGlass open while it listens.',
+  screenOffIos: 'It keeps listening with the screen off. Stop it here.',
+  screenOffAndroid: 'It keeps listening with the screen off. Stop it here, or from the notification.',
   micRefused: 'Microphone access is off. Allow ChromaGlass to use the microphone in your phone\'s settings, then tap Listen again.',
   noMic: 'No microphone is available on this phone.',
   micBusy: 'Could not start the microphone. Close any other app using it and try again.',
   audioBlocked: 'Audio was paused by the phone. Tap Listen again.',
+  interrupted: 'Listening stopped because a call or another app used the microphone. Tap Listen again.',
+  notForeground: 'Open ChromaGlass to start listening.',
+  calibHeardNothing: 'That run heard nothing, so nothing was saved. Check that the phone is listening, then try again.',
   notHttps: 'This page needs a secure connection to use the microphone.',
 } as const;
 
@@ -153,6 +233,10 @@ export function isValidFacts(v: unknown): v is TvNearFacts {
   return v === 0 || v === 1 || v === 2;
 }
 
+export function isValidNight(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 2;
+}
+
 /** Parse an 8-hex-digit token into its 4 raw bytes, or null if malformed. */
 export function parseToken(hex: unknown): Uint8Array | null {
   if (typeof hex !== 'string' || !TOKEN_HEX.test(hex)) return null;
@@ -196,9 +280,11 @@ export function parseTvState(raw: unknown): TvNearState | null {
   if (raw.songs !== undefined && typeof raw.songs !== 'boolean') return null;
   if (!locked && typeof raw.songs !== 'boolean') return null;
 
-  return locked
+  const night = isValidNight(raw.night) ? Math.round(raw.night * 20) / 20 : undefined;
+  const base: TvNearState = locked
     ? { looks, look: raw.look, lamp: raw.lamp, facts: raw.facts, locked: true }
     : { looks, look: raw.look, lamp: raw.lamp, facts: raw.facts, songs: raw.songs as boolean };
+  return night !== undefined ? { ...base, night } : base;
 }
 
 /** Validate and normalize a list of TVs received from `found`. */
@@ -303,9 +389,23 @@ export function canUseTvNear(): boolean {
 
 type CapBridge = {
   isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
   nativePromise?: (plugin: string, method: string, options: unknown) => Promise<unknown>;
   addListener?: (plugin: string, event: string, cb: (data: unknown) => void) => TvNearListenerHandle;
 };
+
+/** Native platform reported by Capacitor (`ios`, `android`, or `web`). */
+export function getTvNearPlatform(): TvNearPlatform {
+  try {
+    if (typeof window === 'undefined') return 'web';
+    const cap = (window as unknown as { Capacitor?: CapBridge }).Capacitor;
+    const p = typeof cap?.getPlatform === 'function' ? cap.getPlatform() : '';
+    if (p === 'ios' || p === 'android') return p;
+    return 'web';
+  } catch {
+    return 'web';
+  }
+}
 
 /**
  * Return the active `TvNearPlugin`: `window.__tvNear` when set by a check,
@@ -334,6 +434,15 @@ export function getTvNearPlugin(): TvNearPlugin | null {
       measure: (opts) => call('measure', opts),
       awake: (opts) => call('awake', opts),
       unlink: () => call('unlink'),
+      listen: (opts) => call('listen', opts),
+      setCalibration: (opts) => call('setCalibration', opts),
+      stopListening: () => call('stopListening'),
+      listeningState: () =>
+        cap.nativePromise!('TvNear', 'listeningState', {}).then((res) => {
+          const obj = isPlainObject(res) ? res : {};
+          const reason = typeof obj.reason === 'string' ? (obj.reason as TvNearListenStopReason) : undefined;
+          return { active: obj.active === true, ...(reason ? { reason } : {}) };
+        }),
       addListener: (event, cb) =>
         cap.addListener!('TvNear', event, cb as (data: unknown) => void),
     };
@@ -363,7 +472,7 @@ export interface TvNearClientOptions {
   clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
 }
 
-type AskKey = 'look' | 'lamp' | 'facts' | 'songs';
+type AskKey = 'look' | 'lamp' | 'night' | 'facts' | 'songs';
 
 /**
  * Stateful protocol controller over any `TvNearPlugin` (native, mock, or Node
@@ -380,6 +489,8 @@ export class TvNearClient {
   private readonly clearTimer: (id: ReturnType<typeof setTimeout>) => void;
 
   private readonly subscribers = new Set<(snap: TvNearSnapshot) => void>();
+  private readonly levelSubscribers = new Set<(level: TvNearLevel) => void>();
+  private readonly listeningSubscribers = new Set<(event: TvNearListeningEvent) => void>();
   private handles: TvNearListenerHandle[] = [];
   private attachPromise: Promise<void> | null = null;
   private disposed = false;
@@ -389,6 +500,7 @@ export class TvNearClient {
   private linkedTv: TvNearFound | null = null;
   private lastTv: TvNearFound | null = null;
   private token: Uint8Array | null = null;
+  private tokenHexValue: string | null = null;
   private lastGood: TvNearState | null = null;
   private shown: TvNearState | null = null;
   private notice: TvNearNotice = null;
@@ -402,10 +514,12 @@ export class TvNearClient {
   private noneTimer: ReturnType<typeof setTimeout> | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lampTimer: ReturnType<typeof setTimeout> | null = null;
+  private nightTimer: ReturnType<typeof setTimeout> | null = null;
   private askTimes: number[] = [];
   private lineTimes: number[] = [];
   private pendingAsks = new Map<AskKey, number | boolean>();
   private pendingLamp: TvNearLamp | null = null;
+  private pendingNight: number | null = null;
   // Numbers each link try so a slow rejection or resolve from an earlier try
   // cannot end or send hello for a newer try to the same TV.
   private attempt = 0;
@@ -425,6 +539,20 @@ export class TvNearClient {
     this.subscribers.add(fn);
     fn(this.snapshot());
     return () => { this.subscribers.delete(fn); };
+  }
+
+  subscribeLevel(fn: (level: TvNearLevel) => void): () => void {
+    this.levelSubscribers.add(fn);
+    return () => { this.levelSubscribers.delete(fn); };
+  }
+
+  subscribeListening(fn: (event: TvNearListeningEvent) => void): () => void {
+    this.listeningSubscribers.add(fn);
+    return () => { this.listeningSubscribers.delete(fn); };
+  }
+
+  hasNativeListening(): boolean {
+    return typeof this.plugin.listen === 'function' && typeof this.plugin.stopListening === 'function';
   }
 
   snapshot(): TvNearSnapshot {
@@ -460,13 +588,44 @@ export class TvNearClient {
         if (this.disposed) return;
         this.onClosed();
       });
+      const extra: TvNearListenerHandle[] = [];
+      // Register native listening events only when the plugin implements them
+      // so test stand-ins that expose only found/line/closed are untouched.
+      if (this.hasNativeListening()) {
+        extra.push(await this.plugin.addListener('level', (data) => {
+          if (this.disposed || !isPlainObject(data)) return;
+          const level: TvNearLevel = {
+            level: Number(data.level) || 0,
+            bass: Number(data.bass) || 0,
+            mid: Number(data.mid) || 0,
+            treble: Number(data.treble) || 0,
+            hit: Number(data.hit) || 0,
+          };
+          if (isPlainObject(data.raw)) {
+            level.raw = {
+              level: Number(data.raw.level) || 0,
+              bass: Number(data.raw.bass) || 0,
+              mid: Number(data.raw.mid) || 0,
+              treble: Number(data.raw.treble) || 0,
+            };
+          }
+          for (const fn of this.levelSubscribers) fn(level);
+        }));
+        extra.push(await this.plugin.addListener('listening', (data) => {
+          if (this.disposed || !isPlainObject(data)) return;
+          const reason = typeof data.reason === 'string' ? (data.reason as TvNearListenStopReason) : undefined;
+          const ev: TvNearListeningEvent = { active: data.active === true, ...(reason ? { reason } : {}) };
+          for (const fn of this.listeningSubscribers) fn(ev);
+        }));
+      }
       if (this.disposed) {
         void hFound?.remove();
         void hLine?.remove();
         void hClosed?.remove();
+        for (const h of extra) void h?.remove();
         return;
       }
-      this.handles = [hFound, hLine, hClosed];
+      this.handles = [hFound, hLine, hClosed, ...extra];
     })();
     return this.attachPromise;
   }
@@ -595,6 +754,7 @@ export class TvNearClient {
 
     if (parsed.kind === 'hello') {
       this.token = parsed.token;
+      this.tokenHexValue = Array.from(parsed.token, (b) => b.toString(16).padStart(2, '0')).join('');
       this.lastGood = parsed.state;
       this.shown = parsed.state;
       this.phase = 'linked';
@@ -604,10 +764,11 @@ export class TvNearClient {
     if (parsed.kind === 'state') {
       this.lastGood = parsed.state;
       // Always snap back to what the TV said, except keep a still-unsent
-      // lamp drag value until its coalesced ask has gone out.
-      this.shown = this.pendingLamp !== null
-        ? { ...parsed.state, lamp: this.pendingLamp }
-        : parsed.state;
+      // lamp or night drag value until its coalesced ask has gone out.
+      let shown = parsed.state;
+      if (this.pendingLamp !== null) shown = { ...shown, lamp: this.pendingLamp };
+      if (this.pendingNight !== null) shown = { ...shown, night: this.pendingNight };
+      this.shown = shown;
       this.emit();
     }
   }
@@ -637,9 +798,11 @@ export class TvNearClient {
     this.clearAskTimers();
     this.pendingAsks.clear();
     this.pendingLamp = null;
+    this.pendingNight = null;
     this.askTimes = [];
     this.lineTimes = [];
     this.token = null;
+    this.tokenHexValue = null;
     this.linkedTv = null;
     this.lastGood = null;
     this.shown = null;
@@ -718,6 +881,25 @@ export class TvNearClient {
     }, TV_NEAR_LAMP_DEBOUNCE_MS);
   }
 
+  /**
+   * Coalesce optional night-lamp (`0..2`) drags for receivers that advertise
+   * `night` in their state (such as ChromaGlass Lamp CG-L1).
+   */
+  setNight(night: number): void {
+    if (this.phase !== 'linked' || !this.shown || !isValidNight(night)) return;
+    const rounded = Math.round(night * 20) / 20;
+    this.shown = { ...this.shown, night: rounded };
+    this.pendingNight = rounded;
+    this.emit();
+    if (this.nightTimer !== null) this.clearTimer(this.nightTimer);
+    this.nightTimer = this.setTimer(() => {
+      this.nightTimer = null;
+      const value = this.pendingNight;
+      this.pendingNight = null;
+      if (value !== null && this.phase === 'linked') this.queueAsk('night', value);
+    }, TV_NEAR_LAMP_DEBOUNCE_MS);
+  }
+
   private queueAsk(key: AskKey, value: number | boolean): void {
     this.pendingAsks.set(key, value);
     this.flushAsks();
@@ -754,10 +936,79 @@ export class TvNearClient {
     void this.plugin.measure({ bytes }).catch(() => {});
   }
 
+  /**
+   * Start native microphone capture and background UDP/still sending.
+   *
+   * The room's profile goes with the call, and is always said, null included:
+   * the listener sends measures to the TV by itself, so a profile the page
+   * kept to itself shaped nothing (the second review of the screen-off
+   * listener found exactly that), and a listener told nothing would be free to
+   * keep the last session's.
+   */
+  async startNativeListening(tvName?: string, calibration: TvNearCalibrationPayload | null = null): Promise<void> {
+    if (!this.hasNativeListening() || this.phase !== 'linked' || !this.tokenHexValue) {
+      throw new Error('not-linked');
+    }
+    await this.plugin.listen!({ token: this.tokenHexValue, tvName, calibration: calibrationForListener(calibration) });
+  }
+
+  /**
+   * Give the app's own listener a new profile, or with null take it away,
+   * while it listens. The page takes it away for a calibration run so the run
+   * is made of the room, and gives the run's profile back after.
+   */
+  setNativeCalibration(calibration: TvNearCalibrationPayload | null): void {
+    if (!this.hasNativeListening() || typeof this.plugin.setCalibration !== 'function') return;
+    void this.plugin.setCalibration({ calibration: calibrationForListener(calibration) }).catch(() => {});
+  }
+
+  /** Stop native microphone capture and release the audio session/service. */
+  async stopNativeListening(): Promise<void> {
+    if (!this.hasNativeListening()) return;
+    await this.plugin.stopListening!().catch(() => {});
+  }
+
+  /** Read the native listener's current active state and last stop reason. */
+  async getNativeListeningState(): Promise<TvNearListeningEvent | null> {
+    if (typeof this.plugin.listeningState !== 'function') return null;
+    try {
+      return await this.plugin.listeningState();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Push the calibrated room noise floor and 3-band speaker EQ to a linked
+   * receiver (e.g. ChromaGlass Lamp CG-L1). Strict v1 TVs ignore unknown keys.
+   */
+  sendCalibration(profile: TvNearCalibrationPayload): void {
+    if (this.phase !== 'linked') return;
+    this.lastSaidAt = this.now();
+    const payload: TvNearCalibrationPayload = {
+      calibratedAt: profile.calibratedAt,
+      noiseFloor: profile.noiseFloor,
+      inputGain: profile.inputGain,
+      bandEq: {
+        bass: profile.bandEq.bass,
+        mid: profile.bandEq.mid,
+        treble: profile.bandEq.treble,
+      },
+      summary: profile.summary,
+    };
+    void this.plugin.say({ line: JSON.stringify({ calibration: payload }) }).catch(() => {});
+  }
+
   async setAwake(on: boolean): Promise<void> {
     if (this.awakeOn === on) return;
     this.awakeOn = on;
     await this.plugin.awake({ on }).catch(() => {});
+  }
+
+  /** Force a screen-awake release (e.g. clearing MainActivity's launch flag on Android). */
+  async releaseAwake(): Promise<void> {
+    this.awakeOn = false;
+    await this.plugin.awake({ on: false }).catch(() => {});
   }
 
   private clearTick(): void {
@@ -783,6 +1034,10 @@ export class TvNearClient {
       this.clearTimer(this.lampTimer);
       this.lampTimer = null;
     }
+    if (this.nightTimer !== null) {
+      this.clearTimer(this.nightTimer);
+      this.nightTimer = null;
+    }
   }
 
   async dispose(): Promise<void> {
@@ -791,6 +1046,7 @@ export class TvNearClient {
     this.clearNoneTimer();
     this.resetLinkState();
     this.phase = 'idle';
+    await this.stopNativeListening();
     await this.setAwake(false);
     await this.plugin.stopFinding().catch(() => {});
     await this.plugin.unlink().catch(() => {});
@@ -799,5 +1055,7 @@ export class TvNearClient {
     }
     this.handles = [];
     this.subscribers.clear();
+    this.levelSubscribers.clear();
+    this.listeningSubscribers.clear();
   }
 }

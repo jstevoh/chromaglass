@@ -38,6 +38,7 @@ export const CONTROL_HELP: Record<string, string> = {
   bassBoost: 'Gives the low end extra weight, so kicks and bass notes land harder.',
   beatPrediction: 'Fires kicks from the tempo clock a hair early rather than waiting to hear each one. Zero listens only.',
   inputDelay: 'How long after a pad hit or controller gesture begins it lands: a steady lag the hands learn. 0 lands it on arrival.',
+  lookShuffleEvery: 'How long a shuffled look stays. On a Drop, the look changes on the first drop heard after this long.',
   beatLead: 'How far ahead of a heard beat a predicted kick fires, to make up for the sound\'s trip through the room and the mic.',
 
   // Look
@@ -46,6 +47,7 @@ export const CONTROL_HELP: Record<string, string> = {
   turbulenceDetail: 'How many sizes of swirl are stirred in, from broad eddies only to fine curls on top.',
   plateRock: 'A hand tips the dish with the song: small in the quiet, winding up in a build, one big tip there and back on the drop.',
   rockDepth: 'How loosely the top glass sits. Up, liquid gathers on the low side as the dish rocks, so colour deepens there and pales on the other.',
+  dropAmount: 'How strong the At the Drop move is: 0 is off, 1 is the measured move, 2 is twice as strong.',
   frameSway: 'Lets the music move the whole frame, not just the liquid. Kept at zero unless you want the picture itself to move.',
   plateTiltX: 'A hand tipping the flat plate: up dips the right edge, so heavy colour runs right and light oil rises. The middle is level.',
   plateTiltY: 'A hand tipping the flat plate: up dips the top edge, so heavy colour runs up the screen. The middle is level.',
@@ -292,6 +294,17 @@ export const CONTROL_HELP: Record<string, string> = {
   stockGrainSize: 'How coarse each grain is. Needs Film Stock and Grain above 0.',
   stockWeave: 'The picture wandering a little in the projector\'s gate, as old film does. Needs Film Stock above 0.',
   stockGate: 'The dark soft edge of the film gate around the frame. Needs Film Stock above 0.',
+  // Physics Lens (PLAN 34a-11)
+  physicsLens: 'How strongly the solver-driven liquid physics material lens blends over the fluid plate (0 is off).',
+  physicsLensDetail: 'Material scale, pitch, stretch, or lock threshold of the active Physics Lens. Needs Physics Lens above 0.',
+  // Real-physics 3D optics, caustics, dipole SSS & spatial falloffs (PLAN 34a-20)
+  ssfrDroplets: 'Curvature-flow 3D liquid droplet domes with Snell refraction, Beer-Lambert depth absorption, and Fresnel highlights.',
+  ssfrGloss: 'Surface reflectance of 3D droplets from clear glass and mineral oil up to liquid mercury mirror. Needs 3D Droplets above 0.',
+  photonCaustics: 'Forward 65,536-ray photon-splatted refractive caustics bent by live optical thickness gradients (0 is off).',
+  causticDispersion: 'Cauchy spectral dispersion separating red, green, and blue caustic rays into prismatic fringes. Needs Photon Caustics above 0.',
+  subsurfaceGlow: 'Wavelength-separated dipole subsurface scattering that makes thick turbid emulsions glow warmly from within.',
+  falloffRadius: 'Radius, threshold, or knife-edge position of the active optical bench spatial falloff zone.',
+  falloffSoftness: 'Penumbra feathering width of the active optical bench spatial falloff boundary.',
 
   // Automation, pacing
   pacing: 'How much a running sequence plays each stage as a scene: a swell, a rest, and the light going down between.',
@@ -330,6 +343,11 @@ export const CONTROL_HELP: Record<string, string> = {
   thinGap: 'Treats the plate as a thin gap between two glasses, so a push coasts and viscosity matters.',
   gapThickness: 'How thick the liquid is in the thin gap, from water to glycerine. Sets how long a push lasts.',
   shearThinning: 'How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil.',
+  shearThickening: 'Locks the liquid solid under fast shear, like cornstarch Oobleck. Calm drift stays runny; brisk presses jam and deflect flow.',
+  oddViscosity: 'Twists pressure-driven flow without extra drag: positive spirals counter-clockwise, negative clockwise. 0 is achiral.',
+  oilPartition: 'Blocks dye from crossing oil/water rims and sharpens combed marbling bands without ringing. 0 is standard mixing.',
+  stickSlip: 'Adds static glass-on-liquid adhesion: slow drags hold fast then snap free into kinetic slip. 0 is smooth glide.',
+  activeNematic: 'Runs a live 2D active liquid crystal docked to oil rims, spawning gliding half-charge defects for Living Silk. 0 is off.',
   wind: 'Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it.',
   windFlutter: 'The wind\'s quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it.',
   brushwork: 'How often a fresh stroke of the look\'s own colors is painted over the plate, so the paint keeps its marks and never muddies.',
@@ -358,6 +376,12 @@ export const CONTROL_HELP: Record<string, string> = {
   bzReaction: 'The Belousov-Zhabotinsky reaction in a gel: waves that curl into spirals, in red and blue.',
   liesegang: 'A reagent diffusing into a gel precipitates in rings spaced ever wider apart.',
   waterGlass: 'From the next Clear the dish\'s water holds sodium silicate, so a Metal Salt poured in grows walls the flow must go round.',
+  particleTracers: 'Advects 65,536 GPU particles with RK2 midpoint flow for razor-sharp pigment filaments free of grid diffusion.',
+  tracerShimmer: 'How strongly suspended mica platelets align in shear (Jeffery orbits) and catch specular projector glints.',
+  physarum: 'Runs 32,768 GPU Physarum chemotaxis agents that forage along flow and oil rims into living bioluminescent veins.',
+  physarumSense: 'How far ahead Physarum sensors sample chemoattractant, shifting from tight meshes to wide branching trunks.',
+  dlaGrowth: 'Grows 32,768 Brownian ion walkers into Witten-Sander fractal crystals that fracture dynamically under fluid shear.',
+  dlaBranching: 'Controls crystal sticking probability, from dense coral frost clusters at low values to sharp lightning dendrites.',
   thicknessOptics: 'Colour depth follows the gap between the glasses: a press pales the dye, a deep pool saturates (Beer-Lambert; ×1 is real).',
   spectralOptics: 'Mixes dyes across six bands of the spectrum rather than three, for cleaner mixtures.',
   evaporationRate: 'How fast the liquid dries off the plate.',

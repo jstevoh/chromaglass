@@ -31,6 +31,7 @@ import { askEar } from './earNow';
 import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
+import { hearLightsOut } from './lightsNow';
 import { askProjector, toggleWallTest } from './projectorNow';
 import { askDesk, readDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
@@ -972,6 +973,9 @@ export function useRemote({
         case 'osc-out':
           oscOutHearRef.current?.(message);
           break;
+        case 'lights-out':
+          hearLightsOut(message);
+          break;
         case 'daw':
           if (!canUseHomeFeature()) {
             setDawStatus({ on: false, locked: true });
@@ -1022,6 +1026,8 @@ export function useRemote({
         case 'request-state':
         case 'link-enable':
         case 'osc-out-enable':
+        case 'lights-out-config':
+        case 'lights-out-locate':
         case 'daw-names':
         case 'daw-follow':
         case 'beat':

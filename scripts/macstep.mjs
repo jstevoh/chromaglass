@@ -33,6 +33,7 @@
  * the MacBook Pro's: `npm run nativefilm` (docs/plan/needs/13-native-film-1-mbp.md).
  */
 import { readFileSync } from 'node:fs';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 import { macThread } from '../src/components/plateMac.ts';
 import { showInterval, clearShowInterval, endFixedClock, fixedClock } from '../src/lib/showClock.ts';
 
@@ -100,9 +101,9 @@ const refused = answers('showStepped');
 line(refused.length === 60 && refused.every((s) => s.frame === -1) && heard.length === 1,
   `the control, the clock given back: 60 steps answered ${[...new Set(refused.map((s) => s.frame))].join(', ')} (bar -1), the reader heard none of them`);
 
-// The app's half, as text (Swift builds only on a Mac). `//` comments are taken out first, so a
-// comment naming a call is not the call.
-const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8').replace(/\/\/[^\n]*/g, '');
+// The app's half, as text (Swift builds only on a Mac): the plate's class whole, its extensions too
+// (dawnPlateSource.mjs). `//` comments are taken out first, so a comment naming a call is not the call.
+const swift = dawnPlateSource().replace(/\/\/[^\n]*/g, '');
 const cut = (a, ends) => { if (a < 0) return ''; const e = ends.map((x) => swift.indexOf(x, a + 1)).filter((x) => x > 0); return swift.slice(a, Math.min(...e)); };
 const answersCase = cut(swift.indexOf('case "steppedPage", "showStepped":'), ['\n        case ', '\n        default:']);
 const tick = cut(swift.indexOf('private func tick('), ['\n    }\n']);

@@ -1030,6 +1030,8 @@ export class FluidFields extends FluidCore {
       layerMetres: this.layerLive && this.dropLayer && this.layerDepthM > 0 ? this.layerDepthM : 0,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
+      /** Live 2D Beris–Edwards Q-tensor active nematics field (`rgba32float`, PLAN 34a-18), or null when off. */
+      nematicQ: this.nematicPlate?.field ?? null,
     };
   }
 
@@ -1052,6 +1054,8 @@ export class FluidFields extends FluidCore {
     this.surfaceHeight = null;
     this.glowPlate?.dispose();
     this.glowPlate = null;
+    this.nematicPlate?.dispose();
+    this.nematicPlate = null;
     this.slosh = null;
     this.disposer.dispose();
     this.groups.clear();

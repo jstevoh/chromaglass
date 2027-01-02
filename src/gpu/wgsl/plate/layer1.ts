@@ -257,7 +257,6 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         let effBg1 = mix(outColor, vec3f(1.0), rKM1);
         painted1 = mix(effBg1, blended, fluid1.a);
       }
-      let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       /*
         On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
         each through its own plate from its own lamp, added in linear light
@@ -269,6 +268,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         rides a var so grainedDepth keeps its one use (Metal folded it).
       */
       if (U.lampGround > 0.001) {
+        let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
         let relief1 = select(vec3f(reliefOf(fluid1.rgb, tint1, alpha1)), reliefVec, allBands);
         // wall1: the plate's own caustics on everything its filter passes (52-8c); 1 under the ring.
         let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * relief1 * wall1;

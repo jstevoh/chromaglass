@@ -26,8 +26,7 @@ import { SoundPanel } from './components/SoundPanel';
 import { SaveLookSheet } from './components/desk/SaveLookSheet';
 import { AddToSetSheet } from './components/desk/AddToSetSheet';
 import { MadeExportHost } from './components/MadeFields';
-import { applyMadeToMany } from './lib/madeExport';
-import { targetLook, LaterWrites, RIG_KEYS, lookOf } from './lib/lookFade';
+import { targetLook, LaterWrites, RIG_KEYS, lookOf, lookGoingTo } from './lib/lookFade';
 import { SettingRide } from './lib/ride';
 import { Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -899,7 +898,7 @@ export default function App() {
     docId, setDocId, docDirty, setDocDirty,
     saveCurrentPreset, replacePresetById, replaceLookById, replaceLook, deleteSavedLook,
   } = useLookDocument({
-    visualizerRef, getSettings: () => settingsRef.current, userPresets, currentSong,
+    visualizerRef, getSettings: () => ride.shown(settingsRef.current), userPresets, currentSong,
     pinnedPresetId, setPinnedPresetId, setToast, openSaveSheet: on => setShowSave(on),
   });
 
@@ -1166,8 +1165,6 @@ export default function App() {
     laid.
   */
   ride.observe(settings as unknown as Record<string, unknown>);
-  /** Tells the cast's throttle a ride moved (`castNudge` below): a receiver hears it at the cast's own rate. */
-  const castNudgeRef = useRef<() => void>(() => {});
   const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
     if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
@@ -1178,7 +1175,6 @@ export default function App() {
     driftGlide.current.delete(k);
     laterWrites.mark([String(key)], showNow());
     if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
-    castNudgeRef.current();
     if (rideFlush.current) return;
     const wait = Math.max(0, rideMark.current + RIDE_VIEW_MS - performance.now());
     rideFlush.current = setTimeout(() => { rideFlush.current = null; flushRide(); }, wait);
@@ -1314,6 +1310,9 @@ export default function App() {
   const liveLookName = useMemo(
     () => allPresets.find(p => p.id === activePresetId)?.name ?? null,
     [allPresets, activePresetId]);
+  // The phone's look, by where a fade is going (lib/lookFade's lookGoingTo).
+  const phoneLookId = lookGoingTo(activePresetId, pinnedPresetId, fading);
+  const phoneLookName = allPresets.find(p => p.id === phoneLookId)?.name ?? null;
 
   const liveItemIdRef = useRef<string | null>(null);
   liveItemIdRef.current = liveItemId;
@@ -1403,12 +1402,10 @@ export default function App() {
     rawNewLook: newLook, goLookNow, showToast,
   });
 
-  const {
-    songChange,
-  } = useSongChangeFades({
+  const { songChange } = useSongChangeFades({
     ear, musicIntel, settings, isActive, renderHold, fadeSeconds, sequencer, designing, userPresets,
     followSongs, songShowsRef, settingsRef, previousLook, pinnedPresetId, setPinnedPresetId,
-    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset,
+    fadeSettingsTo, liquidTypesRef, activePresetId, adoptPreset, wallRef, goLookNow,
   });
 
   const {
@@ -1416,7 +1413,7 @@ export default function App() {
   } = useCastFeed({
     wallLook, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount,
     clearTrigger, drainTrigger, activePresetId, presetSeq, paletteLock, pictureDyes, shownOutput, castSend,
-    mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef, castNudgeRef,
+    mirrorCount, ridePlate, markUrlRef, bothEngines, setToastRef, castReadyRef,
     isCasting, ear, hear, songChange, stageRef, settingsRef, renderAudioRef, renderAudio,
   });
 
@@ -1601,9 +1598,7 @@ export default function App() {
     setDocDirty(true);
   };
 
-  const {
-    glidesRef, glideSetting,
-  } = useGlides({
+  const { glidesRef, glideSetting } = useGlides({
     handOnLevels, settingsRef, setSettings, laterWrites,
   });
 
@@ -1681,9 +1676,7 @@ export default function App() {
     runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,
   });
 
-  const {
-    songRuntime, songRuntimeRef, scoreProps,
-  } = useSongScore({
+  const { songRuntime, songRuntimeRef, scoreProps } = useSongScore({
     wallRef, goLookNow, runActionRef, setSettings, glideSetting, songShows, followSongs, designing,
     renderHold, musicIntel, isActive, currentSong, songShowsRef, setSongShows, activePresetId,
     pinnedPresetId, userPresets, tempoLabel,
@@ -1870,7 +1863,7 @@ export default function App() {
       onRun={songRuntime.start}
       onStop={songRuntime.stop}
       onOpenSequences={() => { setShowSongs(false); setShowSequencer(true); }}
-      exportShows={(draft) => { const used = savedLooksUsed(songShows); return showsFile(applyMadeToMany(songShows, draft), userPresets.presets.filter(p => used.has(p.id))); }}
+      exportShows={(list = songShows) => { const used = savedLooksUsed(list); return showsFile(list, userPresets.presets.filter(p => used.has(p.id))); }}
       onImportLooks={(looks) => looks.forEach(userPresets.upsert)}
       embed={embed}
       onClose={() => setShowSongs(false)}
@@ -2293,10 +2286,10 @@ export default function App() {
       {phoneScreenUp === 'play' && (
         <PanelGuard name="Play">
         <PhonePlay
-          lookName={activePresetName ?? (fading > 0 ? allPresets.find(p => p.id === pinnedPresetId)?.name ?? null : null) ?? pinnedLookName ?? 'Untitled'}
+          lookName={phoneLookName ?? pinnedLookName ?? 'Untitled'}
           edited={!activePresetName && fading <= 0 && !!pinnedLookName}
           looks={phoneLooks}
-          activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
+          activeLookId={phoneLookId}
           lookSlot={phoneLookSlot}
           onLook={dh.handlers.onPhoneLook}
           onShuffle={dh.handlers.onRandomise}
@@ -2326,13 +2319,12 @@ export default function App() {
           <PanelGuard name="The phone controls">
           <PhoneStage
             deskTabs={dh.phoneDeskTabs}
-            // Mid-fade the settings are between two looks and match neither,
-            // so the look is named by where it is going: the name a thumb
-            // just picked, not "Custom" for the two seconds of the crossfade.
-            lookName={activePresetName ?? (fading > 0 ? allPresets.find(p => p.id === pinnedPresetId)?.name ?? null : null)}
-            lookSwatch={swatchOf((activePresetId ?? (fading > 0 ? pinnedPresetId : null)) ?? undefined)}
+            // Mid-fade the look is named by where it is going: the name a
+            // thumb just picked, not the old one for the crossfade's length.
+            lookName={phoneLookName}
+            lookSwatch={swatchOf(phoneLookId ?? undefined)}
             looks={phoneLooks}
-            activeLookId={activePresetId ?? (fading > 0 ? pinnedPresetId : null)}
+            activeLookId={phoneLookId}
             lookSlot={phoneLookSlot}
             // A look from the phone crossfades in, as Go does on the desk: a
             // thumb in front of a room should never cut the plate to clean glass.

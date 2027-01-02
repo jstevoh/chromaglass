@@ -220,7 +220,7 @@ function assistantSettings(): Plugin {
             export { PIN_RANGE } from './src/lib/deskPins.ts';
             export { LEARNABLE_SETTINGS, curveOf } from './src/lib/midi.ts';
             export { helpFor } from './src/lib/controlHelp.ts';
-            export { DEFAULT_SETTINGS, BLEND_MODES, MIX_BLENDS, LED_MODES, AUDIO_FEATURES, ON_NEW_SONG_MODES, VISCOSITY_MODES, MACRO_CAMERA_MODES, PLATE_SCALES, RENDER_STYLES, DEFAULT_LIQUID_TYPES, MUSIC_ROLES } from './src/types.ts';
+            export { DEFAULT_SETTINGS, GO_ON_MODES, BLEND_MODES, MIX_BLENDS, LED_MODES, AUDIO_FEATURES, ON_NEW_SONG_MODES, LOOK_SHUFFLE_MODES, VISCOSITY_MODES, MACRO_CAMERA_MODES, PLATE_SCALES, RENDER_STYLES, DEFAULT_LIQUID_TYPES, MUSIC_ROLES } from './src/types.ts';
             export { PALETTE } from './src/constants.ts';
             export { SETTING_TRAVEL } from './src/lib/sceneMap.ts';
             export { isRoomKey } from './src/lib/lookFade.ts';
@@ -229,6 +229,7 @@ function assistantSettings(): Plugin {
             export { VALID_CUT_KINDS } from './src/lib/cutGels.ts';
             export { VALID_SLIT_SHAPES } from './src/lib/slitScan.ts';
             export { ROCK_STYLES } from './src/lib/rockStyles.ts';
+            export { DROP_MOVE_IDS } from './src/lib/dropMoves.ts';
             export { POUR_STYLES, AREA_BANDS, MAX_LOOK_DYES, MAX_LOOK_LIQUIDS, MAX_LOOK_AREAS, PALETTE_SIZE } from './src/lib/lookBuild.ts';
             export { AREA_TARGETS, CORD_MASTERS, HAND_VOLUME_MAX } from './src/lib/areaCords.ts';
             export { PACE_MOMENTS } from './src/lib/scenePacing.ts';

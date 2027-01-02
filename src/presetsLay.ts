@@ -6,6 +6,7 @@ import { layCutLooks, laySlitLooks } from './presetsCut';
 import { layPaceLooks } from './presetsPace';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
+import { layPhysicsLooks } from './presetsPhysics';
 import { layNightLooks, finishNightLooks } from './presetsNight';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
@@ -22,6 +23,7 @@ import { finishBassDrop } from './presetsBass';
 import { layAccents } from './presetsAccent';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
+import { layAnalogOptics } from './presetsOptics';
 import { layDrumPlaces } from './presetsDrumPlaces';
 import { layStackedLooks } from './presetsStacked';
 import { layLightOnGlass, layKindLooks } from './presetsKinds';
@@ -73,6 +75,7 @@ import { layCrowd } from './presetsCrowd';
 */
 export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
+  layPhysicsLooks(presets);
   layNightLooks(presets);
   laySpiralGalaxy(presets);
   layOuzoLooks(presets);
@@ -97,6 +100,7 @@ export function layLooks(presets: Preset[]): void {
   finishNightLooks(presets);
   layAccents(presets);
   layOwnerLooks(presets);
+  layAnalogOptics(presets);
   layLightLooks(presets);
   // Drum hands placed apart on looks with no areas (presetsDrumPlaces.ts, PLAN 57-24), before copies inherit them.
   layDrumPlaces(presets);

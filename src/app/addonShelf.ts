@@ -15,6 +15,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { readAddonFile, type AddonDial, type AddonFile } from '../lib/addonFile';
+import { cleanSetItemAddons } from '../lib/addonMidi';
 import { seedOf } from '../addons/words';
 import { getAddonsDoor, type AddonDoorNow } from './addonsDoor';
 
@@ -55,6 +56,8 @@ export interface AddonShelfRow {
 export interface AddonShelfSnapshot {
   rows: AddonShelfRow[];
   error: string | null;
+  /** Plain-word notice when a set item skipped an add-on that is no longer installed. */
+  notice: string | null;
 }
 
 // ── FIPS 180-4 SHA-256 (synchronous, zero dependencies) ──────────────
@@ -161,7 +164,11 @@ function loadShelf(): Map<string, ShelfEntry> {
 }
 
 const shelf = loadShelf();
+/** Made ids turned on by the current set item (never saved; leaving the item turns only these off). */
+const setOwned = new Set<string>();
+const skippedIds = new Set<string>();
 let fileError: string | null = null;
+let skippedNotice: string | null = null;
 let shelfRev = 0;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -200,7 +207,7 @@ if (typeof window !== 'undefined') {
 const listeners = new Set<() => void>();
 let lastRev = -1;
 let lastNow: AddonDoorNow[] | null = null;
-let snapshot: AddonShelfSnapshot = { rows: [], error: null };
+let snapshot: AddonShelfSnapshot = { rows: [], error: null, notice: null };
 
 function emit(): void {
   shelfRev++;
@@ -234,7 +241,7 @@ function readSnapshot(): AddonShelfSnapshot {
       words: showWords ? now.words ?? null : null,
     };
   });
-  snapshot = { rows, error: fileError };
+  snapshot = { rows, error: fileError, notice: skippedNotice };
   return snapshot;
 }
 
@@ -254,7 +261,86 @@ export function useAddonsRunning(): number {
 }
 
 export function stopAllAddons(): void {
+  setOwned.clear();
   getAddonsDoor().allOff();
+}
+
+function isEntryRunning(entry: ShelfEntry, byServer = statusMapOf(getAddonsDoor().now())): boolean {
+  const now = byServer.get(entry.serverId);
+  return !!now && now.state !== 'ended';
+}
+
+/** Read an add-on dial's current value and bounds for MIDI knobs and feedback, or null when missing. */
+export function getAddonDial(madeId: string, key: string): { value: number; min: number; max: number; step?: number } | null {
+  const entry = shelf.get(madeId);
+  if (!entry) return null;
+  const spec = entry.addon.dials.find((d) => d.key === key);
+  if (!spec) return null;
+  return {
+    value: entry.dials.get(key) ?? spec.value,
+    min: spec.min,
+    max: spec.max,
+    ...(spec.step !== undefined ? { step: spec.step } : {}),
+  };
+}
+
+/** Human-readable name for an add-on dial (`<add-on> · <dial>`), when that add-on and dial are on the shelf. */
+export function addonDialLabel(madeId: string, key: string): string | undefined {
+  const entry = shelf.get(madeId);
+  if (!entry) return undefined;
+  const spec = entry.addon.dials.find((d) => d.key === key);
+  if (!spec) return undefined;
+  return `${entry.addon.name} · ${spec.name}`;
+}
+
+/** Permanent made ids of the add-ons running now, capped at the set item's four-add-on limit. */
+export function runningAddonIds(): string[] {
+  const byServer = statusMapOf(getAddonsDoor().now());
+  const ids: string[] = [];
+  for (const [id, entry] of shelf.entries()) {
+    if (!isEntryRunning(entry, byServer)) continue;
+    ids.push(id);
+    if (ids.length >= 4) break;
+  }
+  return ids;
+}
+
+/**
+ * Hand over to a set item's add-ons: stop any add-on the previous set item
+ * turned on that this item does not want, then start any wanted add-on that
+ * is not already running. Add-ons the performer turned on by hand are never
+ * recorded in `setOwned`, so leaving the item leaves them alone. Missing
+ * add-ons are skipped with a plain-word notice so the show goes on.
+ */
+export function applySetItemAddons(wantIds: readonly string[] | undefined): string[] {
+  const { addons } = cleanSetItemAddons(wantIds ?? []);
+  const want = new Set(addons);
+  for (const id of [...setOwned]) {
+    if (want.has(id)) continue;
+    setOwned.delete(id);
+    setAddonOn(id, false);
+  }
+  const skipped: string[] = [];
+  skippedIds.clear();
+  for (const id of want) {
+    const entry = shelf.get(id);
+    if (!entry) {
+      skippedIds.add(id);
+      skipped.push(`Add-on “${id}” is not installed, so it was skipped.`);
+      continue;
+    }
+    if (isEntryRunning(entry)) continue;
+    setAddonOn(id, true);
+    // Record ownership only if starting was not refused synchronously (e.g. four already or unsealed).
+    if (isEntryRunning(entry)) setOwned.add(id);
+  }
+  const nextNotice = skipped.length ? skipped.join(' ') : null;
+  if (nextNotice !== skippedNotice) {
+    skippedNotice = nextNotice;
+    emit();
+  }
+  if (skipped.length) console.info(`ChromaGlass: ${nextNotice}`);
+  return skipped;
 }
 
 // ── Actions ──────────────────────────────────────────────────────────
@@ -283,6 +369,10 @@ export function addAddonFile(text: string): { ok: true; id: string } | { ok: fal
   const serverId = serverIdFor(id);
   const prev = shelf.get(id);
   if (prev) getAddonsDoor().off(prev.serverId);
+  setOwned.delete(id);
+  if (skippedIds.delete(id)) {
+    skippedNotice = skippedIds.size ? [...skippedIds].map((x) => `Add-on “${x}” is not installed, so it was skipped.`).join(' ') : null;
+  }
   const clearedNow = statusMapOf(getAddonsDoor().now()).get(serverId);
   shelf.set(id, { addon, serverId, dials: defaultDials(addon), clearedNow });
   fileError = null;
@@ -295,6 +385,7 @@ export function addAddonFile(text: string): { ok: true; id: string } | { ok: fal
 export function removeAddon(madeId: string): void {
   const entry = shelf.get(madeId);
   if (!entry) return;
+  setOwned.delete(madeId);
   getAddonsDoor().off(entry.serverId);
   shelf.delete(madeId);
   flushSave();
@@ -306,6 +397,7 @@ export function setAddonOn(madeId: string, on: boolean): void {
   const entry = shelf.get(madeId);
   if (!entry) return;
   if (!on) {
+    setOwned.delete(madeId);
     getAddonsDoor().off(entry.serverId);
     return;
   }

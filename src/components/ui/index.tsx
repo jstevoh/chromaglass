@@ -960,7 +960,7 @@ export const PanelFrame = memo(function PanelFrame({
       data-collapsed={collapsed ? 'true' : undefined}
     >
       <header
-        className={`flex h-8 shrink-0 items-center gap-1 pl-0.5 pr-1 ${floating ? 'cursor-move border-b border-border bg-elevated' : ''}`}
+        className={`flex h-7 shrink-0 items-center gap-1 pl-0.5 pr-1 ${floating ? 'cursor-move border-b border-border bg-elevated' : ''}`}
         onPointerDown={floating ? onHeaderDown : undefined}
         onContextMenu={onTitleMenu}
         data-panel-head
@@ -971,7 +971,7 @@ export const PanelFrame = memo(function PanelFrame({
             aria-label={`Move ${title}`}
             title="Drag to move"
             onPointerDown={e => { e.stopPropagation(); onGripDown?.(e); }}
-            className="inline-flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-faint hover:text-muted"
+            className="inline-flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-faint hover:text-muted"
           >
             <svg width="8" height="12" viewBox="0 0 8 12" fill="currentColor" aria-hidden>
               {[0, 1, 2].map(r => [0, 1].map(c => <circle key={`${r}${c}`} cx={1.5 + c * 5} cy={1.5 + r * 4.5} r="1.2" />))}
@@ -1036,7 +1036,7 @@ export const PanelFrame = memo(function PanelFrame({
         moves when theirs cannot. Never sideways: a body is laid out to its
         panel's width, and `npm run layout` holds every control to it.
       */}
-      {!collapsed && <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden cg-scroll px-3 pb-2.5 ${bodyClassName}`} data-panel-body>{children}</div>}
+      {!collapsed && <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden cg-scroll px-2.5 pb-2 ${bodyClassName}`} data-panel-body>{children}</div>}
       {floating && !collapsed && onResizeDown && (
         <span
           onPointerDown={onResizeDown}

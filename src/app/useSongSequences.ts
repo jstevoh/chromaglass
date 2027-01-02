@@ -8,6 +8,7 @@ import type { ArmedLook } from './shared';
 import type { MusicIntelResult } from '../hooks/useMusicIntelligence';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import type { useUserPresets } from '../hooks/useUserPresets';
+import { callOffGo } from '../lib/goWait';
 
 export interface SongSequencerSnapshot {
   sequenceId: string | null;
@@ -140,6 +141,8 @@ export function useSongSequences({
   const seqRef = useRef(sequencer);
   seqRef.current = sequencer;
   const startSongSequence = useCallback((id: string) => {
+    // Started by hand: a Go still waiting for the bar would land over its stages (lib/goWait.ts).
+    callOffGo();
     seqRef.current.startAt(id, positionNow(), true);
     songBoundRef.current = id;
   }, [positionNow]);

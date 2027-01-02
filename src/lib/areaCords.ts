@@ -468,6 +468,8 @@ export interface AreaSink {
   dye(x: number, y: number, amount: number, rgb: { r: number; g: number; b: number }): void;
   /** A paddle `r` cells in radius at (x, y), that moved (mx, my) cells this step. */
   paddle(x: number, y: number, r: number, mx: number, my: number): void;
+  /** A thin solid `r` cells in radius drawn along `(x0, y0) → (x1, y1)` in unrounded plate cells (PLAN 62-1h). */
+  along?(x0: number, y0: number, x1: number, y1: number, r: number): void;
   /** A drop of a liquid (a bottle's id) at (x, y): `strength` of the automation's doses. */
   liquid?(x: number, y: number, id: string, strength: number): void;
   /**
@@ -520,6 +522,8 @@ export interface AreaFluid {
   addTemp(x: number, y: number, kelvin: number): void;
   addDensity(x: number, y: number, amount: number, r: number, g: number, b: number): void;
   fingerDrag(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
+  /** A thin solid drawn along `(x0, y0) → (x1, y1)` in unrounded plate cells, radius in `fingerDrag`'s units (PLAN 62-1h). */
+  fingerAlong?(x0: number, y0: number, x1: number, y1: number, radius: number): void;
   /** The Blow tool's air on the film, and its hand on a ferrofluid where there is no film (57-20). */
   blowWind?(x: number, y: number, radius: number, strength: number, dx: number, dy: number): number;
   blowPhase?(x: number, y: number, radius: number, strength: number, dx: number, dy: number): void;
@@ -541,6 +545,7 @@ export function fluidSink<F extends AreaFluid>(f: F, gridScale: number, pour?: (
     heat: (x, y, k) => f.addTemp(x, y, k),
     dye: (x, y, amount, c) => f.addDensity(x, y, amount, c.r, c.g, c.b),
     paddle: (x, y, r, mx, my) => f.fingerDrag(Math.round(x), Math.round(y), r / gridScale, 0.1, mx, my, false, { x: mx, y: my }),
+    along: f.fingerAlong && ((x0, y0, x1, y1, r) => f.fingerAlong!(x0, y0, x1, y1, r / gridScale)),
     // Whole cells: off the thin gap the breath falls back to a push laid cell by cell.
     blow: f.blowWind && ((x, y, r, dx, dy, share) => {
       const u = Math.round(x), v = Math.round(y), radius = r / gridScale, strength = BLOW_STRENGTH * share;
@@ -1266,6 +1271,10 @@ export class AreaHands {
           and moves the liquid all the same. The stroke bends, so its thread is
           laid in pieces of a 120th of a second: at thirty steps a second whole
           steps left it a row of straight chords, 22% of its dye in other cells.
+          When the sink offers `along` (fluidSink over FluidSimulation, PLAN
+          62-1h), the needle's solid is laid piece by piece along the same
+          120th-second segments instead of one disc at the step's end; a sink
+          without it falls back to `paddle` as before.
         */
         if (!st) continue;
         const nd = st.needle ??= newNeedle(), h = a.hit ?? a.drop;
@@ -1274,13 +1283,15 @@ export class AreaHands {
         let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, st.gate.fires - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
         if (isGated) { if (h > 0 || st.held === null) st.held = b; else b = st.held; }
         const rgb = colour(area, this.bottleFor(a, b)), fromX = nd.x, fromY = nd.y, bits = Math.max(1, Math.ceil(dt * 120 - 1e-6));
+        const needleR = NEEDLE_DRAG * threadCells(R), along = sink.along;
         let moved = false;
         for (let q = 0; q < bits; q++) {
           if (!(isGated ? strokeOn(nd, dt / bits, cx, cy, R) : walkOn(nd, a.amount, dt / bits, st.phase, cx, cy, R))) continue;
           moved = true;
           layThread(sink, nd, R, size, isGated ? hit : held, rgb);
+          if (along) along(nd.x0, nd.y0, nd.x, nd.y, needleR);
         }
-        if (moved) sink.paddle(nd.x, nd.y, NEEDLE_DRAG * threadCells(R), nd.x - fromX, nd.y - fromY);
+        if (moved && !along) sink.paddle(nd.x, nd.y, needleR, nd.x - fromX, nd.y - fromY);
       }
     }
     for (let k = 0; k < spots; k++) {

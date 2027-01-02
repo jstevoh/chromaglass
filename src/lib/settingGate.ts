@@ -194,6 +194,9 @@ export function settingDisabledReason(
       if (!live(settings, 'clearFilm', 0.001)) return 'needs Clear Film above 0';
       return !live(settings, 'clearFilmArms', 0.001) && 'needs Film Arms above 0';
     // The lumia's kernel is not run under `lumia ≤ 0.001` (gpu/lumia.ts throwLumia), so its metal's pace moves nothing then.
+    // With Shuffle off no clock is armed (app/useShuffle.ts), so a look's stay counts down to nothing.
+    case 'lookShuffleEvery':
+      return (settings.lookShuffle ?? 'off') === 'off' && 'needs Shuffle on a Timer or on a Drop';
     case 'lumiaSpeed':
       return !live(settings, 'lumia', 0.001) && 'needs Lumia above 0';
     case 'feedbackGlassTurn':
@@ -207,6 +210,21 @@ export function settingDisabledReason(
     case 'stockGrainSize':
       if (!live(settings, 'stock', 0.001)) return 'needs Film Stock above 0';
       return !live(settings, 'stockGrain', 0.001) && 'needs Grain above 0';
+    case 'physicsLensDetail':
+      return !live(settings, 'physicsLens', 0.001) && 'needs Physics Lens above 0';
+    case 'ssfrGloss':
+      return !live(settings, 'ssfrDroplets', 0.001) && 'needs 3D Droplets above 0';
+    case 'causticDispersion':
+      return !live(settings, 'photonCaustics', 0.001) && 'needs Photon Caustics above 0';
+    case 'falloffRadius':
+    case 'falloffSoftness':
+      return Math.round(settings.falloffMode ?? 0) <= 0 && 'needs an Optical Zone';
+    case 'tracerShimmer':
+      return !live(settings, 'particleTracers', 0.001) && 'needs Lagrangian Tracers above 0';
+    case 'physarumSense':
+      return !live(settings, 'physarum', 0.001) && 'needs Slime Network above 0';
+    case 'dlaBranching':
+      return !live(settings, 'dlaGrowth', 0.001) && 'needs Crystal Growth above 0';
     default:
       return false;
   }

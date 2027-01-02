@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
+import { stirForDials } from './lib/stir';
 
 /**
  * Looks for the kinds of visual a real light show has and our list was thin on
@@ -74,9 +75,14 @@ export const KIND_LOOKS: readonly {
   {
     id: 'lace-mandala',
     name: 'Lace Mandala',
-    description: 'Saffron Lace through an eight-way mirror: a yellow film over violet and cobalt opens as a slow sunflower. The quiet one of the four.',
+    description: 'An eight-way mirror over amber-coral filigree lace tearing open across ultramarine, magenta, teal, gold and cyan pools.',
     from: 'saffron-lace',
-    settings: { kaleidoscope: 8, rockDepth: 0, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
+    settings: {
+      kaleidoscope: 8, rockDepth: 0, kaleidoSpin: -0.015, kaleidoZoom: 1.05, dishVignette: 0,
+      clearFilm: 0.34, clearFilmDye: 0.30, clearFilmDyeColor: '#fb923c',
+      automateRate: 0.10, hueJourney: 4, dyeBudget: 0.85,
+      saturationBoost: 1.55, lampGround: 0.85, exposure: 0.0, crispEdges: 0.55, boundaryContrast: 0.58, postBlurRadius: 0.03,
+    },
     still: true,
     /*
       Saffron Lace's own palm on the kick (presetsBeat.ts, PLAN 59-38c) is left out. This look's
@@ -150,7 +156,8 @@ export const DRIFTING_LIGHT: Preset = {
       (88%), and at five by 8 s, which hurries. The owner picked three on films of 1, 2, 3 and 5
       in the Mac app (2026-12-25, the round's quiet song).
     */
-    lumiaSpeed: 3,
+    lumiaSpeed: 4,
+    exposure: 0,
     globalSpeed: 0.008,
     surge: 0.2,
     layerCount: 1,
@@ -183,7 +190,7 @@ export const DRIFTING_LIGHT: Preset = {
     kickBloom: 0,
     hueJourney: 2,
     boundaryContrast: 0.1,
-    saturationBoost: 1.5,
+    saturationBoost: 1.65,
     transmission: 0.4,
     dishVignette: 0,
     sceneMappings: [
@@ -217,22 +224,31 @@ export const SPARK_FIELD: Preset = {
   description: 'Thousands of gold sparks in black water with a faint violet light far behind them: each flashes as the flow turns it, and the whole field rushes out and back when the kick presses the glass.',
   settings: {
     ...DRIFTING_LIGHT.settings,
-    lumia: 0.15,
+    lumia: 0.4,
     glitter: 1,
-    sideLight: 0.85,
-    sideLightHue: 35,
-    lensStop: 22,
+    sideLight: 0.95,
+    sideLightHue: 38,
+    lensStop: 4,
+    bloom: 0.65,
+    exposure: 0,
     gapThickness: 0,
-    globalSpeed: 0.014,
-    surge: 0.5,
+    globalSpeed: 0.024,
+    surge: 0.55,
+    audioImpact: 0,
+    turbulenceScale: 0.22,
+    vorticityConfinement: 0.45,
+    rotationSpeed: 0.18,
+    advection: 0.75,
+    particleTracers: 0.62,
+    tracerShimmer: 0.85,
     beatSqueeze: 1,
     kickGlass: true,
     platePressure: 0.4,
     hueJourney: 0,
     sceneMappings: [
-      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
-      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
-      { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.15 },
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3, attack: 0.03, release: 0.22 },
+      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.32, attack: 0.03, release: 0.22 },
+      { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.25, attack: 0.04, release: 0.32 },
     ],
   },
 };
@@ -256,12 +272,14 @@ export function layKindLooks(looks: Preset[]): void {
     const at = looks.findIndex(p => p.id === k.from);
     if (at < 0) continue;
     const from = looks[at];
+    const settings = k.without
+      ? { ...from.settings, ...k.settings, sceneMappings: (from.settings.sceneMappings ?? []).filter(m => m.role || !k.without?.includes(m.setting)) }
+      : { ...from.settings, ...k.settings };
+    // The house look's stir cord was sized for the house look's dials; a kind that names its own Turbulence or Sound Drive owes its own depth (lib/stir.ts `stirForDials`, PLAN 50l-4g).
     looks.splice(at + 1, 0, {
       id: k.id, name: k.name, description: k.description,
       ...(from.pack ? { pack: from.pack } : {}),
-      settings: k.without
-        ? { ...from.settings, ...k.settings, sceneMappings: (from.settings.sceneMappings ?? []).filter(m => m.role || !k.without?.includes(m.setting)) }
-        : { ...from.settings, ...k.settings },
+      settings: { ...settings, sceneMappings: stirForDials(settings.sceneMappings, settings) },
     });
   }
 }

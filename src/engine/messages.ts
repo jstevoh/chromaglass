@@ -74,6 +74,7 @@ import type { PaceSample } from '../lib/scenePacing';
 import type { SceneReading } from '../lib/sceneSense';
 import type { DissolvePlan } from '../lib/focusDissolve';
 import type { ReportCall, ReportArg } from './reportParts';
+import type { CartridgeAsk } from '../lib/cartridgeBridge';
 
 /** Bumped when a message changes shape; `hello` carries it and the engine refuses another. */
 export const ENGINE_WIRE_VERSION = 1;
@@ -324,6 +325,13 @@ export type Command =
     out, not undefined: a line of JSON has no undefined to carry).
   */
   | { op: 'logoReveal'; beats?: number }
+  /*
+    What the page asks of the cartridge slot (PLAN 34a-10b, lib/cartridgeBridge.ts):
+    play a file's shader, play one the engine holds built in, move its dials,
+    or take it off. Like the Logo Reveal's press it was module state on the
+    page that no engine in another realm could read. The ask is JSON whole.
+  */
+  | { op: 'cartridge'; ask: CartridgeAsk }
   | { op: 'stage'; size: { width: number; height: number } | null }
   | { op: 'snapshot'; act: 'take' | 'restore' | 'drop'; snapshotId: number };
 export interface CommandMsg { type: 'command'; at: SenderMs; source: InputSource; id?: number; command: Command }
@@ -517,7 +525,14 @@ export type EngineEvent =
    * no document to take the picture down in (13-native-1h-13: under the helper
    * it stood over a lit plate for its whole sixty second cap).
    */
-  | { event: 'plateFrame' };
+  | { event: 'plateFrame' }
+  /**
+   * What a cartridge's shader came to when the GPU compiled it (34a-10b): the
+   * page shows a stranger's file as playing only once this says `ok`, and the
+   * error's first lines when it does not. Said only by an engine away from the
+   * page; an engine on the page tells the page's listeners itself.
+   */
+  | { event: 'cartridge'; id: string; ok: boolean; error: string };
 export interface EventMsg { type: 'event'; at: SenderMs; event: EngineEvent }
 
 /** The answer to an `ask`, a `command` with an id, or a `render` act; `error` in place of `value` when it failed. */
@@ -526,7 +541,7 @@ export type AnswerValue =
   | { what: 'songShape'; report: unknown }
   | { what: 'macroCentre'; centre: { x: number; y: number } | null }
   | { what: 'layerReport'; layers: { index: number; fill: number; colour: string }[] }
-  | { what: 'motionReport'; motion: { speed: number; turning: number; driftX: number; driftY: number } | null }
+  | { what: 'motionReport'; motion: { speed: number; turning: number; driftX: number; driftY: number } | null; zones?: { left: string; centre: string; right: string; top: string; bottom: string; edge: string[] } | null }
   | { what: 'dyeRoom'; room: number }
   | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null }
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }

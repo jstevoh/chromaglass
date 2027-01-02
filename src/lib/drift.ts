@@ -79,7 +79,7 @@ const LIGHT_STACK = new Set([
 ]);
 const CALIBRATION = new Set([
   'audioImpact', 'automateRate', 'sensitivity', 'bassBoost', 'beatPrediction',
-  'beatLead', 'inputDelay', 'filmDrive', 'filmImpact', 'filmMix', 'filmKey', 'soundImpact',
+  'beatLead', 'inputDelay', 'lookShuffleEvery', 'filmDrive', 'filmImpact', 'filmMix', 'filmKey', 'soundImpact',
   'shapeImpact', 'sceneDrive', 'sceneHands', 'sceneImpact', 'sceneDeadzone',
   'sceneSmooth', 'camera',
   'lfo1Bars', 'lfo1Shape', 'lfo1Restart', 'lfo2Bars', 'lfo2Shape', 'lfo2Restart',
@@ -206,6 +206,8 @@ const NOT_THE_LOOK = new Set([
   'kickBloom',
   // How loosely the top glass sits (Rock Depth, lib/coverLean.ts): it shades the whole picture with the rock, so a hand's.
   'rockDepth',
+  // How strongly the look's At the Drop move fires (lib/dropMoves.ts): the performer's choice, so Evolve must not walk a look off 1 (or up to 2, past the solver's twice-cost bar) with nobody asking.
+  'dropAmount',
   // How far the kick's hand rolls the glass (Glass Roll, PLAN 38w-36): the performer's hand, and it answers the music by its own cord.
   'glassRoll',
   // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look

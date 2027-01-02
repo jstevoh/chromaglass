@@ -41,7 +41,11 @@
 		<string>_chromaglass-tv._tcp</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ChromaGlass listens to the music in the room so the liquid moves with it.</string>
+	<string>ChromaGlass listens to the room while you ask it to. The sound never leaves this phone and nothing is kept; when you listen for a TV, only eight numbers a measure go to the TV on your home network.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

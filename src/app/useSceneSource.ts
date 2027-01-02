@@ -102,10 +102,11 @@ export function useSceneSource({
     sceneOn,
     onSceneToggle: toggleScene,
     sceneState: scene.state,
+    sceneTelemetry: scene.telemetry,
     sceneDeviceId,
     onSceneDevice: chooseSceneDevice,
     scenePreviewRef,
-  }), [sceneOn, toggleScene, scene.state, sceneDeviceId, chooseSceneDevice]);
+  }), [sceneOn, toggleScene, scene.state, scene.telemetry, sceneDeviceId, chooseSceneDevice]);
 
   return {
     sceneOn, sceneResume, setSceneResume, sceneDeviceId, scenePreviewRef, toggleScene,

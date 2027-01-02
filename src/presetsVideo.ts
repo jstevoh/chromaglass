@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
+import { stirForDials } from './lib/stir';
 
 /**
  * The video looks (PLAN 59-19): house looks with a camera on the wall
@@ -146,7 +147,8 @@ export const VIDEO_LOOKS: readonly {
       colorizer: 1, colorizerBands: 8, colorizerTurn: 0,
       // On the set the synthesizer was watched on, as Screen Maze's.
       tape: 0.6, tapeTear: 0, tapeSmear: 0.35, tapeSnow: 0.15, tapeLines: 0.5,
-      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.1 }],
+      // Smooth attack/release keeps quantized colouriser bands gliding cleanly instead of strobing on sharp bass transients.
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.055 }],
     },
   },
   {
@@ -157,8 +159,11 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).
       bubbles: 0,
-      glitch: 0.06, tape: 0.35, tapeTear: 0.25, tapeSmear: 0.4, tapeSnow: 0.15, tapeLines: 0.2,
-      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.4 }],
+      filmHold: 0.32, oilTension: 0.62, advection: 0.72, vorticityConfinement: 0.68, turbulenceScale: 0.36,
+      plateRock: 0.42, slosh: 0.38, globalSpeed: 0.026, surge: 0.62,
+      crispEdges: 0.75, meniscus: 0.45, edgeRelief: 0.32, saturationBoost: 1.25,
+      glitch: 0.05, tape: 0.48, tapeTear: 0.18, tapeSmear: 0.55, tapeSnow: 0.12, tapeLines: 0.32,
+      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.24, attack: 0.07, release: 0.48 }],
     },
     without: ['vorticityConfinement'],
   },
@@ -179,9 +184,12 @@ export function layVideoLooks(looks: Preset[]): void {
   for (const v of VIDEO_LOOKS) {
     const from = looks.find(p => p.id === v.from);
     if (!from) continue;
+    const settings = { ...from.settings, ...v.settings };
+    const kept = (from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(m.role === 'stone' && v.settings.bubbles === 0) && !(!m.role && v.without?.includes(m.setting)));
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(m.role === 'stone' && v.settings.bubbles === 0) && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
+      // The house look's stir cord, at the depth this look's own Turbulence and Sound Drive call for (lib/stir.ts `stirForDials`).
+      settings: { ...settings, sceneMappings: [...stirForDials(kept, settings), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }

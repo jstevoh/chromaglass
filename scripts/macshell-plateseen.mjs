@@ -24,6 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { bare } from './macshell-plate.mjs';
+import { dawnPlateSource } from './dawnPlateSource.mjs';
 import { coverScriptFromSource, verdict, LIT_SHARE, FRAME_AGE, BOX_MIN } from './plateseen.mjs';
 
 /// A page made of boxes, enough for the cover script: each element has a rectangle, a
@@ -221,7 +222,8 @@ export function plateSeenCore({ check, probeSays, root }) {
 
   // ── the app's glue, compiled only on a Mac: its code with comments left out ──
   const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
-  const plate = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  // The plate's class whole, every `DawnPlate*.swift` (dawnPlateSource.mjs, 13-native-6b-22d).
+  const plate = bare(dawnPlateSource(root));
   const plumbing = code('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
   const underPage = code('mac/Sources/ChromaGlassNative/PlateUnderPage.swift');
   const glue = [

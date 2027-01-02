@@ -15,12 +15,14 @@
   is where they are decided. The few a file may take further than its dial, or
   that have no dial, are in OFF_THE_DIAL, by hand.
 */
-import { DEFAULT_SETTINGS, STOCK_TYPES } from '../src/types.ts';
+import { DEFAULT_SETTINGS, STOCK_TYPES, PHYSICS_LENS_TYPES, FALLOFF_MODES } from '../src/types.ts';
 import { PALETTE } from '../src/constants.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
 
 const OFF_THE_DIAL = {
   stockType: [0, STOCK_TYPES.length - 1], macroZoom: [1, 16],
+  physicsLensType: [0, PHYSICS_LENS_TYPES.length - 1],
+  falloffMode: [0, FALLOFF_MODES.length - 1],
   inkTitleSize: [0, 1], inkTitleY: [0, 1], inkTitleSweep: [0, 1],
   dyeBudget: [0.1, 1.3],
 };
@@ -95,7 +97,7 @@ export function pastTheLimit(at, v) {
   off it, every row still passed.
 */
 export const THE_ROOMS = [
-  'dimmer', 'stageMode', 'sensitivity', 'bassBoost', 'autoCalibrate', 'beatLead', 'inputDelay', 'onNewSong', 'deskBrightness', 'closestViewers', 'night',
+  'dimmer', 'stageMode', 'sensitivity', 'bassBoost', 'autoCalibrate', 'beatLead', 'inputDelay', 'onNewSong', 'lookShuffle', 'lookShuffleEvery', 'deskBrightness', 'closestViewers', 'night',
   'pacing', 'songFollow', 'markMix', 'markX', 'markY', 'markScale', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'logoRevealKeep', 'showWarning', 'keepFull',
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'filmMix', 'filmZoom', 'filmRing', 'mixOrder', 'simResolution', 'sceneMirror',
 ];

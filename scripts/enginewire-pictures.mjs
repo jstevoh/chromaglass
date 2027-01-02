@@ -86,7 +86,7 @@ export async function pictureChecks(check) {
   };
   const yes = await run(true);
   const no = await run(false);
-  const big = await run(false, reader, [2048, 512]);
+  const big = await run(false, reader, [4096, 1024]);
   const small = await run(false, reader, [40, 10]);
   const blind = await run(false, () => null);
   globalThis.createImageBitmap = was;
@@ -106,8 +106,8 @@ export async function pictureChecks(check) {
     `${no.mark} posted, ${pic?.kind} ${pic?.width}x${pic?.height}, ${bytes.length} bytes of ${want.length}`);
   const bp = big.markMsg?.picture, sp = small.markMsg?.picture;
   check('37x-12e: a logo larger than the bound is read at the bound in its own shape, and a smaller one at its own size (never made larger)',
-    bp?.width === 1024 && bp?.height === 256 && bp.width * bp.height <= MARK_PIXELS && sp?.width === 40 && sp?.height === 10,
-    `2048x512 sent as ${bp?.width}x${bp?.height} (${bp ? bp.width * bp.height : 0} of ${MARK_PIXELS} pixels, ${bp?.rgba.length} characters); 40x10 sent as ${sp?.width}x${sp?.height}`);
+    bp?.width === 2048 && bp?.height === 512 && bp.width * bp.height <= MARK_PIXELS && sp?.width === 40 && sp?.height === 10,
+    `4096x1024 sent as ${bp?.width}x${bp?.height} (${bp ? bp.width * bp.height : 0} of ${MARK_PIXELS} pixels, ${bp?.rgba.length} characters); 40x10 sent as ${sp?.width}x${sp?.height}`);
   check('control: a page that cannot read the logo\'s pixels posts no mark, and the owner is told',
     blind.mark === 0 && blind.told.includes('the mark'), show(blind));
 
@@ -160,8 +160,8 @@ export async function pictureChecks(check) {
     clear and still wholly the solid colour. The control is the plain average of
     two neighbours, which halves the colour too: the dark edge.
   */
-  const BIG = { width: 1024, height: 512, data: new Uint8ClampedArray(1024 * 512 * 4) };
-  for (let i = 0; i < 1024 * 512; i++) if (i % 2 === 0) BIG.data.set([200, 100, 50, 255], i * 4);
+  const BIG = { width: 3072, height: 1536, data: new Uint8ClampedArray(3072 * 1536 * 4) };
+  for (let i = 0; i < 3072 * 1536; i++) if (i % 2 === 0) BIG.data.set([200, 100, 50, 255], i * 4);
   const shrunk = shrinkPixels(BIG, POUR_PIXELS);
   const off = (px, wantPx) => { let m = 0; for (let i = 0; i < px.length; i++) m = Math.max(m, Math.abs(px[i] - wantPx[i % 4])); return m; };
   const plain = [0, 1, 2, 3].map((c) => (BIG.data[c] + BIG.data[4 + c]) / 2);
@@ -170,15 +170,15 @@ export async function pictureChecks(check) {
   check('6c-4: a still larger than the bound is sent at the bound in its own shape, its colour weighed by what is not clear (control: a plain average is half as bright)',
     bs?.kind === 'pixels' && bs.width * bs.height <= POUR_PIXELS && bs.width * bs.height > POUR_PIXELS * 0.98 && Math.abs(bs.width / bs.height - 2) < 0.02
       && same(bytesFromB64(bs.rgba), shrunk.data) && off(shrunk.data, [200, 100, 50, 127.5]) <= 40 && Math.abs(plain[0] - 200) > 90,
-    `1024x512 sent as ${bs?.width}x${bs?.height}; first pixel ${[...shrunk.data.slice(0, 4)].join('/')}, plain average ${plain.join('/')}`);
+    `3072x1536 sent as ${bs?.width}x${bs?.height}; first pixel ${[...shrunk.data.slice(0, 4)].join('/')}, plain average ${plain.join('/')}`);
 
   // The logo poured with words: a picture is read, pixels go as they are, and one that cannot be read is null (its owner is told).
-  const wordsPic = logoPixels({ source: { naturalHeight: 512 }, aspect: 4 }, POUR_PIXELS, reader);
+  const wordsPic = logoPixels({ source: { naturalHeight: 1024 }, aspect: 4 }, POUR_PIXELS, reader);
   const wordsPx = logoPixels({ source: null, pixels: { width: 6, height: 4, data: STILL.data }, aspect: 1.5 }, POUR_PIXELS, () => null);
-  const wordsBlind = logoPixels({ source: { naturalHeight: 512 }, aspect: 4 }, POUR_PIXELS, () => null);
+  const wordsBlind = logoPixels({ source: { naturalHeight: 1024 }, aspect: 4 }, POUR_PIXELS, () => null);
   check('6c-4: the logo poured with words is read at the pour\'s size, one that is pixels already goes unread, and one that cannot be read is none',
-    wordsPic?.width === 512 && wordsPic.height === 128 && same(bytesFromB64(wordsPic.rgba), pattern(512, 128)) && same(wordsPx && bytesFromB64(wordsPx.rgba), STILL.data) && wordsBlind === null,
-    `2048x512 read at ${wordsPic?.width}x${wordsPic?.height}; pixels ${wordsPx ? `${wordsPx.width}x${wordsPx.height}` : 'none'}; unreadable ${wordsBlind}`);
+    wordsPic?.width === 2048 && wordsPic.height === 512 && same(bytesFromB64(wordsPic.rgba), pattern(2048, 512)) && same(wordsPx && bytesFromB64(wordsPx.rgba), STILL.data) && wordsBlind === null,
+    `4096x1024 read at ${wordsPic?.width}x${wordsPic?.height}; pixels ${wordsPx ? `${wordsPx.width}x${wordsPx.height}` : 'none'}; unreadable ${wordsBlind}`);
 
   /*
     And it pours: the reveal's ink split, here where `inkCanvas` is null. The
