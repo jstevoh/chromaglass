@@ -37,6 +37,10 @@ interface LensDraw {
   params?: number[];
   /** Draw the lab's own two-dial lens (below) in place of a lens type: a lens with no last frame, whose picture is its dials. */
   dials?: boolean;
+  /** Draw the lab's clock lens (below): the control that a pair of draws changed the clock, the sound and the colours. */
+  clock?: boolean;
+  /** Ask for a shader with a mistake in it, as a visitor's edit can be: the last good one goes on drawing, under this draw's dials. */
+  broken?: boolean;
   lamp?: number;
   physical?: boolean;
   rotation?: number; zoom?: number; cx?: number; cy?: number;
@@ -88,6 +92,8 @@ const shot = (name: string) => {
  * formulas all keep a last frame, so none draws the same picture twice, and
  * the check of which dials a frame is drawn with needs a lens that does.
  */
+/** A lens with no last frame that reads the clock, the bass and the first colour: the control that a pair of draws did change all three. */
+const CLOCK_LENS = { id: 'lab-clock', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(fract(U.time * 0.1), U.bass, U.col0.b, 1.0); }', usesFeedback: false, defaultParams: [] as number[] };
 const DIALS_LENS = { id: 'lab-dials', wgsl: 'fn cartridge(uv: vec2f) -> vec4f { return vec4f(param(0u), param(1u), uv.x, 1.0); }', usesFeedback: false, defaultParams: [0.5, 0.5] };
 
 const api = {
@@ -125,8 +131,8 @@ const api = {
     }
     pass ??= new WebGPUCartridgePass(device, 'rgba16float');
     const kind = o.kind;
-    const rebuilt = o.formula || o.dials ? null : REBUILT_LENSES[kind];
-    const lens = o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
+    const rebuilt = o.formula || o.dials || o.clock ? null : REBUILT_LENSES[kind];
+    const lens = o.clock ? CLOCK_LENS : o.dials ? DIALS_LENS : rebuilt?.lens ?? BUILTIN_PHYSICS_CARTRIDGES[kind];
     device.pushErrorScope('validation');
     await lab.render(size, o.settings ?? {}, {
       keepPlate: true, flip: true, into: { texture: pair[0], format: 'rgba16float' }, lensSurface: o.surface ?? !!rebuilt,
@@ -140,14 +146,15 @@ const api = {
     (o.params ?? lens.defaultParams).forEach((v, i) => { params[i] = v; });
     const frame: CartridgeFrameInput = {
       // The painter's own numbering (engine/frame/draw.ts); a formula drawn where a rebuilt lens stands is another shader, so another revision.
-      revision: 100000 + kind + (o.formula ? 1000 : 0) + (o.dials ? 5000 : 0), id: lens.id, wgsl: lens.wgsl, usesFeedback: lens.usesFeedback,
+      revision: 100000 + kind + (o.formula ? 1000 : 0) + (o.dials ? 5000 : 0) + (o.clock ? 7000 : 0) + (o.broken ? 9000 : 0), id: lens.id, wgsl: o.broken ? 'fn cartridge(uv: vec2f) -> vec4f { return nope; }' : lens.wgsl, usesFeedback: lens.usesFeedback,
       time: o.time ?? 0, frame: Math.round((o.time ?? 0) * 60), bpm: 120, beatPhase: sound * 7.3, barPhase: sound * 1.825,
       onset: sound, energy: sound, bass: sound, mid: sound, treble: sound, level: sound, hit: sound,
       gain: 1, speed: 1, lamp: o.lamp ?? 1, night: 0, mix: o.mix ?? 1, physical: !!o.physical,
-      paletteRgb: new Float32Array([1, 0.7, 0, 1, 0.24, 0.5, 0, 0.83, 0.78]),
+      // The loud draw changes the colours too: the app fills them from the music's harmony.
+      paletteRgb: new Float32Array(sound > 0 ? [0.1, 0.9, 0.4, 0.3, 0.1, 0.8, 0.9, 0.2, 0.1] : [1, 0.7, 0, 1, 0.24, 0.5, 0, 0.83, 0.78]),
       params, audioPixels: new Uint8Array(CARTRIDGE_AUDIO_BINS * 2 * 4).fill(Math.round(sound * 255)), audioRevision: Math.round(sound * 1000) + 1,
     };
-    const inner = pass as unknown as { pipelineRevision: number };
+    const inner = pass as unknown as { pipelineRevision: number; failedRevision: number };
     const run = () => {
       const enc = device.createCommandEncoder();
       const cur = pass!.draw(enc, pair, 0, fields, frame);
@@ -158,11 +165,14 @@ const api = {
     if (o.hurry) {
       // Ask for the shader (the draw that starts its build draws the old one), then draw the very next frame.
       run();
+      // The fault put back for one frame only: the true revision is restored before anything can wait on it.
+      const truly = inner.pipelineRevision;
       if (o.stale) inner.pipelineRevision = frame.revision;
       cur = run();
+      if (o.stale) inner.pipelineRevision = truly;
     } else {
       run();
-      for (let i = 0; i < 1500 && inner.pipelineRevision !== frame.revision; i++) await new Promise((r) => setTimeout(r, 20));
+      for (let i = 0; i < 1500 && inner.pipelineRevision !== frame.revision && inner.failedRevision !== frame.revision; i++) await new Promise((r) => setTimeout(r, 20));
       cur = run();
     }
     const own = inner.pipelineRevision === frame.revision && !o.stale;
@@ -174,9 +184,9 @@ const api = {
   },
 
   /** Wait until the pass has built the last shader it was asked for (after hurried draws). */
-  async settle(kind: number, formula = false) {
+  async settle(kind: number, formula = false, dials = false) {
     const inner = pass as unknown as { pipelineRevision: number };
-    const want = 100000 + kind + (formula ? 1000 : 0);
+    const want = 100000 + kind + (formula ? 1000 : 0) + (dials ? 5000 : 0);
     for (let i = 0; i < 1500 && inner.pipelineRevision !== want; i++) await new Promise((r) => setTimeout(r, 20));
     return inner.pipelineRevision === want;
   },

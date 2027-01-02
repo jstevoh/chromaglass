@@ -1483,9 +1483,9 @@ const api = {
   /** The ferrofluid drop's surface the last render solved, in l_c, or null if it solved none (PLAN §29a). */
   dropHeight() { return lastDrop ? { n: lastDrop.n, h: Array.from(lastDrop.h) } : null; },
   /** Both the solved drop height h and the packed height z = min(h + domes, gap) in l_c (PLAN 29a-11). */
-  /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
   /** The kept plate itself, for an entry beside this one that draws a pass after it (scripts/lab-lens.ts). */
   keptPlate() { return lab!.kept; },
+  /** The kept plate's surface buffer under Physical light (PLAN 52-4): both layers, 4 u32 a cell (wgsl/plateSurface.ts), or null under Classic. */
   async plateSurface() {
     const plate = lab!.kept as unknown as { surfaceBuf: GPUBuffer | null } | undefined;
     // No kept plate is a check that cannot measure, never "no surface".

@@ -24,12 +24,15 @@ which move the liquid.
 
 **What it measured** (`npm run lensreal`, in the lab, 256 cells):
 - On a level dish, plain, dyed, mixed 0.6 with the plate on Classic and on Physical, the lens is
-  the optics worked by hand within 0.00015 (bar 0.002). On a known tilted plane of slope 0.016,
-  0.00005 at true relief and 0.00010 at lift 14 (bar 0.004).
+  the optics worked by hand within 0.00015 (bar 0.0005). On a known tilted plane of slope 0.016,
+  0.00005 at true relief and 0.00010 at lift 14 (the same bar); the slope handed to the lens is
+  the one laid within 0.0000043.
 - A dye disc sits where the plate draws it within 0.12 texels at rest and 0.20 turned 0.7 rad,
-  zoomed 1.6 and moved (bar 1.5; the formulas' own reading of the plate is 36.7 texels off there).
-- A still plate is a still picture: 0 of 65,536 texels change with the clock and every sound
-  value at their ends. The formula it replaces changes all 65,536 (by up to 1.13).
+  zoomed 1.6 and moved (bar 0.5; the formulas' own reading of the plate is 36.7 texels off there).
+- A still plate is a still picture: on a dyed, tilted dish 0 of 65,536 texels change with the
+  clock, every sound value and the music's colours at other values. The control is a lab lens
+  that reads the clock, the bass and the first colour: all three move (0.73, 1.00, 0.40), in all
+  65,536 texels. (The formulas are no control: each keeps its last frame and never repeats.)
 - Handing the surface changes no texel of the Classic plate.
 - Before: the look's shake (0.14 at 24 Hz) is under the Faraday threshold, so the dish is flat
   (slope 0.0000095 rms) and every shape on screen was the formula's. After: shake 0.44 stands
@@ -38,15 +41,24 @@ which move the liquid.
 - A fault found on the way and fixed: a lens picked while its shader was still being built was
   drawn by the old lens's shader with the NEW lens's dials and palette. It is now the old lens
   whole until the new one is ready (the fault put back differs in all 65,536 texels).
+- Three faults the review of this change found, fixed, each with a line that fails with the
+  fault put back. The room's dimmer dimmed the pool twice (the lamp in the lens and again in the
+  finish): at a dimmer of 0.7 the mixed dish read 0.032 from the sum by hand, now 0.00008.
+  Leaving the rebuilt lens drew the bare plate for the frames the next shader took to build,
+  because the surface was dropped at once: the frame now keeps it while a rebuilt lens's shader
+  is the one drawn (0 texels differ from that lens's picture; dropped, all 65,536 do). A
+  visitor's edit with a mistake in it froze the dials of the last good shader: they answer
+  again (the picture at the new dials equals the good lens's there to the bit; frozen, 0 texels
+  moved).
 
-**Shortcuts, stated.** None in the optics. The lamp is one disc, not a room, and its light on
-the pool is the on-axis formula (34a-22h). The pool's scattering and absorption constants are
+**Shortcuts, stated.** The lamp is one disc, not a room, and its light on the pool is the
+on-axis formula for a disc (34a-22h); the rest of the optics has none. The pool's scattering and absorption constants are
 stated in `oobleck.ts` and are a cornstarch suspension's order of size, not a measured sample.
 The liquid stands ordinary Faraday waves, not yet the fingers and holes of real cornstarch
 (34a-22d).
 
-**Seen on the way.** The lab draws the lens pass on the cloud's software WebGPU (this check and
-`npm run tunnelsteady`) without losing the device, so the device loss reported with the lens on
+**Seen on the way.** The lab draws the lens pass on the cloud's software WebGPU (this check, and the Fractal
+Tunnel's own steadiness check on main) without losing the device, so the device loss reported with the lens on
 in the app (19ak-a9b, another session's) is in the app's path, not in the pass. Not fixed here.
 The ids 34a-20 and 34a-21 are Antigravity's; this work is 34a-22.
 
@@ -84,5 +96,10 @@ The ids 34a-20 and 34a-21 are Antigravity's; this work is 34a-22.
   axis of a lamp this large (radius 0.25 at 0.6) it errs by a few percent. Shortcut, stated.
 - **34a-22i** (S, open): `lensreal` group 8 shakes the lab's base liquid at the look's shake and
   frequency, not the look's own thicker liquid. The look's own threshold is unread.
+- **34a-22k** (S, open): three rules in this change have no line of their own in `lensreal`: a
+  shader that finishes building after a later one was asked for is not installed (the order of
+  two builds), the ring flag follows the drawn shader and not the asked one, and the frame's own
+  hold of the surface (the lab line hands the surface by hand; `engine/frame/draw.ts` is read,
+  not run). Each wants a harness that drives the frame with a slowed build.
 - **34a-22j** (S, open): the "after" film of the seventeen looks on the MacBook Pro, beside the
   "before" films taken at e017c48 (native app, SDR, seed 5, 10 s, no sound).

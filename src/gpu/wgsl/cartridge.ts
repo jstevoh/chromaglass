@@ -2,7 +2,7 @@
  * WebGPU Cartridge fragment shader preamble and solver-field bindings (PLAN 34a-10, 34a-16, 34a-18).
  *
  * Every Cartridge running inside ChromaGlass's live WebGPU render graph shares this
- * fixed 14-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
+ * fixed 15-binding `@group(0)` layout so user and built-in shaders receive zero-copy access to:
  *   - `plateTex`         (@binding 3): the lit ChromaGlass liquid plate (Beer–Lambert, caustics, bubbles, ferrofluid)
  *   - `fluidVel`         (@binding 4): Layer-0 packed Hele-Shaw velocity `xy` + speed/heat `zw`
  *   - `fluidDye`         (@binding 5): Layer-0 packed liquid pigment RGBA
@@ -16,7 +16,7 @@
  *   - `nematicQTex`      (@binding 13): live 2D Beris–Edwards Q-tensor `(Q_xx, Q_xy, S, qCharge)` (`rgba32float`; 1×1 = off)
  */
 
-/** Number of f32 scalars in `CartridgeUniforms` (384 bytes, 16-byte aligned). */
+/** Number of f32 scalars in `CartridgeUniforms` (416 bytes, 16-byte aligned). */
 /*
   96 floats until 2027-01 (PLAN 34a-22): the last eight are the plate's own
   view (its turn and its shot), laid after the 64 parameters so every offset

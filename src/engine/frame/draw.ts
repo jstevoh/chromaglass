@@ -159,6 +159,9 @@ function writeHarmonyPalette(harmony: readonly number[] | undefined, fallback: r
   }
 }
 
+/** Whether the lens shader built last is one rebuilt on the plate's surface (PLAN 34a-22): the plate writes that surface until another is built. */
+const LENS_DRAWN = { rebuilt: false };
+
 const CARTRIDGE_FRAME: CartridgeFrameInput = {
   revision: 0,
   id: '',
@@ -568,7 +571,10 @@ export function makeDraw(
         }
         const plateTarget = cam ? cam.sceneView(size.width, size.height, plateFormat) : afterEffects;
         // A rebuilt Physics Lens lights the liquid's real surface, so the plate writes it this frame whatever the light model (PLAN 34a-22).
-        plate.lensSurface = wantPhysicsLens && !wantLiveCartridge && !!REBUILT_LENSES[Math.round(Number(view.settings.physicsLensType) || 0)];
+        // It stays while a rebuilt lens's shader is still the one drawn: the lens picked after it takes a few frames to build, and without its surface the old one drew the bare plate for those frames.
+        const lensBuilt = readLiveCartridgeState().compileStatus;
+        if (lensBuilt.ok) LENS_DRAWN.rebuilt = lensBuilt.revision >= 100000 && !!REBUILT_LENSES[lensBuilt.revision - 100000];
+        plate.lensSurface = (wantPhysicsLens || wantLiveCartridge) && (LENS_DRAWN.rebuilt || (!wantLiveCartridge && !!REBUILT_LENSES[Math.round(Number(view.settings.physicsLensType) || 0)]));
         plate.draw(
           encoder,
           plateTarget,

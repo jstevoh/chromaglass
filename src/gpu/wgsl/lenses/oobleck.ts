@@ -85,9 +85,9 @@ export const OOBLECK_PIGMENT_SCATTER = 40;
 export const OOBLECK_PIGMENT_ABSORB = 120;
 /** Share of diffuse light from air that a flat water surface turns back (n = 1.333; Egan and Hilgeman 1979). */
 export const OOBLECK_AIR_DIFFUSE = 0.066;
-/** The lamp: a disc of this radius, this far from the dish's centre, this high above the horizon, at this bearing on the screen (radians from +x toward +y). */
 /** The spread, in radians, of the lamp's image in the wet surface (the grains under the film roughen it). */
 export const OOBLECK_GLOSS_ROUGH = 0.04;
+/** The lamp: a disc of this radius, this far from the dish's centre, this high above the horizon, at this bearing on the screen (radians from +x toward +y). */
 export const OOBLECK_LAMP = { radius: 0.25, distance: 0.6, elevation: 55 * Math.PI / 180, bearing: -2.2 };
 /**
  * The lamp's radiance, set so that a level, perfectly white, matt surface at
@@ -146,7 +146,8 @@ fn cartridge(uv: vec2f) -> vec4f {
   let centre = vec3f(0.5 * LENS_DISH_M, 0.5 * LENS_DISH_M, 0.0);
   let lampAt = centre + vec3f(U.plateView.x * off.x - U.plateView.y * off.y, U.plateView.y * off.x + U.plateView.x * off.y, off.z);
   let axis = normalize(centre - lampAt);
-  let lamp = OpticsLight(lampAt, 0.0, axis, 0.0, vec3f(OOBLECK_LAMP_RADIANCE * U.lamp), OOBLECK_LAMP_R);
+  // The room's dimmer is not read here: the chain's finish dims the whole picture once, and a lamp dimmed here too showed the pool at the dimmer squared.
+  let lamp = OpticsLight(lampAt, 0.0, axis, 0.0, vec3f(OOBLECK_LAMP_RADIANCE), OOBLECK_LAMP_R);
 
   // Lambert: the disc's irradiance on this patch of the real surface.
   let toLamp = lampAt - at;

@@ -127,9 +127,16 @@ export class WebGPUCartridgePass {
     goes on drawing: with the old lens's own dials and colours (held in the
     scratch), not the new lens's laid over the old shader, which drew a
     frame or more of one effect under another's numbers (the review of
-    2027-01-02, A10). `npm run lensreal` holds both.
+    2027-01-02, A10). `npm run lensreal` holds the dials; the ring's flag
+    follows the same rule and has no line of its own (PLAN 34a-22k).
+
+    A shader that did not compile is the other case: a visitor's edit with
+    a mistake in it leaves the last good pipeline drawing, and its dials,
+    colours and mix must go on answering, as they did before this rule. So
+    the revision that failed counts as the drawn one's.
   */
   private pipelineRevision = -1;
+  private failedRevision = -1;
   private pipelineFeedback = false;
   private uploadedAudioRev = -1;
   private disposed = false;
@@ -271,6 +278,7 @@ export class WebGPUCartridgePass {
     if (errs.length > 0) {
       await this.device.popErrorScope().catch(() => null);
       const msg = errs.map((e) => `Line ${e.lineNum}:${e.linePos} ${e.message}`).join('\n');
+      if (revision === this.compilingRevision) this.failedRevision = revision;
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
@@ -286,12 +294,14 @@ export class WebGPUCartridgePass {
     } catch (err) {
       await this.device.popErrorScope().catch(() => null);
       const msg = err instanceof Error ? err.message : String(err);
+      if (revision === this.compilingRevision) this.failedRevision = revision;
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
     const scopeErr = await this.device.popErrorScope().catch(() => null);
     if (scopeErr || !pipe) {
       const msg = scopeErr?.message || 'Cartridge pipeline validation failed.';
+      if (revision === this.compilingRevision) this.failedRevision = revision;
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
@@ -428,16 +438,16 @@ export class WebGPUCartridgePass {
     u[15] = frame.speed;
     u[16] = frame.lamp;
     u[17] = frame.night;
-    u[18] = frame.mix;
     const faradayEta = fields?.faradayEta ?? null;
     const surfaceHeight = fields?.surfaceHeight ?? null;
     const mixTex = fields?.mix ?? null;
     const nematicQ = fields?.nematicQ ?? null;
     const plateSurface = fields?.surface ?? null;
     u[19] = (fields ? 1 : 0) + (frame.physical ? 2 : 0) + (faradayEta ? 4 : 0) + (surfaceHeight ? 8 : 0) + (mixTex ? 16 : 0) + (nematicQ ? 32 : 0) + (plateSurface ? 64 : 0);
-    // The dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
-    if (this.pipelineRevision === frame.revision) {
-      this.pipelineFeedback = frame.usesFeedback;
+    // The mix, dials and colours are the drawn pipeline's own: while another lens compiles, the scratch keeps the last ones written.
+    if (this.pipelineRevision === frame.revision || this.failedRevision === frame.revision) {
+      if (this.pipelineRevision === frame.revision) this.pipelineFeedback = frame.usesFeedback;
+      u[18] = frame.mix;
       // col0, col1, col2 (vec4f each)
       u[20] = frame.paletteRgb[0]; u[21] = frame.paletteRgb[1]; u[22] = frame.paletteRgb[2]; u[23] = 1;
       u[24] = frame.paletteRgb[3]; u[25] = frame.paletteRgb[4]; u[26] = frame.paletteRgb[5]; u[27] = 1;
