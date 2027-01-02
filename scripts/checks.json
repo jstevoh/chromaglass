@@ -2930,14 +2930,17 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=cmy,haze,bind,matrix,georef,order,past512,oscroot,oscrange,tour",
+      "run": "npm run reviewfaults -- --owed=cmy,haze,holdzero,bind,matrix,georef,order,past512,oscroot,oscrange,tour",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
         "ArtPollReply's bind address five bytes late, matrix and repeated-geometry fixtures patched short, an",
         "order word that throws, fixtures past channel 512 dropped without a word, OSC query answering only under",
         "a prefix and giving every range as 0 to 1, and a small pool of looks bouncing between two. Each is a line",
-        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds."
+        "here, owed until the pull request that builds its fix takes its id out; each has a control that holds.",
+        "An eleventh, `holdzero`, came out of the review of the first fix: the hazers the app patches by itself",
+        "(the rig editor's Hazer template, the club rig, the engine's own rig, and any held group with no level)",
+        "still started at 30%."
       ]
     },
     {
