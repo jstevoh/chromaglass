@@ -210,7 +210,7 @@ export class FluidCover extends FluidReads {
     return { ...carry, polymer, destroy: () => { destroy(); polymer.plane.destroy(); polymer.glass.destroy(); } } as FieldCarry;
   }
 
-  /** And the cornstarch's holes and fingers (PLAN 34a-22d): its own grid and its own metres, so a copy. */
+  /** And the cornstarch's holes (PLAN 34a-22d): its own grid and its own metres, so a copy. */
   private handOverCorn(carry: FieldCarry | null, at: number): FieldCarry | null {
     if (!carry || at > 0 || !this.cornPlate) return carry;
     const enc = this.device.createCommandEncoder({ label: 'hand over cornstarch' });

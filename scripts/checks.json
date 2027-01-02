@@ -12461,7 +12461,7 @@
       "name": "A kick opens a hole in shaken cornstarch that stays, and a dish without it is as it was",
       "shard": "lab",
       "run": "npm run cornstarch",
-      "minutes": 5,
+      "minutes": 6,
       "why": [
         "PLAN 34a-22d (scripts/cornstarch.mjs), in the lab on the solver's own kernels: the holes",
         "Merkt and others saw in shaken cornstarch (PRL 92, 184501, 2004). A known wave on the",

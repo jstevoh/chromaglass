@@ -293,7 +293,9 @@ const FAULT = {
   push: ['a push that throws away what it moves, and a flow that leaves the dent behind', patched('lost', { [KERNELS]: [['p.w * (1.0 - s) *', 'p.w *'], ['+ brought[i]', '']] }), [1, 2]],
   app: ['a kick and a press it never hears', patched('deaf', { [COVER]: [['amount / CORN_PUFF_FULL', '0'], ['(3 * amount) / REST_GAP', '0']] }), [0, 1, 2, 3]],
   move: ['the holes left behind by the grid, and left by the wipe', patched('behind', { [COVER]: [['this.cornPlate.take(enc, carry.corn);', 'this.cornPlate.reset();']], 'gpu/fluid/core.ts': [['    this.shaken?.reset();\n', '']] }), [0, 1]],
-  off: ['cornstarch in every dish', patched('always', { [COVER]: [['    if (!cornOn(p.shearThickening, p.faradayHz)) {', '    if (false) {']] }), [0, 1, 2, 3, 4, 5]],
+  off: ['cornstarch in every dish', patched('always', { [COVER]: [['    if (!cornOn(p.shearThickening, p.faradayHz)) {', '    if (false) {']],
+    // and the shaken dish's push on the plate, which the Shaker's own gate would keep out of a dish at 0 Hz
+    'gpu/fluid/inputs.ts': [['if (!this.shaken || !((p.faradayHz ?? 0) > 0)) return false;', 'if (!this.shaken) return false;'], ["if (!this.shaken || !((p.faradayHz ?? 0) > 0) || !this.pipeline('addFaraday', VEL)) return;", "if (!this.shaken || !this.pipeline('addFaraday', VEL)) return;"]] }), [0, 1, 2, 3, 4, 5]],
 };
 
 async function read(part, plugin) {
