@@ -786,6 +786,13 @@ export type RemoteMessage =
   /** Controller → display. */
   | { type: 'patch'; settings: Partial<VisualizerSettings> }
   /**
+   * The laptop's page says a person moved these settings there (PLAN 61a-10,
+   * 44d-4, docs/link.md "A hand at the laptop"). Display → relay only; the
+   * relay stops any glide on those keys, holds them as the performer's for ten
+   * seconds, and passes the message to nobody.
+   */
+  | { type: 'hand-moved'; settings: Partial<VisualizerSettings> }
+  /**
    * The phone controller's Songs screen (PLAN 12-ctl-1), controller → display:
    * arm a set item for the next Go, as tapping its row on the desk does; run
    * or stop a song's show; the Songs panel's Follow songs switch.

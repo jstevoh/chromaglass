@@ -32,8 +32,8 @@
  *      touched gains under 5%); the near-black share falls by 5 points or
  *      more, into the reelreader read's band for the owner's film (20% to
  *      60%).
- *   E. The cords that are left keep the foam: Foam Light (at NK², for time)
- *      stepped SECONDS with each of its own cords at full depth (a hit two a
+ *   E. The cords that are left keep the foam: Foam Light as it ships (at NK², for time)
+ *      stepped SECONDS with its own stir and each of its own cords at full depth (a hit two a
  *      second, a sixth of a second each; a band half of every second) keeps
  *      at least KEPT of the cells it kept without them, and the cords moved
  *      the oil (the two runs' fields differ, a control that they reached the
@@ -51,6 +51,20 @@ import { pathToFileURL } from 'node:url';
 const LIT_GAIN = 1.1, KEPT = 0.9, SECONDS = 6, N = 384, NK = 256;
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+/*
+  The looks as the app opens them, over the defaults with every pass laid, in a
+  bundle of their own: the passes change a look in place, so in one bundle with
+  them B would read presetsFoam.ts's two looks after the passes and not as they
+  are written. B's claim is the module's; what ships is E's, and `npm run foamlife`'s.
+*/
+const shipOut = 'node_modules/.cache/foamlight-ship.mjs';
+await build({
+  stdin: { contents: "export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { stirOf } from './src/lib/stir.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: shipOut, logLevel: 'warning',
+});
+const SHIP = await import(pathToFileURL(`${process.cwd()}/${shipOut}`).href);
+const shipped = (id) => ({ ...SHIP.DEFAULT_SETTINGS, ...SHIP.PRESETS.find((p) => p.id === id).settings });
 
 // ── A, B. The law and the looks ────────────────────────────────────
 const lawsOut = 'node_modules/.cache/foamlight-laws.mjs';
@@ -133,7 +147,8 @@ const BEFORE = {
     swap(/src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]fields\.ts$/, [['let seen = textureDimensions(oilSeen).x > 1u;', 'let seen = false;']]);
   },
 };
-const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
+const scene = async ({ N, NK, SECONDS, full, cords, look, kick, stirSrc }) => {
+  const stir = stirSrc ? new Function(`return (${stirSrc})`)() : () => 0;
   const SIZE = 480;
   const lay = async (n = N) => {
     await lab.create(n, n);
@@ -154,7 +169,8 @@ const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
     return { ...s, foamOptics: 0, bloom: cells.bloom, chromaticAberration: cells.chromaticAberration };
   };
   const over = (s, extra = {}) => ({ thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
-    platePressure: s.platePressure, oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate, filmHold: s.filmHold, meniscus: s.meniscus, ...extra });
+    platePressure: s.platePressure, oilTension: s.oilTension, oilBodies: s.oilBodies, diff: s.diffusionRate, filmHold: s.filmHold, meniscus: s.meniscus,
+    filmStick: s.filmStick ?? 0, filmPop: s.filmPop ?? 0, ...extra });
   const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
   const lum = (p) => { const l = new Float32Array(SIZE * SIZE); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; return l; };
   const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
@@ -203,12 +219,13 @@ const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
   */
   const run = async (kicks) => {
     const t = await lay(NK);
-    for (const c of cords) if (!(c.setting in over(t))) throw new Error(`foamlight: the lab's step does not carry ${c.setting}`);
+    for (const c of cords) if (c.setting !== 'turbulenceScale' && !(c.setting in over(t))) throw new Error(`foamlight: the lab's step does not carry ${c.setting}`);
     await lab.step(1, over(t), true);
     for (let f = 1; f < SECONDS * 60; f++) {
-      const extra = {};
-      for (const c of kicks ? cords : []) if (c.source === 'hits' ? f % 30 < 10 : f % 60 < 30) extra[c.setting] = over(t)[c.setting] + c.depth;
-      await lab.step(1, over(t, extra));
+      const dial = { ...t };
+      for (const c of kicks ? cords : []) if (c.source === 'hits' ? f % 30 < 10 : f % 60 < 30) dial[c.setting] = Math.max(0, Math.min(1, (t[c.setting] ?? 0) + c.depth));
+      // The stir is the look's own hand on the plate too, at rest as well as on the mids: off in the still run, as the cords are.
+      await lab.step(1, over(dial, { turbScale: kicks ? stir(dial.turbulenceScale) : 0, turbDetail: t.turbulenceDetail }));
     }
     return cells(NK);
   };
@@ -227,9 +244,21 @@ const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
 const PARTS = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? 'look,cords').split(',');
 for (const p of PARTS) if (p !== 'look' && p !== 'cords') throw new Error(`foamlight: no part "${p}" (look, cords)`);
 const look = PARTS.includes('look'), kick = PARTS.includes('cords');
+/*
+  E plays the look that ships, not the module it is written in. Until PLAN
+  47z-7b it played the two cords of presetsFoam.ts, and the passes after it
+  (presetsLay.ts) had since put the stirring stick back: at rest, because a
+  look that leaves Turbulence out takes the default, and on the sound's mids,
+  because every look was given that cord (57-2). E kept every cell, and on a
+  Mac with a song the shipped foam was gone in half a minute. So the cords are
+  the shipped look's, and the stir is played in the run with the cords.
+  The hands (area*) need the app's plate and the lamp's focus moves no liquid;
+  a cord on anything else the step does not carry throws.
+*/
+const plateCords = shipped('foam-light').sceneMappings.filter((c) => !c.setting.startsWith('area') && c.setting !== 'projectorFocus');
 const { page, close } = await openLab();
 let out;
-try { out = await page.evaluate(scene, { N, NK, SECONDS, full: true, cords: L.FOAM_LIGHT.settings.sceneMappings, look, kick }); } finally { await close(); }
+try { out = await page.evaluate(scene, { N, NK, SECONDS, full: true, cords: plateCords, look, kick, stirSrc: SHIP.stirOf.toString() }); } finally { await close(); }
 if (look) {
   const ctl = await openLab({ plugins: [BEFORE], tag: 'before-meniscus' });
   let before;
@@ -247,8 +276,8 @@ if (look) {
 }
 if (kick) {
   check(`the look's cords keep the foam: at least ${KEPT} of the cells kept without them, ${SECONDS} s, and the cords moved the oil`,
-    L.FOAM_LIGHT.settings.sceneMappings.length >= 2 && out.moved && out.still > 10 && out.kicked >= KEPT * out.still,
-    `${out.still} cells still, ${out.kicked} with ${L.FOAM_LIGHT.settings.sceneMappings.map((c) => `${c.feature} on ${c.setting} ${c.depth}`).join(' and ')}; the fields ${out.moved ? 'differ' : 'are the same'}`);
+    plateCords.length >= 2 && out.moved && out.still > 10 && out.kicked >= KEPT * out.still,
+    `${out.still} cells still, ${out.kicked} with ${plateCords.map((c) => `${c.feature} on ${c.setting} ${c.depth}`).join(', ')} and a stir of ${shipped('foam-light').turbulenceScale}; the fields ${out.moved ? 'differ' : 'are the same'}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;

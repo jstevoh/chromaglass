@@ -90,6 +90,7 @@ import type { StepRefs } from './stepRefs';
 import { makeStepHands } from './stepHands';
 import { makeStepEvolve } from './stepEvolve';
 import { makeStepRest } from './stepRest';
+import { makeStepHandFade } from './stepHandFade';
 import { makeStepHandover } from './stepHandover';
 import { makeStepMusic } from './stepMusic';
 import { makeStepDish } from './stepDish';
@@ -117,6 +118,7 @@ export function makeStep(refs: StepRefs) {
   const evolveStep = makeStepEvolve(refs);
   const restStep = makeStepRest(refs);
   const handoverStep = makeStepHandover(refs);
+  const handFadeStep = makeStepHandFade(refs);
   const musicStep = makeStepMusic(refs);
   const dishStep = makeStepDish(refs);
   const fireHeat = makeFireHeat(refs.clocks.fire);
@@ -202,6 +204,7 @@ export function makeStep(refs: StepRefs) {
 
       // A look handing over on the front plate and on the back one, and the seed trigger (`stepHandover.ts`).
       handoverStep();
+      handFadeStep();
 
       // The music's hands: the kick's area, the area cords, the melody and the voices (`stepMusic.ts`).
       musicStep(simStep, simStepS, currentSettings, currentAudioData, patchCtx, patchNow, kickNow);

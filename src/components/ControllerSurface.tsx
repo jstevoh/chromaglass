@@ -569,7 +569,8 @@ export function ControllerSurface({ midi, presets, surface, onClose }: Props) {
               {section('Actions', (Object.keys(ACTION_LABELS) as MidiAction[]).map(a => ({ key: `action-${a}`, label: ACTION_LABELS[a], target: { kind: 'action', action: a } as MidiTarget })))}
               {section('Controls', LEARNABLE_SETTINGS.map(s => ({ key: `setting-${s.key}`, label: s.label, target: { kind: 'setting', key: s.key, min: s.min, max: s.max } as MidiTarget })))}
               {section('Tool Amounts', ACTIVE_AMOUNT_TOOLS.map(t => ({ key: `toolAmount-${t}`, label: `${AMOUNT_TOOL_LABELS[t]} Amount`, target: { kind: 'toolAmount', tool: t } as MidiTarget })))}
-              {section('Stage Lights', RIG_MIDI_PARAMS.map(p => ({ key: `rig-${p}`, label: RIG_MIDI_LABELS[p], target: { kind: 'rig', param: p } as MidiTarget })))}
+              {section('Look Fade', [{ key: 'rig-fade', label: RIG_MIDI_LABELS.fade, target: { kind: 'rig', param: 'fade' } as MidiTarget }])}
+              {section('Stage Lights', RIG_MIDI_PARAMS.filter(p => p !== 'fade').map(p => ({ key: `rig-${p}`, label: RIG_MIDI_LABELS[p], target: { kind: 'rig', param: p } as MidiTarget })))}
             </div>
           </div>
         </div>

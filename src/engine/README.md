@@ -690,6 +690,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   its moves in `autoEvents.rested`. `npm run restingdish`.
 - `frame/stepHandover.ts`: `makeStepHandover(refs)` returns `()`: a look handing over on
   the front plate, the back plate taking a look of its own, and the seed trigger. 11 KB.
+- `frame/stepHandFade.ts`: `makeStepHandFade(refs)` returns `()`: a look faded in by hand (PLAN
+  10-go-t): thins what is in the dish and lays the look on the way in, or the old one again on the
+  way back, to the share `handDye.ts` (`newShare`, `thinFor`, `rearShare`, `dyeMoves`) gives the
+  bar's place. `handBlend.ts` (`makeHandBlend`, `handHas`) is the `handBlend` act behind it: the
+  palette changes at the middle and the old one is kept whole to be put back. Costs one test a
+  step when no hand has the bar. 9 KB. `npm run handfade`.
 - `frame/stepMusic.ts`: `makeStepMusic(refs)` returns `(simStep, simStepS, currentSettings,
   currentAudioData, patchCtx, patchNow, kickNow)`: the music's hands: the kick moving the bass to
   its next area, the area cords, the melody and the voices. 8 KB.

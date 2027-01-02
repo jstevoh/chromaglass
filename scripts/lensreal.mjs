@@ -204,8 +204,8 @@ try {
     if (want[2] || want[4]) {
       // A known top: a plane that rises away from the lamp, laid as the gap the plate draws from (scripts/surface.mjs lays its tops the same way).
       await lab.create(N);
-      // The nematic lens looks at the solver's liquid crystal, which is made on a step that asks for it: one step of the bare, still plate, before the top is laid (a step writes the top).
-      if (info.rebuilt[4]) await lab.step(1, { nematicSeen: true });
+      // The nematic lens looks at the solver's liquid crystal and the polymer lens at its threads' stress, each made on a step that asks for it: one step of the bare, still plate, before the top is laid (a step writes the top).
+      if (info.rebuilt[4] || info.rebuilt[2]) await lab.step(1, { ...(info.rebuilt[4] && { nematicSeen: true }), ...(info.rebuilt[2] && { polymer: true }) });
       const solver = lab.solver(), device = solver.device, K = info.oobleck;
       const GAP_M = lab.DISH_GAP_METRES / lab.DISH_REST_GAP, dx = K.dishM / N;
       const SLOPE = 0.016, dir = [-Math.cos(K.lamp.bearing), -Math.sin(K.lamp.bearing)];
@@ -272,12 +272,12 @@ try {
       const stale = await lensLab.draw(SIZE, { kind: 3, settings: still, params: [5, 0.1], hurry: true, stale: true, surface: false, as: 'stale' });
       await lensLab.settle(3);
       const after = await lensLab.draw(SIZE, { kind: 3, settings: still, as: 'after' });
-      // Leaving the rebuilt lens: the frame drawn before the next shader is built still has the surface (engine/frame/draw.ts holds it), then the same frame without.
-      const leaving = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, surface: true, as: 'leaving' });
-      await lensLab.settle(1, false, true);
+      // Leaving the rebuilt lens: the frame drawn before the next shader is built still has the surface (engine/frame/draw.ts holds it), then the same frame without. Each leaves for a text never built before: one built earlier is kept and drawn at once, with no frame between.
+      const leaving = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, fresh: 1, surface: true, as: 'leaving' });
+      await lensLab.settle(1, false, true, 1);
       await lensLab.draw(SIZE, { kind: 3, settings: still, as: 'afterAgain' });
-      const bare = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, surface: false, as: 'leavingBare' });
-      await lensLab.settle(1, false, true);
+      const bare = await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [5, 0.1], hurry: true, fresh: 2, surface: false, as: 'leavingBare' });
+      await lensLab.settle(1, false, true, 2);
       // A shader with a mistake in it: the last good one goes on drawing, and its dials still answer.
       await lensLab.draw(SIZE, { kind: 1, dials: true, settings: still, params: [0.3, 0.8], as: 'good' });
       const broke = await lensLab.draw(SIZE, { kind: 1, dials: true, broken: true, settings: still, params: [5, 0.1], as: 'broke' });

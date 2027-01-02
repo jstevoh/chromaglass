@@ -222,7 +222,7 @@
     {
       "name": "The three starter add-ons, and trying one without the app",
       "shard": "logic",
-      "run": "npm run addontry -- --owed=try,starters",
+      "run": "npm run addontry -- --owed=starters",
       "why": [
         "PLAN 61c-3 and 61c-4 (scripts/addontry.mjs, docs/addons.md), written before either:",
         "kit/try.mjs makes the moves the app would for the same song, ends what the app would",
@@ -246,7 +246,7 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink -- --owed=hand",
+      "run": "npm run devicelink",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
@@ -485,6 +485,19 @@
         "real bubbles. One or two a hat, none in silence, on another drum or with",
         "Sound Drive at nothing; from one place, one after another; still balls, so no",
         "white disc, after a minute of sixteenths; and gone when the hats stop."
+      ]
+    },
+    {
+      "name": "A foam lasts a song, and a kick bursts a film now and then",
+      "shard": "logic",
+      "run": "npm run foamlife",
+      "why": [
+        "PLAN 47z-7b: Foam Cells and Foam Light as they ship. No stick turns in either (it",
+        "sheared 17 cells to 6 in forty seconds); their films cling and drain,",
+        "with the kick on Film Popping; played on the solver's own film clock over a four-minute",
+        "song, one in twenty to one in three go, most within a fifth of a second of a kick,",
+        "almost none in the first minute or in ten minutes of silence. A foam that never bursts",
+        "and one gone in a minute both fail it, and no other look has either dial up."
       ]
     },
     {
@@ -1702,6 +1715,21 @@
       ]
     },
     {
+      "name": "A look faded in by hand",
+      "shard": "sound2",
+      "run": "npm run handfade",
+      "why": [
+        "The bar that fades the armed look in by hand (PLAN 10-go-t): the real",
+        "look fades, acts and step with a dish that counts whose dye is in it.",
+        "A MIDI fader picks it up from up to 3% away, or thrown right across,",
+        "with no step over 2% of the travel in any dial; out and back leaves",
+        "the old look whole; a hand resting on the middle switches nothing; Go",
+        "and Back finish it and land where they always did; and a night of Gos,",
+        "Backs, stacks and rolls that never touches the bar says nothing to the",
+        "plate of it. About eight seconds."
+      ]
+    },
+    {
       "name": "The press lands where the style's weight falls",
       "shard": "sound2",
       "run": "npm run barweight -- --owed=five-four,seven-eight,samba,dembow,drum-and-bass,slow-six-eight",
@@ -1746,6 +1774,22 @@
         "the ears not built yet (five-fast of 57-91, and 57-92 to 57-94); a group comes out of the list",
         "in the pull request that builds it, and the run fails if it is left in.",
         "About twenty seconds."
+      ]
+    },
+    {
+      "name": "The off-beat hand comes back after a skip",
+      "shard": "sound2",
+      "run": "npm run countjump",
+      "why": [
+        "The hand on the off-beat after a jump in the song (PLAN 57-96b): a chop",
+        "on every and, a rock beat, a one-drop, a funk beat and a waltz, each",
+        "whole, with one, two, a half and 1.4 beats cut out at two places in the",
+        "bar, one and two cut out twice, and with the sound gone for 4.5 s. From seven seconds after a cut",
+        "of whole beats, or once the beat is found and four bars heard after any",
+        "other, nine in ten of the song's answers are met again",
+        "(or all but one of a few), at most one hit is on anything else, the one is the",
+        "song's own, and nothing plays in the silence. The song with nothing cut",
+        "is the control. 82 of 224 lines were red before. Half a minute."
       ]
     },
     {
@@ -2925,7 +2969,9 @@
         "scripts/dawnplate-engine.ts): a hello of another version refused; a stamp read on the",
         "lane's clock through the port's origin, against an origin ten seconds off; a plate",
         "setting reaching the plate's settings and not the step, a liquid setting reaching the",
-        "step; an unserved message counted, a clock ping answered. Node only, under a second."
+        "step; an unserved message counted, a clock ping answered. Since 13-native-11 a debug",
+        "answer's long arrays cross the helper's pipe as their kind and length, against the same",
+        "answer written the old way. Node only, under a second."
       ]
     },
     {
@@ -3177,7 +3223,7 @@
     {
       "name": "The review's smaller faults in the lights, the importer, OSC query and the random pick",
       "shard": "logic",
-      "run": "npm run reviewfaults -- --owed=past512",
+      "run": "npm run reviewfaults",
       "why": [
         "PLAN 63-rev (scripts/reviewfaults.mjs). The review of the week of 2026-12-27 left ten small faults that",
         "no check reached: a colour mixing head at full white in a blackout, an imported hazer pumping at 30%,",
@@ -3193,17 +3239,19 @@
     {
       "name": "The lens pass makes, shades and draws no more than it must",
       "shard": "lab",
-      "run": "npm run lenspass -- --owed=kept,own,half,noplate",
+      "run": "npm run lenspass",
       "minutes": 1.2,
       "timeout": 8,
       "why": [
         "PLAN 34a-rev-3, 34a-rev-5, 34a-rev-6 (scripts/lenspass.mjs). Three costs of the Physics Lens that land on a",
         "projector in the middle of a show. The app's own painter draws frames in the lab with a watch on the device,",
-        "and the lines count what was compiled, made and drawn, and how wide. Owed on 2027-01-02, each by the one way",
-        "it is known to miss: a lens turned off and on works out its 256 by 256 noise again (kept), a person's own",
-        "cartridge compiles again from the same text (own), a 4K picture's lens is shaded at 3840x2160 (half), and the",
-        "plate is drawn under Fractal Tunnel, which covers it (noplate). The other twelve lines hold today and keep a fix",
-        "honest: the plate is there on every frame that shows or remembers it, and a mistake in a cartridge is told."
+        "and the lines count what was compiled, made and drawn, and how wide. All nineteen lines hold today: a lens",
+        "turned off and on reuses its shared 256 by 256 noise (kept), a person's own cartridge reuses its pipeline",
+        "from the same text (own), a 4K picture's lens is shaded at half size (half), and the plate is skipped under",
+        "Fractal Tunnel, which covers it (noplate). The other fifteen lines keep a fix honest: the plate is there on",
+        "every frame that shows or remembers it, a mistake in a cartridge is told, no place in the profiler is asked",
+        "for and left out of the frame (that number would stand still and Auto quality would add it up), the plate's",
+        "kept picture is let go under a lens, and every lens at 4K is built ahead."
       ]
     },
     {
@@ -3265,7 +3313,7 @@
         "the numbers of U, 64 dials, every helper, every solver field, the noise, which way up uv runs, prevFrame.",
         "The kept cartridge file opens by the app's own reader with its dials in their places. What is playing",
         "plays on while the next one compiles and when that one will not. A cartridge with no passes is compiled",
-        "from the same text behind the same fourteen places and costs one render pass. The eleven owed lines are",
+        "from the same text behind the same fifteen places and costs one render pass. The eleven owed lines are",
         "the feature to build: up to four passes, each a float texture kept from frame to frame, read in the",
         "order they are listed, cleared at a start and at a new size, capped at 256 MiB together, each timed",
         "under its own name, and carried from the file to the frame. Each is owed only for the miss it has with",
@@ -5208,7 +5256,7 @@
     {
       "name": "The clock by its own light is thin blue rings on black",
       "shard": "lab",
-      "run": "npm run nightrings -- --owed=look,plate,hit",
+      "run": "npm run nightrings",
       "minutes": 4,
       "timeout": 12,
       "why": [
@@ -5316,8 +5364,9 @@
       "why": [
         "PLAN 47z-9 (presetsFoam.ts), foamlight's E apart from its plate (PLAN 19ak-40c): the",
         "wall's law and the looks' quiet cords again, then Foam Light at 256² stepped six seconds",
-        "with each of its own cords at full depth keeps nine in ten of the cells it kept without",
-        "them, and the cords moved the oil (the two runs' fields differ).",
+        "with its own stir and each of its own cords at full depth, as the look ships after every",
+        "pass (PLAN 47z-7b: it played the module's two, and never saw the stir laid since), keeps",
+        "nine in ten of the cells it kept without them, and the cords moved the oil.",
         "Main took 19.1 minutes on deploy 49263054522 (19ak-59), past the 16.8 measured for",
         "19ak-57 and one from its 20-minute timeout: alone in lab26, the timeout goes to 24."
       ]
@@ -6929,7 +6978,7 @@
     {
       "name": "A slider put somewhere on a gadget's glide stays where it was put",
       "shard": "browser2",
-      "run": "npm run handglide -- --owed=desk,phone",
+      "run": "npm run handglide",
       "why": [
         "PLAN 61a-10 and 44d-4 (scripts/handglide.mjs, docs/link.md), written before the",
         "page says it: the built app with a paired gadget gliding its dials, and a slider",
@@ -9150,7 +9199,9 @@
         "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
         "software Vulkan, where the lamp's wait for the whole display is about a minute. Since",
         "13-native-1h-2c the page must be told the picture's shape under a stage and when it is",
-        "lifted, and the camera to within a quarter of a cell of the engine's own."
+        "lifted, and the camera to within a quarter of a cell of the engine's own. Since",
+        "13-native-11 the helper is asked for its whole debug report, as the Mac soak asks: it",
+        "must come as a line under a million characters and frames must be drawn after it."
       ]
     },
     {
@@ -12404,9 +12455,46 @@
       ]
     },
     {
+      "name": "The elastic liquid carries its stress, pushes back, and costs nothing unless its lens is up",
+      "shard": "lab",
+      "run": "npm run polymerstress",
+      "minutes": 4,
+      "why": [
+        "PLAN 34a-22-polymer (scripts/polymerstress.mjs), in the lab on the solver's own kernels.",
+        "A steady shear at 1, 10, 60 and 200 turns of the relaxation time holds Giesekus's closed",
+        "form within 0.6 percent, and a stretch let go follows his equation within 0.3. A stretched",
+        "patch goes where the liquid goes; the speed a stress asks for is the balance against the",
+        "glass solved directly, within 1 percent; ferrofluid and oil hold no threads and the water",
+        "beside them holds what it would alone; a patch taut along x draws in along x on the",
+        "closed dish and not on the open one; a hard stir leaves no stretch real threads could not",
+        "have. The lens is sin squared of pi lag over wavelength, worked by hand over the lamp's",
+        "spectrum, within 0.008 of full light, whichever way the threads lie. With the lens off a",
+        "step asks the device for exactly what a build with the feature cut out asks for and its",
+        "liquid and dye are equal to the bit, before the lens is on and after. Beside a slanted drop of",
+        "ferrofluid the water keeps its own colour up to the line. When the governor moves the grid",
+        "every thread stays as taut as it was. Nine faults put back, one a part, must each fail it."
+      ]
+    },
+    {
+      "name": "The two Polymer looks stir their threads into colour, not past it into grey",
+      "shard": "open",
+      "run": "npm run polymerlook",
+      "timeout": 4,
+      "why": [
+        "PLAN 34a-22-polymer (scripts/polymerlook.mjs), on a real GPU: polymerstress proves the",
+        "liquid and its light on flows it makes, and cannot see a look whose own flow never",
+        "pulls the threads, or pulls them too far. Polymer Whip and Velvet Whip play in the built",
+        "app for ten seconds each and the stress is read off the plate: over 45 percent of the",
+        "water in colour, under 15 percent of the middle past the last colours, under 6 percent of",
+        "the picture a plain grey, under half the dish ferrofluid, and a cell's light",
+        "changing by over 0.03 of full a second. Velvet Whip as it was first rebuilt fails it, a",
+        "third of its middle grey. Software WebGPU drops the device, so it needs the Mac."
+      ]
+    },
+    {
       "name": "A rebuilt Physics Lens is the liquid, lit",
       "shard": "lab",
-      "run": "npm run lensreal -- --owed=mica,schlieren,polymer,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
+      "run": "npm run lensreal -- --owed=mica,schlieren,opal,pilotwave,oddviscosity,pearls,sonoluminescence",
       "minutes": 5,
       "why": [
         "PLAN 34a-22 (scripts/lensreal.mjs), in the lab: a rebuilt lens's own source names no",

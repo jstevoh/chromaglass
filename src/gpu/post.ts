@@ -427,6 +427,16 @@ export class WebGPUPostChain {
   }
 
   /**
+   * Whether the built-in lens for `wgsl` will draw on this frame (already in
+   * the device cache, or already held by the live pass for `revision`). Used
+   * by the painter before skipping the hidden plate under Fractal Tunnel.
+   */
+  lensReady(revision: number, wgsl: string): boolean {
+    return WebGPUCartridgePass.builtInReady(this.device, PICTURE_FORMAT, wgsl)
+      || (this.cartridgePass?.hasDrawnRevision(revision) ?? false);
+  }
+
+  /**
    * Solver-driven WebGPU Cartridge pass (cartridgePass.ts, PLAN 34a-10),
    * reading the real fluid plate and Layer-0 velocity/dye/derived textures
    * right before `stock` and `finish`. Allocates nothing while inactive.

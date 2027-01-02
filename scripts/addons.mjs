@@ -183,7 +183,9 @@ async function listRows(row) {
 
 async function wallRows(row) {
   // Vite's spellings, in Node: the engine's address, and the app's own way of naming a file without its ending.
-  register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => (s.endsWith('/wasm?url') ? { url: 'data:text/javascript,export default "data:application/wasm;base64,AGFzbQEAAAA="', shortCircuit: true } : s.startsWith('../addons/') ? next(${JSON.stringify(`${pathToFileURL(HOME)}/`)} + s.slice(10) + '.ts', c) : next(s, c));`)}`);
+  // A copy with a rule taken out is the one folder, so what the page's list asks of `src/lib` is answered from
+  // the real one. Without it the copy stops at its first import, and no line of it is ever asked.
+  register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => (s.endsWith('/wasm?url') ? { url: 'data:text/javascript,export default "data:application/wasm;base64,AGFzbQEAAAA="', shortCircuit: true } : s.startsWith('../addons/') ? next(${JSON.stringify(`${pathToFileURL(HOME)}/`)} + s.slice(10) + '.ts', c) : s.startsWith('../lib/') && c.parentURL?.startsWith(${JSON.stringify(`${pathToFileURL(PAGE)}/`)}) ? next(${JSON.stringify(`${pathToFileURL(resolve('src/lib'))}/`)} + s.slice(7), c) : next(s, c));`)}`);
   const { raiseWall } = await load('wall.ts');
   await listRows(row);
   const raise = async (act, { ms = 3000, feeds = 1, source = 'x', during } = {}) => {

@@ -76,6 +76,8 @@ import { showSeed, stream } from './lib/rng';
 import { blendKey, nextBlend, raiseInMix, type MixMover, type MixSource } from './lib/mixer';
 import { RowFades, LOOK_LEVEL_KEYS, FADE_ROWS, type FadeWay } from './lib/mixFade';
 import { clearShowInterval, showInterval, showNow, type ShowIntervalHandle } from './lib/showClock';
+import { callOffGo } from './lib/goWait';
+import { handFadeNow } from './lib/handFadeStore';
 import { onProfilePath, profileHref, showHref } from './lib/showPath';
 
 /** How often Evolve listens and steps its glides (lib/slowEvolve.ts). */
@@ -125,7 +127,7 @@ import { useCastFeed } from './app/useCastFeed';
 import { useRecording } from './app/useRecording';
 import { useGlides } from './app/useGlides';
 import { useRowFades } from './app/useRowFades';
-import { useRemote, type OscOutHear } from './app/useRemote';
+import { useRemote, handMoved, type OscOutHear } from './app/useRemote';
 import { useShowFeed } from './app/useShowFeed';
 import { useSongScore } from './app/useSongScore';
 import { useSongSequences } from './app/useSongSequences';
@@ -788,15 +790,16 @@ export default function App() {
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
   updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
-    if (Object.keys(clean).length === 0) return;
+    if (!Object.keys(clean).length) return;
     flushRide();
     /*
       Hold stays where the closeup is (QA-12, reported by the owner as the
-      picture jumping when Hold was pressed): see holdWhereItIs. Here rather
+      picture jumping when Hold was hit): see holdWhereItIs. Here rather
       than at the chip, so the desk's chip, the phone's Hold, the Camera menu
-      and anything else that sets the mode all get it.
+      and anything else that sets it get it.
     */
     const newSettings = holdWhereItIs(clean, settingsRef.current.macroCamera, () => visualizerRef.current?.macroCentre() ?? null);
+    handMoved(clean);
     setSettings(prev => ({ ...prev, ...newSettings }));
     setDocDirty(true);
     handOnLevels(Object.keys(newSettings));
@@ -804,7 +807,7 @@ export default function App() {
       A hand's move is where the drift wanders from now on (lib/drift.ts).
       The drift holds each dial inside a window round its anchor, and the
       anchor was the look as laid, so a ride pushed past the window was
-      pulled back on the next drift: reported as the sliders jumping.
+      pulled back on the next drift: the sliders jumped.
     */
     driftAnchor.current = { ...driftAnchor.current, ...newSettings };
     for (const k of Object.keys(newSettings)) driftGlide.current.delete(k);
@@ -914,12 +917,12 @@ export default function App() {
   /**
    * An empty plate.
    *
-   * Clear rather than drain: draining is a performance move that swirls what
-   * is there down a hole over a second and a half, which is lovely and is not
-   * what "new" means. The palette is unpinned too — a look begun from nothing
-   * should not inherit the last one's dyes.
+   * Clear rather than drain: draining is a performance move, a swirl down a
+   * hole, and not what "new" means. The palette is unpinned too — a look begun
+   * from nothing should not inherit the last one's dyes.
    */
   const newLook = () => {
+    callOffGo(); // or a look on its way would land on it
     // An empty plate: no take left walking over the defaults, none lit, and
     // no level remembered from the plate before to bring a row back to.
     rowFades.clear();
@@ -1082,8 +1085,8 @@ export default function App() {
   */
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
-    // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
-    if (lookFadeRef.current) return;
+    // A timed fade has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
+    if (lookFadeRef.current && !handFadeNow()) return;
     updateSettings({ phaseAmount: 0.6 });
   };
 
@@ -1104,13 +1107,11 @@ export default function App() {
     hole. It covers about a fifth of the plate in black drops round the
     middle, and at a big Ferrofluid Scale they run together across it.
 
-    So picking the Magnet does nothing to the plate. Picking a magnet up is
-    taking it in the hand. For a day (9x) the first hold over a bare plate
-    then laid a pool under the hand, and the owner: "Why does the magnet add
-    ferrofluid? It should only work on ferrofluid that is already there." So
-    the Magnet brings no ferrofluid at all, on any path: a magnet is a field,
-    and over a dish with none in it a real one moves nothing. The ferrofluid
-    comes from the bottle or the look.
+    So picking the Magnet does nothing to the plate. For a day (9x) the first
+    hold over a bare plate laid a pool under the hand, and the owner: "Why
+    does the magnet add ferrofluid? It should only work on ferrofluid that is
+    already there." So it brings none, on any path: a magnet is a field, and
+    over a dish with none in it a real one moves nothing.
 
     A hold asks only for what makes the magnet a magnet (onMagnetInHand): a
     magnet for the look, so it is set down where the hand lets go of it, as
@@ -1131,7 +1132,7 @@ export default function App() {
     if ((s.magnetStrength ?? 0) <= 0) patch.magnetStrength = 0.8;
     // Not while a look is fading: the fade takes the amount to nothing at the ring's swap
     // (lib/lookFade's ringDip), and this would read that as "turned down" and write 0.6 over it.
-    if (ferrofluid && (s.phaseAmount ?? 0) <= 0.002 && !lookFadeRef.current) patch.phaseAmount = 0.6;
+    if (ferrofluid && (s.phaseAmount ?? 0) <= 0.002 && (!lookFadeRef.current || handFadeNow())) patch.phaseAmount = 0.6;
     if (Object.keys(patch).length) updateSettings(patch);
   };
 
@@ -1168,9 +1169,10 @@ export default function App() {
   const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
     if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
-    if (!Object.prototype.hasOwnProperty.call(clean, key)) return;
+    if (!Object.hasOwn(clean, key)) return;
     const sanitizedVal = clean[key] as number;
     const k = String(key);
+    handMoved(clean);
     ride.write(k, sanitizedVal, at);
     driftGlide.current.delete(k);
     laterWrites.mark([String(key)], showNow());

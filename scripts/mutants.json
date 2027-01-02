@@ -411,6 +411,19 @@
       ]
     },
     {
+      "id": "debug-report-cell-by-cell",
+      "plan": "13-native-11",
+      "fixed": "",
+      "file": "scripts/dawnplate-wire.mjs",
+      "find": "JSON.stringify(o, cut)",
+      "replace": "JSON.stringify(o)",
+      "fault": "The Mac helper writes its debug report with every solver array named cell by cell, a line of 100 MB: while the app takes it in no frame's answer is read, and a soak that asks twice a second sees the plate stand still after three seconds.",
+      "expect": [
+        "The Mac helper's engine lane",
+        "A desk drives the look on the Dawn plate"
+      ]
+    },
+    {
       "id": "readback-asks-a-read-it-destroys",
       "plan": "13-native-9e-5",
       "fixed": "#2743",
@@ -919,9 +932,45 @@
       "plan": "34a-rev-3",
       "fixed": "#2767",
       "file": "src/gpu/cartridgePass.ts",
-      "find": "      if (lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
+      "find": "      if (lensId === undefined) this.loadOwn(frame.wgsl, frame.revision, frame.id);\n",
       "replace": "      if (lensId !== undefined || lensId === undefined) void this.compile(frame.wgsl, frame.revision, frame.id);\n",
       "fault": "A built-in lens is compiled again each time a look brings it back, though its shader was built ahead of the show: the plate runs bare until the compile returns.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-hidden-plate-keeps-its-place",
+      "plan": "34a-rev-7",
+      "fixed": "#2794",
+      "file": "src/gpu/plate.ts",
+      "find": "    if (this.skipDisplay) {\n      this.keptMissStreak = 0;\n",
+      "replace": "    if (this.skipDisplay) {\n      void (timestamps ?? timing?.('plate'));\n      this.keptMissStreak = 0;\n",
+      "fault": "The plate asks the profiler for its place and is then not drawn under Fractal Tunnel: its last true time stands still there, and Auto quality goes on adding it up.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-hidden-plate-holds-its-picture",
+      "plan": "34a-rev-7",
+      "fixed": "#2794",
+      "file": "src/gpu/plate.ts",
+      "find": "      this.keptMissStreak = 0;\n      this.releaseKept();\n      this.keepAux(size, false);\n      return;\n",
+      "replace": "      this.keepAux(size, false);\n      return;\n",
+      "fault": "The picture the plate keeps between steps is held for as long as Fractal Tunnel hides the plate: at 4K, a whole picture of graphics memory that nothing draws.",
+      "expect": [
+        "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "lens-half-size-mix-built-on-the-frame",
+      "plan": "34a-rev-7",
+      "fixed": "#2794",
+      "file": "src/gpu/cartridgePass.ts",
+      "find": "      ...WebGPULensMix.prepare(device, picture, open < 0),\n",
+      "replace": "",
+      "fault": "The shader that puts the plate's fine detail back over a half-size lens is not built ahead of the show: the first lens a 4K projector picks compiles it on its frame.",
       "expect": [
         "The lens pass makes, shades and draws no more than it must"
       ]
@@ -936,6 +985,30 @@
       "fault": "The first idea for not drawing the plate under Fractal Tunnel: skip its draw whenever the tunnel is asked for at full strength. The frames before the tunnel's shader is built show nothing, slit-scan and feedback remember nothing, and the liquid's own passes stop, so the plate that comes back is old.",
       "expect": [
         "The lens pass makes, shades and draws no more than it must"
+      ]
+    },
+    {
+      "id": "foam-stirred-apart",
+      "plan": "47z-7b",
+      "fixed": "",
+      "file": "src/presetsFoam.ts",
+      "find": "    turbulenceScale: 0,\n    filmStick: 0.5,",
+      "replace": "    filmStick: 0.5,",
+      "fault": "The two foam looks leave Turbulence out and take the default's 0.5, so a stirring stick turns in the dish for as long as the look is up and shears the cells together: 17 closed cells were 6 in forty seconds.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
+      ]
+    },
+    {
+      "id": "foam-never-bursts",
+      "plan": "47z-7b",
+      "fixed": "",
+      "file": "src/presetsOptics.ts",
+      "find": "m.setting === 'faraday' || m.setting === 'filmPop' || ",
+      "replace": "m.setting === 'faraday' || ",
+      "fault": "The pass that relights the backlit dishes drops the kick's burst from Foam Cells' cords, so its films never pop and the foam is a drawing of one.",
+      "expect": [
+        "A foam lasts a song, and a kick bursts a film now and then"
       ]
     }
   ]

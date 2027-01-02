@@ -250,6 +250,7 @@ export function runEngine(
       case 'applyPreset': acts.applyPreset(c.presetId, c.extras, c.phase); break;
       case 'adoptPreset': acts.adoptPreset(c.presetId, c.extras); break;
       case 'handoff': acts.handoff(c.seconds, c.phase); break;
+      case 'handBlend': acts.handBlend(c.blend); break;
       case 'rack': return { what: 'rack', plan: acts.rack(c.seconds, c.back, c.two) };
       case 'deck': acts.deck(c.seconds, c.to); break;
       case 'pinBack': return { what: 'pinBack', pinned: acts.pinBack(c.presetId, c.name) };

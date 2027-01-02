@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { ShuffleClock, shuffleDropsWait } from '../lib/shuffle';
 import { activePlateRide } from '../lib/ride';
 import { callOffGo, goWaitNow } from '../lib/goWait';
+import { handFadeNow, handHolds } from '../lib/handFadeStore';
 import { favorites } from '../lib/favorites';
 import { showInterval, clearShowInterval, showNow } from '../lib/showClock';
 import { isPackLocked } from '../lib/tierGates';
@@ -78,7 +79,7 @@ export function useShuffle(deps: ShuffleDeps): void {
       if (wait?.lookId !== mine) mine = null;
       const moment = {
         ...d, now: showNow() / 1000, mode, every: d.settings.lookShuffleEvery, deskFade: d.fadeSeconds,
-        sequencerRunning: d.sequencer.status.running, fading: activePlateRide()?.fadeOverlay != null,
+        sequencerRunning: d.sequencer.status.running, fading: handFadeNow() ? handHolds() : activePlateRide()?.fadeOverlay != null,
         waiting: wait !== null, goOn: d.settings.goOn ?? 'now',
         lookId: d.pinnedPresetId ?? d.activePresetId, lastDrop: song?.lastDrop ?? null, songTime: song?.time ?? 0,
       };

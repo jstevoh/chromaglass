@@ -68,6 +68,7 @@
  * `npm run barweight` holds all three on made songs whose bars are known.
  */
 import type { AudioReading } from './audioFeatures.ts';
+import type { BarRecount } from './barRecount.ts';
 import { OffbeatEar } from './offbeat.ts';
 
 /** `i` in 0..m-1, for any whole `i`. */
@@ -100,6 +101,18 @@ export class BarFold {
     this.pairs = new Float64Array(places * places);
     this.recentAt = new Float64Array(places - 1);
     this.recentX = new Float64Array(places - 1);
+  }
+
+  /** Becomes a copy of another fold of as many places. */
+  take(from: BarFold): void {
+    this.sum.set(from.sum);
+    this.pairSum.set(from.pairSum);
+    this.pairSquares.set(from.pairSquares);
+    this.pairs.set(from.pairs);
+    this.recentAt.set(from.recentAt);
+    this.recentX.set(from.recentX);
+    this.recentHead = from.recentHead;
+    this.recentCount = from.recentCount;
   }
 
   forget(): void {
@@ -154,6 +167,22 @@ export class BarFold {
     return t;
   }
 
+  /** Of a fold of eight, the two places half a bar apart that hold the most. */
+  bestPair(): number {
+    let p = 0;
+    for (let q = 1; q < 4; q++) if (this.sum[q] + this.sum[q + 4] > this.sum[p] + this.sum[p + 4]) p = q;
+    return p;
+  }
+
+  /** That pair, where both of it stand over the other six by `sure` and outweigh them by `heavier`, or -1. */
+  pair(sure: number, heavier: number): number {
+    const p = this.bestPair();
+    for (let a = p; a < 8; a += 4) for (let q = 0; q < 8; q++) {
+      if (q % 4 !== p && !(this.over(a, q) >= sure && this.lighter(q, a) >= heavier)) return -1;
+    }
+    return p;
+  }
+
   /** How much less place `q` has than place `p`, as a share of p's own. */
   lighter(q: number, p: number): number {
     const i = p * this.places + q, n = this.pairs[i];
@@ -201,7 +230,7 @@ const LAGS = 14;
 const LIKE_DECAY = 0.985;
 const LIKE_LEAST = 4;
 const THREE_ON = 0.08, THREE_OFF = 0;
-const HEFT_DECAY = 0.9965, HEFT_TOP = 8;
+export const HEFT_DECAY = 0.9965, HEFT_TOP = 8;
 const KICK = 1;
 const NOTES = 12;
 /** The middle of the band, where an off-beat's chord or snare is heard (offbeat.ts): 800 Hz to 3.6 kHz. */
@@ -218,6 +247,8 @@ export class BeatEar {
   readonly heft4 = new BarFold(8, HEFT_DECAY);
   readonly heft3 = new BarFold(6, HEFT_DECAY);
   private heftMean = 0;
+  /** The last beat weighed, for the recount (barRecount.ts): the low end's rise on it and on its "and", and the middle's. */
+  readonly told = new Float64Array(4);
   /** Where the song answers its own weight (offbeat.ts), told each half beat as the heft is. */
   readonly offbeat = new OffbeatEar();
 
@@ -263,6 +294,35 @@ export class BeatEar {
     this.dimCount = 0;
     this.like.fill(0);
     this.likes.fill(0);
+  }
+
+  /**
+   * Whether the song goes round in bars of `beats` (four, or three) and in none
+   * of five or seven: its beats are like those one, two and three such bars
+   * back, more than those one and two odd bars back. A bar of seven counted in
+   * fours is out by one at each of its bar lines, which is what a skipped beat
+   * looks like (barRecount.ts).
+   */
+  goesRoundIn(beats: number): boolean {
+    let own = 0, bars = 0;
+    for (let lag = beats; lag <= METRE_LAGS; lag += beats) { own += this.likeAt(lag); bars++; }
+    own /= bars;
+    return own > Math.max(0, (this.likeAt(5) + this.likeAt(10)) / 2, (this.likeAt(7) + this.likeAt(14)) / 2);
+  }
+
+  /**
+   * The count moved by some beats (barRecount.ts): the beats kept to compare the
+   * next ones with go by the old numbers, and would be taken for ones another
+   * distance back. They are let go; what was learned of how alike beats are stays.
+   */
+  renumber(): void { this.struckAt.fill(-Infinity); }
+
+  /** The count was wrong (barRecount.ts): what the last bars alone say, in place of all that was heard. */
+  retell(r: BarRecount): void {
+    this.heft4.take(r.last.heft4);
+    this.heft3.take(r.last.heft3);
+    this.offbeat.forget();
+    r.tellOffbeat(this.offbeat);
   }
 
   /** One frame; those older than `keep` seconds are let go. */
@@ -413,6 +473,9 @@ export class BeatEar {
     const x = this.heftMean > 0 ? Math.min(HEFT_TOP, rise / this.heftMean) : 0;
     this.heft4.add(half, x);
     this.heft3.add(half, x);
-    this.offbeat.learn(half, this.rise(MIDDLE_AT, from, to));
+    const mid = this.rise(MIDDLE_AT, from, to);
+    this.offbeat.learn(half, mid);
+    this.told[half & 1] = x;
+    this.told[2 + (half & 1)] = mid;
   }
 }

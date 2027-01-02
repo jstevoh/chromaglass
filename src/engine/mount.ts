@@ -159,7 +159,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     stageRef, resizeRef, reladderRef, renderingRef, renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef,
     drawnRectRef, plateAtRef, wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef,
     magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, phaseByHandRef,
-    phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
+    phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, handFadeRef, hearingRef,
   } = state;
   const {
     settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
@@ -209,7 +209,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // is a function of its seed, look, settings and song, and not of the evening before it.
   const { resetStamps, resetPlateClocks } = makeClocks({
     lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, musicAirRef, bzSeedAtRef, liesSeedAtRef,
-    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
+    magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, handFadeRef, backLookRef, backDyesRef,
     backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef, flashRef, flashGainRef,
     fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
     melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
@@ -506,7 +506,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, bubblesRef, beadsRef, rockRef,
     coverRef, dropMoveRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,
     platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, markRef, injectStyleRef,
-    plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
+    plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef, handFadeRef,
     settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
     isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
     blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef, musicAirRef,
