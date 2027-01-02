@@ -3,7 +3,7 @@
 Ships: none
 
 What was left of the six red ferrofluid checks (`02-9aa-ferro-red-group.md`), each read again on
-Metal (an M4) before anything moved. The owner answers each bar; the PR waits for that answer.
+Metal (an M4) before anything moved. The owner approved each bar on 2027-01-02.
 
 | check | was | is | reads | why |
 |---|---|---|---|---|
