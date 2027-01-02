@@ -29,6 +29,9 @@ export interface PlateFluidFields {
   readonly nematicQ?: GPUTexture | null;
 }
 
+/** How many more times one revision is built after a failure that was not the shader's. */
+const COMPILE_RETRIES = 2;
+
 /** Per-frame inputs filled into a reused scratch object by `engine/frame/draw.ts`. */
 export interface CartridgeFrameInput {
   revision: number;
@@ -115,6 +118,21 @@ export class WebGPUCartridgePass {
   private prevH = 0;
   private pipeline: GPURenderPipeline | null = null;
   private compilingRevision = -1;
+  /*
+    A build that failed for a reason that is not the shader's is tried again
+    (PLAN 19ak-a9d). `draw` started one build per revision with `void
+    this.compile(...)` and never looked at it again, so a pipeline the driver
+    refused once (a GPUPipelineError whose reason is 'internal': out of memory,
+    a compiler that fell over) left that revision dark for good, and the only
+    way back was to switch the cartridge off and on. Two more tries, on later
+    frames, and only while the device is alive: a lost device gets a new pass
+    from post.ts, which builds afresh, and a shader's own error (reason
+    'validation', or a compiler message) is the same on every try, so it is
+    reported at once and never retried.
+  */
+  private tryAgain = false;
+  private triesLeft = COMPILE_RETRIES;
+  private deviceLost = false;
   private uploadedAudioRev = -1;
   private disposed = false;
 
@@ -131,6 +149,7 @@ export class WebGPUCartridgePass {
   private cachedNematic: GPUTexture | null = null;
 
   constructor(private readonly device: GPUDevice, private readonly pictureFormat: GPUTextureFormat) {
+    void device.lost.then(() => { this.deviceLost = true; });
     this.ubo = this.disposer.track(device.createBuffer({
       label: 'cartridge uniforms',
       size: CARTRIDGE_UNIFORM_FLOATS * 4,
@@ -261,6 +280,12 @@ export class WebGPUCartridgePass {
     } catch (err) {
       await this.device.popErrorScope().catch(() => null);
       const msg = err instanceof Error ? err.message : String(err);
+      const notTheShaders = (err as { reason?: string } | null)?.reason === 'internal';
+      if (notTheShaders && !this.deviceLost && !this.disposed && revision === this.compilingRevision && this.triesLeft > 0) {
+        this.triesLeft--;
+        this.tryAgain = true;
+        return { ok: false, error: msg };
+      }
       reportCartridgeCompile(revision, id, false, msg);
       return { ok: false, error: msg };
     }
@@ -360,7 +385,9 @@ export class WebGPUCartridgePass {
     fields: PlateFluidFields | null,
     frame: CartridgeFrameInput,
   ): number {
-    if (frame.revision !== this.compilingRevision) {
+    if (frame.revision !== this.compilingRevision || this.tryAgain) {
+      if (frame.revision !== this.compilingRevision) this.triesLeft = COMPILE_RETRIES;
+      this.tryAgain = false;
       this.compilingRevision = frame.revision;
       void this.compile(frame.wgsl, frame.revision, frame.id);
     }

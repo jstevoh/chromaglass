@@ -46,6 +46,7 @@ import type { SoundBinding } from '../lib/midi';
 import type { OutputConfig } from '../lib/outputConfig';
 import type { EngineStatus } from '../lib/platform';
 import { introPlateFrame } from '../lib/intro';
+import { hearCartridgeReport } from '../lib/cartridgeBridge';
 
 type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean };
 
@@ -207,6 +208,8 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
         case 'staged': setStaged(e.staged); return;
         // An engine away from the page drew its first frame: the opening picture leaves (`introCarry`).
         case 'plateFrame': introPlateFrame(true); return;
+        // What a cartridge's shader compiled to, from the thread that compiled it (34a-10b).
+        case 'cartridge': hearCartridgeReport({ id: e.id, ok: e.ok, error: e.error }); return;
         case 'soundTrigger': {
           const binding = sentRef.current?.soundBindings?.find((b) => b.id === e.bindingId);
           if (binding) c.onSoundTrigger?.(binding);

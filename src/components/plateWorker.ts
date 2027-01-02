@@ -75,6 +75,7 @@ import type { RideLay } from '../lib/ride';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
 import { carryLogoReveal } from '../lib/logoReveal';
+import { carryCartridge } from '../lib/cartridgeBridge';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
@@ -571,6 +572,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       sent undefined: the Mac's wire is JSON, which has no undefined.
     */
     const unReveal = carryLogoReveal((beats) => command(beats === undefined ? { op: 'logoReveal' } : { op: 'logoReveal', beats }));
+    // The cartridge slot the same way (34a-10b): this thread is told what is playing as it opens, then every ask after.
+    const unCartridge = carryCartridge((ask) => command({ op: 'cartridge', ask }));
 
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
@@ -751,6 +754,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const stop = () => {
       live = null;
       unReveal();
+      unCartridge();
       unEar?.();
       ear?.close();
       if (macEar === ear) macEar = null;
