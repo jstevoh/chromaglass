@@ -7,8 +7,8 @@ Metal (an M4) before anything moved. The owner answers each bar; the PR waits fo
 
 | check | was | is | reads | why |
 |---|---|---|---|---|
-| `standing`, turned down | 480 steps | 960 steps, peak still under 1.2 | 1.24 → 1.06 | the heap was caught still sinking: 0.91 at 1920 steps, the reading of a pool that never stood a dome |
-| `ferropress`, comes back | every ring to 0.03 | half-full circle to 2% and volume to 1%, by area must miss by 10% | 0.6% (by area 72%) | same volume and size; a cell pressed full stays full, so the rim is steeper. Given 1800 steps the rings still part by 0.034 |
+| `standing`, turned down | 480 steps | 960 steps, peak still under 1.2 | 1.24 → 1.06 | since 29c-5 the domes stand closer in and start to sink 480 steps later (below) |
+| `ferropress`, comes back | every ring to 0.03 | half-full circle to 2%, volume to 1% and every ring to 0.08 (the old solver's pool is 0.239 off), by area must miss by 10% | 0.6% (by area 72%) | same volume and size; a cell pressed full stays full, so the rim is steeper. Given 1800 steps the rings still part by 0.034 |
 | `ferropour`, whole plate | ring after 240 steps, under 70% | ring as poured, under 70%, and under 90% once played | 77% → 42% | the magnet spreads the ring; the line is about the pour |
 | `ferrodye`, the colour leaves | under 30% | under 55% | 49% (off 108%) | the water over the ferrofluid is 45% of the column there, weighed by the dye |
 | `ferrodye`, push alone | over 90% | over 85% | 89% (with the exchange 41%) | the drop's sloping edge reaches the middle that is read (29b) |
@@ -16,9 +16,14 @@ Metal (an M4) before anything moved. The owner answers each bar; the PR waits fo
 `ferrodye`'s first line went 39% to 48% at the haze fix (160e4552), when the cells the black grows
 into doubled, 961 to 1997: a different set of cells, over the same law.
 
-**`standing` is not settled.** The same leg ended at 1.06 to 1.08 on 2026-12-05 (f196e6d4) and ends at
-1.24 now, so the heap is taller or sinks slower than it did. The wait does not move until the merge
-that did it is found and is right physics.
+**`standing`, what slowed it.** The leg read 1.03 on 2026-12-05 (f196e6d4) and 1.21 from 91965fb5
+(29c-5, #1917, 12-23), found by bisection on one Mac. That merge took the 2.4 cells a step limit
+off the magnet's pull. The liquid under the magnet is as deep as before (1.003, then 1.004), but
+it stands in 7 domes over 0.35 of the circle, not 15 over 0.42, and has to run back out first.
+After that it sinks along the same curve 480 steps later (depth 0.848, 0.777, 0.734 at 480, 960
+and 1440 steps before; 0.846, 0.776, 0.733 at 960, 1440 and 1920 after). The wait grows by those
+480 steps. Merges after it leave the peak a little higher for the same depth (1.06 against 0.97 at
+depth 0.807); which one was not looked for, and the pool still ends at a never-domed one's 0.91.
 
 `fingers` line 3 is not in the table and stays red: its limit is not what is wrong (below).
 

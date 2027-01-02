@@ -155,12 +155,17 @@ try {
   // under the onset for twice as long as it was held, read 32 steps in (half
   // a second; legs step in fours) and at the end.
   //
-  // It was held down as long as it was held up, and on Metal the heap was
-  // caught on its way: peak 1.24 against 1.2 at 480 steps, 1.06 at 960 and
-  // 0.91 at 1920, which is what the same field reads on a pool that never
-  // stood a dome (2027-01-02). The flow that flattens it goes as the layer's
-  // thickness cubed, so the last of a heap is its slowest. The line asks that
-  // the domes lie down, not how fast, so the wait moved and 1.2 did not.
+  // It was held down as long as it was held up, 480 steps, and read 1.03
+  // (f196e6d4). Since 29c-5 (91965fb5) the magnet's pull has no limit of
+  // 2.4 cells a step, and it stands the same liquid (depth 1.00 within 0.08,
+  // before and after) in fewer, taller domes drawn closer in: 7 over 0.35 of
+  // the circle where there were 15 over 0.42. Let go, they first have to run
+  // back out over it, and then sink just as they did, 480 steps late: depth
+  // 0.848, 0.777, 0.734 at 480, 960 and 1440 steps before it, 0.846, 0.776,
+  // 0.733 at 960, 1440 and 1920 after (Metal, 2027-01-02). So the wait is
+  // those 480 steps longer and 1.2 did not move. The peak now reads 1.24 at
+  // 480, 1.06 at 960, and 0.91 at 1920, which is what the same field reads
+  // on a pool that never stood a dome.
   const DOWN = 4 * RISE;
   const hand = await run([[at(0.8), RISE], [at(0.8), RISE], [at(of(0.8)), 32], [at(of(0.8)), DOWN - 32]]);
   // Part way past the onset.
