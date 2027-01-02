@@ -110,15 +110,17 @@ dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow ther
 
 So what the rim held it still holds, and oil the glass squeezes out now leaves more slowly than on `main`.
 
-**On Metal, 2027-01-02, each once on one Mac** (the branch at 6a7ed9f7f, whose shaders are 40ed274e9's; main at 4b9a22544).
-These are of the share before the fast press was counted, so they are owed again at the head (`docs/plan/needs/18g-8i-mac.md`):
+**On Metal, 2027-01-02, each once on one Mac, at 3a91bf015** (main at be3d88bbe):
 
-- `rimflux` 4/4: carried 53.626 of 53.703 (0.999), the half step -0.898%, oil kept to 0.000%.
+- `rimflux` 4/4: carried 55.777 of 57.286 (0.974), the half step 1.648%, oil kept to 0.000%.
+- `oilkept` 5/5, the fullest column 1.0253. Main is red on that line, 1.1218.
 - `rimhold` 8/8: the light glass keeps 99.9% at the edge and 100.0% on the diagonal, the middle 100.0%, the weak tension
-  75.0%; the standard glass is left with 2.4% at the edge and 0.4% on the diagonal; pours 4.35 and 1.36.
-- `sealed` 6/6, every digit as on main. `wgsl` 436 shaders, none refused.
-- `lavaround` crashed on both until #2814. With that, main (dfe6fe07c) passes 10 of 10, 40ed274e9 passed 9 and ed6f2bc36,
-  with the seal repaired (below), 10 of 10: the lip opened on purpose loses 12.15%.
+  75.0%; the standard glass is left with 2.3% at the edge and 0.5% on the diagonal; pours 4.95 and 1.18.
+- `sealed` 6/6. `lavaround` 10/10: the lip opened on purpose loses 11.43%, wax free at 17 of 41 readings (more on that
+  below). `wgsl` 440 shaders, none refused.
+
+The share before the fast press was counted (40ed274e9) read `rimflux` 0.999, pours 4.35 and 1.36, and the rest within a
+tenth of a point of these. `lavaround` crashed on main too until #2814.
 
 **The lamp's seal had a check that could not fail.** The line `lavaround` lost here opens the lamp's lip on purpose, to see
 that its meter reads a leak: main's disc lost 13.02%, this branch's 0.00%. It opens the lip by taking out `lipShare`'s one
