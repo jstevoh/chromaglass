@@ -28,13 +28,17 @@
  *      on the beat. No other look has either dial up until somebody has filmed it.
  *   C. The foam lasts a song. Each film's life is played from the solver's own
  *      numbers (Reynolds' drainage, the settling of a film that sticks, the
- *      chance of a hole), for the cells' real sizes, two kicks a second: in the
- *      first minute hardly a film is lost, in four minutes some are and most
- *      stand, and bursts come with the drum far more than by chance.
+ *      chance of a hole), for the cells' real sizes, with the look's cords
+ *      folded by the app's own patch bay, at 90, 120 and 180 kicks a minute:
+ *      in two minutes hardly a film is lost, in a four-minute song at most one
+ *      in five, in eight some have burst, and bursts come with the drum more
+ *      than by chance.
  *   D. In silence it stands: ten minutes and nine films in ten are there.
  *
- * C is asked of two foams that must fail it, one that never bursts and one whose
- * films are gone in a minute, so the line can tell.
+ * C is asked of two foams that must fail it: one that never bursts, and the one
+ * that shipped first (Film Popping 0.15, the kick 0.35 on it), whose film made
+ * on a Mac lost its first wall at 55 s and most of them by two minutes. This
+ * reads 6% and 62% of its films gone at one and two minutes.
  *
  * What it cannot see: films broken by being moved (foamlight's E steps the real
  * solver with the look's cords), the borders a hole stops at, and how a burst
@@ -45,6 +49,8 @@ import { PRESETS } from '../src/presets.ts';
 import { foamSeeds } from '../src/lib/oilLay.ts';
 import { makeRng } from '../src/lib/rng.ts';
 import { isStirCord, stirCordDepth } from '../src/lib/stir.ts';
+import { HitSource } from '../src/lib/hitSource.ts';
+import { PatchBay } from '../src/lib/sceneMap.ts';
 import { DISH_METRES } from '../src/lib/turntable.ts';
 
 // The solver's modules name WebGPU's flags as they load, and node has none.
@@ -64,8 +70,33 @@ const check = (name, ok, detail = '') => {
 const FOAMS = ['foam-cells', 'foam-light'];
 const shipped = (id) => ({ ...DEFAULT_SETTINGS, ...PRESETS.find((p) => p.id === id).settings });
 
-/** The app's grid, and a beat of two a second with the kick's gate open a tenth of it. */
-const N = 384, BEAT = 0.5, OPEN = 0.1, DT = 1 / 20;
+/** The app's grid, the frame the cords are folded at, and how full the mids' band is while the song plays. */
+const N = 384, FPS = 30, MIDS = 0.5;
+
+/**
+ * One beat of a song as the solver is handed it, frame by frame: Film Popping
+ * and Oil Tension after the look's own cords, folded by the app's own patch bay
+ * with its own hit source's fall. Never written out here. It was, with the
+ * kick's gate open a tenth of a second, and a hit falls over a quarter of one,
+ * so the gate (shut at 0.3) stands open 0.3 s: three times the soap gone for
+ * three times as long. And the mids' cord on Oil Tension was left out, which
+ * thins every film faster while the band plays. So this said 12% of the films
+ * in four minutes, and the film made on a Mac lost its first at 55 s and most
+ * of them by two minutes (2027-01-02, PLAN 47z-7e).
+ */
+function beat(s, rate) {
+  const src = new HitSource(), bay = new PatchBay(s, 1), frames = Math.round(FPS / rate), out = [];
+  const shut = { at: null, hit: false, strength: 0, last: 0 };
+  for (let i = 0; i < frames * 9; i++) {
+    const t = 10 + i / FPS, at = 10 + Math.floor(i / frames) * frames / FPS;
+    const reading = { onsets: { kick: { at, hit: t === at, strength: 1, last: 1 }, snare: shut, hats: shut }, tonalMid: MIDS, silent: false, time: t };
+    src.update(reading, t);
+    bay.fold(s, { room: null, film: null, shape: null, sound: { features: reading }, hits: src, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 0 }, 1, t * 1000);
+    const g = bay.out[0] ?? s;
+    if (i >= frames * 8) out.push({ pop: g.filmPop, tension: g.oilTension, since: (i % frames) / FPS });
+  }
+  return out;
+}
 
 /**
  * The seconds each film of a foam lasts, and whether it burst with the drum. The
@@ -73,7 +104,7 @@ const N = 384, BEAT = 0.5, OPEN = 0.1, DT = 1 / 20;
  * cells' sizes; the laws are filmDrainStep's (wgsl/fluid/filmDrain.ts) written
  * out here, on its own constants, so a constant that moves moves this.
  */
-function lives(s, kick, seconds, drums) {
+function lives(s, seconds, rate) {
   const seeds = foamSeeds(makeRng(7, 'foam lay').float, 2, N).filter((q) => Math.hypot(q.x - 0.5, q.y - 0.5) < 0.5);
   const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const films = [];
@@ -84,19 +115,18 @@ function lives(s, kick, seconds, drums) {
   }
   const mu = LIQUID_DENSITY * thinGapViscosity(s.gapThickness ?? THIN_GAP_THICKNESS);
   const rng = makeRng(11, 'foam holes').float, dx = DISH_METRES / N;
+  const bar = rate ? beat(s, rate) : [{ pop: s.filmPop, tension: s.oilTension, since: Infinity }], dt = 1 / FPS;
   const out = films.map((R) => {
-    const slow = FILM_DRAIN_FACTOR * s.filmHold * mu * R * R / (REST_GAP_METRES * s.oilTension * OIL_TENSION_SIGMA);
+    const slow = FILM_DRAIN_FACTOR * s.filmHold * mu * R * R / (REST_GAP_METRES * OIL_TENSION_SIGMA);
     const cells = 3 * R / dx;   // the film's length, one cell's radius, by the three water cells across it
     let u = 0;
-    for (let t = 0; t < seconds; t += DT) {
-      const since = drums ? t % BEAT : Infinity;
-      const gate = since < OPEN ? 1 : Math.exp(-(since - OPEN) / Math.max(1e-3, kick?.release ?? 1e-3));
-      const pop = Math.min(1, s.filmPop + (kick?.depth ?? 0) * (drums ? gate : 0));
-      const wind = DT * filmPopMobility(pop) / slow;
-      if (u >= 0.92) return { t, on: since < 0.2 };
+    for (let i = 0; i < seconds * FPS; i++) {
+      const t = i / FPS, { pop, tension, since } = bar[i % bar.length];
+      const wind = dt * filmPopMobility(pop) * tension / slow;
+      if (u >= 0.92) return { t, on: since < 0.3 };
       if (pop > 0 && u >= POP_FLOOR_U) {
         const hole = Math.min(1, POP_HOLES * POP_THIN * dx * R * R * wind * Math.exp(-POP_BARRIER * (1 / u - 1)));
-        if (rng() < 1 - (1 - hole) ** cells) return { t, on: since < 0.2 };
+        if (rng() < 1 - (1 - hole) ** cells) return { t, on: since < 0.3 };
       }
       const held = Math.max(0, 1 - s.filmStick * u / STICK_FILM_U);
       u += wind * (pop > 0 ? held * POP_THIN * (1 - u) ** 3 : held);
@@ -108,10 +138,12 @@ function lives(s, kick, seconds, drums) {
   return { n: out.length, gone, onBeat: burst.length ? burst.filter((f) => f.on).length / burst.length : 0 };
 }
 
-/** What C asks: the first minute nearly whole, a twentieth to a third gone in a four-minute song, and the drum's 0.2 s of each half second (two fifths of the time) holding three in five of the bursts. */
-const lasts = (r) => r.gone(60) <= 0.03 && r.gone(240) >= 0.05 && r.gone(240) <= 0.35 && r.onBeat >= 0.6;
-const say = (r) => `${r.n} films; gone at 1, 2, 4 minutes: ${[60, 120, 240].map((t) => (100 * r.gone(t)).toFixed(0) + '%').join(', ')}; ${(100 * r.onBeat).toFixed(0)}% of them with the kick`;
+/** What C asks, at each tempo: two minutes nearly whole, at most a fifth gone in a four-minute song, and somebody who stays eight minutes sees some burst. */
+const TEMPI = [1.5, 2, 3];
+const lasts = (rs) => rs.every((r) => r.gone(60) <= 0.03 && r.gone(120) <= 0.05 && r.gone(240) <= 0.2 && r.gone(480) >= 0.1);
+const song = (s) => TEMPI.map((rate) => lives(s, 480, rate));
 const pct = (x) => `${(100 * x).toFixed(0)}%`;
+const say = (rs) => `${rs[0].n} films; gone at 1, 2, 4, 8 minutes: ${rs.map((r, i) => `${60 * TEMPI[i]} a minute ${[60, 120, 240, 480].map((t) => pct(r.gone(t))).join(', ')}`).join('; ')}`;
 
 for (const id of FOAMS) {
   const s = shipped(id), cords = s.sceneMappings ?? [];
@@ -122,15 +154,17 @@ for (const id of FOAMS) {
   const kick = cords.find((c) => c.setting === 'filmPop' && c.source === 'hits' && c.depth > 0);
   check(`B. ${id}'s films cling and burst, and burst on a drum`, s.filmHold > 0 && s.filmStick > 0 && s.filmPop > 0 && !!kick,
     `Film Hold ${s.filmHold}, Sticky Films ${s.filmStick}, Film Popping ${s.filmPop}, ${kick ? `${kick.feature} on it ${kick.depth}` : 'no drum on it'}`);
-  const song = lives(s, kick, 240, true);
-  check(`C. ${id} lasts a song, and loses a cell on the beat now and then`, lasts(song), say(song));
-  const quiet = lives(s, kick, 600, false);
+  const rs = song(s);
+  // At 90 a minute the 0.3 s after a kick is 45% of the time, so 60% of the bursts there is the drum's doing; at 180 it is 90% and says nothing.
+  check(`C. ${id} lasts a song, and loses a cell on the beat now and then`, lasts(rs) && rs[0].onBeat >= 0.6, `${say(rs)}; at ${60 * TEMPI[0]} a minute ${pct(rs[0].onBeat)} of them with the kick`);
+  const quiet = lives(s, 600, 0);
   check(`D. ${id} stands in silence for ten minutes`, quiet.gone(600) <= 0.1, `${pct(quiet.gone(600))} of its films gone`);
 }
 {
-  const s = { ...shipped('foam-cells'), filmStick: 0.5 };
-  const never = lives({ ...s, filmPop: 0 }, null, 240, true), soon = lives({ ...s, filmPop: 0.5 }, { depth: 0.35, release: 0.12 }, 240, true);
-  check('C can tell: a foam that never bursts and one gone in a minute both fail it', !lasts(never) && !lasts(soon), `never: ${say(never)}. Soon: ${say(soon)}`);
+  const s = shipped('foam-cells'), cord = (depth) => s.sceneMappings.map((c) => (c.setting === 'filmPop' ? { ...c, depth } : c));
+  const never = song({ ...s, filmPop: 0, sceneMappings: cord(0) }), first = song({ ...s, filmStick: 0.5, filmPop: 0.15, sceneMappings: cord(0.35) });
+  check('C can tell: a foam that never bursts and the one a Mac filmed coming apart both fail it', !lasts(never) && !lasts(first) && first[1].gone(60) < 0.15 && first[1].gone(120) > 0.5,
+    `never: ${say(never)}. Filmed: ${say(first)}`);
 }
 const others = PRESETS.filter((p) => !FOAMS.includes(p.id) && ((p.settings.filmStick ?? 0) > 0 || (p.settings.filmPop ?? 0) > 0 || (p.settings.sceneMappings ?? []).some((c) => c.setting === 'filmStick' || c.setting === 'filmPop')));
 check(`B. no other look of the ${PRESETS.length} has either dial up`, others.length === 0, others.map((p) => p.id).join(', '));
