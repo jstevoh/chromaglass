@@ -27,7 +27,11 @@ The six were scored twice: with the first version of the rule (15 breakdowns, 11
 
 **What it costs.** A record played to a microphone or an interface is heard as a stage. On 62 songs about a fifth of its drops, breakdowns and builds change, most in a song's first or last 20 seconds, and new songs heard go from 44 to 36 of 58 with 12 false in place of 8.
 
+**And the pull request's own run.** A change to the ear runs every sound check, and GitHub's job was cut off at its 35 minutes with nine of them to go and none red. Eleven of the minutes were `npm run desk`, which fades every look into every other on one core, and grows with the square of the looks. The two loops are now `scripts/deskPairs.mjs`, spread over the cores: 4 min 22 s here for 15 min 12 s (other checks ran beside both), all 67 lines and every printed figure the same. The job may take 50 minutes. The row for this check also took `docs/checks-map.md` over the 102,400 bytes a file may have (102,846), so the nine rows for what the app hears are now `docs/checks-map-sound.md`, moved word for word: 99,159 bytes left and 4,327 in the new file, found by the same grep.
+
 ## Found
+
+- **19ak-20f** (S, open): a pull request that touches the ear still waits about half an hour for one job that runs the sound checks one after another. Two jobs side by side, or two checks at a time, would halve it.
 
 - **14z-18** (S, open): a song far quieter than the night so far is learned slowly. Up to about 8 dB down it starts on time and keeps its drop, but its breakdown can be missed; 16 dB down in a loud hall that can take a minute, the ear finding few kicks there. Learning on three kicks, on six seconds or on any beat was tried on the four shows and let the talk back in (12 to 48 breakdowns for 10). A breakdown more than 13 dB under the band is also taken for a stop, and the return from it for a new song.
 - **14z-19** (S, open): a drum or a bass string struck between songs as hard as in them still reads as the band, and is most of the false drops left. The first gap of a night may still start one song on talk.
