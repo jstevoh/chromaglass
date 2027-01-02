@@ -115,13 +115,13 @@ const src = (p) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').repl
 {
   const run = (tell, arrives) => {
     const ride = new SettingRide();
-    ride.observe({ lumia: 0.2 });
-    ride.setKeyOverlay('lumia', 0.5);
-    if (tell) ride.toldReact({ lumia: 0.5 });
+    ride.observe({ rowLevel: 0.2 });
+    ride.setKeyOverlay('rowLevel', 0.5);
+    if (tell) ride.toldReact({ rowLevel: 0.5 });
     // The timer steps on before React has rendered what it was told.
-    ride.setKeyOverlays({ lumia: 0.52 });
-    ride.observe({ lumia: arrives });
-    return ride.readKeyOverlay('lumia');
+    ride.setKeyOverlays({ rowLevel: 0.52 });
+    ride.observe({ rowLevel: arrives });
+    return ride.readKeyOverlay('rowLevel');
   };
   const told = run(true, 0.5), untold = run(false, 0.5), edited = run(true, 0.9);
   check('echo: React rendering the fade\'s own flush a tick late leaves the overlay where the fade has it', told === 0.52,
@@ -192,15 +192,15 @@ const src = (p) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').repl
 // ── The audience's view hears every overlay ────────────────────────────
 {
   const ride = new SettingRide();
-  const live = { dimmer: 1, lumia: 0 };
+  const live = { dimmer: 1, rowLevel: 0 };
   ride.observe(live);
   let heard = 0;
   const quiet = ride.news(() => { heard++; });
   const steps = [
-    ['a Go\'s tick', () => ride.setFadeOverlay({ dimmer: 0.5, lumia: 0 })],
-    ['a row fade\'s press', () => ride.setKeyOverlay('lumia', 0.2)],
-    ['a row fade\'s tick', () => ride.setKeyOverlays({ lumia: 0.3 })],
-    ['a hand taking a key', () => ride.clearKeyOverlay('lumia')],
+    ['a Go\'s tick', () => ride.setFadeOverlay({ dimmer: 0.5, rowLevel: 0 })],
+    ['a row fade\'s press', () => ride.setKeyOverlay('rowLevel', 0.2)],
+    ['a row fade\'s tick', () => ride.setKeyOverlays({ rowLevel: 0.3 })],
+    ['a hand taking a key', () => ride.clearKeyOverlay('rowLevel')],
     ['a Send to wall\'s tick', () => ride.setWallOverlay({ dimmer: 0.7 })],
     ['a fader\'s write', () => ride.write('dimmer', 0.6)],
   ];
