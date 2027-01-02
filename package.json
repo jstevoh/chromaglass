@@ -546,6 +546,7 @@
     "rimshadow": "node scripts/rimshadow.mjs",
     "lensreal": "node scripts/lensreal.mjs",
     "polymerstress": "node scripts/polymerstress.mjs",
+    "polymerlook": "esbuild scripts/polymerlook.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/polymerlook.mjs && node node_modules/.cache/polymerlook.mjs",
     "surface": "node scripts/surface.mjs",
     "flower": "node scripts/flower.mjs",
     "encode": "node scripts/encode.mjs",

@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/**
+ * What the two Polymer looks show on a playing plate (PLAN 34a-22-polymer):
+ * how much of the dish is in the colours of a stress, and how much it moves.
+ *
+ *   npm run build && npm run polymerlook                 # a real GPU, about a minute
+ *   npm run polymerlook -- --looks=polymer-whip --patch='{"globalSpeed":0.03}'
+ *   npm run polymerlook -- --shots=<dir>                 # and a picture of each sample
+ *
+ * `npm run polymerstress` proves the liquid and its optics on flows it makes.
+ * It cannot see a look whose own flow never pulls the threads: the first
+ * films of the rebuilt lens had Polymer Whip at the pale end of the first
+ * colours and all but still after two seconds, and Velvet Whip with a flat
+ * grey disc over the middle two fifths, and every line of that check green.
+ *
+ * So this opens the app itself on each look, lets it run, and reads the
+ * stretch the solver carries and the gap it is carried in, which together are
+ * the lag at every cell. The colour of a lag is the lens's own table. From
+ * those, over the round dish:
+ *
+ *   coloured   the share of the dish whose colour has a chroma a person calls
+ *              a colour (its primaries a quarter of full light apart)
+ *   washed     the share past 1800 nm, where the orders overlap toward grey
+ *   dark       the share under 90 nm, which reads as black
+ *   moves      the mean change of a cell's light over one second
+ */
+import { chromium } from 'playwright';
+import { launchChromium, port, untilServing } from './chromium.mjs';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { retarderColour } from '../src/lib/polar.ts';
+import { polymerRetardance } from '../src/lib/polymer.ts';
+import { DISH_GAP_FIELD_METRES, DISH_METRES } from '../src/lib/turntable.ts';
+import { POLYMER_PASSES } from '../src/gpu/wgsl/lenses/polymer.ts';
+
+const opt = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
+const looks = opt('looks', 'polymer-whip,velvet-whip').split(',');
+const patches = JSON.parse(opt('patches', 'null')) ?? [JSON.parse(opt('patch', 'null'))];
+const settle = Number(opt('settle', 5)), samples = Number(opt('samples', 5)), shots = opt('shots', ''), music = process.argv.includes('--music');
+if (shots) mkdirSync(shots, { recursive: true });
+/** The least of the dish in colour, the most of it washed to grey, and the least change a second, in each look. */
+const BARS = { coloured: 0.45, washed: 0.15, moves: 0.03 };
+
+let failed = 0;
+const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
+const PORT = port(4730, 'POLYMERLOOK_PORT');
+const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: 'ignore' });
+const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
+process.on('exit', stop);
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => process.exit(130));
+await untilServing(`http://localhost:${PORT}/`, { child: server });
+
+/** In the page: the stretch and the gap on the stress field's own cells, and the speed there in metres a second. */
+const read = async () => {
+  const fluid = window.chromaglassDebug().fluids?.[0], g = fluid?.gpu, P = g?.polymerPlate;
+  if (!P) return null;
+  const d = g.device, t = P.field, n = t.width, buf = d.createBuffer({ size: n * n * 16, usage: 9 });
+  const enc = d.createCommandEncoder();
+  enc.copyTextureToBuffer({ texture: t }, { buffer: buf, bytesPerRow: n * 16 }, [n, n]);
+  d.queue.submit([enc.finish()]);
+  const [sq, vel] = await Promise.all([g.readSqueeze(), g.readField('vel'), buf.mapAsync(1)]);
+  const c = new Float32Array(buf.getMappedRange().slice(0)); buf.destroy();
+  const [travel, , seconds, dish] = P.nums, L = g.L;
+  const out = [];
+  for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) {
+    const x = (i + 0.5) / n, y = (j + 0.5) / n, k = (j * n + i) * 4, r = Math.hypot(x - 0.5, y - 0.5);
+    if (r > 0.46) { out.push(null); continue; }
+    const q = (m) => Math.min(m - 1, Math.floor(y * m)) * m + Math.min(m - 1, Math.floor(x * m));
+    const v = q(L) * 4;
+    out.push([r, Math.hypot(c[k] - c[k + 2], 2 * c[k + 1]), sq.gap[q(sq.n)], Math.hypot(vel[v], vel[v + 1]) * travel * dish / Math.max(seconds, 1e-6)]);
+  }
+  return { cells: out, detail: window.chromaglassSettings().physicsLensDetail, adapter: window.chromaglassDebug().status?.renderer, steps: window.chromaglassDebug().status?.stepsPerSec };
+};
+const at = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(q * (a.length - 1))] : NaN);
+const mean = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
+
+const browser = await launchChromium(chromium);
+try {
+  for (const look of looks) for (const [pi, patch] of patches.entries()) {
+    const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
+    page.on('pageerror', (e) => console.log('  page:', e.message.slice(0, 160)));
+    await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${look}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.chromaglassDebug?.().fluids?.[0]?.gpu?.polymerPlate, null, { timeout: 30000 });
+    if (patch) await page.evaluate((p) => window.chromaglassSettings(p), patch);
+    if (music) { await page.mouse.click(480, 360); await page.evaluate(() => window.chromaglassMusic?.()); }
+    await page.waitForTimeout(settle * 1000);
+    const rows = [], changes = [], names = [];
+    let last = null, told = null;
+    for (let k = 0; k < samples; k++) {
+      const r = await page.evaluate(read);
+      if (shots) await page.screenshot({ path: join(shots, `${look}-${pi}-${k}.png`) });
+      if (!r) { await page.waitForTimeout(1000); continue; }
+      told = r;
+      const scale = POLYMER_PASSES * (0.45 + 1.1 * (r.detail ?? 0.5));
+      const cells = r.cells.map((c) => c && { r: c[0], lag: scale * polymerRetardance(c[1], c[2] * DISH_GAP_FIELD_METRES), speed: c[3] * 1000, gap: c[2] * DISH_GAP_FIELD_METRES * 1000 });
+      for (const c of cells) if (c) { c.rgb = retarderColour(Math.min(c.lag, 3000)); c.chroma = Math.max(...c.rgb) - Math.min(...c.rgb); }
+      rows.push(...cells.filter(Boolean));
+      if (last) changes.push(mean(cells.flatMap((c, i) => (c ? c.rgb.map((v, q) => Math.abs(v - last[i].rgb[q])) : []))));
+      last = cells;
+      await page.waitForTimeout(1000);
+    }
+    await page.close();
+    const share = (rs, f) => rs.filter(f).length / Math.max(1, rs.length);
+    const tell = (rs) => `lag ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.lag), q).toFixed(0)).join('/')} nm, speed ${[0.1, 0.5, 0.9].map((q) => at(rs.map((c) => c.speed), q).toFixed(2)).join('/')} mm/s, gap ${at(rs.map((c) => c.gap), 0.5).toFixed(2)} mm`;
+    const coloured = share(rows, (c) => c.chroma > 0.25 && c.lag < 1800), washed = share(rows, (c) => c.lag > 1800), dark = share(rows, (c) => c.lag < 90), moves = mean(changes);
+    console.log(`\n${look}${patch ? ` ${JSON.stringify(patch)}` : ''}${music ? ' (music)' : ''}   ${told?.adapter ?? 'no plate'}, ${Number(told?.steps).toFixed(0)} steps/s`);
+    console.log(`  whole   ${tell(rows)} (the tenth, the middle, the ninetieth)`);
+    console.log(`  middle  ${tell(rows.filter((c) => c.r < 0.18))}`);
+    console.log(`  outer   ${tell(rows.filter((c) => c.r > 0.32))}`);
+    check(`${look}: the dish is in the colours of its stress`, coloured > BARS.coloured, `${(coloured * 100).toFixed(0)}% coloured (bar: over ${BARS.coloured * 100}%), ${(dark * 100).toFixed(0)}% dark, moves by second ${changes.map((v) => v.toFixed(3)).join(' ')}`);
+    check(`${look}: and not past them, into grey`, washed < BARS.washed, `${(washed * 100).toFixed(0)}% past 1800 nm (bar: under ${BARS.washed * 100}%)`);
+    check(`${look}: and the picture keeps moving`, moves > BARS.moves, `a cell's light changes ${moves.toFixed(3)} of full in a second (bar: over ${BARS.moves})`);
+  }
+} finally { await browser.close(); stop(); }
+console.log(failed ? `\n${failed} failed` : '\nall ok');
+process.exit(failed ? 1 : 0);
