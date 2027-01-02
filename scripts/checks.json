@@ -7341,7 +7341,11 @@
         "GPU, so it runs here on software WebGPU rather",
         "than in the Mac's queue, last in browser2 (browser4 since PLAN.md 19ak-40, after shelf's build), after the part's builds of",
         "the site. A new kernel in an opening that turns this red belongs behind",
-        "the show (src/gpu/fluid/behind.ts), not in a higher number."
+        "the show (src/gpu/fluid/behind.ts), not in a higher number. Its second",
+        "line (PLAN 19ak-30e): no pipeline of Classic's opening is built on a",
+        "frame, read from the page's ledger to two seconds past the first step.",
+        "Main read one, the bead rings' mask, packed for a frame drawn before the",
+        "first step told the bead field it was drops (src/engine/frame/present.ts)."
       ]
     },
     {
@@ -9687,6 +9691,28 @@
         "Classic's byte for byte and finished (every shot has the dimmer at a half,",
         "which only the finish applies), and the lens's own picture (9 levels from",
         "Classic) back once it can be. The lab, half a minute."
+      ]
+    },
+    {
+      "name": "The effects a look turns on are built before they are drawn",
+      "shard": "open",
+      "run": "npm run fxprep",
+      "timeout": 8,
+      "why": [
+        "The Mac's startup on 2027-01-01 read seventeen pipelines built on a frame",
+        "across the 32 looks, one three days before (PLAN 19ak-30e). Fifteen were",
+        "Living Matter's nine and the optics' six, compiled in each pass's",
+        "constructor on the first frame a look wanted it; one the oil's wall across",
+        "the gap (`oilMeniscus`), on no prepare list; and the poured picture's",
+        "three, merged the next day, would have stopped the frame a logo comes up.",
+        "All four now say what they draw with in a `prepare` the show builds ahead:",
+        "waited for when the look opens on them, behind the show otherwise. In the",
+        "lab's page, where a software device holds: made after the list is built",
+        "the three passes build nothing on a frame (eighteen with the list's lines",
+        "out), every pipeline",
+        "they ask for is listed, each kind of opening waits for its own and no",
+        "more, and the solver's ask for the oil's wall builds nothing. The lab,",
+        "half a minute."
       ]
     },
     {
