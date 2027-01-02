@@ -38,7 +38,9 @@ import { analysePcm } from '../src/lib/audioFeatures.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
 import { SoundLearn, runTrigger } from '../src/lib/soundLearn.ts';
 import { SongShape } from '../src/lib/songShape.ts';
-import { BarGrid } from '../src/lib/barGrid.ts';
+import { BarGrid, OFF_THE_BEAT, STRONG_BEAT, WEAK_BEAT } from '../src/lib/barGrid.ts';
+import { followBar } from '../src/lib/beatFollow.ts';
+import { playStyle } from './rhythmstyles.mjs';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { MelodyWalk, melodyLine } from '../src/lib/melodyWalk.ts';
 import { Modulators } from '../src/lib/modulators.ts';
@@ -409,6 +411,302 @@ function throughTheClocks(readings, bindings) {
   check('and heard on the onset as well as predicted ahead of it, as many kicks as the bare engine claims',
     heard > 0 && ahead > 0 && k.found === bare,
     `${heard} heard, ${ahead} predicted; ${k.found} kicks through the clocks, ${bare} through the engine alone`);
+}
+
+// ── Each bar follows the bar grid (PLAN 57-35) ────────────────────────────
+
+const BAR_ONLY = [T('bar', PRESET_NEXT)];
+const LIVE_ORIGIN_MS = 3_600_000;
+const BAR_MAX_MISSED = 2;
+
+function playWithBar(readings, bindings, { placeOffset = 0, forceNullPlace = false, useFollow = true, trust = DEFAULT_SETTINGS.beatPrediction, lead = LEAD_MS } = {}) {
+  const engine = new SoundLearn();
+  const beat = new BeatClock();
+  const grid = new BarGrid();
+  const fires = [];
+  let lastKickAt = null;
+  let firstPlaceMs = null;
+  let seenBeats = 0;
+  readings.forEach((r, f) => {
+    const now = (f * 1000) / FPS;
+    const kickAt = r.beat?.at ?? r.onsets.kick.at ?? null;
+    let heardAt = null;
+    if (kickAt !== null && kickAt !== lastKickAt) {
+      lastKickAt = kickAt;
+      heardAt = Math.min(now, kickAt * 1000);
+    }
+    beat.update(now, useFollow ? heardAt : (r?.onsets.kick.hit ? now : null), trust, lead, kickAt === r.onsets.kick.at);
+    grid.update(r, r.time);
+    if (useFollow) followBar(beat, grid, r, undefined, trust, now, 0);
+    const bar = grid.now;
+    const place = forceNullPlace || bar.place === null ? null : (bar.place + placeOffset) % bar.beats;
+    if (bar.place !== null && !forceNullPlace && firstPlaceMs === null) firstPlaceMs = now;
+    if (bar.place !== null) seenBeats = bar.beats;
+    const view = {
+      period: beat.period,
+      nextBeat: beat.nextBeat,
+      locked: beat.isLocked(now, trust),
+      leadMs: lead,
+      barBeatAt: bar.beatAt !== null ? now + (bar.beatAt - r.time) * 1000 : null,
+      barPeriod: bar.period * 1000,
+      barPlace: place,
+      barBeats: bar.beats,
+    };
+    for (const x of engine.step(now, r, view, bindings)) fires.push({ ...x, frame: f });
+  });
+  return { fires, firstPlaceMs, seenBeats };
+}
+
+function throughTheClocksBar(readings, bindings, { live = false, originMs = LIVE_ORIGIN_MS, tempoRef = undefined } = {}) {
+  const box = (v) => ({ current: v });
+  const fires = [];
+  let firstPlaceMs = null;
+  let seenBeats = 0;
+  const settings = { ...DEFAULT_SETTINGS };
+  const refs = {
+    c01: (v) => Math.max(0, Math.min(1, v)), fluidsRef: box([]), isAutomatedRef: box(false), isActiveRef: box(true),
+    evolveLoudRef: box(0), kickRef: box({ kick: false, predicted: false }), beatClockRef: box(new BeatClock()),
+    songShapeRef: box(new SongShape()), melodyQueueRef: box([]), melodyLineRef: box(melodyLine(null)), songClockRef: box(0),
+    barGridRef: box(new BarGrid()), phraseRef: box({ drive: 1, gust: 0, drift: 0.5 }), paceNowRef: box({ ...PACE_NEUTRAL }),
+    simMsRef: box(2), modRef: box(new Modulators(rng(3))), soundLearnRef: box(new SoundLearn()), hitSourceRef: box(new HitSource()),
+    soundBindingsRef: box(bindings), tempoMulRef: box(1), tempoRef, drawGate: { lastDraw: 0 }, governorRef: box(null),
+    stepClockRef: box(null), lastStampRef: box(0), lastTimeRef: box(0), stepsPerSecRef: box(FPS), catchUpRef: box(0),
+    stepFramesRef: box([0, 0, 0, 0]), lateStepFramesRef: box(0), frameBubblesRef: box(0), paceTargetRef: box({ ...PACE_NEUTRAL }),
+    simulationTimeRef: box(0), wanderClockRef: box(0), loudnessRef: box(0), kickCountRef: box(0),
+    heardKicksRef: box({ n: 0, lastAt: null }), melodyWalkRef: box(new MelodyWalk()), songEventsRef: box([]), songSeqRef: box(0),
+    emit: () => {}, phrasingRef: box(new Phrasing(rng(5))),
+  };
+  const step = refs.soundLearnRef.current.step;
+  refs.soundLearnRef.current.step = function (...args) {
+    const list = step.apply(this, args);
+    for (let i = 0; i < list.length; i++) fires.push({ ...list[i] });
+    return list;
+  };
+  const tickFrame = makeTick(refs);
+  const rendering = live ? null : { fps: FPS, stepRate: FPS, frame: 0 };
+  const shiftS = live ? originMs / 1000 : 0;
+  const shiftOnset = (o) => (o && o.at !== null ? { ...o, at: o.at + shiftS } : o);
+  const realNow = performance.now;
+  let fakeNow = originMs;
+  if (live) performance.now = () => fakeNow;
+  else beginFixedClock(FPS);
+  try {
+    readings.forEach((raw, f) => {
+      const r = live ? {
+        ...raw,
+        time: raw.time + shiftS,
+        onsets: Object.fromEntries(Object.entries(raw.onsets).map(([k, o]) => [k, shiftOnset(o)])),
+        ...(raw.beat ? { beat: shiftOnset(raw.beat) } : {}),
+      } : raw;
+      if (live) fakeNow = originMs + (f * 1000) / FPS;
+      else { tickFixedClock(); rendering.frame = f; }
+      tickFrame(rendering, 1 / FPS, { bass: 0.5, mid: 0.4, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0, features: r }, settings);
+      const bar = refs.barGridRef.current.now;
+      if (bar.place !== null && firstPlaceMs === null) firstPlaceMs = live ? fakeNow - originMs : r.time * 1000;
+      if (bar.place !== null) seenBeats = bar.beats;
+    });
+  } finally {
+    if (live) performance.now = realNow;
+    else endFixedClock();
+  }
+  const shifted = live ? fires.map(x => ({ ...x, at: x.at - originMs })) : fires;
+  return { fires: shifted, firstPlaceMs, seenBeats };
+}
+
+function judgeBarOnOne(fires, truth, firstPlaceMs, maxMissed = BAR_MAX_MISSED) {
+  const ones = truth.beats.filter((_, i) => truth.beatInBar[i] === 0);
+  const lastBeatMs = ms(truth.beats[truth.beats.length - 1]);
+  const onesAfter = firstPlaceMs === null ? [] : ones.filter(t => ms(t) > firstPlaceMs);
+  // Stop at the song's last beat (+40 ms), like `during()` above, so the next
+  // bar coasting past the end of the 40-bar truth does not read as a stray.
+  const firesAfter = firstPlaceMs === null ? [] : fires.filter(x => x.at >= firstPlaceMs && x.at <= lastBeatMs + 40);
+  const c = claim(firesAfter, onesAfter, LEAD_MS + 40, 40);
+  const missed = onesAfter.length - c.found;
+  const gaps = firesAfter.slice(1).map((x, i) => x.at - firesAfter[i].at);
+  const allPredicted = firesAfter.every(x => x.predicted);
+  const ok = firstPlaceMs !== null && onesAfter.length >= 10 && c.strays.length === 0 && c.twice.length === 0
+    && missed <= maxMissed && allPredicted;
+  return {
+    ok, ones: onesAfter.length, found: c.found, missed, elsewhere: c.strays.length, twice: c.twice.length,
+    minGap: gaps.length ? Math.min(...gaps) : NaN, maxGap: gaps.length ? Math.max(...gaps) : NaN,
+  };
+}
+
+function syntheticReading(tSec, level = 0.8) {
+  return { ...band.readings[0], time: tSec, level, onsets: Object.fromEntries(Object.keys(band.readings[0].onsets).map(k => [k, { hit: false, at: null, strength: 0 }])) };
+}
+
+function runSyntheticBar({ totalMs, periodMs, firstBeatMs = periodMs, barPeriodMs = periodMs, barBeats = 4, barPlaceAt = () => 0, barBeatAtOf = (beat) => beat }) {
+  const engine = new SoundLearn();
+  const fires = [];
+  for (let now = 0; now <= totalMs; now += 1000 / FPS) {
+    const k = Math.max(0, Math.ceil((now - firstBeatMs - 1e-6) / periodMs));
+    const nextBeat = firstBeatMs + k * periodMs;
+    const place = barPlaceAt(nextBeat, k);
+    const view = {
+      period: periodMs,
+      nextBeat,
+      locked: true,
+      leadMs: LEAD_MS,
+      barBeatAt: barBeatAtOf(nextBeat, k),
+      barPeriod: barPeriodMs,
+      barPlace: place,
+      barBeats,
+    };
+    for (const x of engine.step(now, syntheticReading(now / 1000), view, BAR_ONLY)) fires.push({ ...x, beat: nextBeat, k });
+  }
+  return fires;
+}
+
+const MAIN_NULL_BAR_MS = [3950, 5950, 7950, 9950, 11950, 13950];
+const waltz = playStyle('waltz', { bars: 40, seed: 1 });
+const waltzReadings = analysePcm(waltz.pcm, SR, FPS);
+const rock = playStyle('rock', { bars: 40, seed: 1 });
+const rockReadings = analysePcm(rock.pcm, SR, FPS);
+
+{
+  const w = playWithBar(waltzReadings, BAR_ONLY);
+  const j = judgeBarOnOne(w.fires, waltz.truth, w.firstPlaceMs);
+  check('a waltz fires Each bar on the one in three, nowhere else',
+    j.ok && w.seenBeats === 3,
+    `beats=${w.seenBeats}, known at ${fmt(w.firstPlaceMs === null ? NaN : w.firstPlaceMs / 1000)} s; ${j.found}/${j.ones} ones, ${j.missed} missed (max ${BAR_MAX_MISSED}), ${j.elsewhere} elsewhere, ${j.twice} twice; gaps ${fmt(j.minGap)}–${fmt(j.maxGap)} ms`);
+}
+{
+  const r = playWithBar(rockReadings, BAR_ONLY);
+  const j = judgeBarOnOne(r.fires, rock.truth, r.firstPlaceMs);
+  check('rock in four fires Each bar on the one, nowhere else',
+    j.ok && r.seenBeats === 4,
+    `beats=${r.seenBeats}, known at ${fmt(r.firstPlaceMs === null ? NaN : r.firstPlaceMs / 1000)} s; ${j.found}/${j.ones} ones, ${j.missed} missed (max ${BAR_MAX_MISSED}), ${j.elsewhere} elsewhere, ${j.twice} twice; gaps ${fmt(j.minGap)}–${fmt(j.maxGap)} ms`);
+}
+{
+  const plain = play(band.readings, BAR_ONLY).fires.map(x => x.at);
+  const nulled = playWithBar(band.readings, BAR_ONLY, { forceNullPlace: true, useFollow: false }).fires.map(x => x.at);
+  const sameAsMain = plain.length === MAIN_NULL_BAR_MS.length && plain.every((t, i) => t === MAIN_NULL_BAR_MS[i])
+    && nulled.length === MAIN_NULL_BAR_MS.length && nulled.every((t, i) => t === MAIN_NULL_BAR_MS[i]);
+  check('with place null all through, Each bar matches main to the millisecond',
+    sameAsMain,
+    `main [${MAIN_NULL_BAR_MS.join(', ')}]; plain [${plain.join(', ')}]; null-place [${nulled.join(', ')}]`);
+}
+{
+  const bad = playWithBar(rockReadings, BAR_ONLY, { placeOffset: 1 });
+  const j = judgeBarOnOne(bad.fires, rock.truth, bad.firstPlaceMs);
+  check('control: a place one beat off fails the downbeat rule',
+    !j.ok && j.elsewhere > 0 && j.found === 0,
+    `${j.found}/${j.ones} ones, ${j.elsewhere} elsewhere, ${j.missed} missed`);
+}
+{
+  // Trap (1): barPlace is of the beat that FELL (3), while nextBeat is the coming beat (0).
+  const fires = runSyntheticBar({
+    totalMs: 10000,
+    periodMs: 500,
+    barBeats: 4,
+    barPlaceAt: (beat) => ((Math.round(beat / 500) - 1) % 4 + 4) % 4,
+    barBeatAtOf: (beat) => beat - 500,
+  });
+  const places = fires.map(x => Math.round(x.beat / 500) % 4);
+  check('coming beat is asked from barBeatAt, not the last beat that fell',
+    fires.length >= 4 && places.every(p => p === 0),
+    `${fires.length} fires at beats [${fires.map(x => x.beat).join(', ')}], places [${places.join(', ')}]`);
+}
+{
+  // Trap (2): STRONG_BEAT / WEAK_BEAT mean only the half bar is known ("not known" here).
+  const strongEngine = new SoundLearn(), beat = new BeatClock();
+  const strongFires = [];
+  band.readings.forEach((r, f) => {
+    const now = (f * 1000) / FPS;
+    beat.update(now, r?.onsets.kick.hit ? now : null, DEFAULT_SETTINGS.beatPrediction, LEAD_MS);
+    const view = { period: beat.period, nextBeat: beat.nextBeat, locked: beat.isLocked(now, DEFAULT_SETTINGS.beatPrediction), leadMs: LEAD_MS, barBeatAt: now, barPeriod: 500, barPlace: STRONG_BEAT, barBeats: 4 };
+    for (const x of strongEngine.step(now, r, view, BAR_ONLY)) strongFires.push(x.at);
+  });
+  const weakEngine = new SoundLearn(), beat2 = new BeatClock();
+  const weakFires = [];
+  band.readings.forEach((r, f) => {
+    const now = (f * 1000) / FPS;
+    beat2.update(now, r?.onsets.kick.hit ? now : null, DEFAULT_SETTINGS.beatPrediction, LEAD_MS);
+    const view = { period: beat2.period, nextBeat: beat2.nextBeat, locked: beat2.isLocked(now, DEFAULT_SETTINGS.beatPrediction), leadMs: LEAD_MS, barBeatAt: now, barPeriod: 500, barPlace: WEAK_BEAT, barBeats: 4 };
+    for (const x of weakEngine.step(now, r, view, BAR_ONLY)) weakFires.push(x.at);
+  });
+  const offBeatFires = runSyntheticBar({
+    totalMs: 8000, periodMs: 500, barPeriodMs: 500, barBeats: 4,
+    barPlaceAt: () => 0,
+    barBeatAtOf: (beat) => beat - 250,
+  });
+  const same = strongFires.length === MAIN_NULL_BAR_MS.length && strongFires.every((t, i) => t === MAIN_NULL_BAR_MS[i])
+    && weakFires.length === MAIN_NULL_BAR_MS.length && weakFires.every((t, i) => t === MAIN_NULL_BAR_MS[i]);
+  check('STRONG_BEAT and WEAK_BEAT count fours, and OFF_THE_BEAT never fires',
+    same && offBeatFires.length === 0 && OFF_THE_BEAT < 0,
+    `strong [${strongFires.join(', ')}]; weak [${weakFires.join(', ')}]; off-beat fires ${offBeatFires.length}`);
+}
+{
+  // Trap (3): clock and grid an octave apart (half-time and double-time).
+  const halfEven = runSyntheticBar({ totalMs: 12000, periodMs: 1000, firstBeatMs: 1000, barPeriodMs: 500, barBeats: 4, barPlaceAt: () => 0, barBeatAtOf: () => 1000 });
+  const halfOdd = runSyntheticBar({ totalMs: 12000, periodMs: 1000, firstBeatMs: 1500, barPeriodMs: 500, barBeats: 4, barPlaceAt: () => 0, barBeatAtOf: () => 1000 });
+  const halfWaltz = runSyntheticBar({ totalMs: 12000, periodMs: 800, firstBeatMs: 800, barPeriodMs: 400, barBeats: 3, barPlaceAt: () => 0, barBeatAtOf: () => 800 });
+  const doubleFour = runSyntheticBar({ totalMs: 12000, periodMs: 300, firstBeatMs: 600, barPeriodMs: 600, barBeats: 4, barPlaceAt: () => 0, barBeatAtOf: () => 600 });
+  const okEven = halfEven.length >= 5 && halfEven.every(x => ((x.beat - 1000) / 500) % 4 === 0);
+  const okOdd = halfOdd.length === 0;
+  const okWaltz = halfWaltz.length >= 4 && halfWaltz.every(x => ((x.beat - 800) / 400) % 3 === 0);
+  const okDouble = doubleFour.length >= 4 && doubleFour.every(x => ((x.beat - 600) / 600) % 4 === 0);
+  check('octave apart: half-time and double-time land only on true ones and never twice in a bar',
+    okEven && okOdd && okWaltz && okDouble,
+    `4/4 half-even ${halfEven.length} [${halfEven.map(x => x.beat).join(',')}]; half-odd ${halfOdd.length}; 3/4 half ${halfWaltz.length} [${halfWaltz.map(x => x.beat).join(',')}]; 4/4 double ${doubleFour.length} [${doubleFour.map(x => x.beat).join(',')}]`);
+}
+{
+  // Trap (4): both time bases through makeTick (fixed song-time render and live page clock).
+  const fixedW = throughTheClocksBar(waltzReadings, BAR_ONLY, { live: false });
+  const jf = judgeBarOnOne(fixedW.fires, waltz.truth, fixedW.firstPlaceMs);
+  check('through the clocks on a fixed render clock, a waltz fires Each bar on the one',
+    jf.ok && fixedW.seenBeats === 3,
+    `beats=${fixedW.seenBeats}, known at ${fmt(fixedW.firstPlaceMs === null ? NaN : fixedW.firstPlaceMs / 1000)} s; ${jf.found}/${jf.ones} ones, ${jf.missed} missed, ${jf.elsewhere} elsewhere, ${jf.twice} twice`);
+
+  const liveW = throughTheClocksBar(waltzReadings, BAR_ONLY, { live: true, originMs: LIVE_ORIGIN_MS });
+  const jl = judgeBarOnOne(liveW.fires, waltz.truth, liveW.firstPlaceMs);
+  check('through the clocks on a live page clock, a waltz fires Each bar on the one',
+    jl.ok && liveW.seenBeats === 3,
+    `beats=${liveW.seenBeats}, known at ${fmt(liveW.firstPlaceMs === null ? NaN : liveW.firstPlaceMs / 1000)} s; ${jl.found}/${jl.ones} ones, ${jl.missed} missed, ${jl.elsewhere} elsewhere, ${jl.twice} twice`);
+}
+{
+  // Trap (5): transitions counting -> grid (1 beat after a fallback fire) -> counting -> grid.
+  const fires = runSyntheticBar({
+    totalMs: 14000,
+    periodMs: 500,
+    barBeats: 4,
+    barPlaceAt: (_beat, k) => {
+      if (k <= 4) return null;          // counting: fires on k=0, k=4
+      if (k <= 13) return (k - 5) % 4;  // grid locks on k=5 as place 0 (1 beat after k=4!)
+      if (k <= 21) return null;         // grid lost after k=13 fire (place 0); fires k=17, k=21
+      return (k - 22) % 4;              // grid returns on k=22 as place 0 (1 beat after k=21!)
+    },
+  });
+  const gaps = fires.slice(1).map((x, i) => x.beat - fires[i].beat);
+  const ks = fires.map(x => x.k);
+  const noDouble = gaps.every(g => g > 500 * 1.5);
+  const expected = [0, 4, 9, 13, 17, 21, 26];
+  check('transitions between counting and the grid leave no two fires on one beat or two beats running',
+    fires.length === expected.length && expected.every((k, i) => ks[i] === k) && noDouble,
+    `beats k=[${ks.join(', ')}]; gaps [${gaps.join(', ')}] ms`);
+}
+{
+  // Trap (6): Link or a DAW telling a bar of three over a 4/4 song.
+  let seq = 0, lastBeatIdx = -1;
+  const tempoRef = {
+    current: {
+      read(nowMs) {
+        const beatIdx = Math.floor((nowMs - LIVE_ORIGIN_MS) / 500);
+        if (beatIdx < 0) return null;
+        if (beatIdx !== lastBeatIdx) { lastBeatIdx = beatIdx; seq++; }
+        return { period: 500, beatAt: LIVE_ORIGIN_MS + beatIdx * 500, seq, bar: beatIdx % 3, barLen: 3 };
+      },
+    },
+  };
+  const told = throughTheClocksBar(band.readings, BAR_ONLY, { live: true, originMs: LIVE_ORIGIN_MS, tempoRef });
+  const toldOnes = [];
+  for (let b = 0; b * 0.5 < SECONDS - 0.5; b++) if (b % 3 === 0 && b * 500 > 500) toldOnes.push(b * 0.5);
+  const after = told.fires.filter(x => x.at >= 500);
+  const c = claim(after, toldOnes, LEAD_MS + 40, 40);
+  check('a DAW telling a bar of three drives Each bar in three',
+    told.seenBeats === 3 && c.found >= toldOnes.length - 1 && c.strays.length === 0 && c.twice.length === 0,
+    `beats=${told.seenBeats}; ${c.found}/${toldOnes.length} told ones, ${c.strays.length} elsewhere, ${c.twice.length} twice; fires [${after.map(x => Math.round(x.at)).join(', ')}] ms`);
 }
 
 // ── Stopped ───────────────────────────────────────────────────────────────

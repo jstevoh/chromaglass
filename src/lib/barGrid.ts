@@ -4,9 +4,10 @@
  * PLAN §10 step 3 asks for the accents a projectionist plays: a squeeze on
  * the downbeat, not on every kick. That needs the one, and nothing in the
  * show knew it. The beat clock (`beatClock.ts`) runs ahead of the microphone
- * on the kick and knows nothing of bars; sound learn's "Each bar" fires on
- * every fourth beat counted from whenever the clock happened to lock, which
- * is the one a quarter of the time. So this listens for the bar on its own.
+ * on the kick and knows nothing of bars; sound learn's "Every bar" used to
+ * fire on every fourth beat counted from whenever the clock happened to lock,
+ * which is the one a quarter of the time, and now follows `place` here while
+ * it is known (PLAN 57-35). So this listens for the bar on its own.
  *
  * ## The beats: tempo and phase from the last eight seconds
  *
