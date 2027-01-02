@@ -964,7 +964,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let eo = (R.a.z / max(max(g, 0.004) * R.a.w, 1e-9) - R.a.y) * R.a.x;
   let lastP = select(0.0, hsPLast[hsPacked(q.x, q.y, n)], arrayLength(&hsPLast) >= u32(nn) && R.b.y > 0.5);
   let sealed = R.b.x > 0.5;
-  let oilOpen = !sealed && rimC > 0.0 && lastP > eo;
   /*
     Each liquid's sub-face opens only on what stands behind it (PLAN 18g-8i). The solve drove
     both as if the cell's shares held all step, so on the 128² edge lens it asked for liquid
@@ -976,19 +975,48 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the share through the step is c·(1 − e^−C)/C, and what leaves, 1 − e^−C of the cell, is
     never more than it held. C is the last step's (the gradient's, in the fifth N²), as the valve's p′ is.
 
+    Oil also flows in behind as the face lets it out, and on a pressed plate that is nearly all
+    there is: the kicked dish of \`npm run oilkept\` sends about ten cells' worth through a rim
+    cell in one step. Counting only what the cell held, e^−C of it, left a tenth of the face open
+    and shut the rest (b 0.98), while the oil kept coming, and the cell packed to 6.35 of full.
+    So dc/dt = F·c_in − C·c, with F the cells of liquid its inner faces brought in last step (the
+    sixth N²) and c_in the share of the cells upstream, now: the share through the step is
+    w + (c − w)·(1 − e^−C)/C, w = (F/C)·c_in. With nothing behind (F = 0) that is the line above,
+    with as much coming in as going out and the same liquid behind it is c, the whole face is
+    open and the step is main's. The water leaving with it is replaced from behind the same way.
+    The packing goes to 1.03, where main reads 1.12.
+
     The water, in the trough. Drawn back in (p′ < 0) it came at 1 − c of the face however
     little water the trough still had: beside a trough cell 0.96 oil, all but a twenty-fifth of
     what the solve drew in was not there to draw. So that share is what is water of
     the trough's cell beside it (the wetter of two at a corner).
 
-    With both, the oil driven and the oil carried agree to 0.2% at this step, and to 0.001% at a
-    half and a quarter of it, over which the oil lost moves by 1.8%.
+    With these the oil carried is 0.974 of the oil driven at this step and all of it at half the
+    step: what is left is oil that the solve has coming in and going out again within one step,
+    and the carry lets a cell give no more than it holds.
   */
-  let pulls = select(0.0, mob[4 * nn + kq], arrayLength(&mob) >= u32(5 * nn) && R.b.y > 0.5) * S.l * S.disp;
+  let pulls = select(0.0, mob[4 * nn + kq], arrayLength(&mob) >= u32(6 * nn) && R.b.y > 0.5) * S.l * S.disp;
   let gives = select(1.0, (1.0 - exp(-pulls)) / max(pulls, 1e-6), pulls > 1e-3);
-  var oilShare = select(0.0, rimC * gives, oilOpen);
+  var through = 0.0;
+  var behind = rimC;
+  if (pulls > 1e-3 && !sealed) {
+    through = clamp(mob[5 * nn + kq] * S.l * S.disp / pulls, 0.0, 1.0);
+    var came = 0.0;
+    var oilCame = 0.0;
+    for (var ax = 0; ax < 2; ax++) {
+      let va = select(uf.y, uf.x, ax == 0);
+      let nb = q - select(vec2i(0, 1), vec2i(1, 0), ax == 0) * select(-1, 1, va > 0.0);
+      if (nb.x < 0 || nb.y < 0 || nb.x >= n || nb.y >= n || pastOpenRim(nb)) { continue; }
+      came += abs(va);
+      oilCame += abs(va) * clamp(textureLoad(mixT, min(nb * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0);
+    }
+    if (came > 1e-9) { behind = oilCame / came; }
+  }
+  let oilOpen = !sealed && (rimC > 0.0 || through * behind > 0.0) && lastP > eo;
+  var oilShare = select(0.0, min(through * behind + (rimC - through * behind) * gives, 1.0), oilOpen);
   if (sealed && rimC >= 0.5) { oilShare = rimC; }
   var waterShare = 1.0 - rimC;
+  if (oilOpen) { waterShare += through * (rimC - behind) * (1.0 - gives); }
   if (oilOpen && lastP < 0.0) {
     var water = 0.0;
     for (var wf = 0; wf < 4; wf++) {
@@ -1513,8 +1541,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   */
   seen[hsPacked(q.x, q.y, n)] = select(pi * mi / h, 0.0, mob[q.x + q.y * n] < 0.0);
   /*
-    How fast the open rim pulls on this dish cell's oil (PLAN 18g-8i), for the
-    next hsPrep to open no more of the face than the cell can fill: the
+    How fast the open rim pulls on this dish cell's oil and how fast its
+    inner faces fill it (PLAN 18g-8i), for the next hsPrep to open no more of
+    the face than the cell and what comes in behind can fill: the
     oil's own outward velocity, (v − v_J)/(1 − b) + v_J/s_o with v_J its drive
     G·J over the face's gap, summed over the cell's rim faces, face gap over
     cell gap. Times l·disp it is the cells of oil pulled a step.
@@ -1523,24 +1552,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     kernel take twelve minutes against main's twenty seconds.
   */
   let nn = n * n;
-  if (arrayLength(&mob) >= u32(5 * nn)) {
+  if (arrayLength(&mob) >= u32(6 * nn)) {
     let k0 = q.x + q.y * n;
     let mk = mob[k0];
     let so = mob[3 * nn + k0];
     var pull = 0.0;
-    if (mk >= 0.0 && so > 0.0) {
+    var feed = 0.0;
+    if (mk >= 0.0) {
       for (var fo = 0; fo < 4; fo++) {
         let d = RIM_FACES[fo];
         let nb = q + d;
-        if (!hsIn(nb.x, nb.y, n) || mob[nb.x + nb.y * n] >= 0.0) { continue; }
+        if (!hsIn(nb.x, nb.y, n)) { continue; }
         // The four faces' velocities are the ones read above, outward: east, west, north, south as RIM_FACES.
         let vo = select(select(-south, north, fo == 2), select(-west, east, fo == 0), fo < 2);
         let hf = 0.5 * (h + hsGap(textureLoad(sq, nb, 0).r, A.a.x));
+        if (mob[nb.x + nb.y * n] >= 0.0) { feed += max(-vo, 0.0) * hf / h; continue; }
         let vj = -S.n * hsOilEdge(mk, mob[nb.x + nb.y * n], k0, nb.x + nb.y * n, n) / max(hf, 1e-9);
-        pull += max((vo - vj) / max(1.0 - mob[nn + k0], 1e-6) + vj / so, 0.0) * hf / h;
+        pull += max((vo - vj) / max(1.0 - mob[nn + k0], 1e-6) + select(0.0, vj / so, so > 0.0), 0.0) * hf / h;
       }
     }
     mob[4 * nn + k0] = pull;
+    mob[5 * nn + k0] = feed;
   }
 }`,
   };

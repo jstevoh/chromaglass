@@ -45,6 +45,18 @@
       ]
     },
     {
+      "id": "rim-oil-behind-not-counted",
+      "plan": "18g-8i",
+      "fixed": "#2305",
+      "file": "src/gpu/wgsl/thinGap.ts",
+      "find": "    through = clamp(mob[5 * nn + kq] * S.l * S.disp / pulls, 0.0, 1.0);",
+      "replace": "    through = 0.0;",
+      "fault": "A fast press pushes several cells' worth of oil at the rim in one step, the open rim lets out only what its cell held when the step began, and the oil packs in there past full.",
+      "expect": [
+        "The glass pressed on the oil every step keeps every drop of it"
+      ]
+    },
+    {
       "id": "lava-wax-never-laid",
       "plan": "#865",
       "fixed": "616026d",

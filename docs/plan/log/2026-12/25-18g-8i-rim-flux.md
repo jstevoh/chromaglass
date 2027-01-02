@@ -24,7 +24,7 @@ rim face's exact oil flux directly from `mob` (`m`, `b`, `J = s_o·e_o`, `s_o`) 
   only `src` and `mixGap`'s read-only `h0` plane to avoid racing trough writes
   to `mixGap`'s bead planes).
 - Interior faces return immediately with zero extra reads, and a shut oil valve (`s_o = 0`) passes
-  none. The sealed bottle's rim stays shut by `lipShare`'s own line (below).
+  only what the outward flow sweeps with it, and none on a face with a shut part. The sealed bottle's rim stays shut by `lipShare`'s own line (below).
 
 Added `scripts/rimflux.mjs` (`npm run rimflux`, `scripts/checks.json` shard
 `fifth`) measuring the 128² edge lens over 108 steps.
@@ -47,9 +47,9 @@ liquid's share of the rim face as if the shares of the cells beside it held all 
   is `c·(1 − e^−C)/C`, C the cells of oil the face pulled last step. Ratio 0.869 → 0.999.
 
 `hsPrep` writes the oil's share to the mobility buffer's fourth plane (in place of `Ω`, now gone)
-and `hsGradient` writes the pull to a new fifth one. That is four more bytes a cell.
+and `hsGradient` writes the pull to a new fifth one.
 
-Software WebGPU, 128² edge lens:
+Software WebGPU, 128² edge lens, at this point (the share changed once more, in the next section):
 
 | run | carried / driven | ratio |
 | --- | --- | --- |
@@ -62,12 +62,39 @@ Software WebGPU, 128² edge lens:
 | same time, 108 halves | 39.559 / 39.559 | 1.000 |
 | same time, 216 quarters | 39.917 / 39.917 | 1.000 |
 
+**A fast press packed the oil in at the rim (2027-01-02).**
+
+`oilkept` kicks the glass down on a dish of oil, and with the share above its fullest column went to 6.62 times
+full in 18 steps (main 1.125). On that plate about ten cells' worth of liquid crosses a rim face in one step. The share
+counted only the oil the cell held when the step began, so the face was nearly all shut (`b` 0.98) while the oil behind
+kept arriving. The oil that flows in behind goes out too, in the same step: dc/dt = F·c_in − C·c, so the share through
+the step is
+
+    s_o = w + (c − w)·(1 − e^−C)/C,   w = (F/C)·c_in
+
+with F the cells of liquid the cell's inner faces brought last step and c_in the oil in what they brought. F = 0 gives
+the share above, and a rim with no oil at it or behind it keeps its old shares exactly. `hsGradient` writes F to a sixth
+plane, so the buffer is eight bytes a cell more than on main. The carry had two matching faults: its two fall-back bounds
+held a face's outflow to a share of 1 where a packed cell holds more (main's own 1.12 is this; 19ak-113 finds the same),
+and a face whose cell was full could not pass the whole flow. Software WebGPU:
+
+| | `oilkept`, fullest column (at most 1.05) | `rimflux`, carried / driven |
+| --- | --- | --- |
+| main | 1.1217, red | 0.305 (Metal) |
+| the share above | 6.35, red | 53.623 / 53.699, 0.999 |
+| now | 1.0253, 5 of 5 | 55.774 / 57.285, 0.974 |
+| now, at half the step | | 54.061 / 54.061, 1.000 |
+| now, with the oil behind not counted | 2.0342, red | |
+
+The 2.6% left at the whole step is oil the solve has coming in and going out within one step, more than the cell holds
+to give; at half the step it is gone. The half-step line reads 1.643% (at most 5%).
+
 Check changes: `rimflux` adds up what the solve drives from the oil's open share `s_o` the solve used, where
 it took all of `c`. With `s_o = c` and `b = 0` the two sums are the same. The 10% bar did not move. A new line halves the
-time step over the same time and holds the oil lost to 5% (it read −0.904%). 4/4 in software WebGPU;
-the Metal readings are below. The owner approved the changed sum on 2027-01-02. Each fault put back alone turns it red
-(both are in `scripts/mutants.json`): the oil's share back at `c` reads 0.866 (3/4), the trough's water not
-counted reads 0.359 and −6.778% at half the step (2/4).
+time step over the same time and holds the oil lost to 5% (it reads 1.643%). 4/4 in software WebGPU;
+the Metal readings are below. The owner approved the changed sum on 2027-01-02. Each fault put back alone turns a
+check red (all three are in `scripts/mutants.json`): the oil's share back at `c` reads 0.866 (3/4), the trough's water not
+counted reads 0.363 and −6.549% at half the step (2/4), and the oil behind not counted turns `oilkept` red (2.0342).
 
 `rimhold`'s lenses over their first 120 steps, `main` (4b9a22544) against this branch, oil kept in the
 dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow there, so that is the Mac reading below, as are its pours):
@@ -77,19 +104,21 @@ dish (software WebGPU; its full six seconds are 3240 steps a lens, too slow ther
 | light glass, at the edge | 100.00% | 100.00% |
 | light glass, on the diagonal | 100.00% | 100.00% |
 | standard glass, in the middle | 100.00% | 100.00% |
-| standard glass, at the edge | 64.01% | 72.84% |
-| standard glass, on the diagonal | 81.46% | 92.09% |
-| light glass, a hundredth of the tension | 82.76% | 85.78% |
+| standard glass, at the edge | 64.01% | 71.48% |
+| standard glass, on the diagonal | 81.46% | 91.32% |
+| light glass, a hundredth of the tension | 82.76% | 85.71% |
 
 So what the rim held it still holds, and oil the glass squeezes out now leaves more slowly than on `main`.
 
-**On Metal, 2027-01-02, each once on one Mac** (the branch at 6a7ed9f7f, whose shaders are 40ed274e9's; main at 4b9a22544):
+**On Metal, 2027-01-02, each once on one Mac** (the branch at 6a7ed9f7f, whose shaders are 40ed274e9's; main at 4b9a22544).
+These are of the share before the fast press was counted, so they are owed again at the head (`docs/plan/needs/18g-8i-mac.md`):
 
 - `rimflux` 4/4: carried 53.626 of 53.703 (0.999), the half step -0.898%, oil kept to 0.000%.
 - `rimhold` 8/8: the light glass keeps 99.9% at the edge and 100.0% on the diagonal, the middle 100.0%, the weak tension
   75.0%; the standard glass is left with 2.4% at the edge and 0.4% on the diagonal; pours 4.35 and 1.36.
 - `sealed` 6/6, every digit as on main. `wgsl` 436 shaders, none refused.
-- `lavaround` crashed on both until #2814. With that, main (dfe6fe07c) passes 10 of 10 and 40ed274e9 passed 9.
+- `lavaround` crashed on both until #2814. With that, main (dfe6fe07c) passes 10 of 10, 40ed274e9 passed 9 and ed6f2bc36,
+  with the seal repaired (below), 10 of 10: the lip opened on purpose loses 12.15%.
 
 **The lamp's seal had a check that could not fail.** The line `lavaround` lost here opens the lamp's lip on purpose, to see
 that its meter reads a leak: main's disc lost 13.02%, this branch's 0.00%. It opens the lip by taking out `lipShare`'s one
@@ -102,9 +131,15 @@ line for a sealed dish, and `rimOilFlux` had a second such line above it, so not
 | 40ed274e9 | 0.000% | 3232.956 |
 | now | 0.731% | 3232.956 |
 
-As shipped the three plates hold the same oil in every cell to a millionth at every reading, so a sealed lamp plays as it did.
+As shipped the three plates hold the same oil in every cell to a millionth at every reading in software WebGPU. On Metal they part in the last bit within the first second (no cell differs between
+two runs of one build; main against ed6f2bc36 differs by 5e-4 at 1 s) and a lamp's blobs then drift apart, as they do from any
+nudge that small. The wax's free readings of 41, with the wax laid 0, ±1e-6, 2e-6 and 4e-6 over: main 30, 19, 18, 16, 14
+(mean 19.4), ed6f2bc36 17, 25, 24, 20, 18 (mean 20.8). So the 17 against 30 first read there is not a change in the lamp.
 
 **Tried and failed:**
+- Letting the face's share fall as the cell empties inside each carry substep (the exponential in the carry, not in `hsPrep`):
+  the packing went (1.039) but `rimflux` read 0.844, because the solve had already driven the face at the whole-step share.
+- Writing a sealed rim's shut share as exactly 0 or 1 to bring the lamp back bit for bit on Metal: not one cell changed.
 - `rimhold` whole, or one of its lenses whole, in software WebGPU: no reading after 28 minutes.
 - Halving `dt` alone runs twice the steps of the same size: `magnetSeconds` has to halve with it.
 

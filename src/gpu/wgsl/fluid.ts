@@ -671,7 +671,19 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       of the inward net flux and 0.45 of the trough cell's oil (reading src and
       mixGap's read-only h0 plane so it never races trough writes to mixGap's
       bead planes). Interior faces return immediately with zero extra reads; a
-      shut oil valve (s_o = 0) passes none.
+      shut oil valve (s_o = 0 with b > 0) passes none.
+
+      What the solve took for s_o is one number for the whole step, and a
+      pressed plate sends oil into the rim's cell between two of the carry's
+      substeps (ten cells' worth crosses it in a step of \`npm run oilkept\`).
+      So two things are asked of the cell as it stands now. Once its water
+      has gone only oil is left to leave, so the oil out is at least the
+      volume out less the water still there; without that the cell went on
+      paying out water it no longer had and packed to 1.12 of full. And a
+      cell past full pays out at its own share and not at 1, as every inner
+      face does on the way in: held to 1 the excess stays (PLAN 19ak-113,
+      1.1217 on main). Oil reaching a cell that had none when the step began
+      (s_o = 0 and b = 0, nothing shut) leaves at the share it has.
 
       The sealed bottle (A.a.x > 0.5) has glass for a rim, and the one line
       that says so stays lipShare's (carry.ts), which gives its faces 0. This
@@ -694,9 +706,10 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       across a rim face than wFlux carried liquid (clamping rf into [0, wf]
       alone lowered the peak to 1.23006). So when ctRaw >= 1.0, inflow carries
       pure oil (rf = wf) and outward oil on the counter-current branch is
-      capped at max(sOut·wf, 0.0). The lipShare fallback keeps 53-21m's
-      same-sign [0, wf] clamp; the counter-current branch does not when
-      c_t < 1.0, because oil can leave while water enters.
+      capped at max(sOut·wf, 0.0), times the dish cell's share where that is
+      past 1. The lipShare fallback keeps 53-21m's same-sign clamp with the
+      same bound; the counter-current branch does not when c_t < 1.0, because
+      oil can leave while water enters.
     */
     .replace('fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {', `fn rimOilFlux(a: vec2i, e: vec2i, ve: f32, n: i32, rFlux: f32, lipC: f32) -> f32 {
   let b = a + e;
@@ -716,9 +729,12 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
     if (!sealed && sOut * wf < 0.0 && ctRaw >= 1.0) { return wf; }
   }
   let nn = n * n;
-  if (sealed || !thin || arrayLength(&mob) < u32(4 * nn)) {
+  if (sealed || !thin || arrayLength(&mob) < u32(6 * nn)) {
     var rf = rFlux * lipShare(a, e, lipC, n);
-    if (thin) { rf = select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0); }
+    if (thin) {
+      let most = wf * select(1.0, max(mx(d, n).r, 1.0), sOut * wf > 0.0);
+      rf = select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
+    }
     return rf;
   }
   let kd = d.x + d.y * n;
@@ -727,13 +743,16 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let mt = abs(mob[kt]);
   if (md < 0.0 || mob[kt] >= 0.0) {
     let rf = rFlux * lipShare(a, e, lipC, n);
-    return select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0);
+    let most = wf * select(1.0, max(mx(d, n).r, 1.0), sOut * wf > 0.0);
+    return select(clamp(rf, most, 0.0), clamp(rf, 0.0, most), wf >= 0.0);
   }
   let bd = clamp(mob[nn + kd], 0.0, 1.0);
   let so = mob[3 * nn + kd];
-  if (so <= 0.0) { return 0.0; }
-  let cd = clamp(mx(d, n).r, 0.0, 1.0);
+  let cd = max(mx(d, n).r, 0.0);
   if (cd <= 0.0) { return 0.0; }
+  let nRim = max(f32(select(0, 1, rimSide(d + vec2i(1, 0), nf)) + select(0, 1, rimSide(d - vec2i(1, 0), nf)) + select(0, 1, rimSide(d + vec2i(0, 1), nf)) + select(0, 1, rimSide(d - vec2i(0, 1), nf))), 1.0);
+  let hd0 = mixGapAt(d, n, A.a.y * sub[0]);
+  if (so <= 0.0) { return select(0.0, sOut * min(cd * max(sOut * wf, 0.0), 0.95 / nRim * cd * hd0), bd <= 1e-6); }
   let vOut = sOut * ve;
   let hf1 = 0.5 * (tfGap(d) + tfGap(t));
   let G = 2.0 * md * mt / max(md + mt, 1e-20);
@@ -743,14 +762,13 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let scale = hf1 * A.b.y * sub[0] * nf;
   var qOut = vOil * scale;
   if (qOut >= 0.0) {
-    let nRim = f32(select(0, 1, rimSide(d + vec2i(1, 0), nf)) + select(0, 1, rimSide(d - vec2i(1, 0), nf)) + select(0, 1, rimSide(d + vec2i(0, 1), nf)) + select(0, 1, rimSide(d - vec2i(0, 1), nf)));
-    let hd0 = mixGapAt(d, n, A.a.y * sub[0]);
-    qOut = min(qOut, (0.95 / max(nRim, 1.0)) * cd * hd0);
-    if (ctRaw >= 1.0) { qOut = min(qOut, max(sOut * wf, 0.0)); }
+    qOut = max(qOut, sOut * wf - max(1.0 - cd, 0.0) * hd0 / nRim) * max(cd, 1.0);
+    qOut = min(qOut, (0.95 / nRim) * cd * hd0);
+    if (ctRaw >= 1.0) { qOut = min(qOut, max(sOut * wf, 0.0) * max(cd, 1.0)); }
   } else {
     let ct = clamp(ctRaw, 0.0, 1.0);
     let ht0 = mixGapAt(t, n, A.a.y * sub[0]);
-    let phi = min(cd, ct);
+    let phi = min(min(cd, 1.0), ct);
     qOut = max(qOut, -max(0.0, -min(vOut, 0.0) * scale) * phi);
     qOut = max(qOut, -0.45 * ct * ht0);
   }

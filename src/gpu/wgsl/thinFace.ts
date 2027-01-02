@@ -125,14 +125,15 @@ fn plicDistance(w: f32, nrm: vec2f) -> f32 {
 
   What each sub-face opens is what stands behind it to come through (PLAN
   18g-8i, hsPrep): the oil's, s_o, is the cell's c held to the oil the cell
-  can give in a step; the water's, s_w, is 1 − c, and where the water is
+  and what flows in behind it can give in a step; the water's, s_w, is 1 − c, and where the water is
   drawn back in, only the trough's own share of water of that.
 
   hsPrep writes, per dish cell beside the rim, the shut share b = 1 − s_o − s_w
   into the mobility buffer's second N², the oil's drive J = s_o·e_o (0 when
   shut) into its third and s_o itself into its fourth, since b alone no longer
   says which liquid it shuts; the gradient writes into its fifth how fast the
-  face pulls on the cell's oil, which the next hsPrep reads. The carry's rim
+  face pulls on the cell's oil and into its sixth how fast the cell is filled
+  from behind, which the next hsPrep reads. The carry's rim
   (fluid.ts rimOilFlux) takes s_o, b and J, so the oil it moves is the oil the
   solve drove. The face's flux out is G·((1 − b)·p − J), G the
   open face's coefficient: (1 − b) in the operator (hsRim, in the smoother,

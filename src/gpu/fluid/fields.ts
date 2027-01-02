@@ -867,8 +867,8 @@ export class FluidFields extends FluidCore {
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
       // Each cell's mobility, the share of its rim face the oil holds shut (thinFace.ts, hsRim; PLAN 19ak-63 d-5),
-      // the oil's own drive across that face (hsOilEdge; PLAN 18g-8e), the oil's open share of it and how fast the face pulls on the cell's oil (hsPrep; PLAN 18g-8i).
-      this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 5 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
+      // the oil's own drive across that face (hsOilEdge; PLAN 18g-8e), the oil's open share of it, how fast the face pulls on the cell's oil and how fast the cell fills from behind (hsPrep; PLAN 18g-8i).
+      this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 6 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
       // The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): a clear liquid that
       // thins as it is sheared is read a step late and eased toward Carreau's value, so the state the easing needs
       // lives here, one float a cell, 0 (a Newtonian liquid) at rest. Never read with Shear Thinning at 0.
